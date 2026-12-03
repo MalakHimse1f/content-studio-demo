@@ -4,3 +4,4 @@ dist/
 .env*
 /.data/
 *.tsbuildinfo
+docs/judges/screens/
