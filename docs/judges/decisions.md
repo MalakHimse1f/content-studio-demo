@@ -331,3 +331,17 @@ and the agent must plan for it. Decided from the brief and the prototype's edit 
 
 Opus Medium's review of this slice ("mostly meets", results/slice-8-opus.md) found that messages typed in
 the edit didn't carry what was on screen, among others. What was done is listed in that file.
+
+## Slice 9: records and schedule
+
+The brief asks to manage several projects or clients and mark them approved, rejected, sent and so on.
+The prototype adds a schedule with after-post steps and screenshot check-ins. Decided from those:
+
+- Nothing is posted by the studio. A slot is a time, the files, the text and what to do after.
+- An agent that picks a time gives its reason and says what it rests on. It cannot pick a past time or
+  crowd another post under the same account. Where the workspace asks first, its time waits for a yes.
+- Only the person's word marks a post as posted. Only the person confirms numbers read from a
+  screenshot; nothing is learned before that.
+- No best-times chart: there is no data behind one yet, and a made-up one would mislead.
+- A schedule row opens in the side panel, like an idea on the backlog, with the message box about it.
+- Records sit beside each piece, with one page across every brand and client.

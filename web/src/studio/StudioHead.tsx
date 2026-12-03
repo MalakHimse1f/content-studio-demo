@@ -9,8 +9,9 @@ import { useStudio } from '../lib/store.ts';
 import { IC, Icon } from '../ui/icons.tsx';
 import { editedDraft, editOf, hasEdit } from './edit.ts';
 import { goTo, usePiece, useView, wanted } from './piece.ts';
+import { useFinal } from '../schedule/tasks.ts';
 import { makeDrafts, sendBoard } from './send.ts';
-import { makeMedia, makingWords, pickFinal, preview, useDrawing, useVersions } from './versions.ts';
+import { makeMedia, makingWords, preview, useDrawing, useVersions } from './versions.ts';
 
 export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace'>; projectId: string }) {
   const piece = usePiece(workspace.id, projectId);
@@ -21,6 +22,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
   const [menu, setMenu] = useState<'' | 'where' | 'new' | 'make'>('');
   const [wanting, setWanting] = useState('');
   const versions = useVersions(workspace.id, projectId);
+  const pickFinal = useFinal(workspace.id, projectId);
   const drawing = useDrawing(workspace.id);
   const provider = useStudio((s) => s.providers.find((p) => p.id === choice.provider));
   const [instruction, setInstruction] = useState('');
@@ -100,7 +102,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
               </div>
             </div>
             {final ? <button type="button" className="btn sm pri" onClick={() => preview(projectId, final.id)}><Icon svg={IC.okb} /><span>See the final</span></button>
-              : target && !pictured ? <button type="button" className="btn sm pri" onClick={() => void pickFinal(project, { draftId: target.id })} title="Finishes the piece with these words"><span>Mark draft {target.data.label} final</span></button>
+              : target && !pictured ? <button type="button" className="btn sm pri" onClick={() => void pickFinal({ draftId: target.id })} title="Finishes the piece with these words"><span>Mark draft {target.data.label} final</span></button>
               : target && (<>
                 <div className="wsw end">
                   <button type="button" className={`btn sm${shown ? '' : ' pri'}`} disabled={!choice.provider || underway} onClick={() => setMenu(menu === 'make' ? '' : 'make')} aria-expanded={menu === 'make'}>

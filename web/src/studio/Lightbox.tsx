@@ -7,6 +7,7 @@ import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { aspectOf, behindWords, CUT, cutState, drawnForPhoto, PIXELS, placesOf, postedGaps, slotOf, stillMissing, stillShots, stillWords } from '@studio/shared/media';
 import { useChoice } from '../lib/ask.ts';
+import { useFinal } from '../schedule/tasks.ts';
 import { op } from '../lib/api.ts';
 import { useStudio } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
@@ -14,7 +15,7 @@ import { IC, Icon } from '../ui/icons.tsx';
 import { editOf, hasEdit, join, useJoin, useRunning } from './edit.ts';
 import { goTo } from './piece.ts';
 import { arrived, lengthOf, Preview, useShotTimes } from './Preview.tsx';
-import { copy, download, makeMedia, pickFinal, preview, shownFiles, showVersion, stateOf, stateWords, useDrawing, usePreview, useWaiting } from './versions.ts';
+import { captionText as words, copy, download, makeMedia, preview, shownFiles, showVersion, stateOf, stateWords, useDrawing, usePreview, useWaiting } from './versions.ts';
 
 type Project = Doc<'project'>;
 type Draft = Doc<'draft'>;
@@ -29,8 +30,6 @@ export function Lightbox(props: Props) {
   if (!version || !draft) return null;
   return createPortal(<Open {...props} version={version} draft={draft} />, document.querySelector('.app') ?? document.body);
 }
-
-const words = (caption: string, hashtags: string[]) => [caption, hashtags.map((h) => (h.startsWith('#') ? h : `#${h}`)).join(' ')].filter(Boolean).join('\n\n');
 
 /** A picture as posted: the lettered one, or the plain one with its words laid over it. */
 function Page({ version, draft, place, index }: { version: Version; draft: Draft; place: string; index: number }) {
@@ -130,6 +129,7 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
   const docs = useStudio((s) => s.docs);
   const media = useStudio((s) => s.media);
   const [choice] = useChoice(workspace.id, `project:${project.id}`);
+  const pickFinal = useFinal(workspace.id, project.id);
   const [slide, setSlide] = useState(0);
   const [touched, setTouched] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -298,10 +298,10 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
           )}
           <div className="in-act">
             {state === 'final'
-              ? <button type="button" className="btn wide" onClick={() => void pickFinal(project, { versionId: null })}>Reopen the piece</button>
+              ? <button type="button" className="btn wide" onClick={() => void pickFinal({ versionId: null })}>Reopen the piece</button>
               : unjoined
               ? <button type="button" className="btn pri wide" disabled={state === 'making'} onClick={() => void join(version)}>{joining.running !== null ? `Joining · ${joining.running}%` : 'Join the video'}</button>
-              : <button type="button" className="btn pri wide" disabled={missing.length > 0 || state === 'making'} onClick={() => (doubt && !anyway ? setAnyway(true) : void pickFinal(project, { versionId: version.id }))}>{anyway && doubt ? `Pick ${version.data.label} ${doubt.pick}` : `Pick ${version.data.label} as final`}</button>}
+              : <button type="button" className="btn pri wide" disabled={missing.length > 0 || state === 'making'} onClick={() => (doubt && !anyway ? setAnyway(true) : void pickFinal({ versionId: version.id }))}>{anyway && doubt ? `Pick ${version.data.label} ${doubt.pick}` : `Pick ${version.data.label} as final`}</button>}
             {files.length > 0 && <button type="button" className="btn wide" onClick={() => download(files, name, (id) => media.get(id)?.mime ?? '')}><Icon svg={IC.dl} />{files.length > 1 ? `Download ${files.length} files` : 'Download'}</button>}
             {text && <button type="button" className="btn wide" onClick={() => void copy(text, 'Copied the caption')}><Icon svg={IC.copy} />Copy caption</button>}
             <button type="button" className="btn wide" onClick={edit}>{hasEdit(draft) ? 'Open the edit' : 'Edit on canvas'}</button>

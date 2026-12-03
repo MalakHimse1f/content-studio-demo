@@ -560,7 +560,7 @@ export const slot = z.object({
   reason: text(900).default(''),
   postedAt: iso.nullable().default(null),
   postUrl: text(1000).default(''),
-  after: z.array(z.object({ id, offsetHours: z.number().min(0).max(2000), action: text(400), reason: text(600).default(''), done: z.boolean().default(false) })).default([]),
+  after: z.array(z.object({ id, offsetHours: z.number().min(0).max(2000), action: text(400), reason: text(600).default(''), done: z.boolean().default(false), checkin: z.boolean().default(false) })).default([]),
 });
 
 export const checkin = z.object({

@@ -62,10 +62,11 @@ const using = (c: Choice) => ({ provider: c.provider || undefined, model: c.mode
 export const makeMedia = (draft: Doc<'draft'>, choice: Choice, ask: { instruction?: string; from?: string; versionId?: string; places?: string[]; moving?: boolean } = {}) =>
   op<Version>('media_make', { draftId: draft.id, ...ask, ...using(choice) }, draft.workspaceId).catch(failed);
 
-export const showVersion = (version: Version) => op('version_show', { draftId: version.data.draftId, versionId: version.id }, version.workspaceId).catch(failed);
+/** Everything to paste when posting: the long text of a written piece, then the caption and its tags. */
+export const captionText = (caption: string, hashtags: string[]) => [caption, hashtags.map((h) => (h.startsWith('#') ? h : `#${h}`)).join(' ')].filter(Boolean).join('\n\n');
+export const textToPost = (version: Version, draft: Doc<'draft'>) => [draft.data.body, captionText(version.data.caption, version.data.hashtags)].filter(Boolean).join('\n\n');
 
-export const pickFinal = (project: Doc<'project'>, ask: { versionId: string | null } | { draftId: string }) =>
-  op('version_final', { projectId: project.id, ...ask }, project.workspaceId).catch(failed);
+export const showVersion = (version: Version) => op('version_show', { draftId: version.data.draftId, versionId: version.id }, version.workspaceId).catch(failed);
 
 /** Saves each file to the person's downloads, numbered in order. */
 export function download(files: string[], name: string, mimeOf: (id: string) => string) {

@@ -3,6 +3,7 @@ import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, LIBRARY_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import type { Playbook } from '@studio/shared/playbooks';
 import { missingViews } from '@studio/shared/sheets';
+import { findTime } from '../schedule/tasks.ts';
 import { checkNumbers, learnVoice, readPeer, breakDown, checkSheet, describeSheet, findSources, learnFormat, makeViews, sheetsFromSite, tryPlaybook } from '../lib/tasks.ts';
 
 /** `run` asks an agent straight away; `learning` opens what agents know. */
@@ -24,6 +25,8 @@ type Extra = {
   editing?: string;
   /** The number of the shot picked in the edit. */
   editingShot?: number;
+  /** The piece a slot on the schedule is for. */
+  slotPiece?: Doc<'project'>;
   /** Where the strategy stands. */
   strategy?: { locked: Doc<'strategy'> | null; draft: Doc<'strategy'> | null; proposal: Doc<'proposal'> | null };
 };
@@ -39,7 +42,7 @@ const ASKS: Record<string, string> = {
   sheets: 'e.g. add a back view to product sheets',
 };
 
-export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Doc | null, { gap = '', canDraw = false, book, strategy, editing = '', editingShot = 0 }: Extra = {}): Context {
+export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Doc | null, { gap = '', canDraw = false, book, strategy, editing = '', editingShot = 0, slotPiece }: Extra = {}): Context {
   const name = workspace.data.name;
   if (book) {
     return {
@@ -75,6 +78,35 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
       blurb: 'Sheets keep things the same from picture to picture. Playbooks say how they get made.',
       placeholder: 'Say what to add, or how to make something',
       actions: site ? [run(site)] : [],
+    };
+  }
+  if (thing?.kind === 'slot') {
+    const slot = (thing as Doc<'slot'>).data;
+    return {
+      eyebrow: `${PLATFORM_LABEL[slot.platform]} · on the schedule`,
+      title: slotPiece?.data.title ?? 'A removed piece',
+      blurb: slot.status === 'posted' ? 'Out. Tick off what’s done, and check how it did.' : 'Copy it, post it, mark it. Or say what to change.',
+      placeholder: slot.status === 'posted' ? 'Ask about how it’s doing' : 'Say what to change about this post',
+      actions: [],
+    };
+  }
+  if (place === 'schedule') {
+    const first = slotPiece;
+    return {
+      eyebrow: 'Schedule',
+      title: name,
+      blurb: 'Pick a post to copy it, mark it as posted or check how it did.',
+      placeholder: 'Say what to change about the schedule',
+      actions: first ? [run(findTime(first))] : [],
+    };
+  }
+  if (place === 'records') {
+    return {
+      eyebrow: 'Records',
+      title: 'Every brand and client',
+      blurb: 'Say what happened and it gets written down.',
+      placeholder: 'e.g. the April carousel was approved by email',
+      actions: [run({ label: 'What is waiting on someone else?', text: 'Read records_search across every client. Say, shortly, what is sent or in review and has had no answer, longest first, and what was last said about each. Change nothing.' })],
     };
   }
   if (thing?.kind === 'project') {

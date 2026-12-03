@@ -9,6 +9,8 @@ import { go } from '../lib/route.ts';
 import { useStudio } from '../lib/store.ts';
 import { gapsIn } from '@studio/shared/media';
 import { figures } from '../idea/figures.ts';
+import { RecordSection } from '../records/Records.tsx';
+import { PieceSlot } from '../schedule/PieceSlot.tsx';
 import { nameOf, Thumb } from '../research/Thumb.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { EditDetail } from './EditDetail.tsx';
@@ -63,6 +65,8 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
   }
   return (
     <div className="idea-d">
+      <PieceSlot project={project} />
+      {project.data.stage === 'done' && <RecordSection project={project} />}
       {versions.length > 0 && (
         <section className="in-sec">
           <h4>Versions<span>{versions.length}</span></h4>
@@ -125,6 +129,7 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
           <p>{idea.data.angle}</p>
         </section>
       )}
+      {project.data.stage !== 'done' && <RecordSection project={project} />}
       {idea && idea.data.inspiredBy.length > 0 && (
         <section className="in-sec">
           <h4>Learned from</h4>

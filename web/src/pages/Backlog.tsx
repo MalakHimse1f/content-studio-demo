@@ -2,7 +2,7 @@
 import { useState } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
-import { FORMAT_LABEL, PLATFORM_LABEL, STAGE_LABEL } from '@studio/shared/labels';
+import { FORMAT_LABEL, PLATFORM_LABEL, RECORD_LABEL, STAGE_LABEL } from '@studio/shared/labels';
 import { draftStrategy } from '@studio/shared/strategy';
 import { ResearchCard } from '../backlog/ResearchCard.tsx';
 import { FirstAsk } from '../idea/FirstAsk.tsx';
@@ -72,6 +72,7 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
                 <button type="button" className={`irow${selected === c.id ? ' sel' : ''}`} onClick={() => open(c.id, selected)} onDoubleClick={() => piece && go('project', piece.id)}>
                   <span className="fi"><Icon svg={formatIcon(c.data.format)} /></span>
                   <span><b>{c.data.title}</b><small>{made(c)}</small></span>
+                  {piece && piece.data.record !== 'not_sent' && <i className="tag f">{RECORD_LABEL[piece.data.record]}</i>}
                   <i className="tag">{piece ? STAGE_LABEL[piece.data.stage] : 'Kept'}</i>
                 </button>
                 {piece && <button type="button" className="btn sm" onClick={() => go('project', piece.id)} aria-label={`Open ${c.data.title} in the studio`}>Open</button>}

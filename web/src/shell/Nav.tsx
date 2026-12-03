@@ -59,11 +59,15 @@ export function Nav({ workspace, route, onLearning }: { workspace: Doc<'workspac
   const concepts = useDocs('concept', workspace.id);
   const captures = useDocs('capture', workspace.id);
   const notes = useDocs('note', workspace.id);
+  const slots = useDocs('slot', workspace.id);
+  const checkins = useDocs('checkin', workspace.id);
   const providers = useStudio((s) => s.providers);
   const busy = useBusyPlaces(workspace.id);
   const waiting = useWaiting();
   const inStudio = projects.filter((p) => ['board', 'draft', 'media'].includes(p.data.stage)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 6);
   const undecided = concepts.filter((c) => c.data.status === 'new').length;
+  const asking = checkins.filter((c) => c.workspaceId === workspace.id && (c.data.status === 'review' || (c.data.status === 'waiting' && Date.parse(c.data.dueAt) <= Date.now()))).length
+    + slots.filter((s) => s.workspaceId === workspace.id && s.data.status === 'proposed').length;
   const reading = captures.some((c) => c.data.status === 'reading');
   const working = (page: string) => [...busy].some((place) => place === page || place.startsWith(`${page}:`));
   const trouble = providers.length > 0 && !providers.some((p) => p.state === 'ready' || p.state === 'checking');
@@ -72,6 +76,7 @@ export function Nav({ workspace, route, onLearning }: { workspace: Doc<'workspac
       <Switcher workspace={workspace} />
       <div className="nav-b">
         <Item icon={IC.bl} label="Backlog" on={route.page === 'backlog' || route.page === 'deck'} count={undecided} busy={working('backlog')} onClick={() => go('backlog')} />
+        <Item icon={IC.sch} label="Schedule" on={route.page === 'schedule'} count={asking} busy={working('schedule')} onClick={() => go('schedule')} />
         <Item icon={IC.research} label="Research" on={route.page === 'research'} count={captures.length} quiet busy={reading || working('research')} onClick={() => go('research')} />
         <Item icon={IC.lib} label="Library" on={route.page === 'library'} busy={working('library')} onClick={() => go('library')} />
         <Item icon={IC.brand} label="Brand" on={route.page === 'brand'} busy={working('brand')} onClick={() => go('brand')} />
@@ -85,6 +90,7 @@ export function Nav({ workspace, route, onLearning }: { workspace: Doc<'workspac
       </div>
       <div className="nav-f">
         {waiting.length > 0 && <Item icon={IC.wait} label="Waiting for you" count={waiting.length} onClick={() => { const w = waiting[0]!; if (w.workspaceId) chooseWorkspace(w.workspaceId); goToPlace(w.place); }} />}
+        <Item icon={IC.paste} label="Records" on={route.page === 'records'} busy={working('records')} onClick={() => go('records')} />
         <Item icon={IC.learn} label="What agents know" count={notes.filter((n) => n.data.active).length} quiet onClick={onLearning} />
         <Item icon={IC.agents} label="Agents" on={route.page === 'agents'} count={trouble ? 1 : 0} onClick={() => go('agents')} />
       </div>

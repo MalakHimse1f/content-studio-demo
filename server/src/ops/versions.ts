@@ -8,6 +8,7 @@ import { aspectOf, CUT, cutState, PIXELS, placesOf, placesToMake, slotOf, stillM
 import { MOST_SECONDS } from '../media/making.ts';
 import { KNOWN_FONTS } from '../media/render.ts';
 import { StoreError, type Writer } from '../store/store.ts';
+import { unschedule } from './schedule.ts';
 import { defineOp, type Op, type OpContext } from './registry.ts';
 
 const id = z.string().min(1).max(80);
@@ -424,7 +425,7 @@ export const versionOps: Op[] = [
     run: async (ctx, input) => {
       const project = ctx.store.get('project', input.projectId);
       if (input.versionId === null) {
-        return ctx.store.write(ctx.actor, `Reopened “${project.data.title}”`, (w) => brief(w.update('project', project.id, { finalVersionId: null, stage: 'media' })));
+        return ctx.store.write(ctx.actor, `Reopened “${project.data.title}”`, (w) => (unschedule(w, project), brief(w.update('project', project.id, { finalVersionId: null, stage: 'media' }))));
       }
       let version = input.versionId ? ctx.store.get('version', input.versionId) : null;
       if (!version) {

@@ -13,6 +13,8 @@ import { Deck } from './pages/Deck.tsx';
 import { Format } from './pages/Format.tsx';
 import { Library } from './pages/Library.tsx';
 import { Playbook } from './pages/Playbook.tsx';
+import { Records } from './pages/Records.tsx';
+import { Schedule } from './pages/Schedule.tsx';
 import { Sheet } from './pages/Sheet.tsx';
 import { Research } from './pages/Research.tsx';
 import { Source } from './pages/Source.tsx';
@@ -58,6 +60,8 @@ export function App() {
       : <Library workspace={current} />
     )
     : route.page === 'brand' ? <Brand workspace={current} selected={route.id} />
+    : route.page === 'schedule' ? <Schedule workspace={current} selected={route.id} />
+    : route.page === 'records' ? <Records />
     : route.page === 'deck' ? <Deck workspace={current} selected={route.id} />
     : route.page === 'project' ? <Studio workspace={current} projectId={route.id} />
     : route.page === 'research' ? (
@@ -66,8 +70,8 @@ export function App() {
     )
     : <Backlog workspace={current} selected={route.id} onLearning={() => setLearning(true)} />;
   const place = placeOf(route);
-  // Opening an idea selects it on the backlog, so the list stays where it was.
-  const screen = route.page === 'backlog' || route.page === 'brand' || route.page === 'deck' ? route.page : `${route.page}/${route.id}`;
+  // Opening an idea selects it on the backlog, so the list stays where it was. The schedule does the same.
+  const screen = ['backlog', 'brand', 'deck', 'schedule'].includes(route.page) ? route.page : `${route.page}/${route.id}`;
   return (
     <div className="app">
       <div className={`shell live${route.page === 'agents' ? ' solo' : ''}${route.page === 'deck' ? ' deciding' : ''}${route.page === 'project' ? ' navc making' : ''}`}>

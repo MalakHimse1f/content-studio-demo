@@ -10,6 +10,8 @@ export function useWaiting() {
   const suggestions = useDocs('suggestion');
   const proposals = useDocs('proposal');
   const strategies = useDocs('strategy');
+  const checkins = useDocs('checkin');
+  const slots = useDocs('slot');
   return useMemo(() => {
     const open = estimates.filter((e) => e.data.status === 'waiting');
     const offered = [...notes.filter((n) => n.data.proposed), ...suggestions.filter((s) => s.data.status === 'open')];
@@ -22,7 +24,10 @@ export function useWaiting() {
       ...offered.filter((o) => !o.data.threadId).map((o) => ({ key: o.id, place: 'brand', workspaceId: o.workspaceId })),
       // A drafted strategy to lock, or a change to answer.
       ...strategies.filter((d) => !d.data.locked).map((d) => ({ key: d.id, place: 'brand:strategy', workspaceId: d.workspaceId })),
+      // A time to approve, numbers read from a screenshot to check, or a check-in that has come due.
+      ...slots.filter((s) => s.data.status === 'proposed').map((s) => ({ key: s.id, place: `schedule:${s.id}`, workspaceId: s.workspaceId })),
+      ...checkins.filter((c) => c.data.status === 'review' || (c.data.status === 'waiting' && Date.parse(c.data.dueAt) <= Date.now())).map((c) => ({ key: c.id, place: `schedule:${c.data.slotId}`, workspaceId: c.workspaceId })),
       ...proposals.filter((p) => p.data.status === 'open').map((p) => ({ key: p.id, place: p.data.origin === 'research' ? 'brand:strategy' : 'brand:proposal', workspaceId: p.workspaceId })),
     ];
-  }, [threads, estimates, notes, suggestions, proposals, strategies]);
+  }, [threads, estimates, notes, suggestions, proposals, strategies, slots, checkins]);
 }

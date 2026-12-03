@@ -7,6 +7,7 @@ import { draftStrategy, lockedStrategy, openProposal } from '@studio/shared/stra
 import { formatGap } from '@studio/shared/research';
 import { monthCommitted } from '@studio/shared/spending';
 import { IdeaDetail } from '../idea/IdeaDetail.tsx';
+import { SlotDetail } from '../schedule/SlotDetail.tsx';
 import { editedDraft, headOf, useHead } from '../studio/edit.ts';
 import { PieceDetail } from '../studio/PieceDetail.tsx';
 import { useView } from '../studio/piece.ts';
@@ -57,7 +58,12 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
   const cutting = useStudio((s) => (edited?.data.showing ? (s.docs.get(edited.data.showing) as Doc<'version'> | undefined)?.data.label : undefined));
   const pickedShot = useHead(edited?.data.showing ?? '', (h) => h.shot);
   const editingShot = (edited?.data.video?.shots.findIndex((s) => s.id === pickedShot) ?? -1) + 1;
-  const context = contextFor(place, workspace, thing, { gap, canDraw, book, strategy, editing: cutting, editingShot });
+  const allProjects = useDocs('project', workspace.id);
+  const allSlots = useDocs('slot', workspace.id);
+  // The piece the pane is about, on the schedule: the open slot's, or the first one still without a time.
+  const slotPiece = thing?.kind === 'slot' ? allProjects.find((p) => p.id === (thing as Doc<'slot'>).data.projectId)
+    : place === 'schedule' ? allProjects.find((p) => p.workspaceId === workspace.id && p.data.stage === 'done' && !allSlots.some((s) => s.data.projectId === p.id)) : undefined;
+  const context = contextFor(place, workspace, thing, { slotPiece, gap, canDraw, book, strategy, editing: cutting, editingShot });
 
   const all = useMemo(() => {
     if (!thread) return [];
@@ -158,6 +164,7 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
         <div ref={end} />
         {queued.map((r) => <RequestView key={r.id} request={r} workspace={workspace} agent={agent} />)}
         {thing?.kind === 'concept' && <IdeaDetail idea={thing as Doc<'concept'>} />}
+        {thing?.kind === 'slot' && <SlotDetail key={thing.id} slot={thing as Doc<'slot'>} />}
         {!lead && thing?.kind === 'project' && <PieceDetail project={thing as Doc<'project'>} />}
         {earlier.length > 0 && <Earlier key={place} list={earlier} workspace={workspace} agent={agent} />}
       </div>

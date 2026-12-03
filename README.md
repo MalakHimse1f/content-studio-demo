@@ -60,6 +60,22 @@ final**.
 
 Drawing uses Chrome or Edge, with no way out to the network, and ffmpeg for video.
 
+## Schedule and records
+
+**Schedule** holds when finished pieces go out. The studio posts nowhere: you copy the text, download
+the files, post, and mark it posted.
+
+- Picking a final asks your agent for a time, with its reason, unless you set the workspace to approve
+  times first or set the time yourself.
+- Posts under one account are kept at least 20 hours apart when an agent picks.
+- Marking a post as posted starts its after-post steps. At a check-in you paste a screenshot of the
+  post's insights; the agent reads the numbers, you correct and confirm them, and the lessons you keep
+  become team notes.
+- How often each account posts is set per platform, by you or by the agent.
+
+**Records** is your own list across every brand and client: in review, sent, changes requested,
+approved, rejected, posted or archived, with who, how and a note, and the full history.
+
 ## Research
 
 Agents read real posts, videos and pages for you, and you can paste a link yourself on the
