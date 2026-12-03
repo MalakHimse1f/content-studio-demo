@@ -2,9 +2,9 @@
 // and nothing that costs money is made without the person's OK.
 import { z } from 'zod';
 
-import type { Data, Doc } from '@studio/shared/domain';
+import { cutShot, videoEdit, type Data, type Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
-import { aspectOf, CUT, PIXELS, placesOf, placesToMake, slotOf, stillMissing, type Place } from '@studio/shared/media';
+import { aspectOf, CUT, cutState, PIXELS, placesOf, placesToMake, slotOf, stillMissing, unfilledShots, type Place } from '@studio/shared/media';
 import { MOST_SECONDS } from '../media/making.ts';
 import { KNOWN_FONTS } from '../media/render.ts';
 import { StoreError, type Writer } from '../store/store.ts';
@@ -70,7 +70,7 @@ function retired(item: Slot, next: string | null): Pick<Slot, 'earlier' | 'kept'
 
 const emptied = (draft: Data<'draft'>, item: Slot) => { const past = retired(item, null); return empty(draft, item.frameId, past.earlier, past.kept); };
 
-/** A video still being drawn for a version, even after the agent that asked has gone on. */
+/** A video still being drawn or joined for a version, even after the agent that asked has gone on. */
 const drawing = (ctx: OpContext, version: Doc<'version'>) => ctx.store.list('job', version.workspaceId).some((j) => j.data.status === 'running' && j.data.targets[0] === version.id);
 
 /** A new version of a draft: empty, or carrying over another one with the places to be made again cleared. */
@@ -87,10 +87,17 @@ export function createVersion(ctx: OpContext, project: Doc<'project'>, draft: Do
     const same = words.headline === carried.headline && words.sub === carried.sub;
     return { ...carried, headline: words.headline, sub: words.sub, composed: same ? carried.composed : null };
   });
+  // A video the studio joined belongs to the shots it was joined from: make any of them again and it goes.
+  let edit = from?.data.edit;
+  if (from && edit && remake?.some((p) => draft.data.video?.shots.some((s) => s.id === p))) {
+    const at = items.findIndex((i) => i.frameId === CUT);
+    if (at >= 0 && items[at]!.media && items[at]!.media === edit.joined?.media) items[at] = emptied(draft.data, items[at]!);
+    edit = { ...edit, shots: Object.fromEntries(Object.entries(edit.shots).map(([k, v]) => [k, remake.includes(k) ? { ...v, from: undefined } : v])) };
+  }
   const label = nextLabel(ctx, project, draft);
   return ctx.store.write(ctx.actor, `Started version ${label} of “${project.data.title}”`, (w) => {
     const doc = w.create('version', {
-      projectId: project.id, draftId: draft.id, label, items, caption: draft.data.caption, hashtags: draft.data.hashtags, making, threadId, messageId,
+      projectId: project.id, draftId: draft.id, label, items, ...(edit ? { edit } : {}), caption: draft.data.caption, hashtags: draft.data.hashtags, making, threadId, messageId,
     }, { workspaceId: project.workspaceId });
     w.update('draft', draft.id, { showing: doc.id });
     if (project.data.stage !== 'done') w.update('project', project.id, { stage: 'media' });
@@ -141,16 +148,20 @@ export const MAKING_RULES = `How each place gets made:
 - No words may say something was photographed, filmed or tested unless it was.
 - Words over a photograph stay out of the picture: put it with typeset true and the studio sets the headline and the line under it.
 - Everything that repeats comes from the Library: library_get each sheet in the draft's refIds, attach its pictures as references, and list the sheets you used in refIds.
+- A video made of shots: keep the on-screen words out of every still and clip. The studio sets them, trims and frames the shots and mixes the sound when it joins them (video_edit, then video_join). Music and voice are sound files brought in with media_import; use only ones you have the right to publish.
+- Check a moving clip frame by frame with clip_frames before you put it in. Where a shot continues the one before, take that clip's last frame (clip_frames with at ["last"]) and start from it. After joining, compare what should stay the same across every cut in the pictures the join returns.
 Look at every result with media_view before you put it with version_put, and remake anything that looks machine-made, drifts from its sheet or spells anything wrong.`;
 
-function mediaTask(project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, places: Place[], instruction: string) {
+function mediaTask(project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, places: Place[], instruction: string, moving: boolean) {
   const video = draft.data.video;
   const size = PIXELS[aspectOf(project.data, draft.data)];
   const kind = !video
     ? `Make the pictures at ${size.w}×${size.h}.`
     : video.style === 'motion'
       ? `This is a motion piece: draw the whole video in code, ${size.w}×${size.h}, ${video.durationSec}s, with motion_render into the place "${CUT}".`
-      : `Make a still for each shot first (its opening frame), ${size.w}×${size.h}, consistent across shots. Video clips need a tool they have OK'd the price for; the studio doesn't yet join shots into one video, so say what remains.`;
+      : moving
+        ? `They have looked at the stills and want these shots moving. For each, make a clip at ${size.w}×${size.h} that starts from its still (the file in the place now), at least as long as the shot. Video generation costs money: price every clip and the retries you expect with estimate_propose and end your turn before making any. Retry a failing shot at most twice, then say what is wrong. Follow the multi-shot playbook.`
+        : `For each empty shot make a still of its opening frame, ${size.w}×${size.h}, consistent across shots, so they can look at them side by side before anything moving is paid for. Where a shot already holds a moving clip and you are asked to change it, make a new clip. When every shot is filled, the studio joins them into one video.`;
   return `Make version ${version.data.label} (${version.id}) of draft ${draft.data.label} of “${project.data.title}” (project ${project.id}, ${FORMAT_LABEL[project.data.format].toLowerCase()} for ${PLATFORM_LABEL[project.data.platform]}). ${kind}
 The places to fill:
 ${describe(version, places)}${instruction ? `\nWhat they asked for: ${instruction}` : ''}
@@ -221,8 +232,19 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>) 
   if (next.typeset !== current.typeset || next.headline !== current.headline || next.sub !== current.sub) next.composed = null;
   ctx.store.write(ctx.actor, `${swapping ? 'Filled' : 'Changed'} ${known.label.toLowerCase()} in ${version.data.label}`, (w) => {
     const held = w.list('version', project.workspaceId).find((v) => v.id === version.id)!.data.items;
-    w.update('version', version.id, { items: held.some((i) => i.frameId === place) ? held.map((i) => (i.frameId === place ? next : i)) : [...held, next] });
+    const was = w.list('version', project.workspaceId).find((v) => v.id === version.id)!.data.edit;
+    const trimmed = swapping && was.shots[place]?.from;
+    w.update('version', version.id, {
+      items: held.some((i) => i.frameId === place) ? held.map((i) => (i.frameId === place ? next : i)) : [...held, next],
+      ...(trimmed ? { edit: { ...was, shots: { ...was.shots, [place]: { ...was.shots[place], from: undefined } } } } : {}),
+    });
   });
+  // Words on screen in a shot are the draft's, wherever they are changed.
+  if (input.headline !== undefined && draft.data.showing === version.id && draft.data.video?.shots.some((s) => s.id === place)) {
+    ctx.store.write(ctx.actor, 'Changed the words on a shot', (w) => w.update('draft', draft.id, { video: { ...draft.data.video!, shots: draft.data.video!.shots.map((s) => (s.id === place ? { ...s, onScreen: next.headline } : s)) } }));
+  }
+  // The person filling the last empty shot gets a first cut without asking.
+  if (swapping && next.media && !isAgent(ctx) && place !== CUT && draft.data.video) autoJoin(ctx, version.id, false);
   // Words belong to the draft too, so the canvas and the finished slide never disagree.
   if ((input.headline !== undefined || input.sub !== undefined) && draft.data.showing === version.id && draft.data.frames.some((f) => f.id === place)) {
     ctx.store.write(ctx.actor, 'Changed the words on a slide', (w) => w.update('draft', draft.id, { frames: draft.data.frames.map((f) => (f.id === place ? { ...f, headline: next.headline, sub: next.sub } : f)) }));
@@ -234,12 +256,58 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>) 
   return { versionId: version.id, place, ...slotOf(after.data, place), stillEmpty: stillMissing(draft.data, after.data).map((p) => `${p.id} (${p.label})`) };
 }
 
+/** Joins a version's shots and puts the result in its finished-video place, keeping the cut before. */
+function startJoin(ctx: OpContext, versionId: string): Doc<'job'> {
+  const { version, project, draft } = versionFor(ctx, versionId);
+  if (isFinal(project, version.id)) throw new StoreError('conflict', `${version.data.label} is picked as final. Start a new version from it.`);
+  if (draft.data.video?.style === 'motion') throw new StoreError('invalid', 'A motion piece is drawn whole with motion_render; there is nothing to join.');
+  const held = slotOf(version.data, CUT);
+  if (isAgent(ctx) && held?.own && held.media) throw new StoreError('conflict', 'The finished video is their own file. Leave it, or ask them to take it out.');
+  if (drawing(ctx, version)) throw new StoreError('conflict', `A video is already being made for ${version.data.label}.`);
+  const actor = ctx.actor;
+  return ctx.making.join(actor, version.id, ({ media, mark }) => {
+    ctx.store.write(actor, `Joined ${version.data.label}`, (w) => {
+      const now = w.list('version', project.workspaceId).find((v) => v.id === version.id);
+      if (!now) return;
+      const current = slotOf(now.data, CUT) ?? empty(draft.data, CUT);
+      const next: Slot = { ...current, ...retired(current, media), media, composed: null, own: false, typeset: false, headline: '', sub: '', prompt: '', tool: '', note: '', refIds: [] };
+      w.update('version', version.id, {
+        items: now.data.items.some((i) => i.frameId === CUT) ? now.data.items.map((i) => (i.frameId === CUT ? next : i)) : [...now.data.items, next],
+        edit: { ...now.data.edit, joined: { media, from: mark } },
+      });
+    });
+  });
+}
+
+/**
+ * A video whose shots are all in gets its first cut without being asked, and with `again` one that is
+ * behind its shots is joined afresh. A computer that can't join leaves the shots as they are; asking
+ * by hand says why.
+ */
+function autoJoin(ctx: OpContext, versionId: string, again: boolean): Doc<'job'> | null {
+  const { version, project, draft } = versionFor(ctx, versionId);
+  const video = draft.data.video;
+  if (!video || video.style === 'motion' || version.data.making || isFinal(project, version.id) || drawing(ctx, version)) return null;
+  if (unfilledShots(draft.data, version.data).length) return null;
+  const state = cutState(draft.data, version.data);
+  if (state === 'current' || state === 'whole' || (state === 'behind' && !again)) return null;
+  try {
+    return startJoin(ctx, versionId);
+  } catch (error) {
+    if (!(error instanceof StoreError)) throw error;
+    return null;
+  }
+}
+
 /** What to tell an agent about a job it started or asked after. */
 function jobReply(job: Doc<'job'>) {
   const { status, progress, error, result, looks } = job.data;
-  if (status === 'running') return { jobId: job.id, status, progress, next: 'Still drawing. Call job_wait with this id.' };
+  if (status === 'running') return { jobId: job.id, status, progress, next: 'Still being made. Call job_wait with this id.' };
   if (status === 'failed') return { jobId: job.id, status, error };
   const { issues } = job.data;
+  if (job.data.kind === 'video') {
+    return { jobId: job.id, status, media: result, images: looks, ...(issues?.length ? { notes: issues } : {}), next: 'Each row of the pictures is a shot: its first, middle and last frame. Compare faces, clothes, products, labels, light and where things are across every cut, and check the words. Fix what drifts, then join again.' };
+  }
   return { jobId: job.id, status, media: result, images: looks, ...(issues?.length ? { fix: issues } : {}), next: `${issues?.length ? 'Fix what is listed and draw it again. ' : ''}The pictures are frames from the video. Check them; look closer with media_view if needed.` };
 }
 
@@ -247,7 +315,7 @@ export const versionOps: Op[] = [
   defineOp({
     name: 'media_make', title: 'Make pictures or video', personOnly: true,
     description: 'Has an agent make the media for a draft, as a new version, or fill places still empty in one.',
-    input: z.object({ draftId: id, instruction: z.string().max(600).default(''), from: id.optional(), versionId: id.optional(), places: z.array(id).max(60).optional(), ...choice }),
+    input: z.object({ draftId: id, instruction: z.string().max(600).default(''), from: id.optional(), versionId: id.optional(), places: z.array(id).max(60).optional(), moving: z.boolean().default(false).describe('Turn the stills in these shots into moving clips.'), ...choice }),
     run: (ctx, input) => {
       const { draft, project } = draftFor(ctx, input.draftId);
       const places = placesOf(draft.data);
@@ -268,12 +336,12 @@ export const versionOps: Op[] = [
         ? places.filter((p) => input.places!.includes(p.id))
         : filling ? stillMissing(draft.data, version.data) : placesToMake(draft.data);
       if (!targets.length) throw new StoreError('invalid', 'Nothing in this version is empty.');
-      const what = placeNames(targets, draft.data);
+      const what = input.moving ? (targets.length === 1 ? `${targets[0]!.label.toLowerCase()} moving` : 'the shots moving') : placeNames(targets, draft.data);
       const label = instruction ? `${version.data.label}: ${instruction}` : filling ? `Make ${what} for ${version.data.label}` : from ? `Make ${from.data.label} again` : `Make ${what} for draft ${draft.data.label}`;
       let sent: { threadId: string; messageId: string };
       try {
         sent = ctx.agents.send({
-          workspaceId: project.workspaceId, place: `project:${project.id}`, label, text: mediaTask(project, draft, version, targets, instruction),
+          workspaceId: project.workspaceId, place: `project:${project.id}`, label, text: mediaTask(project, draft, version, targets, instruction, input.moving),
           attachments: [], provider: input.provider, model: input.model, effort: input.effort,
         });
       } catch (error) {
@@ -323,7 +391,8 @@ export const versionOps: Op[] = [
         w.update('version', versionId, { ...said, making: false });
         w.update('project', project.id, {});
       });
-      return { versionId, stillEmpty: missing.map((p) => `${p.id} (${p.label})`) };
+      const joining = autoJoin(ctx, versionId, true);
+      return { versionId, stillEmpty: missing.map((p) => `${p.id} (${p.label})`), ...(joining ? { joining: joining.id, note: 'The studio is joining the shots into one video.' } : {}) };
     },
   }),
   defineOp({
@@ -389,6 +458,54 @@ export const versionOps: Op[] = [
     },
   }),
   defineOp({
+    name: 'video_edit', title: 'Change the edit',
+    description: 'Changes how a version’s shots are joined. For one shot (`shot.id`): `from` (seconds into its clip), `seconds` it runs, `framing` (fill, close, whole), `words` (where the on-screen words sit, or off), `push` (a still drifts in), `keepSound` (the clip’s own sound), `sound` (a voice line or effect that starts with it); `reset` goes back to the draft’s timing. For the whole piece: `voice` and `music` (sound files’ media ids, or null), `musicVolume` 0–1, `musicFrom` seconds. The words themselves are the shot’s onScreen in the draft. Then video_join.',
+    input: z.object({
+      versionId: id,
+      shot: cutShot.extend({ id, reset: z.boolean().optional() }).optional(),
+      voice: id.nullable().optional(), music: id.nullable().optional(),
+      musicVolume: z.number().min(0).max(1).optional(), musicFrom: z.number().min(0).max(3600).optional(),
+    }),
+    run: (ctx, input) => {
+      const { version, project, draft } = versionFor(ctx, input.versionId);
+      if (isFinal(project, version.id)) throw new StoreError('conflict', `${version.data.label} is picked as final. Start a new version from it (version_start with from) to change anything.`);
+      if (!draft.data.video || draft.data.video.style === 'motion') throw new StoreError('invalid', 'Only a video made of shots has an edit.');
+      if (input.shot && !draft.data.video.shots.some((s) => s.id === input.shot!.id)) throw new StoreError('invalid', `This draft has no shot "${input.shot.id}".`);
+      for (const sound of [input.voice, input.music, input.shot?.sound]) {
+        if (sound && !ctx.media.get(sound).mime.startsWith('audio/')) throw new StoreError('invalid', `${ctx.media.get(sound).name} is not a sound file.`);
+      }
+      const { versionId: _, shot, ...whole } = input;
+      return ctx.store.write(ctx.actor, `Changed the edit of ${version.data.label}`, (w) => {
+        const held = w.list('version', project.workspaceId).find((v) => v.id === version.id)!.data.edit;
+        const shots = { ...held.shots };
+        if (shot) {
+          const { id: shotId, reset, ...change } = shot;
+          shots[shotId] = videoEdit.shape.shots.unwrap().valueType.parse({ ...(reset ? {} : shots[shotId]), ...Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined)) });
+        }
+        const said = Object.fromEntries(Object.entries(whole).filter(([, v]) => v !== undefined));
+        return brief(w.update('version', version.id, { edit: { ...held, ...said, shots } }));
+      });
+    },
+  }),
+  defineOp({
+    name: 'video_join', title: 'Join the shots into one video',
+    description: 'Joins a version’s shots, in the draft’s order, into its finished video: trimmed and framed as video_edit says, with each shot’s on-screen words set over it and the voice, sounds and music mixed. Free, on this computer. Every shot needs something in it. Returns each shot’s first, middle and last frame to check; if it is still joining when this returns, call job_wait.',
+    input: z.object({ versionId: id }),
+    run: async (ctx, input) => {
+      const job = startJoin(ctx, input.versionId);
+      return isAgent(ctx) ? jobReply(await ctx.making.wait(job.id, 40_000)) : { jobId: job.id };
+    },
+  }),
+  defineOp({
+    name: 'clip_frames', title: 'Take frames from a video', agentOnly: true,
+    description: 'Gets pictures out of a video the studio holds, to check it frame by frame or to start a following shot. With `at` (seconds, "first" or "last", up to 6) each comes back full size, ready to use as a reference or a first frame. Without it, `count` frames spread over the whole video come back on sheets of 16, in order. A still picture comes back as it is.',
+    input: z.object({ media: id, at: z.array(z.union([z.number().min(0), z.enum(['first', 'last'])])).min(1).max(6).optional(), count: z.number().int().min(4).max(48).default(16) }),
+    run: async (ctx, input) => {
+      const taken = await ctx.making.frames(input.media, { at: input.at, count: input.count });
+      return { ...taken, images: taken.frames };
+    },
+  }),
+  defineOp({
     name: 'fonts_list', title: 'See which fonts are here', readOnly: true, agentOnly: true,
     description: 'The font families installed on this computer that graphic_render and motion_render can use. Pass `families` to ask about particular ones, for example the brand’s.',
     input: z.object({ families: z.array(z.string().min(1).max(80).regex(/^[^"\\;{}]+$/)).max(200).optional() }),
@@ -437,12 +554,12 @@ export const versionOps: Op[] = [
   }),
   defineOp({
     name: 'job_wait', title: 'Wait for something being made', readOnly: true, agentOnly: true,
-    description: 'Waits up to 40 seconds for a video being drawn and says how it stands.',
+    description: 'Waits up to 40 seconds for a video being drawn or joined and says how it stands.',
     input: z.object({ id }),
     run: async (ctx, input) => jobReply(await ctx.making.wait(input.id, 40_000)),
   }),
   defineOp({
-    name: 'job_stop', title: 'Stop something being made', description: 'Stops a video being drawn.',
+    name: 'job_stop', title: 'Stop something being made', description: 'Stops a video being drawn or joined.',
     input: z.object({ id }),
     run: (ctx, input) => (ctx.making.stop(input.id), { stopping: input.id }),
   }),

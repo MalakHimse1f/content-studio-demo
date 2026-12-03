@@ -8,8 +8,11 @@ import { useChoice, useThread } from '../lib/ask.ts';
 import { go } from '../lib/route.ts';
 import { useStudio } from '../lib/store.ts';
 import { Canvas } from './Canvas.tsx';
-import { usePiece } from './piece.ts';
+import { editedDraft } from './edit.ts';
+import { EditView } from './EditView.tsx';
+import { usePiece, useView } from './piece.ts';
 import { buildBoard } from './send.ts';
+import { useVersions } from './versions.ts';
 
 /** Pieces already being asked for, so opening one twice doesn't ask twice. */
 const asked = new Set<string>();
@@ -22,6 +25,9 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
   const activity = useStudio((s) => (thread ? s.activity.get(thread.id) : undefined));
   const agent = useStudio((s) => s.providers.find((p) => p.id === (thread?.data.provider ?? choice.provider))?.label ?? 'The agent');
   const { project, idea, board, drafts } = piece;
+  const versions = useVersions(workspace.id, projectId);
+  const edited = editedDraft(useView(projectId).ws, drafts);
+  const version = versions.find((v) => v.id === edited?.data.showing);
   const nothing = board.length === 0 && drafts.length === 0;
   const starting = useRef(false);
 
@@ -43,7 +49,9 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
   }
   return (
     <div className="studio-page">
-      <Canvas key={project.id} workspace={workspace} piece={{ ...piece, project }} />
+      {edited && version
+        ? <EditView key={version.id} workspace={workspace} project={project} drafts={drafts} versions={versions} draft={edited} version={version} />
+        : <Canvas key={project.id} workspace={workspace} piece={{ ...piece, project }} />}
       {nothing && (
         <div className="studio-empty" role="status">
           <h2>{activity ? 'Putting the board together' : project.data.title}</h2>

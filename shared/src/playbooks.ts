@@ -87,7 +87,9 @@ export const BUILTIN: Builtin[] = [
 - Plan voice and room sound for the whole piece, not per clip. One voice, one room tone under every cut.
 
 ## Assembly
+- In the studio, put each shot's still or clip in its place, set trim, framing, music and voice with video_edit, and join with video_join. The studio sets the on-screen words, so keep them out of the pictures.
 - Match colour and exposure across clips, trim the first and last frames where motion starts or stalls, and watch it through once with sound.
+- A video joined from stills is a timing draft. Say so, and don't pass it off as footage.
 
 ## Continuity review
 - After each shot, compare faces, hair, clothes, props, label, light and screen direction with the shots before it.

@@ -3,11 +3,12 @@
 import { useRef, useState, type CSSProperties, type DragEvent } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
-import { behindWords, slotOf } from '@studio/shared/media';
+import { behindWords, cutState, slotOf, unfilledShots } from '@studio/shared/media';
 import { useChoice } from '../lib/ask.ts';
 import { op, upload } from '../lib/api.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
+import { hasEdit, join } from './edit.ts';
 import { copy, makeMedia, type State } from './versions.ts';
 
 /** A file as it arrives on screen: out of a blur, in its turn. */
@@ -66,6 +67,8 @@ export function PlaceArt({ draft, version, state, place, turn = 0, settled = fal
   const file = useRef<HTMLInputElement>(null);
   const picker = <input ref={file} type="file" accept={place === 'cut' ? 'video/*' : draft.data.video ? 'image/*,video/*' : 'image/*'} hidden onChange={(e) => { void put(e.target.files?.[0]); e.target.value = ''; }} />;
   const running = drawing?.data.status === 'running';
+  const joining = drawing?.data.kind === 'video';
+  const joinable = place === 'cut' && hasEdit(draft);
 
   if (item?.media) {
     const behind = !settled && behindWords(draft.data, version!.data).some((b) => b.frameId === place);
@@ -73,7 +76,8 @@ export function PlaceArt({ draft, version, state, place, turn = 0, settled = fal
     return (
       <div className="art" {...(settled ? {} : drop)}>
         <Arriving key={item.media} media={item.media} turn={turn} />
-        {running && <span className="art-note">Drawing again · {Math.round((drawing.data.progress ?? 0) * 100)}%</span>}
+        {running && <span className="art-note">{joining ? 'Joining again' : 'Drawing again'} · {Math.round((drawing.data.progress ?? 0) * 100)}%</span>}
+        {joinable && !settled && !running && cutState(draft.data, version!.data) === 'behind' && <button type="button" className="art-note art-behind" onClick={() => void join(version!)}>Shots changed · Join again</button>}
         {behind && state !== 'making' && <button type="button" className="art-note art-behind" disabled={!choice.provider} onClick={redraw}>Words changed · Make it again</button>}
         {!settled && (
           <span className="art-act">
@@ -93,7 +97,7 @@ export function PlaceArt({ draft, version, state, place, turn = 0, settled = fal
     return (
       <div className="art" aria-busy="true">
         <div className="med" />
-        <span className="art-note">{running ? `Drawing · ${Math.round((drawing.data.progress ?? 0) * 100)}%` : 'On its way'}</span>
+        <span className="art-note">{running ? `${joining ? 'Joining' : 'Drawing'} · ${Math.round((drawing.data.progress ?? 0) * 100)}%` : 'On its way'}</span>
       </div>
     );
   }
@@ -105,7 +109,10 @@ export function PlaceArt({ draft, version, state, place, turn = 0, settled = fal
         <div className="vac">
           {drawing?.data.status === 'failed' && <p role="alert">{drawing.data.error}</p>}
           {item?.prompt && !item.media && <button type="button" className="btn sm" onClick={() => void copy(item.prompt, 'Copied the prompt')}>Copy the prompt</button>}
-          {!(place === 'cut' && draft.data.video?.style !== 'motion') && <button type="button" className="btn sm" disabled={!choice.provider} onClick={() => void makeMedia(draft, choice, { versionId: version.id, places: [place] })}>Make it</button>}
+          {!joinable && <button type="button" className="btn sm" disabled={!choice.provider} onClick={() => void makeMedia(draft, choice, { versionId: version.id, places: [place] })}>Make it</button>}
+          {joinable && (unfilledShots(draft.data, version.data).length
+            ? <p>Joined once every shot is filled.</p>
+            : <button type="button" className="btn sm" onClick={() => void join(version)}>Join the shots</button>)}
           <button type="button" className="btn sm" onClick={() => file.current?.click()}>{sending ? 'Adding…' : 'Use my file'}</button>
           {picker}
         </div>

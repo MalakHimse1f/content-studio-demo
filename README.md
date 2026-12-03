@@ -49,7 +49,12 @@ final**.
   free. Brand font files can be added and used.
 - Photographs come from your agent's own image tool (Codex, Antigravity) on your subscription (not
   yet tried end to end). Anything that costs credits shows you the price first.
-- Not yet: joining generated clips into one video.
+- A video made of shots gets an **Edit** step: the shots in order on a time line, with their words,
+  voice and music. Trim, reframe, reword or swap a shot there, or say what should change. Joining makes
+  one video file on your computer, free (ffmpeg). It is joined by itself the first time every shot is
+  filled; after a change you join it again, and earlier cuts are kept.
+- A video joined from still pictures is a timing draft, and the studio says so before you pick it.
+  Unfilled [blanks] in anything that would be posted are pointed out too.
 
 Drawing uses Chrome or Edge, with no way out to the network, and ffmpeg for video.
 

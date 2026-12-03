@@ -280,7 +280,7 @@ export const coreOps: Op[] = [
   }),
   defineOp({
     name: 'media_view', title: 'Look at pictures', readOnly: true, agentOnly: true,
-    description: 'Returns the pictures themselves so you can see them. Up to 6 at once.',
+    description: 'Returns the pictures themselves so you can see them. Up to 6 at once. A video shows only its first frame: use clip_frames to look through it.',
     input: z.object({ ids: z.array(id).min(1).max(6) }),
     run: (ctx, input) => ({ images: input.ids, files: input.ids.map((m) => ctx.media.get(m)) }),
   }),

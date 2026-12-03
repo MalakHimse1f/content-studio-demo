@@ -7,6 +7,7 @@ import { useChoice, useTask } from '../lib/ask.ts';
 import { go } from '../lib/route.ts';
 import { useStudio } from '../lib/store.ts';
 import { IC, Icon } from '../ui/icons.tsx';
+import { editedDraft, editOf, hasEdit } from './edit.ts';
 import { goTo, usePiece, useView, wanted } from './piece.ts';
 import { makeDrafts, sendBoard } from './send.ts';
 import { makeMedia, makingWords, pickFinal, preview, useDrawing, useVersions } from './versions.ts';
@@ -36,7 +37,8 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
   const final = versions.find((v) => v.id === project.data.finalVersionId);
   const stage = final ? 3 : versions.length ? 2 : drafts.length ? 1 : 0;
   const here = view.ws || drafts[0]?.id || 'board';
-  const spot = drafts.find((d) => d.id === here);
+  const edited = editedDraft(here, drafts);
+  const spot = edited ?? drafts.find((d) => d.id === here);
   const jump = (ws: string) => { setMenu(''); goTo(projectId, ws); };
   const ready = Boolean(choice.provider) && !busy;
   // The next step is about the draft being looked at, or the first one.
@@ -52,10 +54,13 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
   const make = () => {
     if (!target) return;
     setMenu('');
-    void makeMedia(target, choice, { instruction: wanting.trim(), ...(shown ? { from: shown.id } : {}) });
+    // A video made of shots opens in its edit, where they land.
+    void makeMedia(target, choice, { instruction: wanting.trim(), ...(shown ? { from: shown.id } : {}) }).then((made) => made && hasEdit(target) && goTo(projectId, editOf(target.id)));
     setWanting('');
   };
   const seeMedia = () => { const draft = drafts.find((d) => d.data.showing === (final?.id ?? versions.at(-1)?.id)) ?? target; if (draft) jump(draft.id); };
+  const editable = drafts.filter((d) => hasEdit(d) && versions.some((v) => v.id === d.data.showing));
+  const cutting = editable.find((d) => d.id === target?.id) ?? editable[0];
   const another = () => { setMenu(''); wanted.add(projectId); void makeDrafts(workspace.id, projectId, choice, 1, instruction.trim()); setInstruction(''); };
   return (
     <div className="studio-head" ref={root}>
@@ -64,14 +69,15 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
         <div className="stg" aria-label="Stage">
           <button type="button" className={stage > 0 ? 'done' : 'on'} onClick={() => jump('board')}><span className="n">{stage > 0 ? <Icon svg={IC.ok} /> : 1}</span><span className="t">Board</span></button>
           <button type="button" className={stage > 1 ? 'done' : stage === 1 ? 'on' : ''} disabled={!drafts.length} onClick={() => jump(drafts[0]!.id)}><span className="n">{stage > 1 ? <Icon svg={IC.ok} /> : 2}</span><span className="t">Drafts</span></button>
-          <button type="button" className={stage > 2 ? 'done' : stage === 2 ? 'on' : ''} disabled={!versions.length} title={versions.length ? 'The versions made so far' : 'Make pictures from a draft first'} onClick={seeMedia}><span className="n">{stage > 2 ? <Icon svg={IC.ok} /> : 3}</span><span className="t">Media</span></button>
+          <button type="button" className={stage > 2 ? 'done' : stage === 2 ? 'on' : ''} disabled={!versions.length} title={cutting ? 'Shots, time line and sound' : versions.length ? 'The versions made so far' : 'Make pictures from a draft first'} onClick={cutting ? () => jump(editOf(cutting.id)) : seeMedia}><span className="n">{stage > 2 ? <Icon svg={IC.ok} /> : 3}</span><span className="t">{drafts.some(hasEdit) ? 'Edit' : 'Media'}</span></button>
         </div>
         {drafts.length > 0 && (
           <div className="wsw">
-            <button type="button" className="btn sm" onClick={() => setMenu(menu === 'where' ? '' : 'where')} aria-expanded={menu === 'where'}><span>{spot ? `Draft ${spot.data.label}` : 'Board'}</span><Icon svg={IC.chev} /></button>
+            <button type="button" className="btn sm" onClick={() => setMenu(menu === 'where' ? '' : 'where')} aria-expanded={menu === 'where'}><span>{edited ? `Edit ${edited.data.label}` : spot ? `Draft ${spot.data.label}` : 'Board'}</span><Icon svg={IC.chev} /></button>
             <div className={`wsm${menu === 'where' ? ' on' : ''}`}>
               <button type="button" className={here === 'board' ? 'on' : ''} onClick={() => jump('board')}><i /><span>Board</span><small>ideas and inputs</small></button>
               {drafts.map((d) => <button type="button" key={d.id} className={here === d.id ? 'on' : ''} onClick={() => jump(d.id)}><i /><span>Draft {d.data.label}</span><small>{d.data.note.slice(0, 30)}</small></button>)}
+              {editable.map((d) => <button type="button" key={`e${d.id}`} className={edited?.id === d.id ? 'on' : ''} onClick={() => jump(editOf(d.id))}><i /><span>Edit {d.data.label}</span><small>shots, time line, sound</small></button>)}
               <button type="button" className="narrow-only" disabled={!ready} onClick={another}><i /><span>New draft</span><small>another take</small></button>
             </div>
           </div>

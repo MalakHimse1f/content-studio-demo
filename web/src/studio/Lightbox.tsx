@@ -1,17 +1,19 @@
 // A version as the post it will be, on its platform, under its account's name. Picking the final one
 // happens here.
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type SyntheticEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
-import { aspectOf, behindWords, CUT, drawnForPhoto, PIXELS, placesOf, slotOf, stillMissing } from '@studio/shared/media';
+import { aspectOf, behindWords, CUT, cutState, drawnForPhoto, PIXELS, placesOf, postedGaps, slotOf, stillMissing, stillShots, stillWords } from '@studio/shared/media';
 import { useChoice } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
 import { useStudio } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
+import { editOf, hasEdit, join, useJoin, useRunning } from './edit.ts';
 import { goTo } from './piece.ts';
+import { arrived, lengthOf, Preview, useShotTimes } from './Preview.tsx';
 import { copy, download, makeMedia, pickFinal, preview, shownFiles, showVersion, stateOf, stateWords, useDrawing, usePreview, useWaiting } from './versions.ts';
 
 type Project = Doc<'project'>;
@@ -30,9 +32,6 @@ export function Lightbox(props: Props) {
 
 const words = (caption: string, hashtags: string[]) => [caption, hashtags.map((h) => (h.startsWith('#') ? h : `#${h}`)).join(' ')].filter(Boolean).join('\n\n');
 
-/** The prototype keeps a video unseen until it has a frame to show. */
-const arrived = (e: SyntheticEvent<HTMLVideoElement>) => e.currentTarget.classList.add('on');
-
 /** A picture as posted: the lettered one, or the plain one with its words laid over it. */
 function Page({ version, draft, place, index }: { version: Version; draft: Draft; place: string; index: number }) {
   const item = slotOf(version.data, place);
@@ -44,53 +43,22 @@ function Page({ version, draft, place, index }: { version: Version; draft: Draft
   return <><img src={`/media/${item.media}`} alt={frame?.picture ?? ''} /><div className="ov bot"><div className={`ov-t${index ? ' sm' : ''}`}>{item.headline}</div>{item.sub && <div className="ov-s">{item.sub}</div>}</div></>;
 }
 
-/** A video as it plays: the finished file, or its shots one after another for as long as each runs. */
+/** A video as it plays: the finished file, or before there is one, its shots as the edit has them. */
 function Player({ version, draft, onTime }: { version: Version; draft: Draft; onTime: (t: number, place: string) => void }) {
-  const video = draft.data.video!;
-  const cut = slotOf(version.data, CUT)?.media;
-  const [shot, setShot] = useState(0);
+  const cut = slotOf(version.data, CUT)?.media ?? null;
+  const times = useShotTimes(draft, version);
+  const filmed = useStudio((s) => (cut ? s.media.get(cut)?.durationSec : null));
+  const length = filmed ?? lengthOf(times);
   const [playing, setPlaying] = useState(true);
   const [clock, setClock] = useState(0);
-  const film = useRef<HTMLVideoElement>(null);
-  const current = video.shots[shot] ?? video.shots[0]!;
-  const item = slotOf(version.data, current.id);
-  const mime = useStudio((s) => (item?.media ? s.media.get(item.media)?.mime : undefined));
-  const length = cut ? video.durationSec : video.shots.reduce((n, s) => n + (s.to - s.from), 0);
-
-  useEffect(() => { setShot(0); setClock(0); setPlaying(true); }, [version.id]);
-  useEffect(() => {
-    const el = film.current;
-    if (!el) return;
-    if (playing) void el.play().catch(() => setPlaying(false));
-    else el.pause();
-  }, [playing, cut, shot]);
-  // Without a finished file, the shots keep their own time.
-  useEffect(() => {
-    if (cut || !playing) return;
-    let last = performance.now();
-    const tick = setInterval(() => {
-      const now = performance.now();
-      setClock((c) => (c + (now - last) / 1000) % Math.max(length, 0.1));
-      last = now;
-    }, 100);
-    return () => clearInterval(tick);
-  }, [cut, playing, length]);
-  useEffect(() => {
-    if (cut) return;
-    let end = 0;
-    const at = video.shots.findIndex((s) => clock < (end += s.to - s.from));
-    if (at >= 0 && at !== shot) setShot(at);
-  }, [clock, cut]);
-  useEffect(() => onTime(Math.round(clock * 10) / 10, cut ? CUT : current.id), [Math.round(clock * 2), shot, cut]);
+  useEffect(() => { setClock(0); setPlaying(true); }, [version.id]);
+  useRunning(playing, length, setClock);
+  const shot = times.find((s) => clock < s.start + s.length) ?? times.at(-1);
+  useEffect(() => onTime(Math.round(clock * 10) / 10, cut ? CUT : shot?.id ?? CUT), [Math.round(clock * 2), shot?.id, cut]);
 
   return (
     <button type="button" className="lb-play" onClick={() => setPlaying((p) => !p)} aria-label={playing ? 'Pause' : 'Play'}>
-      {cut
-        ? <video ref={film} key={cut} src={`/media/${cut}`} playsInline loop onLoadedData={arrived} onTimeUpdate={(e) => setClock(e.currentTarget.currentTime)} />
-        : item?.media
-          ? mime?.startsWith('video/') ? <video ref={film} key={item.media} src={`/media/${item.media}`} playsInline muted loop onLoadedData={arrived} /> : <img key={item.media} src={`/media/${item.media}`} alt={current.sees} />
-          : <span className="lb-none"><span>{current.part}</span><small>{current.sees}</small></span>}
-      {!cut && current.onScreen && <span className="lb-os">{current.onScreen}</span>}
+      <Preview draft={draft} version={version} t={clock} playing={playing} film={cut} />
       {!playing && <span className="lb-pause"><Icon svg={IC.play} /></span>}
       <i className="lb-bar" style={{ width: `${Math.min(100, (clock / Math.max(length, 0.1)) * 100)}%` }} />
     </button>
@@ -112,7 +80,7 @@ function Post({ workspace, project, draft, version, slide, setSlide, onTime }: {
       <div className={tall ? 'ttm' : 'lim wide'}>
         {!tall && <div className="ih3">{face}<div><b>{name}</b><small>{account?.data.role ?? PLATFORM_LABEL[project.data.platform]}</small></div></div>}
         <div className="lbv" style={tall ? undefined : { aspectRatio: `${shape.w} / ${shape.h}` }}><Player version={version} draft={draft} onTime={onTime} /></div>
-        {tall ? <div className="ttc"><b>{handle}</b>{text}</div> : <div className="lt2">{text}</div>}
+        {tall ? <div className="ttc"><b>{handle}</b><span>{text}</span></div> : <div className="lt2">{text}</div>}
       </div>
     );
   }
@@ -214,9 +182,21 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
 
   const missing = stillMissing(draft.data, version.data);
   const files = shownFiles(version, draft);
+  const cut = hasEdit(draft) ? cutState(draft.data, version.data) : 'whole';
+  const stale = state !== 'final' && cut === 'behind';
+  // A video made of shots is posted as one file.
+  const unjoined = hasEdit(draft) && state !== 'final' && cut === 'none' && !missing.length;
+  const stills = state === 'final' ? [] : stillShots(draft.data, version.data, (m) => media.get(m)?.mime);
+  const joining = useJoin(version);
   const behind = state === 'final' ? [] : behindWords(draft.data, version.data);
   const drawn = drawnForPhoto(draft.data, version.data);
+  const blanks = state === 'final' ? [] : postedGaps(draft.data, version.data).all;
   const numbered = (of: Array<{ number: number }>) => (of.length === 1 ? `Slide ${of[0]!.number}` : of.length === slides ? 'Every slide' : `Slides ${of.map((s) => s.number).join(', ')}`);
+  /** What is worth a second press before this is made the final. */
+  const doubt = stale ? { why: 'The video is missing your latest changes.', pick: 'as it was joined' }
+    : blanks.length ? { why: `${blanks.length === 1 ? 'A blank is' : `${blanks.length} blanks are`} still unfilled.`, pick: `with the ${blanks.length === 1 ? 'blank' : 'blanks'}` }
+    : behind.length ? { why: `${numbered(behind)} still ${behind.length === 1 ? 'shows' : 'show'} the old words.`, pick: 'with the old words' }
+    : null;
   /** A new version with just these places made again. */
   const remake = (of: Array<{ frameId: string }>, instruction: string) => { void makeMedia(draft, choice, { from: version.id, places: of.map((s) => s.frameId), instruction }); close(); };
   const pictures = draft.data.video ? [] : placesOf(draft.data).filter((p) => p.kind === 'picture');
@@ -227,7 +207,7 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
   const tools = [...new Set([...items.map((i) => (i.own ? 'Your own files' : i.tool)), ...version.data.madeWith].filter(Boolean))];
   const text = words(version.data.caption, version.data.hashtags);
   const name = `${project.data.title.slice(0, 60).replace(/[^\w -]+/g, '')} ${version.data.label}`.trim();
-  const edit = () => { void showVersion(version); goTo(project.id, draft.id); close(); };
+  const edit = () => { void showVersion(version); goTo(project.id, hasEdit(draft) ? editOf(draft.id) : draft.id); close(); };
   const say = (e: FormEvent) => {
     e.preventDefault();
     if (!remark.trim()) return;
@@ -281,6 +261,21 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
             <button type="button" className="btn sm" disabled={!choice.provider || state === 'making'} onClick={() => remake(behind, 'The words changed. Make these again with the draft’s words and change nothing else.')}>Make {behind.length === 1 ? `slide ${behind[0]!.number}` : 'them'} again</button>
           </div>
         )}
+        {stale && (
+          <div className="lb-warn" role="note"><b>Changed since it was joined</b>This video doesn’t have your latest changes.
+            <button type="button" className="btn sm" disabled={state === 'making'} onClick={() => void join(version)}>{joining.running !== null ? `Joining · ${joining.running}%` : 'Join again'}</button>
+          </div>
+        )}
+        {blanks.length > 0 && (
+          <div className="lb-warn" role="note"><b>Blanks still in it</b>{blanks.slice(0, 4).join(', ')}{blanks.length > 4 ? ` and ${blanks.length - 4} more` : ''}
+            <button type="button" className="btn sm" onClick={edit}>Fill them in</button>
+          </div>
+        )}
+        {stills.length > 0 && (
+          <div className="lb-warn" role="note"><b>Still pictures, not footage</b>{stillWords(stills, draft.data.video!.shots.length)}
+            <button type="button" className="btn sm" disabled={!choice.provider || state === 'making'} onClick={() => { void makeMedia(draft, choice, { versionId: version.id, places: stills.map((s) => s.id), moving: true }); edit(); }}>Make {stills.length === 1 ? 'it' : 'them'} move</button>
+          </div>
+        )}
         {drawn.length > 0 && state !== 'final' && (
           <div className="lb-warn" role="note"><b>Drawn, not photographed</b>{numbered(drawn)} {drawn.length === 1 ? 'was' : 'were'} planned as {drawn.length === 1 ? 'a photograph' : 'photographs'}. Check the words don’t say otherwise.
             <button type="button" className="btn sm" disabled={!choice.provider || state === 'making'} onClick={() => remake(drawn, 'Make these as photographs, as their picture notes describe.')}>Make {drawn.length === 1 ? 'it' : 'them'} as {drawn.length === 1 ? 'a photograph' : 'photographs'}</button>
@@ -299,15 +294,17 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
           {state === 'final' ? (
             <div className="fin"><Icon svg={IC.okb} /><span><b>This is the final.</b> The piece is done. Download it and copy the caption to post it.</span></div>
           ) : (
-            <p role={anyway ? 'alert' : undefined}>{missing.length ? 'It can be picked once nothing is empty.' : anyway && behind.length ? `${numbered(behind)} still ${behind.length === 1 ? 'shows' : 'show'} the old words. Press again to pick it anyway.` : 'Picking it finishes the piece.'}</p>
+            <p role={anyway ? 'alert' : undefined}>{missing.length ? 'It can be picked once nothing is empty.' : unjoined ? (joining.error || 'Join the shots into one video, then pick it.') : anyway && doubt ? `${doubt.why} Press again to pick it anyway.` : 'Picking it finishes the piece.'}</p>
           )}
           <div className="in-act">
             {state === 'final'
               ? <button type="button" className="btn wide" onClick={() => void pickFinal(project, { versionId: null })}>Reopen the piece</button>
-              : <button type="button" className="btn pri wide" disabled={missing.length > 0 || state === 'making'} onClick={() => (behind.length && !anyway ? setAnyway(true) : void pickFinal(project, { versionId: version.id }))}>{anyway && behind.length ? `Pick ${version.data.label} with the old words` : `Pick ${version.data.label} as final`}</button>}
+              : unjoined
+              ? <button type="button" className="btn pri wide" disabled={state === 'making'} onClick={() => void join(version)}>{joining.running !== null ? `Joining · ${joining.running}%` : 'Join the video'}</button>
+              : <button type="button" className="btn pri wide" disabled={missing.length > 0 || state === 'making'} onClick={() => (doubt && !anyway ? setAnyway(true) : void pickFinal(project, { versionId: version.id }))}>{anyway && doubt ? `Pick ${version.data.label} ${doubt.pick}` : `Pick ${version.data.label} as final`}</button>}
             {files.length > 0 && <button type="button" className="btn wide" onClick={() => download(files, name, (id) => media.get(id)?.mime ?? '')}><Icon svg={IC.dl} />{files.length > 1 ? `Download ${files.length} files` : 'Download'}</button>}
             {text && <button type="button" className="btn wide" onClick={() => void copy(text, 'Copied the caption')}><Icon svg={IC.copy} />Copy caption</button>}
-            <button type="button" className="btn wide" onClick={edit}>Edit on canvas</button>
+            <button type="button" className="btn wide" onClick={edit}>{hasEdit(draft) ? 'Open the edit' : 'Edit on canvas'}</button>
           </div>
           {state !== 'final' && (leaving
             ? <p className="part-ask"><button type="button" className="btn sm" onClick={() => void op('version_remove', { id: version.id }, workspace.id).then(close).catch(failed)}>Remove {version.data.label}</button><button type="button" className="lk" onClick={() => setLeaving(false)}>Keep it</button></p>

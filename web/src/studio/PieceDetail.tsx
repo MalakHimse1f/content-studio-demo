@@ -7,10 +7,13 @@ import { op } from '../lib/api.ts';
 import { compact } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
 import { useStudio } from '../lib/store.ts';
+import { gapsIn } from '@studio/shared/media';
 import { figures } from '../idea/figures.ts';
 import { nameOf, Thumb } from '../research/Thumb.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
-import { goTo, usePiece } from './piece.ts';
+import { EditDetail } from './EditDetail.tsx';
+import { editedDraft, editOf } from './edit.ts';
+import { goTo, usePiece, useView } from './piece.ts';
 import { preview, showVersion, stateOf, stateWords, useDrawing, useVersions, useWaiting } from './versions.ts';
 
 /** The [bracketed gaps] left in the drafts, with the drafts each one is in. */
@@ -19,7 +22,7 @@ function gaps(drafts: Doc<'draft'>[]) {
   for (const draft of drafts) {
     const d = draft.data;
     const words = [d.caption, d.body, ...d.frames.flatMap((f) => [f.headline, f.sub, f.picture]), ...(d.video?.shots.flatMap((s) => [s.sees, s.voice, s.onScreen]) ?? []), ...Object.values(d.video?.continuity ?? {})];
-    for (const gap of new Set(words.join('\n').match(/\[[^\][\n]{2,60}\]/g) ?? [])) found.set(gap, [...(found.get(gap) ?? []), draft]);
+    for (const gap of gapsIn(...words)) found.set(gap, [...(found.get(gap) ?? []), draft]);
   }
   return [...found];
 }
@@ -36,8 +39,28 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
   const waiting = useWaiting(project.workspaceId!);
   const drawing = useDrawing(project.workspaceId!);
   const latest = versions.find((v) => v.id === project.data.finalVersionId) ?? versions.at(-1);
+  const edited = editedDraft(useView(project.id).ws, drafts);
+  const cutting = versions.find((v) => v.id === edited?.data.showing);
   const remove = (draft: Doc<'draft'>) => op('draft_remove', { id: draft.id }, draft.workspaceId)
     .then(() => { setLeaving(''); goTo(project.id, 'board'); toast(`Removed draft ${draft.data.label}`); }).catch(failed);
+  if (edited && cutting) {
+    const mine = versions.filter((v) => v.data.draftId === edited.id);
+    return (
+      <div className="idea-d">
+        <EditDetail project={project} draft={edited} version={cutting} />
+        {mine.length > 1 && (
+          <section className="in-sec">
+            <h4>Versions<span>{mine.length}</span></h4>
+            <ul className="parts">
+              {[...mine].reverse().map((v) => (
+                <li key={v.id}><button type="button" aria-current={v.id === cutting.id} onClick={() => { void showVersion(v); goTo(project.id, editOf(edited.id)); }}><b>{v.data.label}{v.id === cutting.id ? ' · on screen' : ''}</b><small>{stateWords(stateOf(v, edited, project, waiting.has(v.id), drawing.has(v.id)), v, edited)}</small></button></li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="idea-d">
       {versions.length > 0 && (

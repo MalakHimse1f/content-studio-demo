@@ -148,6 +148,7 @@ test('drafts are checked against the kind of piece, labelled in turn, and keep t
   await turn(ws, project, async (use) => {
     assert.match((await use('draft_save', { projectId: project, draft: { frames: frames.slice(0, 1) } })).text, /each slide/);
     assert.match((await use('draft_save', { projectId: project, draft: { frames: [{ ...frames[0], refIds: ['lib_nope'] }, frames[1]] } })).text, /not a sheet/);
+    assert.match((await use('draft_save', { projectId: project, draft: { frames: [{ ...frames[0], headline: 'Mend it (white text, dark outline)' }, frames[1]] } })).text, /would be lettered too/);
     const a = (await use('draft_save', { projectId: project, draft: { note: 'Damage first', caption: 'It can be mended.', frames } })).result;
     const b = (await use('draft_save', { projectId: project, draft: { note: 'Result first', frames } })).result;
     assert.deepEqual([a.label, b.label], ['A', 'B']);

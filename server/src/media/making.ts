@@ -4,11 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import type { Doc } from '@studio/shared/domain';
-import { aspectOf, PIXELS, slideBase, slideHtml } from '@studio/shared/media';
+import { aspectOf, cutMark, cutSettings, PIXELS, screenWords, slideBase, slideHtml, slotOf, unfilledShots, wordsHtml } from '@studio/shared/media';
 import type { Actor } from '@studio/shared/protocol';
 import type { Config } from '../config.ts';
 import { now, StoreError, type Store } from '../store/store.ts';
 import { redact } from '../util/redact.js';
+import { continuitySheets, grab, joinShots, probeClip, sheetOf, type JoinShot } from './join.ts';
 import type { Media } from './media.ts';
 import { ChromeRenderer, type Renderer, type Size } from './render.ts';
 
@@ -24,6 +25,8 @@ export type MotionAsk = Size & {
 };
 
 type Running = { abort: AbortController; done: Promise<void> };
+
+const fileName = (words: string, otherwise: string) => words.replace(/[^\w -]+/g, '').trim() || otherwise;
 
 export class Making {
   #config: Config;
@@ -111,42 +114,143 @@ export class Making {
     void work.finally(() => this.#settling.delete(work));
   }
 
-  /** Starts a video drawn from code. One is drawn at a time. */
+  /** Starts a video drawn from code. */
   motion(actor: Actor, workspaceId: string, asked: MotionAsk): Doc<'job'> {
     const { width, height, seconds, fps } = asked;
     if (width % 2 || height % 2) throw new StoreError('invalid', 'Give an even width and height.');
     const html = this.inline(asked.html);
     const audio = asked.audio ? this.#media.file(asked.audio) : null;
     if (asked.audio && !this.#media.get(asked.audio).mime.startsWith('audio/')) throw new StoreError('invalid', 'The sound has to be a sound file.');
-    const job = this.#store.write(actor, `Started drawing “${asked.label}”`, (w) => w.create('job', {
-      projectId: asked.projectId, kind: 'render', label: asked.label, targets: asked.targets, status: 'running', progress: 0, startedAt: now(),
-    }, { workspaceId }));
+    return this.#job(actor, workspaceId, { kind: 'render', projectId: asked.projectId, label: asked.label, targets: asked.targets }, 'Drawing was stopped.', async ({ dir, signal, progress }) => {
+      const out = path.join(dir, 'video.mp4');
+      // One line for each kind of trouble, from the first moment it shows.
+      const issues = new Map<string, string>();
+      const looked = await this.renderer.motion(html, {
+        width, height, seconds, fps, audio, out, signal, look: asked.look, onProgress: progress,
+        onIssues: (found) => { for (const line of found) if (!issues.has(line.slice(0, 20))) issues.set(line.slice(0, 20), line); },
+      });
+      signal.throwIfAborted();
+      const result = (await this.#media.addFile(out, `${fileName(asked.label, 'motion')}.mp4`)).id;
+      const looks: string[] = [];
+      for (const [i, picture] of looked.entries()) looks.push((await this.#media.add(picture, `look-${i + 1}.jpg`)).id);
+      await asked.then?.(result);
+      return { result, looks, issues: [...issues.values()].slice(0, 8) };
+    });
+  }
+
+  /**
+   * Starts joining a version's shots into its finished video, as they stand right now. What changes
+   * while it runs shows afterwards as changed since the join.
+   */
+  join(actor: Actor, versionId: string, then: (joined: { media: string; mark: string }) => void): Doc<'job'> {
+    const version = this.#store.get('version', versionId);
+    const draft = this.#store.get('draft', version.data.draftId ?? '');
+    const project = this.#store.get('project', version.data.projectId);
+    const video = draft.data.video;
+    if (!video) throw new StoreError('invalid', 'Only a video has shots to join.');
+    const empty = unfilledShots(draft.data, version.data);
+    if (empty.length) throw new StoreError('invalid', `${empty.length === 1 ? `Shot ${empty[0]!.number} is` : `Shots ${empty.map((e) => e.number).join(', ')} are`} still empty. Fill every shot, then join them.`);
+    const size = PIXELS[video.aspect];
+    const file = (id: string | null, kind: 'audio' | null = null) => {
+      if (!id) return null;
+      if (kind && !this.#media.get(id).mime.startsWith(`${kind}/`)) throw new StoreError('invalid', `${this.#media.get(id).name} is not a sound file.`);
+      return this.#media.file(id);
+    };
+    const shots = video.shots.map((shot, i) => {
+      const item = slotOf(version.data, shot.id)!;
+      const set = cutSettings(draft.data, version.data, shot.id);
+      const info = this.#media.get(item.media!);
+      return {
+        number: i + 1, file: this.#media.file(info.id), still: info.mime.startsWith('image/'),
+        from: set.from, seconds: set.seconds, framing: set.framing, push: set.push, keepSound: set.keepSound,
+        sound: file(set.sound, 'audio'), words: set.words === 'off' ? '' : screenWords(item.headline), at: set.words, fadeWords: video.style !== 'ugc',
+      };
+    });
+    const edit = version.data.edit;
+    const voice = file(edit.voice, 'audio');
+    const music = edit.music ? { file: file(edit.music, 'audio')!, volume: edit.musicVolume, from: edit.musicFrom } : null;
+    const mark = cutMark(draft.data, version.data);
+    const label = `Join ${version.data.label}`;
+    return this.#job(actor, version.workspaceId!, { kind: 'video', projectId: project.id, label, targets: [version.id, 'cut'] }, 'Joining was stopped.', async ({ dir, signal, progress }) => {
+      const ready: JoinShot[] = [];
+      for (const [i, { words, at, ...shot }] of shots.entries()) {
+        let picture: string | null = null;
+        if (words && at !== 'off') {
+          picture = path.join(dir, `words-${i}.png`);
+          fs.writeFileSync(picture, await this.renderer.still(wordsHtml(draft.data, words, at, size.w, size.h), { width: size.w, height: size.h }, undefined, { clear: true }));
+        }
+        ready.push({ ...shot, words: picture });
+        signal.throwIfAborted();
+      }
+      const out = path.join(dir, 'video.mp4');
+      const joined = await joinShots({ width: size.w, height: size.h, shots: ready, voice, music, dir, out, signal, onProgress: progress });
+      const result = (await this.#media.addFile(out, `${fileName(`${project.data.title.slice(0, 60)} ${version.data.label}`, 'video')}.mp4`)).id;
+      const looks: string[] = [];
+      for (const [i, sheet] of (await continuitySheets(out, joined.lengths, dir, signal)).entries()) looks.push((await this.#media.addFile(sheet, `rows-${i + 1}.jpg`)).id);
+      signal.throwIfAborted();
+      then({ media: result, mark });
+      return { result, looks, issues: joined.notes.slice(0, 8) };
+    });
+  }
+
+  /** Frames of a video the studio holds: at the moments asked for, or spread across it on one sheet. */
+  async frames(id: string, ask: { at?: Array<number | 'first' | 'last'>; count: number }): Promise<{ frames: string[]; moments: Array<number | 'last'>; seconds: number }> {
+    const info = this.#media.get(id);
+    // A shot still waiting for footage holds a picture, and that is what there is to look at.
+    if (info.mime.startsWith('image/')) return { frames: [id], moments: [], seconds: 0 };
+    if (!info.mime.startsWith('video/')) throw new StoreError('invalid', `${info.name} is not a video.`);
+    const file = this.#media.file(id);
+    const { duration } = await probeClip(file);
+    const end = Math.max(0, duration - 0.05);
+    const dir = fs.mkdtempSync(path.join(this.#config.workDir, 'frames-'));
+    const signal = AbortSignal.timeout(120_000);
+    try {
+      const moments: Array<number | 'last'> = ask.at?.length
+        ? ask.at.map((m) => (m === 'last' ? 'last' : m === 'first' ? 0 : Math.min(m, end)))
+        : Array.from({ length: ask.count }, (_, i) => Math.round(((end * i) / Math.max(ask.count - 1, 1)) * 100) / 100);
+      const files: string[] = [];
+      for (const [i, moment] of moments.entries()) {
+        const out = path.join(dir, `f-${i}.${ask.at?.length ? 'png' : 'jpg'}`);
+        await grab(file, moment, out, signal);
+        files.push(out);
+      }
+      let kept = files;
+      if (!ask.at?.length) {
+        kept = [];
+        for (let first = 0; first < files.length; first += 16) {
+          const out = path.join(dir, `sheet-${kept.length}.jpg`);
+          await sheetOf(files.slice(first, first + 16), 4, out, signal);
+          kept.push(out);
+        }
+      }
+      const frames: string[] = [];
+      for (const [i, f] of kept.entries()) frames.push((await this.#media.addFile(f, `frame-${i + 1}${path.extname(f)}`)).id);
+      return { frames, moments, seconds: duration };
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  /** A long piece of making. One runs at a time, and it can be stopped. */
+  #job(
+    actor: Actor, workspaceId: string, about: { kind: 'render' | 'video'; projectId: string | null; label: string; targets: string[] }, stopped: string,
+    work: (run: { dir: string; signal: AbortSignal; progress: (done: number) => void }) => Promise<{ result: string; looks: string[]; issues: string[] }>,
+  ): Doc<'job'> {
+    const job = this.#store.write(actor, about.kind === 'video' ? `Started “${about.label}”` : `Started drawing “${about.label}”`, (w) => w.create('job', { ...about, status: 'running', progress: 0, startedAt: now() }, { workspaceId }));
     const abort = new AbortController();
     const set = (patch: Record<string, unknown>) => {
       if (this.#closed || !this.#store.find('job', job.id)) return abort.abort();
-      this.#store.write(SYSTEM, 'Drawing a video', (w) => w.update('job', job.id, patch as never));
+      this.#store.write(SYSTEM, 'Making a video', (w) => w.update('job', job.id, patch as never));
     };
-    const dir = path.join(this.#config.workDir, `draw-${job.id}`);
+    const dir = path.join(this.#config.workDir, `make-${job.id}`);
     const run = async () => {
       try {
         abort.signal.throwIfAborted();
         fs.mkdirSync(dir, { recursive: true });
-        const out = path.join(dir, 'video.mp4');
-        // One line for each kind of trouble, from the first moment it shows.
-        const issues = new Map<string, string>();
-        const looked = await this.renderer.motion(html, {
-          width, height, seconds, fps, audio, out, signal: abort.signal, look: asked.look,
-          onProgress: (done) => set({ progress: Math.round(done * 100) / 100 }),
-          onIssues: (found) => { for (const line of found) if (!issues.has(line.slice(0, 20))) issues.set(line.slice(0, 20), line); },
-        });
-        abort.signal.throwIfAborted();
-        const result = (await this.#media.addFile(out, `${asked.label.replace(/[^\w -]+/g, '') || 'motion'}.mp4`)).id;
-        const looks: string[] = [];
-        for (const [i, picture] of looked.entries()) looks.push((await this.#media.add(picture, `look-${i + 1}.jpg`)).id);
-        await asked.then?.(result);
-        set({ status: 'done', progress: 1, result, looks, issues: [...issues.values()].slice(0, 8) });
+        const made = await work({ dir, signal: abort.signal, progress: (done) => set({ progress: Math.round(done * 100) / 100 }) });
+        set({ status: 'done', progress: 1, ...made });
       } catch (error) {
-        const problem = abort.signal.aborted ? 'Drawing was stopped.' : redact((error as Error).message).slice(0, 600);
+        const problem = abort.signal.aborted ? stopped : redact((error as Error).message).slice(0, 600);
         set({ status: 'failed', error: problem });
       } finally {
         fs.rmSync(dir, { recursive: true, force: true });

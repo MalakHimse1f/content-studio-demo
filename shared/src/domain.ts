@@ -337,12 +337,12 @@ export const draft = z.object({
   }).nullable().default(null),
 });
 
-/** One place a picture or clip goes in a version: a slide, a shot, or the finished video ("cut"). */
 /** How a file stood in a place, so putting it back brings all of it back. */
 const placeMemory = z.object({
   own: z.boolean(), typeset: z.boolean(), headline: text(300), sub: text(500), prompt: text(8000), tool: text(120), note: text(300), refIds: z.array(id).max(20),
 });
 
+/** One place a picture or clip goes in a version: a slide, a shot, or the finished video ("cut"). */
 export const versionPlace = z.object({
   frameId: text(80),
   media: id.nullable().default(null),
@@ -364,11 +364,43 @@ export const versionPlace = z.object({
   kept: z.record(z.string(), placeMemory).default({}),
 });
 
+export const FRAMINGS = ['fill', 'close', 'whole'] as const;
+export const WORD_PLACES = ['top', 'middle', 'bottom', 'off'] as const;
+
+/** What was changed about one shot in the edit. Anything left out follows the draft. */
+export const cutShot = z.object({
+  /** Seconds into the clip where the shot starts. */
+  from: z.number().min(0).max(1200).optional(),
+  seconds: z.number().min(0.3).max(120).optional(),
+  framing: z.enum(FRAMINGS).optional(),
+  /** Where the on-screen words sit. */
+  words: z.enum(WORD_PLACES).optional(),
+  /** A still moves in slowly. */
+  push: z.boolean().optional(),
+  keepSound: z.boolean().optional(),
+  /** A voice line or sound effect that starts with the shot. */
+  sound: id.nullable().optional(),
+});
+
+/** How a version's shots are joined into the finished video. */
+export const videoEdit = z.object({
+  shots: z.record(z.string(), cutShot).default({}),
+  /** One voice recording laid under the whole piece. */
+  voice: id.nullable().default(null),
+  music: id.nullable().default(null),
+  musicVolume: z.number().min(0).max(1).default(0.3),
+  /** Seconds into the music where the video starts. */
+  musicFrom: z.number().min(0).max(3600).default(0),
+  /** The file the studio last joined and what it was joined from, so a later change shows. */
+  joined: z.object({ media: id, from: text(40) }).nullable().default(null),
+});
+
 export const version = z.object({
   projectId: id,
   draftId: id.nullable().default(null),
   label: text(24),
   items: z.array(versionPlace).default([]),
+  edit: videoEdit.prefault({}),
   caption: text(5000).default(''),
   hashtags: z.array(text(80)).default([]),
   madeWith: z.array(text(200)).default([]),

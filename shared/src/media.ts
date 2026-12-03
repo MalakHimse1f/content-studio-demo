@@ -56,6 +56,142 @@ export function behindWords(draft: Pick<Draft, 'frames'>, version: Pick<Version,
   });
 }
 
+export type Shot = NonNullable<Draft['video']>['shots'][number];
+export type CutSettings = Required<Omit<NonNullable<Version['edit']['shots'][string]>, 'sound'>> & { sound: string | null };
+
+/** How one shot goes into the finished video: what was set, and otherwise what suits the kind of video. */
+export function cutSettings(draft: Pick<Draft, 'video'>, version: Pick<Version, 'edit'>, shotId: string): CutSettings {
+  const shot = draft.video?.shots.find((s) => s.id === shotId);
+  const set = version.edit.shots[shotId] ?? {};
+  const ugc = draft.video?.style === 'ugc';
+  const timed = shot && shot.to > shot.from ? shot.to - shot.from : 3;
+  return {
+    from: set.from ?? 0,
+    seconds: set.seconds ?? Math.round(Math.min(120, Math.max(0.3, timed)) * 10) / 10,
+    framing: set.framing ?? 'fill',
+    words: set.words ?? (ugc ? 'top' : 'bottom'),
+    // A phone clip made to look unpolished holds still; a brand still drifts in.
+    push: set.push ?? !ugc,
+    keepSound: set.keepSound ?? true,
+    sound: set.sound ?? null,
+  };
+}
+
+/** The shots with nothing in them yet. A video is joined once there are none. */
+export const unfilledShots = (draft: Pick<Draft, 'video'>, version: Pick<Version, 'items'>) =>
+  (draft.video?.shots ?? []).flatMap((s, i) => (slotOf(version, s.id)?.media ? [] : [{ id: s.id, number: i + 1 }]));
+
+/** Shots that are still pictures where moving footage was meant, by their number. */
+export function stillShots(draft: Pick<Draft, 'video'>, version: Pick<Version, 'items'>, mimeOf: (media: string) => string | undefined) {
+  if (!draft.video || draft.video.style === 'motion') return [];
+  return draft.video.shots.flatMap((s, i) => {
+    const media = slotOf(version, s.id)?.media;
+    return media && mimeOf(media)?.startsWith('image/') ? [{ id: s.id, number: i + 1 }] : [];
+  });
+}
+
+/** When each shot starts and how long it runs, as the join will have it: never longer than its clip. */
+export function shotTimes(draft: Pick<Draft, 'video'>, version: Pick<Version, 'items' | 'edit'>, clipSeconds: (media: string) => number | null | undefined) {
+  let start = 0;
+  return (draft.video?.shots ?? []).map((shot) => {
+    const set = cutSettings(draft, version, shot.id);
+    const media = slotOf(version, shot.id)?.media;
+    const clip = media ? clipSeconds(media) : null;
+    const length = clip ? Math.max(0.3, Math.min(set.seconds, clip - set.from)) : set.seconds;
+    const at = { id: shot.id, start, length };
+    start += length;
+    return at;
+  });
+}
+
+/** A short mark of everything that goes into the finished video. */
+export function cutMark(draft: Pick<Draft, 'video'>, version: Pick<Version, 'items' | 'edit'>): string {
+  const { shots: _, joined: __, ...sound } = version.edit;
+  const whole = JSON.stringify([
+    draft.video?.aspect, draft.video?.style,
+    (draft.video?.shots ?? []).map((s) => {
+      const item = slotOf(version, s.id);
+      const set = cutSettings(draft, version, s.id);
+      return [item?.media ?? null, set.words === 'off' ? '' : item?.headline ?? '', set];
+    }),
+    sound.voice, sound.music, sound.music ? [sound.musicVolume, sound.musicFrom] : null,
+  ]);
+  // FNV-1a, twice over, which is plenty to notice a change.
+  let a = 0x811c9dc5;
+  let b = 0x01000193;
+  for (let i = 0; i < whole.length; i++) {
+    a = Math.imul(a ^ whole.charCodeAt(i), 0x01000193);
+    b = Math.imul(b ^ whole.charCodeAt(whole.length - 1 - i), 0x01000193);
+  }
+  return `${(a >>> 0).toString(36)}-${(b >>> 0).toString(36)}`;
+}
+
+/**
+ * How the finished video stands: not there, joined from the shots as they are, joined from shots that
+ * have since changed, or a file of its own (drawn in code, or the person's).
+ */
+export function cutState(draft: Pick<Draft, 'video'>, version: Pick<Version, 'items' | 'edit'>): 'none' | 'current' | 'behind' | 'whole' {
+  const media = slotOf(version, CUT)?.media;
+  if (!media) return 'none';
+  if (version.edit.joined?.media !== media) return 'whole';
+  return version.edit.joined.from === cutMark(draft, version) ? 'current' : 'behind';
+}
+
+/** Notes on how words should look, which a writer sometimes leaves beside them: “(white text, dark outline)”. */
+const STYLING = /\s*\([^()]*\b(?:(?:white|black|yellow|bold|large|small|big|on[- ]screen) text|text (?:overlay|sticker|at|on)|font|outlined?|lettering|drop shadow|lower[- ]third|typewriter|fades? (?:in|out)|pops? (?:in|up|on)|cent(?:er|re)d)\b[^()]*\)/gi;
+export const stylingIn = (words: string) => (words.match(STYLING) ?? []).map((note) => note.trim());
+/** The words a viewer reads. */
+export const screenWords = (words: string) => words.replace(STYLING, '').replace(/[ \t]{2,}/g, ' ').trim();
+
+/** The [bracketed gaps] still to be filled in some words, each once. */
+export const gapsIn = (...words: string[]) => [...new Set(words.join('\n').match(/\[[^\][\n]{2,60}\]/g) ?? [])];
+
+/** The gaps that would be posted with a version: in its caption or text, or lettered onto its pictures and shots. */
+export function postedGaps(draft: Pick<Draft, 'frames' | 'video' | 'body'>, version: Pick<Version, 'items' | 'edit' | 'caption' | 'hashtags'>) {
+  const shots = (draft.video?.shots ?? []).flatMap((shot, i) => {
+    const item = slotOf(version, shot.id);
+    const words = item && cutSettings(draft, version, shot.id).words !== 'off' ? screenWords(item.headline) : '';
+    return gapsIn(words).length ? [{ id: shot.id, number: i + 1, gaps: gapsIn(words) }] : [];
+  });
+  const slides = draft.frames.flatMap((frame) => { const item = slotOf(version, frame.id); return item?.typeset ? [item.headline, item.sub] : []; });
+  const written = draft.video || draft.frames.length ? '' : draft.body;
+  return { shots, all: gapsIn(...shots.flatMap((s) => s.gaps), ...slides, version.caption, ...version.hashtags, written) };
+}
+
+/** “Shot 3 is a still picture.” */
+export function stillWords(stills: Array<{ number: number }>, total: number) {
+  if (stills.length === total) return 'Every shot is a still picture.';
+  if (stills.length === 1) return `Shot ${stills[0]!.number} is a still picture.`;
+  return `${stills.length > 4 ? `${stills.length} shots` : `Shots ${stills.map((s) => s.number).join(', ')}`} are still pictures.`;
+}
+
+/**
+ * The words over a shot, sized from the frame's shorter side. The same rules draw them in the studio's
+ * preview and in the finished video.
+ */
+export const WORDS_CSS = `.cutw{position:absolute;inset:0;container-type:size;pointer-events:none;font-family:"Geist","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.cutw>p{position:absolute;left:0;right:0;margin:0;padding:0 7cqw;text-wrap:balance;overflow-wrap:anywhere}
+.cutw.at-top>p{top:15cqh}
+.cutw.at-middle>p{top:50cqh;transform:translateY(-50%)}
+.cutw.at-bottom>p{bottom:23cqh}
+.cutw.wide.at-top>p{top:9cqh}
+.cutw.wide.at-bottom>p{bottom:11cqh}
+.cutw.brand>p,.cutw.motion>p{color:#fff;font-size:6.6cqmin;font-weight:600;line-height:1.14;letter-spacing:-.025em;text-shadow:0 .2cqmin .6cqmin rgba(0,0,0,.35),0 .4cqmin 4cqmin rgba(0,0,0,.5)}
+.cutw.ugc>p{text-align:center;font-size:4.8cqmin;font-weight:600;line-height:1.62}
+.cutw.ugc>p>span{color:#000;background:#fff;border-radius:1.2cqmin;padding:.7cqmin 1.9cqmin;box-decoration-break:clone;-webkit-box-decoration-break:clone}`;
+
+export const wordsClass = (draft: Pick<Draft, 'video'>, at: string) =>
+  `cutw ${draft.video?.style ?? 'brand'} at-${at}${draft.video && PIXELS[draft.video.aspect].h < PIXELS[draft.video.aspect].w * 1.5 ? ' wide' : ''}`;
+
+/** A see-through page holding just a shot's words, to lay over it. */
+export function wordsHtml(draft: Pick<Draft, 'video'>, words: string, at: string, width: number, height: number): string {
+  return `<!doctype html><meta charset="utf-8"><style>
+html,body{margin:0;width:${width}px;height:${height}px;overflow:hidden;background:transparent}
+body{position:relative}
+${WORDS_CSS}
+</style><div class="${wordsClass(draft, at)}"><p><span>${escape(words)}</span></p></div>`;
+}
+
 const PHOTOGRAPHIC = /\b(photo\w*|close[- ]up|camera|window light|lens|shot on)\b/i;
 
 /** Slides the draft planned as photographs that were drawn instead, by their number. */

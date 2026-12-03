@@ -7,7 +7,9 @@ import { draftStrategy, lockedStrategy, openProposal } from '@studio/shared/stra
 import { formatGap } from '@studio/shared/research';
 import { monthCommitted } from '@studio/shared/spending';
 import { IdeaDetail } from '../idea/IdeaDetail.tsx';
+import { editedDraft } from '../studio/edit.ts';
 import { PieceDetail } from '../studio/PieceDetail.tsx';
+import { useView } from '../studio/piece.ts';
 import { send, useChoice, useThread } from '../lib/ask.ts';
 import { useResearch } from '../lib/research.ts';
 import { op } from '../lib/api.ts';
@@ -49,7 +51,11 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
   const book = place.startsWith('library:how-') ? playbooksFor(playbooks, workspace.id).find((b) => b.key === place.slice('library:how-'.length)) : undefined;
   const canDraw = Boolean(providers.find((p) => p.id === choice.provider)?.abilities.includes('Makes images'));
   const strategy = { locked: lockedStrategy(strategies), draft: draftStrategy(strategies), proposal: openProposal(proposals) };
-  const context = contextFor(place, workspace, thing, { gap, canDraw, book, strategy });
+  const view = useView(place.split(':')[1] ?? '');
+  const allDrafts = useDocs('draft', workspace.id);
+  const edited = thing?.kind === 'project' ? editedDraft(view.ws, allDrafts.filter((d) => d.data.projectId === thing.id)) : undefined;
+  const cutting = useStudio((s) => (edited?.data.showing ? (s.docs.get(edited.data.showing) as Doc<'version'> | undefined)?.data.label : undefined));
+  const context = contextFor(place, workspace, thing, { gap, canDraw, book, strategy, editing: cutting });
 
   const all = useMemo(() => {
     if (!thread) return [];
@@ -76,6 +82,9 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
   const outside = place === 'backlog' ? estimates.filter((e) => !e.data.threadId && e.data.status === 'waiting' && e.workspaceId === workspace.id) : [];
   const agent = providers.find((p) => p.id === thread?.data.provider)?.label ?? 'The agent';
   const busy = Boolean(activity);
+  // Beside an edit, what is picked there comes first. Work asked for since it was opened, and anything waiting on them, stays above it.
+  const opened = useMemo(() => new Date().toISOString(), [edited?.id]);
+  const lead = Boolean(edited && cutting) && !activity && !held.length && !(current && (unanswered(current) || current.at > opened));
 
   useEffect(() => {
     following.current = true;
@@ -133,6 +142,7 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
         )}
       </header>
       <div className="ctx-b" ref={scroller} onWheel={(e) => { if (e.deltaY < 0) following.current = false; }}>
+        {lead && thing?.kind === 'project' && <PieceDetail project={thing as Doc<'project'>} />}
         {outside.map((e) => <section className="rq" key={e.id}><div className="rq-q"><small>{e.createdBy} asks</small></div><Estimate id={e.id} /></section>)}
         {held.map((r) => <RequestView key={r.id} request={r} workspace={workspace} agent={agent} />)}
         {current && (
@@ -146,7 +156,7 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
         <div ref={end} />
         {queued.map((r) => <RequestView key={r.id} request={r} workspace={workspace} agent={agent} />)}
         {thing?.kind === 'concept' && <IdeaDetail idea={thing as Doc<'concept'>} />}
-        {thing?.kind === 'project' && <PieceDetail project={thing as Doc<'project'>} />}
+        {!lead && thing?.kind === 'project' && <PieceDetail project={thing as Doc<'project'>} />}
         {earlier.length > 0 && <Earlier key={place} list={earlier} workspace={workspace} agent={agent} />}
       </div>
       <AskBox

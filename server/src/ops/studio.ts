@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { boardItem, comment, draft, id, type Data, type Doc } from '@studio/shared/domain';
 import { placeInDraft } from '@studio/shared/draftLayout';
 import { FORMAT_LABEL, isVideoFormat, PLATFORM_LABEL } from '@studio/shared/labels';
+import { stylingIn } from '@studio/shared/media';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { followDraft, MAKING_RULES, versionsOf } from './versions.ts';
 import { defineOp, patchOf, type Op, type OpContext } from './registry.ts';
@@ -161,6 +162,12 @@ const draftFields = patchOf(draft.omit({ projectId: true, label: true, showing: 
   }).nullable().optional(),
 });
 
+/** What is lettered onto a picture is exactly what gets read, so a note on its look doesn't go in with it. */
+function onlyRead(what: string, words: string, was: string | undefined) {
+  const notes = stylingIn(words);
+  if (notes.length && words !== was) throw new StoreError('invalid', `${what} holds only what a viewer reads; “${notes[0]}” would be lettered too. Say how it looks in the shot’s camera or in continuity.`);
+}
+
 /** The words on a draft are looked at before they are built from, so an agent keeps each to what a frame can show. */
 function tooMuch(next: Data<'draft'>, before: Data<'draft'> | undefined) {
   const over = (what: string, words: string, max: number, was: string | undefined) => {
@@ -172,6 +179,12 @@ function tooMuch(next: Data<'draft'>, before: Data<'draft'> | undefined) {
     over(`What the shot “${s.part}” shows`, s.sees, 260, was?.sees);
     over(`The camera for “${s.part}”`, s.camera, 120, was?.camera);
     over(`The voice line of “${s.part}”`, s.voice, 220, was?.voice);
+    onlyRead(`The words on screen for “${s.part}”`, s.onScreen, was?.onScreen);
+  }
+  for (const f of next.frames) {
+    const was = before?.frames.find((b) => b.id === f.id);
+    onlyRead('A frame’s headline', f.headline, was?.headline);
+    onlyRead('The line under a headline', f.sub, was?.sub);
   }
   for (const [key, words] of Object.entries(next.video?.continuity ?? {})) over(`continuity.${key}`, words, 300, before?.video?.continuity[key as 'light']);
 }
@@ -226,7 +239,7 @@ const boardTask = (p: Doc<'project'>) => `Put together the board for ${projectNa
 - two to four stickies, one finding each, from research you actually read, each with \`about\` set to the card it informs.
 If something it needs is missing from the Library, say so in a sticky rather than inventing it. Finish with one sentence on what is on the board.`;
 
-const draftTask = (p: Doc<'project'>, count: number, instruction: string) => `Write ${count === 1 ? 'one more draft' : `${count} drafts that differ in a real way`} of ${projectName(p)}${instruction ? `. What they want from it: ${instruction}` : ''}. Read project_get (the board, their stickies and notes), the team notes, strategy_get, library_list and the playbooks that apply (playbook_get: writing, and ${isVideoFormat(p.data.format) ? 'video and multi-shot' : 'carousels or images'}). Save each with draft_save: text only, make no pictures or video. Say in \`note\` what this draft tries, in a few words. ${isVideoFormat(p.data.format) ? 'Give video.continuity in full (who, what product, where, light, wardrobe, voice), so every shot can be made to match, and mark `chain` on shots that must continue from the one before.' : 'For each frame say concretely what the picture shows and list the Library sheets it must be made from in refIds.'} Words a person would actually post: no filler, no hashtag piles. Never write that something was done, tested, measured, bought or said unless the studio shows it was: if the piece depends on it, leave a [bracketed gap] and say in your last sentence what they need to confirm or actually do. Finish with one sentence on how the drafts differ.`;
+const draftTask = (p: Doc<'project'>, count: number, instruction: string) => `Write ${count === 1 ? 'one more draft' : `${count} drafts that differ in a real way`} of ${projectName(p)}${instruction ? `. What they want from it: ${instruction}` : ''}. Read project_get (the board, their stickies and notes), the team notes, strategy_get, library_list and the playbooks that apply (playbook_get: writing, and ${isVideoFormat(p.data.format) ? 'video and multi-shot' : 'carousels or images'}). Save each with draft_save: text only, make no pictures or video. Say in \`note\` what this draft tries, in a few words. ${isVideoFormat(p.data.format) ? 'Give video.continuity in full (who, what product, where, light, wardrobe, voice), so every shot can be made to match, and mark `chain` on shots that must continue from the one before.' : 'For each frame say concretely what the picture shows and list the Library sheets it must be made from in refIds.'} Words a person would actually post: no filler, no hashtag piles. Headlines and on-screen words hold only what a viewer reads, never a note on how they look. Never write that something was done, tested, measured, bought or said unless the studio shows it was: if the piece depends on it, leave a [bracketed gap] and say in your last sentence what they need to confirm or actually do. Finish with one sentence on how the drafts differ.`;
 
 export const studioOps: Op[] = [
   defineOp({

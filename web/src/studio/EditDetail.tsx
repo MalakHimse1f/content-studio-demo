@@ -1,0 +1,254 @@
+// Beside the edit: the shot picked on the time line, or the video as a whole.
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+
+import type { Doc } from '@studio/shared/domain';
+import { FRAMINGS, WORD_PLACES } from '@studio/shared/domain';
+import { cutSettings, cutState, gapsIn, slotOf, unfilledShots } from '@studio/shared/media';
+import { useChoice } from '../lib/ask.ts';
+import { op } from '../lib/api.ts';
+import { useDocs, useStudio } from '../lib/store.ts';
+import { failed, toast } from '../shell/Toasts.tsx';
+import { IC, Icon } from '../ui/icons.tsx';
+import { bring, changeEdit, clockWords, headOf, join, putMedia, setHead, useHead, useJoin } from './edit.ts';
+import { Said } from './CommentPop.tsx';
+import { Arriving } from './Place.tsx';
+import { useShotTimes } from './Preview.tsx';
+import { makeMedia, preview, stateOf, useDrawing, useWaiting } from './versions.ts';
+import { track } from './send.ts';
+
+type Version = Doc<'version'>;
+type Draft = Doc<'draft'>;
+type Props = { project: Doc<'project'>; draft: Draft; version: Version };
+
+const FRAMING = { fill: 'Fill', close: 'Closer', whole: 'Whole' } as const;
+const PLACE = { top: 'Top', middle: 'Middle', bottom: 'Bottom', off: 'Hidden' } as const;
+const round = (n: number) => Math.round(n * 10) / 10;
+
+function Chips<T extends string>({ all, names, value, onPick, disabled }: { all: readonly T[]; names: Record<T, string>; value: T; onPick: (v: T) => void; disabled: boolean }) {
+  return <div className="reasons flush">{all.map((v) => <button type="button" key={v} className={`chip${v === value ? ' on' : ''}`} aria-pressed={v === value} disabled={disabled} onClick={() => onPick(v)}>{names[v]}</button>)}</div>;
+}
+
+function Steps({ value, unit, less, more, onLess, onMore, disabled }: { value: number; unit: string; less: string; more: string; onLess: () => void; onMore: () => void; disabled: boolean }) {
+  return (
+    <div className="stp">
+      <button type="button" onClick={onLess} disabled={disabled} aria-label={less}>−</button>
+      <b>{value.toFixed(1)} {unit}</b>
+      <button type="button" onClick={onMore} disabled={disabled} aria-label={more}>+</button>
+    </div>
+  );
+}
+
+/** One line of words, saved when the person leaves it or presses Enter. */
+function Line({ value, onSave, label, placeholder, disabled }: { value: string; onSave: (v: string) => void; label: string; placeholder: string; disabled: boolean }) {
+  const [text, setText] = useState(value);
+  const [typing, setTyping] = useState(false);
+  useEffect(() => { if (!typing) setText(value); }, [value, typing]);
+  const done = () => { setTyping(false); if (text !== value) onSave(text); };
+  return <input className="nin" value={text} maxLength={300} disabled={disabled} aria-label={label} placeholder={placeholder} onFocus={() => setTyping(true)} onChange={(e) => setText(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />;
+}
+
+function Sound({ name, onRemove, add, onAdd, disabled }: { name: string | null; onRemove: () => void; add: string; onAdd: (media: string) => unknown; disabled: boolean }) {
+  const file = useRef<HTMLInputElement>(null);
+  return (
+    <div className="esound">
+      {name && <span title={name}>{name}</span>}
+      {!disabled && <button type="button" className="btn sm" onClick={() => file.current?.click()}>{name ? 'Change' : add}</button>}
+      {!disabled && name && <button type="button" className="lk" onClick={onRemove}>Remove</button>}
+      <input ref={file} type="file" accept="audio/*" hidden onChange={(e) => { void bring(e.target.files?.[0], onAdd); e.target.value = ''; }} />
+    </div>
+  );
+}
+
+/** The comments on moments of this version, oldest first. */
+const useRemarks = (version: Version) => useDocs('comment', version.workspaceId!)
+  .filter((c) => c.data.anchor.kind === 'time' && c.data.anchor.versionId === version.id)
+  .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+function Remark({ project, comment }: { project: Doc<'project'>; comment: Doc<'comment'> }) {
+  const workspace = useStudio((s) => s.docs.get(project.workspaceId!) as Doc<'workspace'>);
+  return (
+    <div className="eremark">
+      <Said workspace={workspace} project={project} messages={comment.data.messages} />
+      {comment.data.resolved
+        ? <small>Done</small>
+        : <button type="button" className="lk" onClick={() => void op('comment_resolve', { commentId: comment.id, resolved: true }, project.workspaceId!).catch(failed)}>Resolve</button>}
+    </div>
+  );
+}
+
+function ShotDetail({ project, draft, version, shotId, locked, busy }: Props & { shotId: string; locked: boolean; busy: boolean }) {
+  const media = useStudio((s) => s.media);
+  const [choice] = useChoice(project.workspaceId!, `project:${project.id}`);
+  const times = useShotTimes(draft, version);
+  const video = draft.data.video!;
+  const index = video.shots.findIndex((s) => s.id === shotId);
+  const shot = video.shots[index]!;
+  const when = times[index]!;
+  const item = slotOf(version.data, shotId);
+  const set = cutSettings(draft.data, version.data, shotId);
+  const info = item?.media ? media.get(item.media) : undefined;
+  const clip = Boolean(info?.mime.startsWith('video/'));
+  const [remark, setRemark] = useState('');
+  const file = useRef<HTMLInputElement>(null);
+  const remarks = useRemarks(version).filter((c) => c.data.anchor.targetId === shotId);
+  const talking = remarks.at(-1);
+  const change = (patch: Record<string, unknown>) => void changeEdit(version, { shot: { id: shotId, ...patch } });
+  const words = (onScreen: string) => void track(op('draft_save', { id: draft.id, rev: draft.rev, draft: { video: { ...video, shots: video.shots.map((s) => (s.id === shotId ? { ...s, onScreen } : s)) } } }, draft.workspaceId)).catch(failed);
+  const say = (e: FormEvent) => {
+    e.preventDefault();
+    if (!remark.trim()) return;
+    const head = headOf(version.id).t;
+    const t = round(head >= when.start && head < when.start + when.length ? head : when.start);
+    op('comment_ask', {
+      projectId: project.id, commentId: talking?.id, anchor: talking ? undefined : { kind: 'time', targetId: shotId, x: null, y: null, t, versionId: version.id },
+      about: `shot ${index + 1} of ${version.data.label}, at ${t}s`, text: remark.trim(),
+      provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined,
+    }, project.workspaceId).then(() => { setRemark(''); toast('Sent. The answer shows with the shot.'); }).catch(failed);
+  };
+  const newTake = () => void makeMedia(draft, choice, { versionId: version.id, places: [shotId], instruction: `A new take of shot ${index + 1}, different from the one there now.`, moving: clip });
+  const full = clip && info?.durationSec ? info.durationSec - set.from : null;
+  const sound = set.sound ? media.get(set.sound) : undefined;
+  return (
+    <>
+      <section className="in-sec">
+        <div className="in-k"><span>Shot {index + 1} of {video.shots.length}</span><button type="button" className="lk" onClick={() => setHead(version.id, { shot: '' })}>Back to the video</button></div>
+        <h3>{shot.part || `Shot ${index + 1}`}</h3>
+        <p>{shot.sees}</p>
+        <p>{clockWords(when.start)} to {clockWords(when.start + when.length)} · {item?.media ? (clip ? `clip, ${info?.durationSec?.toFixed(1) ?? '?'} s long` : 'still picture') : 'nothing in it yet'}</p>
+        {shot.camera && <p>{shot.camera}</p>}
+      </section>
+      <section className="in-sec">
+        <h4>Words on screen</h4>
+        <Line value={shot.onScreen} onSave={words} label="Words on screen" placeholder="Nothing on screen" disabled={locked} />
+        {shot.onScreen && <Chips all={WORD_PLACES} names={PLACE} value={set.words} onPick={(v) => change({ words: v })} disabled={locked} />}
+        {!locked && set.words !== 'off' && gapsIn(shot.onScreen).length > 0 && <p className="egap">Put the real thing in place of {gapsIn(shot.onScreen).join(' and ')}.</p>}
+      </section>
+      <section className="in-sec">
+        <h4>Length</h4>
+        <Steps value={set.seconds} unit="s" less="Shorter" more="Longer" disabled={locked} onLess={() => change({ seconds: Math.max(0.5, round(set.seconds - 0.5)) })} onMore={() => change({ seconds: Math.min(120, round(set.seconds + 0.5)) })} />
+        {full !== null && set.seconds > full + 0.15 && <p>The clip only has {full.toFixed(1)} s from there, so the shot runs that long.</p>}
+        {clip && (
+          <>
+            <h4 className="sub-h">Starts, into the clip</h4>
+            <Steps value={set.from} unit="s" less="Start earlier" more="Start later" disabled={locked} onLess={() => change({ from: Math.max(0, round(set.from - 0.5)) })} onMore={() => change({ from: round(Math.min(Math.max(0, (info?.durationSec ?? 600) - 0.5), set.from + 0.5)) })} />
+          </>
+        )}
+      </section>
+      <section className="in-sec">
+        <h4>Framing</h4>
+        <Chips all={FRAMINGS} names={FRAMING} value={set.framing} onPick={(v) => change({ framing: v })} disabled={locked} />
+        {item?.media && !clip && <Chips all={['drift', 'hold'] as const} names={{ drift: 'Drifts in', hold: 'Holds still' }} value={set.push ? 'drift' : 'hold'} onPick={(v) => change({ push: v === 'drift' })} disabled={locked} />}
+      </section>
+      <section className="in-sec">
+        <h4>Sound with this shot</h4>
+        {clip && <Chips all={['on', 'off'] as const} names={{ on: 'Clip’s own sound', off: 'Muted' }} value={set.keepSound ? 'on' : 'off'} onPick={(v) => change({ keepSound: v === 'on' })} disabled={locked} />}
+        <Sound name={sound?.name ?? null} add="Add a voice line or sound" disabled={locked} onAdd={(m) => changeEdit(version, { shot: { id: shotId, sound: m } })} onRemove={() => change({ sound: null })} />
+        {shot.voice && <p className="said">Planned voice: “{shot.voice}”</p>}
+      </section>
+      {locked && remarks.length > 0 && <section className="in-sec"><h4>Comments</h4>{remarks.map((c) => <Remark key={c.id} project={project} comment={c} />)}</section>}
+      {!locked && (
+        <section className="in-sec">
+          <h4>This shot</h4>
+          {remarks.map((c) => <Remark key={c.id} project={project} comment={c} />)}
+          <form className="gen-f flush" onSubmit={say}>
+            <input className="nin" value={remark} onChange={(e) => setRemark(e.target.value)} maxLength={1000} placeholder={talking ? 'Reply' : 'Say what should change'} aria-label="What should change in this shot" />
+            <button className="btn sm" disabled={!choice.provider || !remark.trim()}>Send</button>
+          </form>
+          <div className="in-act">
+            <div className="row2">
+              <button type="button" className="btn" disabled={!choice.provider || busy} onClick={newTake} title={clip ? 'You see the price before anything is made' : undefined}><Icon svg={IC.rewrite} />{item?.media ? 'New take' : 'Make it'}</button>
+              <button type="button" className="btn" onClick={() => file.current?.click()}>Use my file</button>
+            </div>
+            <input ref={file} type="file" accept="image/*,video/*" hidden onChange={(e) => { void bring(e.target.files?.[0], (m) => putMedia(version, shotId, m)); e.target.value = ''; }} />
+          </div>
+        </section>
+      )}
+      {item && item.earlier.length > 0 && !locked && (
+        <section className="in-sec">
+          <h4>Earlier takes<span>{item.earlier.length}</span></h4>
+          <div className="agrid">{[...item.earlier].reverse().map((m) => <button type="button" key={m} className="take" onClick={() => void putMedia(version, shotId, m)} aria-label="Use this take"><Arriving media={m} /></button>)}</div>
+        </section>
+      )}
+    </>
+  );
+}
+
+function WholeDetail({ draft, version, locked, busy, project }: Props & { locked: boolean; busy: boolean }) {
+  const media = useStudio((s) => s.media);
+  const state = cutState(draft.data, version.data);
+  const joining = useJoin(version);
+  const empty = unfilledShots(draft.data, version.data);
+  const { edit } = version.data;
+  const cut = slotOf(version.data, 'cut');
+  const remarks = useRemarks(version).filter((c) => !c.data.resolved);
+  const shots = draft.data.video!.shots;
+  const [volume, setVolume] = useState<number | null>(null);
+  const says = joining.running !== null ? `Joining · ${joining.running}%`
+    : empty.length ? `${empty.length === 1 ? '1 shot is' : `${empty.length} shots are`} still empty`
+    : state === 'current' ? 'Joined and up to date'
+    : state === 'behind' ? 'Changed since it was joined'
+    : state === 'whole' ? 'A finished file is in place'
+    : 'Ready to join';
+  const level = () => { if (volume !== null) void changeEdit(version, { musicVolume: volume }); setVolume(null); };
+  return (
+    <>
+      <section className="in-sec">
+        <div className="in-k"><span>The edit of {version.data.label}</span></div>
+        <h3>{says}</h3>
+        <p>{locked ? 'This version is the final, so its edit is kept as it is.' : 'Pick a shot on the time line to trim, frame or reword it. Drag a file onto a shot to swap it.'}</p>
+        <div className="in-act">
+          {!locked && (state === 'none' || state === 'behind') && <button type="button" className="btn pri wide" disabled={empty.length > 0 || joining.running !== null || busy} onClick={() => void join(version)}>{state === 'behind' ? 'Join again' : 'Join the video'}</button>}
+          {cut?.media && <button type="button" className={`btn wide${state === 'current' ? ' pri' : ''}`} onClick={() => preview(project.id, version.id)}>See it as a post</button>}
+        </div>
+      </section>
+      {remarks.length > 0 && (
+        <section className="in-sec">
+          <h4>Comments<span>{remarks.length}</span></h4>
+          {remarks.map((c) => {
+            const at = shots.findIndex((s) => s.id === c.data.anchor.targetId);
+            if (at < 0) return <Remark key={c.id} project={project} comment={c} />;
+            const last = c.data.messages.at(-1);
+            return (
+              <button type="button" key={c.id} className="eremark-go" onClick={() => setHead(version.id, { shot: shots[at]!.id, playing: false, t: c.data.anchor.t ?? 0 })}>
+                <b>Shot {at + 1}{last?.by === 'agent' ? ' · answered' : ''}</b><span>{last?.text}</span>
+              </button>
+            );
+          })}
+        </section>
+      )}
+      <section className="in-sec">
+        <h4>Music</h4>
+        <Sound name={edit.music ? media.get(edit.music)?.name ?? 'Music' : null} add="Add music" disabled={locked} onAdd={(m) => changeEdit(version, { music: m })} onRemove={() => void changeEdit(version, { music: null })} />
+        {edit.music && !locked && (
+          <label className="evol"><span>Loudness</span>
+            <input type="range" min={0} max={1} step={0.05} value={volume ?? edit.musicVolume} onChange={(e) => setVolume(Number(e.target.value))} onPointerUp={level} onKeyUp={level} onBlur={level} />
+            <em>{Math.round((volume ?? edit.musicVolume) * 100)}%</em>
+          </label>
+        )}
+        {draft.data.video!.music && <p className="said">The draft asks for: {draft.data.video!.music}</p>}
+      </section>
+      <section className="in-sec">
+        <h4>Voice over the whole video</h4>
+        <Sound name={edit.voice ? media.get(edit.voice)?.name ?? 'Voice' : null} add="Add a recording" disabled={locked} onAdd={(m) => changeEdit(version, { voice: m })} onRemove={() => void changeEdit(version, { voice: null })} />
+      </section>
+      {cut && cut.earlier.length > 0 && (
+        <section className="in-sec">
+          <h4>Earlier cuts<span>{cut.earlier.length}</span></h4>
+          <div className="agrid">{[...cut.earlier].reverse().map((m) => <a key={m} className="take" href={`/media/${m}`} target="_blank" rel="noreferrer" aria-label="Open this earlier cut"><Arriving media={m} /></a>)}</div>
+        </section>
+      )}
+    </>
+  );
+}
+
+export function EditDetail(props: Props) {
+  const picked = useHead(props.version.id, (h) => h.shot);
+  const waiting = useWaiting(props.project.workspaceId!);
+  const drawing = useDrawing(props.project.workspaceId!);
+  const state = stateOf(props.version, props.draft, props.project, waiting.has(props.version.id), drawing.has(props.version.id));
+  const locked = state === 'final';
+  const busy = state === 'making';
+  return picked && props.draft.data.video!.shots.some((s) => s.id === picked)
+    ? <ShotDetail key={`${props.version.id}${picked}`} {...props} shotId={picked} locked={locked} busy={busy} />
+    : <WholeDetail key={props.version.id} {...props} locked={locked} busy={busy} />;
+}

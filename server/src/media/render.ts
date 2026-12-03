@@ -25,7 +25,7 @@ export type Motion = Size & {
 };
 
 export type Renderer = {
-  still(html: string, size: Size, onIssues?: (issues: string[]) => void): Promise<Buffer>;
+  still(html: string, size: Size, onIssues?: (issues: string[]) => void, options?: { clear?: boolean }): Promise<Buffer>;
   motion(html: string, motion: Motion): Promise<Buffer[]>;
   /** Which of these font families a graphic can use on this computer. */
   fonts(families: readonly string[]): Promise<string[]>;
@@ -189,10 +189,10 @@ export class ChromeRenderer implements Renderer {
     }
   }
 
-  still(html: string, size: Size, onIssues?: (issues: string[]) => void): Promise<Buffer> {
+  still(html: string, size: Size, onIssues?: (issues: string[]) => void, options?: { clear?: boolean }): Promise<Buffer> {
     return this.#page(html, size, async (page) => {
       if (onIssues) onIssues(await page.evaluate(inspect));
-      return Buffer.from(await page.screenshot({ type: 'png' }));
+      return Buffer.from(await page.screenshot({ type: 'png', omitBackground: options?.clear ?? false }));
     });
   }
 

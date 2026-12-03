@@ -308,3 +308,23 @@ Gemini's review of this slice ("mostly meets", results/slice-6-gemini.md) and wh
 Opus's review of this slice ("mostly meets", results/slice-7-opus.md). Reviews and live runs moved from
 Gemini to Opus on Medium here. What was done is listed in that file; the sample video was remade by Opus
 in the studio under the new drawing rules and its frames checked.
+
+## Slice 8: multi-shot video
+
+The brief: video that needs more than one generation must keep characters, places and objects consistent,
+and the agent must plan for it. Decided from the brief and the prototype's edit view:
+
+- The studio joins the shots itself with ffmpeg on this computer: trim, framing, words on screen, a voice
+  line per shot or over the whole video, and music that dips under speech. Joining costs nothing.
+- Words are never generated into a clip; the studio sets them, so they stay editable and spelled right.
+- An Edit step with a time line, bin and preview, following the prototype. Nothing is edited by typing
+  numbers into a form: the picked shot's controls sit beside it.
+- A first cut is joined by itself once every shot is filled. Later changes wait for the person (or the
+  agent they asked), so a finished cut is never swapped under them. Earlier cuts are kept.
+- Agents have the same actions (`video_edit`, `video_join`), and `clip_frames` to look at a clip before
+  using it, take the last frame to start the next shot, and check continuity row by row.
+- Found by looking at it: a draft's styling notes were lettered into the video (agents are now refused,
+  and the studio leaves them out); unfilled blanks could be posted (now warned, second press to pick);
+  the long caption covered the words on screen in the preview.
+- Footage in these checks is labelled stand-in drawings and tones made for testing. No clip was generated
+  by a video model and no credits were spent.

@@ -790,7 +790,14 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .canvas.studio :is(.inote,.vshot,.vsay):is(:hover,:focus-within){z-index:30}
 .canvas.studio :is(.inote,.vshot,.vsay):is(:hover,:focus-within) :is(.tx,.sees,.vb small,.edit){-webkit-line-clamp:unset}
 .canvas.studio .bnote{min-width:150px}
-.cpop .msg .soft{color:var(--t3)}
+.cpop .msg .soft,.eremark .msg .soft{color:var(--t3)}
+.eremark{margin-bottom:10px}
+.eremark>small{font:400 11px var(--mono);color:var(--t3)}
+.eremark .msg .cp-live{grid-column:2;min-width:0}
+.eremark-go{display:grid;gap:2px;width:100%;text-align:left;padding:8px 9px;margin:0 -9px;box-sizing:content-box;border-radius:8px;transition:background .2s}
+.eremark-go:hover{background:var(--f1)}
+.eremark-go b{font-size:12px;font-weight:600}
+.eremark-go span{font-size:12.5px;line-height:1.42;color:var(--t2);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .cpop .msg .cp-live{grid-column:2;min-width:0}
 .irow-w{display:flex;align-items:center;gap:8px}
 .irow-w>.irow{flex:1;min-width:0}
@@ -911,6 +918,7 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .lb-bar{position:absolute;z-index:7;left:0;bottom:0;height:3px;background:#fff}
 .lb .ttm .ttc{right:14px;max-height:112px;overflow:hidden;white-space:pre-wrap;pointer-events:none}
 .lb .ttm .ttc b{white-space:normal}
+.lb .ttm .ttc span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .lb-none{position:absolute;inset:0;display:grid;place-content:center;gap:6px;padding:30px;text-align:center;color:#eee;background:#222}
 .lb-none span{font-weight:600}
 .lb-none small{font-size:12px;line-height:1.4;color:#bbb}
@@ -945,3 +953,65 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 @container app (max-width:760px){.hact>.wsw.newd,.hact>.btn.tosend:disabled{display:none}}
 .wsw .wsm button>span{white-space:nowrap}
 .wsw .wsm button>small{min-width:0;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---------- the edit of a video: what there is to use, the video, the time line ---------- */
+.editv{position:absolute;inset:0;--tl-h:214px;--dock-h:116px;background:var(--bg)}
+.editv>.vep{position:absolute;left:0;right:0;top:0;bottom:calc(var(--tl-h) + var(--dock-h))}
+.editv>.tline{bottom:var(--dock-h);--th:36px}
+.editv>.dock{bottom:0;height:var(--dock-h)}
+.editv .bin{overflow-x:hidden}
+.editv .bi .med{position:relative;overflow:hidden;background:#ddd}
+.editv .bi .wv{align-self:center;grid-row:1/3}
+.editv .bi b{align-self:end}
+.editv .bi small{align-self:start}
+.egap{margin:8px 0 0;padding:8px 10px;border:1px solid #000;border-radius:9px;font-size:12px;line-height:1.45}
+.bin-none{margin:2px 6px 8px;font-size:12px;line-height:1.45;color:var(--t2)}
+.bin-add{display:flex;gap:6px;flex-wrap:wrap;padding:6px 4px}
+.editv .stage{flex-direction:column;gap:8px;padding:14px 18px 10px;overflow:hidden;container-type:size}
+.eframe{position:relative;flex:none;width:min(calc((100cqh - 62px) * var(--ar)),calc(100cqw - 36px));aspect-ratio:var(--ar);border-radius:14px;overflow:hidden;background:#000;box-shadow:0 26px 50px -28px rgba(0,0,0,.7);transition:box-shadow .2s}
+.eframe.drop,.eframe.sel{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px #000,0 26px 50px -28px rgba(0,0,0,.7)}
+.editv .stage .cap-u{position:static;flex:none}
+.enotes{position:absolute;left:12px;top:12px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:min(230px,32%);pointer-events:none}
+.enote{margin:0;padding:8px 10px;border-radius:9px;background:#fff;border:1px solid var(--bd);font-size:12px;line-height:1.45;color:var(--t2);pointer-events:auto;animation:pin .5s var(--spring) backwards}
+.enote.warn{border-color:#000;color:#000}
+.pv{position:absolute;inset:0;overflow:hidden;text-align:center}
+.pv>img,.pv>video{position:absolute;inset:0;width:100%;height:100%;transform-origin:50% 50%}
+.pv>img.pv-soft{object-fit:cover;filter:blur(18px) brightness(.8);transform:scale(1.1)}
+.pv>.lb-none{position:absolute;inset:0}
+.pv .cutw{z-index:5}
+.lb-play>.pv>video,.lb .ttm .lbv .pv>video{opacity:1}
+.editv .tl-note{font:400 11.5px var(--mono);color:var(--t2);white-space:nowrap}
+.editv .blk.txt{font-weight:500}
+.editv .blk.vid .med{position:absolute;inset:0;overflow:hidden}
+.editv .blk.vid span{max-width:calc(100% - 12px);overflow:hidden;text-overflow:ellipsis}
+.editv .blk.vid.empty{background:var(--f1);border-style:dashed;border-color:#9c9c9c}
+.editv .blk.vid.empty span{background:none;color:var(--t2)}
+.editv .blk.aud span{max-width:calc(100% - 12px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#fff}
+.editv .tl-lane{touch-action:none}
+.cpin.tl-pin{position:absolute;z-index:6;top:3px;transform:translateX(-50%);width:18px;height:18px;font-size:10px}
+.reasons.flush{padding:0}
+.reasons.flush+.reasons.flush,.nin+.reasons.flush{margin-top:8px}
+.gen-f.flush{padding:0}
+.in-sec .sub-h{margin-top:12px}
+.in-sec .said{color:var(--t2);font-size:12px}
+.esound{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px}
+.esound>span{font-size:12.5px;font-weight:500;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reasons.flush+.esound{margin-top:10px}
+.evol{display:grid;grid-template-columns:auto minmax(0,1fr) 38px;align-items:center;gap:10px;margin-top:10px;font-size:12px;color:var(--t2)}
+.evol input{accent-color:#000;width:100%}
+.evol em{font:400 11px var(--mono);font-style:normal;text-align:right}
+.agrid .take{display:block;padding:0;border:0;background:none;border-radius:6px}
+.agrid .take .med{position:relative;overflow:hidden}
+@container app (max-width:760px){
+  .editv{--tl-h:190px;--dock-h:0px}
+  .editv>.vep{grid-template-columns:minmax(0,1fr)}
+  .editv .bin,.editv>.dock{display:none}
+  .editv>.tline{--th:30px}
+  .editv .tl-h .card-m{visibility:hidden}
+  .editv .tl-h .btn>span:not(.icn){display:none}
+  /* No room beside the video here, so the notes sit under it. */
+  .editv .stage{padding:10px 10px 8px;gap:6px}
+  .enotes{position:static;max-width:100%;align-self:stretch;align-items:stretch;gap:4px}
+  .enote{padding:5px 8px;font-size:11.5px;line-height:1.35}
+  .editv .stage:has(.enote) .eframe{width:min(calc((100cqh - 140px) * var(--ar)),calc(100cqw - 36px))}
+}

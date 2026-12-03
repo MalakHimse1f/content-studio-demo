@@ -1,0 +1,185 @@
+// Joining shots into one video, with the real ffmpeg and the real drawing browser.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+
+import { cutMark, cutSettings, cutState, gapsIn, postedGaps, screenWords, slotOf, stillShots, wordsHtml } from '@studio/shared/media';
+import type { AgentDriver } from '../src/agents/types.ts';
+import { createStudio, type Studio } from '../src/app.ts';
+
+const agent: AgentDriver = {
+  id: 'claude', label: 'Claude',
+  probe: async () => ({ state: 'ready', detail: '', version: '1', models: [{ id: 'm1', label: 'M1', efforts: ['low'], defaultEffort: 'low' }], defaultModel: 'm1', abilities: [], connectors: [] }),
+  async open() {
+    return { alive: true, resumed: false, turn: async () => ({ reason: 'done' }), interrupt: async () => {}, configure: async () => true, close: async () => {} };
+  },
+};
+
+let studio: Studio;
+let base: string;
+let home: string;
+let files: string;
+
+const op = async (name: string, input: unknown, workspaceId: string | null) => {
+  const response = await fetch(`${base}/api/op/${name}`, { method: 'POST', headers: { cookie: `studio_${studio.port()}=${studio.config.webToken}`, 'x-studio': '1', 'content-type': 'application/json' }, body: JSON.stringify({ input, workspaceId }) });
+  return await response.json() as { ok: boolean; result?: any; error?: string };
+};
+const must = async (name: string, input: unknown, workspaceId: string | null) => {
+  const reply = await op(name, input, workspaceId);
+  assert.ok(reply.ok, `${name}: ${reply.error}`);
+  return reply.result;
+};
+const upload = async (file: string) => {
+  const response = await fetch(`${base}/api/upload?name=${path.basename(file)}`, { method: 'POST', headers: { cookie: `studio_${studio.port()}=${studio.config.webToken}`, 'x-studio': '1' }, body: new Uint8Array(fs.readFileSync(file)) });
+  const reply = await response.json() as { ok: boolean; result: { id: string }; error?: string };
+  assert.ok(reply.ok, reply.error);
+  return reply.result.id;
+};
+const make = async (name: string, args: string[]) => {
+  const out = path.join(files, name);
+  execFileSync('ffmpeg', ['-y', '-v', 'error', ...args, out], { windowsHide: true });
+  return upload(out);
+};
+const version = (id: string) => studio.store.get('version', id);
+const draftOf = (id: string) => studio.store.get('draft', id);
+const joins = () => studio.store.list('job').filter((j) => j.data.kind === 'video').sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+const finished = async (id: string) => {
+  const job = await studio.services.making.wait(id, 90_000);
+  assert.equal(job.data.status, 'done', job.data.error);
+  return job;
+};
+const probe = (media: string) => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,width,height:format=duration', '-of', 'json', studio.media.file(media)], { windowsHide: true }).toString());
+/** The brightest and the reddest of a band across one frame. */
+const band = (media: string, at: number, top: number, height: number) => {
+  const raw = execFileSync('ffmpeg', ['-v', 'error', '-ss', String(at), '-i', studio.media.file(media), '-frames:v', '1', '-vf', `crop=1080:${height}:0:${top},scale=270:-2,format=rgb24`, '-f', 'rawvideo', '-'], { windowsHide: true, maxBuffer: 1 << 24 });
+  let white = 0;
+  let red = 0;
+  for (let i = 0; i < raw.length; i += 3) {
+    if (raw[i]! > 225 && raw[i + 1]! > 225 && raw[i + 2]! > 225) white++;
+    if (raw[i]! > 150 && raw[i + 1]! < 80) red++;
+  }
+  return { white, red, pixels: raw.length / 3 };
+};
+
+before(async () => {
+  home = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-join-'));
+  files = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-join-files-'));
+  studio = await createStudio({ home, port: 0, drivers: [agent] });
+  base = `http://127.0.0.1:${await studio.listen()}`;
+});
+
+after(async () => {
+  await studio.close();
+  fs.rmSync(home, { recursive: true, force: true });
+  fs.rmSync(files, { recursive: true, force: true });
+});
+
+test('shots are joined with their words and one soundtrack, and a later change shows', { timeout: 180_000 }, async () => {
+  const ws = (await must('workspace_create', { name: 'Joins' }, null)).id as string;
+  const idea = await must('concept_save', { idea: { platform: 'instagram', format: 'short_video', title: 'Mending a split gunwale', topic: 'repairs', hook: 'That crack is not the end of it.', angle: 'Show the repair.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'The crack' }] } } }, ws);
+  await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
+  const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
+  const draft = await must('draft_save', { projectId: project, draft: { caption: 'Mended.', video: { durationSec: 6, style: 'brand', continuity: {}, shots: [
+    { part: 'Hook', from: 0, to: 2, sees: 'The crack', onScreen: 'Is it ruined?' },
+    { part: 'Work', from: 2, to: 4, sees: 'The clamp' },
+    { part: 'Payoff', from: 4, to: 6, sees: 'Back on the water', onScreen: 'Mended' },
+  ] } } }, ws);
+  const [a, b, c] = draft.video.shots.map((s: { id: string }) => s.id) as [string, string, string];
+
+  const tall = await make('tall.mp4', ['-f', 'lavfi', '-i', 'testsrc2=size=720x1280:rate=30:duration=3', '-f', 'lavfi', '-i', 'sine=frequency=330:duration=3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest']);
+  const short = await make('wide.mp4', ['-f', 'lavfi', '-i', 'color=c=blue:size=1280x720:rate=24:duration=1.5', '-c:v', 'libx264', '-pix_fmt', 'yuv420p']);
+  const still = await make('red.png', ['-f', 'lavfi', '-i', 'color=c=red:size=800x800', '-frames:v', '1']);
+  const voice = await make('voice.wav', ['-f', 'lavfi', '-i', 'sine=frequency=220:duration=1']);
+  const music = await make('music.wav', ['-f', 'lavfi', '-i', 'sine=frequency=110:duration=2']);
+
+  const v = (await must('version_start', { draftId: draft.id }, ws)).id as string;
+  assert.match((await op('video_join', { versionId: v }, ws)).error!, /Shots 1, 2, 3 are still empty/);
+  await must('version_put', { versionId: v, place: a, media: tall }, ws);
+  await must('version_put', { versionId: v, place: b, media: short }, ws);
+  assert.equal(joins().length, 0, 'nothing to join while a shot is empty');
+  await must('version_put', { versionId: v, place: c, media: still }, ws);
+  assert.equal(joins().length, 1, 'the last shot in starts a first cut');
+  const first = await finished(joins()[0]!.id);
+  assert.match(first.data.issues.join(' '), /Shot 2 runs 1\.5s, not 2\.0s/);
+  assert.equal(first.data.looks.length, 1, 'three shots fit one sheet of rows');
+  const cut = slotOf(version(v).data, 'cut')!.media!;
+  assert.equal(cut, first.data.result);
+  const info = probe(cut);
+  assert.deepEqual([info.streams[0].width, info.streams[0].height], [1080, 1920]);
+  assert.ok(Math.abs(Number(info.format.duration) - 5.5) < 0.2, info.format.duration);
+  assert.ok(info.streams.some((s: { codec_type: string }) => s.codec_type === 'audio'));
+  assert.equal(cutState(draftOf(draft.id).data, version(v).data), 'current');
+  assert.deepEqual(stillShots(draftOf(draft.id).data, version(v).data, (m) => studio.media.get(m).mime), [{ id: c, number: 3 }]);
+  // The still fills the frame and its words are laid over it, low down and clear of the app's own buttons.
+  const middle = band(cut, 4.8, 700, 400);
+  assert.ok(middle.red > middle.pixels * 0.9 && middle.white === 0, JSON.stringify(middle));
+  const words = band(cut, 4.8, 1300, 180);
+  assert.ok(words.white > 60, JSON.stringify(words));
+
+  // Anything that goes into it shows as a change, and joining again keeps the cut before.
+  assert.match((await op('video_edit', { versionId: v, music: still }, ws)).error!, /not a sound file/);
+  await must('video_edit', { versionId: v, music, voice, shot: { id: a, from: 0.5, framing: 'close' } }, ws);
+  await must('video_edit', { versionId: v, shot: { id: b, framing: 'whole', sound: voice, seconds: 1 } }, ws);
+  assert.deepEqual(cutSettings(draftOf(draft.id).data, version(v).data, a), { from: 0.5, seconds: 2, framing: 'close', words: 'bottom', push: true, keepSound: true, sound: null });
+  assert.equal(cutState(draftOf(draft.id).data, version(v).data), 'behind');
+  const again = await finished((await must('video_join', { versionId: v }, ws)).jobId);
+  assert.deepEqual(again.data.issues, []);
+  const second = slotOf(version(v).data, 'cut')!;
+  assert.notEqual(second.media, cut);
+  assert.deepEqual(second.earlier, [cut]);
+  assert.ok(Math.abs(Number(probe(second.media!).format.duration) - 5) < 0.2);
+  assert.equal(cutState(draftOf(draft.id).data, version(v).data), 'current');
+
+  // New words in the draft reach the shot, and the cut is behind them.
+  const mark = cutMark(draftOf(draft.id).data, version(v).data);
+  const video = draftOf(draft.id).data.video!;
+  await must('draft_save', { id: draft.id, draft: { video: { ...video, shots: video.shots.map((s) => (s.id === c ? { ...s, onScreen: 'Good as new' } : s)) } } }, ws);
+  assert.notEqual(cutMark(draftOf(draft.id).data, version(v).data), mark);
+  assert.equal(cutState(draftOf(draft.id).data, version(v).data), 'behind');
+
+  // A new file in a trimmed shot starts from its beginning.
+  await must('version_put', { versionId: v, place: a, media: short }, ws);
+  assert.equal(cutSettings(draftOf(draft.id).data, version(v).data, a).from, 0);
+  assert.equal(joins().length, 2, 'once there is a cut, joining again is asked for');
+
+  // Making a shot again leaves the joined video behind in the old version.
+  const next = (await must('version_start', { draftId: draft.id, from: v, remake: [a] }, ws)).id as string;
+  assert.equal(slotOf(version(next).data, 'cut')!.media, null);
+  assert.equal(slotOf(version(next).data, b)!.media, short);
+  assert.equal(version(next).data.edit.music, music);
+
+  // Frames for checking a clip and for starting the shot that follows it.
+  const ends = await studio.services.making.frames(tall, { at: ['first', 'last'], count: 16 });
+  assert.equal(ends.frames.length, 2);
+  assert.deepEqual([studio.media.get(ends.frames[1]!).mime, studio.media.get(ends.frames[1]!).width], ['image/png', 720]);
+  assert.deepEqual((await studio.services.making.frames(still, { count: 16 })).frames, [still], 'a still is looked at as it is');
+  const spread = await studio.services.making.frames(tall, { count: 20 });
+  assert.equal(spread.frames.length, 2, 'sixteen to a sheet');
+  assert.equal(spread.moments.length, 20);
+});
+
+test('words over a shot are escaped, and drawn on nothing', () => {
+  const draft = { video: { aspect: '9:16' as const, style: 'ugc' as const, durationSec: 3, music: '', continuity: { characters: '', products: '', places: '', light: '', wardrobe: '', voice: '' }, shots: [] } };
+  const page = wordsHtml(draft, 'Fish & <chips>', 'top', 1080, 1920);
+  assert.match(page, /Fish &amp; &lt;chips&gt;/);
+  assert.match(page, /cutw ugc at-top/);
+  assert.match(page, /background:transparent/);
+});
+
+test('only the words a viewer reads go on a shot, and unfilled blanks are known', () => {
+  assert.equal(screenWords('Two bakers · One bake week (white text, dark outline)'), 'Two bakers · One bake week');
+  assert.equal(screenWords('Pickup today (lower third, fades in)'), 'Pickup today');
+  // Parentheses that are part of what is said stay.
+  for (const said of ['Day 4 loaf (baked Monday)', 'Questions? (text us)', 'Black coffee (white if you must)']) assert.equal(screenWords(said), said);
+  assert.deepEqual(gapsIn('[oven temp] · [weekly loaf count] loaves', '[oven temp]'), ['[oven temp]', '[weekly loaf count]']);
+  const shot = (id: string) => ({ id, part: '', from: 0, to: 2, sees: 'x', camera: '', onScreen: '', voice: '', startFrame: '', endFrame: '', chain: false, refIds: [] });
+  const item = (frameId: string, headline: string) => ({ frameId, media: null, composed: null, typeset: false, headline, sub: '', prompt: '', tool: '', note: '', refIds: [], own: false, earlier: [], kept: {} });
+  const draft = { body: '', frames: [], video: { aspect: '9:16' as const, style: 'brand' as const, durationSec: 4, music: '', continuity: { characters: '', products: '', places: '', light: '', wardrobe: '', voice: '' }, shots: [shot('a'), shot('b')] } };
+  const made = { items: [item('a', '[price] a loaf'), item('b', 'Sold at [market]')], caption: 'Find us [day]', hashtags: [], edit: { shots: { b: { words: 'off' as const } }, voice: null, music: null, musicVolume: 0.3, musicFrom: 0, joined: null } };
+  const found = postedGaps(draft, made);
+  assert.deepEqual(found.shots.map((s) => s.number), [1]);
+  assert.deepEqual(found.all, ['[price]', '[day]'], 'hidden words are not posted');
+});

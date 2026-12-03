@@ -59,8 +59,8 @@ export function shownFiles(version: Version, draft: Doc<'draft'>): string[] {
 
 const using = (c: Choice) => ({ provider: c.provider || undefined, model: c.model || undefined, effort: c.effort || undefined });
 
-export const makeMedia = (draft: Doc<'draft'>, choice: Choice, ask: { instruction?: string; from?: string; versionId?: string; places?: string[] } = {}) =>
-  op('media_make', { draftId: draft.id, ...ask, ...using(choice) }, draft.workspaceId).catch(failed);
+export const makeMedia = (draft: Doc<'draft'>, choice: Choice, ask: { instruction?: string; from?: string; versionId?: string; places?: string[]; moving?: boolean } = {}) =>
+  op<Version>('media_make', { draftId: draft.id, ...ask, ...using(choice) }, draft.workspaceId).catch(failed);
 
 export const showVersion = (version: Version) => op('version_show', { draftId: version.data.draftId, versionId: version.id }, version.workspaceId).catch(failed);
 

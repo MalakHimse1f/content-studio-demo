@@ -8,8 +8,10 @@ import { aspectOf, CUT, PIXELS, slotOf } from '@studio/shared/media';
 import { op } from '../lib/api.ts';
 import { useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
+import { editOf, hasEdit } from './edit.ts';
 import { Editable } from './Editable.tsx';
 import { jitter } from './hand.ts';
+import { goTo } from './piece.ts';
 import { PlaceArt } from './Place.tsx';
 import { preview, stateOf, useDrawing, useWaiting } from './versions.ts';
 import { track } from './send.ts';
@@ -108,7 +110,7 @@ export function DraftView({ draft, project, x, selected }: { draft: Draft; proje
     body = (<>
       {version && (
         <div className={`vcut dfr${sel(`cut:${draft.id}`)}`} {...mark(`cut:${draft.id}`)} style={at(x - leadOf(draft), 0, CUT_W)}>
-          <div className="vh"><span>Finished video</span><em>{version.data.label}</em></div>
+          <div className="vh"><span>Finished video</span>{hasEdit(draft) ? <button type="button" className="lk" onClick={() => goTo(project.id, editOf(draft.id))}>Edit {version.data.label}</button> : <em>{version.data.label}</em>}</div>
           <div className="vw tall" style={{ aspectRatio: `${PIXELS[video.aspect].w} / ${PIXELS[video.aspect].h}` }}>{art_(CUT, 0)}</div>
           <button type="button" className="btn sm wide" onClick={() => preview(project.id, version.id)}>{cut ? 'Watch it as a post' : 'See it as a post'}</button>
         </div>
