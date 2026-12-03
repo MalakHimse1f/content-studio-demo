@@ -369,6 +369,7 @@ export class AgentManager {
   allowPaid(threadId: string, server: string, tool: string): { ok: true } | { ok: false; reason: string } {
     const { store } = this.#deps;
     const thread = store.get('thread', threadId);
+    if (thread.data.aside) return { ok: false, reason: 'You are only looking at this piece. Nothing is made or spent from here.' };
     if (isBatchTool(tool)) return { ok: false, reason: `${tool} makes several things in one call, which cannot be counted against an estimate. Use the single-item tool.` };
     const all = store.list('estimate', thread.workspaceId);
     const approved = all.filter((e) => e.data.threadId === threadId && e.data.status === 'approved' && approvedThisMonth(e)
@@ -630,7 +631,8 @@ export class AgentManager {
   #ask(threadId: string, live: Live, ask: Ask): Promise<boolean> {
     const { store } = this.#deps;
     const reply = live.reply;
-    if (!reply || live.stopping) return Promise.resolve(false);
+    // A fresh look only reads. Anything that needs a yes is beyond it, so the person isn't asked.
+    if (!reply || live.stopping || store.get('thread', threadId).data.aside) return Promise.resolve(false);
     const askId = newId('ask');
     const part = { type: 'ask' as const, askId, title: redact(ask.title).slice(0, 600), detail: redact(ask.detail).slice(0, 3000), state: 'waiting' as const };
     return new Promise((resolve) => {
@@ -657,9 +659,10 @@ export class AgentManager {
       await this.#shut(threadId, live, true);
     }
     await this.#makeRoom();
-    // A fresh look gets an empty folder: nothing the maker left lying about.
-    const folder = `${thread.data.place.replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 60) || 'general'}${thread.data.aside ? `-look-${thread.id}` : ''}`;
-    const cwd = path.join(config.workDir, thread.workspaceId ?? 'home', folder);
+    // A fresh look gets an empty folder of its own, away from anything the maker left lying about.
+    const cwd = thread.data.aside
+      ? path.join(config.workDir, 'looks', thread.id)
+      : path.join(config.workDir, thread.workspaceId ?? 'home', thread.data.place.replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 60) || 'general');
     fs.mkdirSync(cwd, { recursive: true });
     const issued = tokens.issue(() => {
       const current = store.get('thread', threadId);
@@ -675,7 +678,8 @@ export class AgentManager {
         effort: thread.data.effort,
         resume: thread.data.resume,
         mcp: { url: `${this.#deps.url()}/mcp`, key: issued.token },
-        connectors: this.#prefs().connectors[driver.id] ?? [],
+        connectors: thread.data.aside ? [] : this.#prefs().connectors[driver.id] ?? [],
+        lookOnly: thread.data.aside,
         ask: (ask) => this.#ask(threadId, live, ask),
         allowPaidTool: (server, tool) => this.allowPaid(threadId, server, tool),
       });

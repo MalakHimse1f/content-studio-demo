@@ -41,6 +41,21 @@ export function useChoice(workspaceId: string, place: string): [Choice, (c: Choi
   return [choice, (c) => pick(key, c)];
 }
 
+/** Who takes a fresh look: what was picked, else an agent other than the one that answers for the thing, when there is one. */
+export function useReader(workspaceId: string, place: string): [Choice, (c: Choice) => void] {
+  const key = `${workspaceId}/${place}#look`;
+  const picked = useSyncExternalStore(subscribe, () => picks.get(key));
+  const [maker] = useChoice(workspaceId, place);
+  const providers = useStudio((s) => s.providers);
+  const prefs = useStudio((s) => s.prefs);
+  const choice = useMemo(() => {
+    if (picked && providers.some((p) => p.id === picked.provider && p.state === 'ready')) return picked;
+    const other = providers.find((p) => p.state === 'ready' && p.id !== maker.provider);
+    return other ? choiceFor(other, prefs.choice[other.id]) : maker;
+  }, [picked, maker, prefs, providers]);
+  return [choice, (c) => pick(key, c)];
+}
+
 export const send = (workspaceId: string, place: string, choice: Choice, ask: { text: string; label?: string; attachments?: string[]; looking?: { versionId: string; shotId: string; t: number } }) => {
   // In a narrow window the pane sits under the page, so bring it up to where the answer will appear.
   if (matchMedia('(max-width: 760px)').matches) document.querySelector('.ctxpane')?.scrollIntoView({ behavior: 'smooth', block: 'end' });

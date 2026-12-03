@@ -16,7 +16,7 @@ import { Checks, useChecks } from './Checks.tsx';
 import { editOf, hasEdit, join, useJoin, useRunning } from './edit.ts';
 import { goTo } from './piece.ts';
 import { arrived, lengthOf, Preview, useShotTimes } from './Preview.tsx';
-import { captionText as words, copy, download, makeMedia, preview, shownFiles, showVersion, stateOf, stateWords, useDrawing, usePreview, useWaiting } from './versions.ts';
+import { captionText as words, copy, download, focusOf, makeMedia, preview, shownFiles, showVersion, stateOf, stateWords, useDrawing, usePreview, useWaiting } from './versions.ts';
 
 type Project = Doc<'project'>;
 type Draft = Doc<'draft'>;
@@ -43,8 +43,11 @@ function Page({ version, draft, place, index }: { version: Version; draft: Draft
   return <><img src={`/media/${item.media}`} alt={frame?.picture ?? ''} /><div className="ov bot"><div className={`ov-t${index ? ' sm' : ''}`}>{item.headline}</div>{item.sub && <div className="ov-s">{item.sub}</div>}</div></>;
 }
 
+/** A shot to stop on. */
+type Seek = { place: string };
+
 /** A video as it plays: the finished file, or before there is one, its shots as the edit has them. */
-function Player({ version, draft, onTime }: { version: Version; draft: Draft; onTime: (t: number, place: string) => void }) {
+function Player({ version, draft, seek, onTime }: { version: Version; draft: Draft; seek: Seek; onTime: (t: number, place: string) => void }) {
   const cut = slotOf(version.data, CUT)?.media ?? null;
   const times = useShotTimes(draft, version);
   const filmed = useStudio((s) => (cut ? s.media.get(cut)?.durationSec : null));
@@ -52,6 +55,10 @@ function Player({ version, draft, onTime }: { version: Version; draft: Draft; on
   const [playing, setPlaying] = useState(true);
   const [clock, setClock] = useState(0);
   useEffect(() => { setClock(0); setPlaying(true); }, [version.id]);
+  useEffect(() => {
+    const wanted = times.find((s) => s.id === seek.place);
+    if (wanted) { setPlaying(false); setClock(wanted.start + 0.05); }
+  }, [seek]);
   useRunning(playing, length, setClock);
   const shot = times.find((s) => clock < s.start + s.length) ?? times.at(-1);
   useEffect(() => onTime(Math.round(clock * 10) / 10, cut ? CUT : shot?.id ?? CUT), [Math.round(clock * 2), shot?.id, cut]);
@@ -65,7 +72,7 @@ function Player({ version, draft, onTime }: { version: Version; draft: Draft; on
   );
 }
 
-function Post({ workspace, project, draft, version, slide, setSlide, onTime }: { workspace: Doc<'workspace'>; project: Project; draft: Draft; version: Version; slide: number; setSlide: (n: number) => void; onTime: (t: number, place: string) => void }) {
+function Post({ workspace, project, draft, version, slide, setSlide, seek, onTime }: { workspace: Doc<'workspace'>; project: Project; draft: Draft; version: Version; slide: number; setSlide: (n: number) => void; seek: Seek; onTime: (t: number, place: string) => void }) {
   const account = useStudio((s) => (project.data.accountId ? (s.docs.get(project.data.accountId) as Doc<'account'> | undefined) : undefined));
   const name = account?.data.name ?? workspace.data.name;
   const handle = account?.data.platforms.find((p) => p.platform === project.data.platform)?.handle.replace(/^@/, '') || name;
@@ -79,7 +86,7 @@ function Post({ workspace, project, draft, version, slide, setSlide, onTime }: {
     return (
       <div className={tall ? 'ttm' : 'lim wide'}>
         {!tall && <div className="ih3">{face}<div><b>{name}</b><small>{account?.data.role ?? PLATFORM_LABEL[project.data.platform]}</small></div></div>}
-        <div className="lbv" style={tall ? undefined : { aspectRatio: `${shape.w} / ${shape.h}` }}><Player version={version} draft={draft} onTime={onTime} /></div>
+        <div className="lbv" style={tall ? undefined : { aspectRatio: `${shape.w} / ${shape.h}` }}><Player version={version} draft={draft} seek={seek} onTime={onTime} /></div>
         {tall ? <div className="ttc"><b>{handle}</b><span>{text}</span></div> : <div className="lt2">{text}</div>}
       </div>
     );
@@ -136,6 +143,7 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
   const [leaving, setLeaving] = useState(false);
   const [remark, setRemark] = useState('');
   const [anyway, setAnyway] = useState(false);
+  const [seek, setSeek] = useState<Seek>({ place: '' });
   const moment = useRef({ t: 0, place: CUT });
   const [shownAt, setShownAt] = useState(0);
   const stage = useRef<HTMLDivElement>(null);
@@ -145,7 +153,13 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
   const slides = draft.data.video ? 0 : draft.data.frames.length;
   const close = () => preview(project.id, null);
 
-  useEffect(() => { setSlide(0); setTouched(false); setLeaving(false); setRemark(''); setAnyway(false); }, [version.id]);
+  /** Turns the post to a slide, or stops the video on a shot. */
+  const turnTo = (place: string) => {
+    if (draft.data.video) return setSeek({ place });
+    const i = draft.data.frames.findIndex((f) => f.id === place);
+    if (i >= 0) { setTouched(true); setSlide(i); }
+  };
+  useEffect(() => { setSlide(0); setTouched(false); setLeaving(false); setRemark(''); setAnyway(false); turnTo(focusOf(project.id)); }, [version.id]);
   // Slides turn by themselves until the person takes over.
   useEffect(() => {
     if (slides < 2 || touched) return;
@@ -235,7 +249,7 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
         <span className="lb-lab">{PLATFORM_LABEL[project.data.platform]} · {FORMAT_LABEL[project.data.format]} · preview</span>
         <button type="button" className="lb-nv l" disabled={at <= 0} onClick={() => go(at - 1)} aria-label="Earlier version"><Icon svg={IC.al} /></button>
         <div className="lb-in" ref={post} onPointerDown={() => setTouched(true)}>
-          <Post workspace={workspace} project={project} draft={draft} version={version} slide={slide} setSlide={(n) => { setTouched(true); setSlide(n); }}
+          <Post workspace={workspace} project={project} draft={draft} version={version} slide={slide} setSlide={(n) => { setTouched(true); setSlide(n); }} seek={seek}
             onTime={(t, place) => { moment.current = { t, place }; setShownAt(t); }} />
         </div>
         <button type="button" className="lb-nv r" disabled={at >= versions.length - 1} onClick={() => go(at + 1)} aria-label="Later version"><Icon svg={IC.ar} /></button>
@@ -286,7 +300,7 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
           </div>
         )}
         {!missing.length && state !== 'making' && (
-          <Checks project={project} draft={draft} version={version} lookable={!unjoined} notYet="Join the shots into one video first." onSent={close} settled={state === 'final'} />
+          <Checks key={version.id} project={project} draft={draft} version={version} lookable={!unjoined} notYet="Join the shots into one video first." onSent={close} settled={state === 'final'} onPick={turnTo} />
         )}
         {(sheets.length > 0 || tools.length > 0) && section('Made with', (
           <ul className="lb-made">{sheets.map((s) => <li key={s}>{s}</li>)}{tools.map((t) => <li key={t}>{t}</li>)}</ul>

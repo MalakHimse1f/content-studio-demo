@@ -250,14 +250,17 @@ export const studioOps: Op[] = [
     run: (ctx, input) => {
       const project = ctx.store.get('project', input.id);
       const idea = project.data.conceptId ? ctx.store.find('concept', project.data.conceptId) : null;
+      // A fresh reader gets what was asked for and what goes out, not the maker's cards and notes about it.
+      const fresh = Boolean(ctx.threadId && ctx.store.find('thread', ctx.threadId)?.data.aside);
+      const theirs = (d: Item) => !fresh || d.author === 'user' || d.edited;
       return {
         ...brief(project), workspaceId: project.workspaceId,
         idea: idea ? brief(idea) : null,
-        board: inProject(ctx, 'boardItem', project).map(({ id, data: d }) => ({ id, kind: d.kind, author: d.author, space: d.space, title: d.title, text: d.text, refId: d.refId, media: d.media, url: d.url, changedByThem: d.edited, unsent: !d.sent })),
-        connectors: inProject(ctx, 'connector', project).map(({ id, data: d }) => ({ id, from: d.from, to: d.to, author: d.author })),
-        drafts: inProject(ctx, 'draft', project).map(brief),
-        versions: versionsOf(ctx, project).map((v) => ({ ...brief(v), final: v.id === project.data.finalVersionId })),
-        comments: inProject(ctx, 'comment', project).map(brief),
+        board: inProject(ctx, 'boardItem', project).filter((i) => theirs(i.data)).map(({ id, data: d }) => ({ id, kind: d.kind, author: d.author, space: d.space, title: d.title, text: d.text, refId: d.refId, media: d.media, url: d.url, changedByThem: d.edited, unsent: !d.sent })),
+        connectors: inProject(ctx, 'connector', project).filter((c) => !fresh || c.data.author === 'user').map(({ id, data: d }) => ({ id, from: d.from, to: d.to, author: d.author })),
+        drafts: inProject(ctx, 'draft', project).map(brief).map((d) => (fresh ? { ...d, note: '' } : d)),
+        versions: versionsOf(ctx, project).map((v) => ({ ...brief(v), ...(fresh ? { note: '' } : {}), final: v.id === project.data.finalVersionId })),
+        comments: inProject(ctx, 'comment', project).map(brief).map((c) => (fresh ? { ...c, messages: (c as unknown as Data<'comment'>).messages.filter((m) => m.by === 'user') } : c)),
       };
     },
   }),

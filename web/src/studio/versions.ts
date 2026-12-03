@@ -95,7 +95,11 @@ export function makingWords(provider: ProviderInfo | undefined, drawn: boolean):
 let open: ReadonlyMap<string, string> = new Map();
 const listeners = new Set<() => void>();
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
-export const preview = (projectId: string, versionId: string | null) => {
+/** The slide or shot a preview was opened to show. */
+const focus = new Map<string, string>();
+export const focusOf = (projectId: string) => focus.get(projectId) ?? '';
+export const preview = (projectId: string, versionId: string | null, place = '') => {
+  focus.set(projectId, place);
   const next = new Map(open);
   if (versionId) next.set(projectId, versionId);
   else next.delete(projectId);

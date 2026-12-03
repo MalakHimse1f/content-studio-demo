@@ -9,7 +9,12 @@ type Version = Data<'version'>;
 
 export type Words = { place: string; label: string; text: string };
 
+/** The source of a note written when something flagged is waved through: it vouches for nothing. */
+export const WAVED = 'Said it is fine when it was flagged';
+
 export type Tell = {
+  /** One per thing in one place. */
+  id: string;
   /** Stays the same across versions, so what the person waved through stays waved. */
   key: string;
   place: string;
@@ -46,23 +51,50 @@ export function cutPhrases(playbook: string): string[] {
 
 const flat = (text: string) => text.replace(/[‘’]/g, '\'').toLowerCase();
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** The phrase as whole words, allowing the endings people write it with. */
-const phrase = (words: string) => new RegExp(`(?<![\\p{L}\\p{N}])${escape(flat(words.replace(/[.,!?]+$/, '')))}(?:s|d|ed|ing)?(?![\\p{L}\\p{N}])`, 'u');
 
-const CLAIM = /\b(?:I|we)(?:['’]ve| have)?\s+(?:just\s+|actually\s+)?(?:tried|tested|measured|photographed|filmed|compared|timed|surveyed|interviewed)\b[^.!?\n]{0,60}/i;
-const NUMBER = /(?<![\p{L}\p{N}.])(?:[$€£]\s?\d[\d,]*(?:\.\d+)?|\d+(?:\.\d+)?\s?%|\d+(?:\.\d+)?[x×](?![\p{L}\p{N}])|\d{1,3}(?:,\d{3})+|\d{4,})/gu;
-const BULLET = /^\s*\p{Extended_Pictographic}/u;
-
-const plainNumbers = (text: string) => flat(text).replace(/(\d),(?=\d{3})/g, '$1');
-
-/** Whether a number appears in anything the studio has read or been told. */
-function backed(number: string, evidence: string): boolean {
-  const digits = /\d+(?:\.\d+)?/.exec(plainNumbers(number))![0];
-  const lead = `(?<![\\d.])${escape(digits)}`;
-  if (number.includes('%')) return new RegExp(`${lead}\\s?(?:%|percent)`).test(evidence);
-  if (/[x×]$/i.test(number)) return new RegExp(`${lead}\\s?(?:x(?!\\d)|×|times)`).test(evidence);
-  return new RegExp(`${lead}(?!\\d|\\.\\d)`).test(evidence);
+/** A verb with the endings people give it: unlock, unlocks, unlocking; elevate, elevating; dive, diving. */
+const bent = (word: string) => (word.length > 2 && word.endsWith('e')
+  ? `${escape(word.slice(0, -1))}(?:e|es|ed|ing)`
+  : `${escape(word)}(?:s|es|d|ed|ing|${escape(word.slice(-1))}ed|${escape(word.slice(-1))}ing)?`);
+/** The phrase as whole words: the first may take a verb's endings, the last a plural. */
+function phrase(words: string): RegExp {
+  const parts = flat(words.replace(/[.,!?]+$/, '')).trim().split(/\s+/);
+  const body = parts.map((w, i) => (i === 0 ? bent(w) : i === parts.length - 1 ? `${escape(w)}(?:s|es)?` : escape(w))).join('\\s+');
+  return new RegExp(`(?<![\\p{L}\\p{N}])${body}(?![\\p{L}\\p{N}])`, 'u');
 }
+
+const CLAIM = /\b(?:I|we)(?:['’]ve| have)?\s+(?:just\s+|actually\s+)?(tried|tested|measured|photographed|filmed|compared|timed|surveyed|interviewed)\b[^.!?\n]{0,60}/i;
+const PEOPLE = 'customers?|people|clients?|users?|buyers?|members?|orders?|reviews?|sales|followers?|subscribers?|families|businesses';
+/** Figures a reader takes as fact: money, shares, multiples, crowds and anything large. */
+const NUMBER = new RegExp(`(?<![\\p{L}\\p{N}.])(?:[$€£]\\s?\\d+(?:,\\d{3})*(?:\\.\\d+)?|\\d+(?:\\.\\d+)?\\s?(?:%|percent\\b)|\\d+ out of \\d+|\\d+(?:\\.\\d+)?(?:[x×](?![\\p{L}\\p{N}])| times (?:more|faster|better|longer|as)\\b)|\\d[\\d,]*\\+? (?:${PEOPLE})\\b|\\d{1,3}(?:,\\d{3})+|\\d{4,})`, 'giu');
+const BULLET = /^\s*\p{Extended_Pictographic}/u;
+const DASH = /—|\s–\s|\s--\s/g;
+const MONEY: Record<string, string> = { $: 'dollars?|usd', '€': 'euros?|eur', '£': 'pounds?|gbp' };
+
+/** Thousands commas and empty cents don't make a number a different one. */
+const plainNumbers = (text: string) => flat(text).replace(/(\d),(?=\d{3})/g, '$1').replace(/(\d)\.00(?!\d)/g, '$1');
+
+/** Whether a figure appears, as the same kind of figure, in anything the studio has read or been told. */
+function backed(figure: string, evidence: string): boolean {
+  const said = plainNumbers(figure);
+  const digits = /\d+(?:\.\d+)?/.exec(said)![0];
+  const lead = `(?<![\\d.])${escape(digits)}`;
+  const has = (pattern: string) => new RegExp(pattern).test(evidence);
+  const sign = /^[$€£]/.exec(said)?.[0];
+  if (sign) return has(`${escape(sign)}\\s?${escape(digits)}(?!\\d|\\.\\d)`) || has(`${lead}\\s?(?:${MONEY[sign]})`);
+  if (/%|percent/.test(said)) return has(`${lead}\\s?(?:%|percent)`);
+  if (/ out of /.test(said)) return has(`(?<![\\d.])${escape(said).replace(' out of ', '(?: out of |\\s?/\\s?)')}(?!\\d)`);
+  if (/[x×]$| times /.test(said)) return has(`${lead}\\s?(?:x(?!\\d)|×|times)`);
+  const crowd = / ([a-z]+)$/.exec(said)?.[1];
+  if (crowd) return has(`${lead}\\+?(?!\\d)[^.\\n]{0,24}${escape(crowd.replace(/(?:ies|y|s)$/, ''))}`);
+  return has(`${lead}(?!\\d|\\.\\d)`);
+}
+
+const short = (text: string) => {
+  let sum = 5381;
+  for (let i = 0; i < text.length; i++) sum = ((sum * 33) ^ text.charCodeAt(i)) >>> 0;
+  return sum.toString(36);
+};
 
 export type TellRules = {
   /** From the writing playbook. */
@@ -76,21 +108,28 @@ export type TellRules = {
 export function tellsIn(words: Words[], rules: TellRules): Tell[] {
   const found = new Map<string, Tell>();
   const add = (key: string, at: Words, quote: string, why: string) => {
-    if (!found.has(key)) found.set(key, { key: key.slice(0, 300), place: at.place, label: at.label, quote: quote.slice(0, 160), why });
+    const id = `${key.slice(0, 300)}@${at.place}`;
+    if (!found.has(id)) found.set(id, { id, key: key.slice(0, 300), place: at.place, label: at.label, quote: quote.slice(0, 160), why });
   };
   const evidence = plainNumbers(rules.evidence);
   for (const at of words) {
     const text = flat(at.text);
     for (const p of rules.never) if (phrase(p).test(text)) add(`never:${flat(p)}`, at, p, `Your notes say never to use “${p}”.`);
     for (const p of rules.phrases) if (phrase(p).test(text)) add(`phrase:${flat(p)}`, at, p, `“${p}” is on the writing playbook’s cut list.`);
-    const claim = CLAIM.exec(at.text)?.[0]?.trim();
-    if (claim) add(`claim:${flat(claim)}`, at, claim, 'It says something happened. Post it only if it did.');
-    for (const [number] of at.text.matchAll(NUMBER)) {
-      if (/^(?:19|20)\d\d$/.test(number)) continue;
-      if (!backed(number, evidence)) add(`number:${plainNumbers(number).replace(/\s/g, '')}`, at, number, `Nothing the studio has read or been told says ${number}. Check where it comes from.`);
+    const claim = CLAIM.exec(at.text);
+    if (claim) {
+      // What was claimed, not how the sentence ran on: a later edit doesn't bring a waved one back.
+      const words = flat(claim[0]).split(/\s+/);
+      const verb = words.findIndex((w) => w.startsWith(flat(claim[1]!)));
+      add(`claim:${words.slice(0, verb + 3).join(' ').replace(/[,;:]+$/, '')}`, at, claim[0].trim(), 'It says something happened. Post it only if it did.');
     }
-    if (at.text.split('\n').filter((line) => BULLET.test(line)).length >= 2) add(`bullets:${at.place}`, at, at.label, 'Emoji used as bullet points reads as machine-written.');
-    if ((at.text.match(/—/g)?.length ?? 0) >= 3) add(`dashes:${at.place}`, at, at.label, 'Three or more long dashes in one piece of text is a common machine tell.');
+    for (const [figure] of at.text.matchAll(NUMBER)) {
+      if (/^(?:19|20)\d\d$/.test(figure)) continue;
+      if (!backed(figure, evidence)) add(`number:${plainNumbers(figure).replace(/\s/g, '')}`, at, figure, `Nothing the studio has read or been told says ${figure}. Check where it comes from.`);
+    }
+    // These are about how a text is written, so waving one covers that text and not the next.
+    if (at.text.split('\n').filter((line) => BULLET.test(line)).length >= 2) add(`bullets:${at.place}:${short(at.text)}`, at, at.label, 'Emoji used as bullet points reads as machine-written.');
+    if ((at.text.match(DASH)?.length ?? 0) >= 2) add(`dashes:${at.place}:${short(at.text)}`, at, at.label, 'Long dashes, two or more in one piece of text, are a common machine tell.');
   }
   return [...found.values()];
 }
@@ -114,7 +153,7 @@ export type TellDocs = {
 export function rulesFor(project: Doc<'project'>, docs: TellDocs): TellRules {
   const ws = project.workspaceId;
   const here = <T extends Doc>(list: T[]) => list.filter((d) => d.workspaceId === ws);
-  const notes = docs.notes.filter((n) => (n.workspaceId === ws || n.data.scope === 'everyone') && n.data.active && !n.data.proposed);
+  const notes = docs.notes.filter((n) => (n.workspaceId === ws || n.data.scope === 'everyone') && n.data.active && !n.data.proposed && n.data.source !== WAVED);
   const writing = playbooksFor(docs.playbooks, ws).find((p) => p.key === 'writing');
   const strategy = here(docs.strategies).filter((s) => s.data.locked).sort((a, b) => b.data.version - a.data.version)[0];
   const said: unknown[] = [
@@ -135,7 +174,12 @@ export function rulesFor(project: Doc<'project'>, docs: TellDocs): TellRules {
   walk(said);
   return {
     phrases: cutPhrases(writing?.body ?? ''),
-    never: notes.filter((n) => n.data.voiceKind === 'avoid' && n.data.text.trim().length <= 40).map((n) => n.data.text.trim().replace(/^["“]|["”.]+$/g, '')).filter((t) => t.length >= 3),
+    never: notes.filter((n) => n.data.voiceKind === 'avoid').flatMap((n) => {
+      // The words they quoted, or the note itself when it is just the words.
+      const quoted = [...n.data.text.matchAll(/["“]([^"“”\n]{3,60})["”]/g)].map((m) => m[1]!);
+      const whole = n.data.text.trim().replace(/\.+$/, '');
+      return quoted.length ? quoted : whole.length <= 60 ? [whole] : [];
+    }).map((t) => t.trim()).filter((t) => t.length >= 3),
     evidence: evidence.join('\n'),
   };
 }
@@ -146,7 +190,5 @@ export function lookMark(draft: Draft, version?: Pick<Version, 'items' | 'captio
     postedWords(draft, version).map((w) => [w.place, w.text]),
     version?.items.map((i) => [i.frameId, i.media]).filter(([, m]) => m),
   ]);
-  let sum = 5381;
-  for (let i = 0; i < text.length; i++) sum = ((sum * 33) ^ text.charCodeAt(i)) >>> 0;
-  return `${sum.toString(36)}.${text.length}`;
+  return `${short(text)}.${text.length}`;
 }

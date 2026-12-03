@@ -5,11 +5,13 @@ import { useMemo, useState, type FormEvent } from 'react';
 import type { Doc } from '@studio/shared/domain';
 import { placesOf } from '@studio/shared/media';
 import { lookMark, postedWords, rulesFor, tellsIn } from '@studio/shared/tells';
+import { AgentPicker } from '../agent/AgentPicker.tsx';
 import { RequestView } from '../agent/RequestView.tsx';
 import { requests } from '../agent/requests.ts';
-import { send, useChoice } from '../lib/ask.ts';
+import { send, useChoice, useReader } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
 import { ago } from '../lib/format.ts';
+import { go } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 
@@ -17,7 +19,10 @@ type Project = Doc<'project'>;
 type Draft = Doc<'draft'>;
 type Version = Doc<'version'>;
 
-export type Flag = { key: string; label: string; said: string; fix: string; quote: string; serious: boolean };
+export type Flag = { id: string; key: string; place: string; label: string; said: string; fix: string; quote: string; serious: boolean };
+
+/** How many are listed before the rest are asked for. */
+const SHOWN = 3;
 
 /** Everything flagged and not waved through, with the latest fresh look at the same thing. */
 export function useChecks(project: Project, draft: Draft | undefined, version: Version | null) {
@@ -38,12 +43,12 @@ export function useChecks(project: Project, draft: Draft | undefined, version: V
     const waved = new Set(project.data.waved.map((w) => w.key));
     const placeLabel = (place: string) => (place === 'caption' ? 'Caption' : place === 'body' ? 'The text' : draft ? placesOf(draft.data).find((p) => p.id === place)?.label ?? 'The whole piece' : 'The whole piece');
     const tells: Flag[] = rules && draft ? tellsIn(postedWords(draft.data, version?.data), rules).filter((t) => !waved.has(t.key))
-      .map((t) => ({ key: t.key, label: t.label, said: t.why, fix: '', quote: t.quote, serious: false })) : [];
+      .map((t) => ({ id: t.id, key: t.key, place: t.place, label: t.label, said: t.why, fix: '', quote: t.quote, serious: false })) : [];
     const look = draft ? reviews.filter((r) => r.data.draftId === draft.id && r.data.versionId === (version?.id ?? null)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null : null;
     const stale = Boolean(look && draft && look.data.status === 'done' && look.data.mark !== lookMark(draft.data, version?.data));
     const seen: Flag[] = look?.data.status === 'done' ? look.data.findings.filter((f) => !waved.has(`look:${f.id}`))
-      .map((f) => ({ key: `look:${f.id}`, label: placeLabel(f.place), said: f.seen, fix: f.fix, quote: f.seen, serious: f.serious })) : [];
-    return { tells, seen, look, stale, open: tells.length + (stale ? 0 : seen.filter((f) => f.serious).length) };
+      .map((f) => ({ id: f.id, key: `look:${f.id}`, place: f.place, label: placeLabel(f.place), said: f.seen, fix: f.fix, quote: f.seen, serious: f.serious })) : [];
+    return { tells, seen, look, stale, open: tells.length + (stale ? 0 : seen.filter((f) => f.serious).length), noCutList: Boolean(rules && !rules.phrases.length) };
   }, [rules, draft, version, reviews, project]);
 }
 
@@ -51,7 +56,9 @@ const fixText = (draft: Draft, version: Version | null, flags: Flag[]) => `A che
 ${flags.map((f) => `- ${f.label}: ${f.said}${f.fix ? ` Suggested: ${f.fix}` : ''}`).join('\n')}
 Fix ${flags.length === 1 ? 'it' : 'these'}. Change the words with draft_save. If pictures or video have to change${version ? `, start a new version (version_start from ${version.id}) and remake only the places that need it` : ''}. Don't invent facts or numbers to fill a gap; ask me for what is missing. Reply in two sentences.`;
 
-function Item({ project, flag, onFix, canFix }: { project: Project; flag: Flag; onFix: () => void; canFix: boolean }) {
+type ItemProps = { project: Project; flag: Flag; on: boolean; onPick: () => void; onShow?: () => void; onFix: () => void; canFix: boolean };
+
+function Item({ project, flag, on, onPick, onShow, onFix, canFix }: ItemProps) {
   const [fine, setFine] = useState(false);
   const [why, setWhy] = useState('');
   const wave = (e: FormEvent) => {
@@ -60,10 +67,12 @@ function Item({ project, flag, onFix, canFix }: { project: Project; flag: Flag; 
       .then(() => toast(why.trim() ? 'Left as it is. Agents will know why.' : 'Left as it is')).catch(failed);
   };
   return (
-    <li className={`flag${flag.serious ? ' serious' : ''}`}>
-      <small>{flag.label}{flag.serious ? ' · gives it away' : ''}</small>
-      <p>{flag.said}</p>
-      {flag.fix && <p className="flag-fix">{flag.fix}</p>}
+    <li className={`flag${flag.serious ? ' serious' : ''}${on ? ' on' : ''}`}>
+      <button type="button" className="flag-say" aria-expanded={on} onClick={onPick}>
+        <small>{flag.label}{flag.serious ? ' · gives it away' : ''}</small>
+        <span>{flag.said}</span>
+      </button>
+      {on && flag.fix && <p className="flag-fix">{flag.fix}</p>}
       {fine ? (
         <form className="gen-f" onSubmit={wave}>
           <input className="nin" value={why} onChange={(e) => setWhy(e.target.value)} maxLength={300} placeholder="Why? Agents learn it (optional)" aria-label="Why it is fine" autoFocus />
@@ -72,6 +81,7 @@ function Item({ project, flag, onFix, canFix }: { project: Project; flag: Flag; 
         </form>
       ) : (
         <div className="flag-do">
+          {onShow && <button type="button" className="lk" onClick={onShow}>Show it</button>}
           {canFix && <button type="button" className="lk" onClick={onFix}>Fix it</button>}
           <button type="button" className="lk" onClick={() => setFine(true)}>It’s fine</button>
         </div>
@@ -110,27 +120,47 @@ type Props = {
   onSent?: () => void;
   /** A final piece shows what was flagged, and changes by being reopened. */
   settled?: boolean;
+  /** Where the preview is on screen: picking a flag turns it to the place. */
+  onPick?: (place: string) => void;
+  /** Where it isn't: a picked flag offers to open it there. */
+  onShow?: (place: string) => void;
+  /** A look running on something other than what is on screen. */
+  elsewhere?: { label: string; show: () => void } | null;
 };
 
-export function Checks({ project, draft, version, lookable, notYet, onSent, settled }: Props) {
+export function Checks({ project, draft, version, lookable, notYet, onSent, settled, onPick, onShow, elsewhere }: Props) {
   const ws = project.workspaceId!;
   const place = `project:${project.id}`;
   const [choice] = useChoice(ws, place);
-  const { tells, seen, look, stale } = useChecks(project, draft, version);
+  const [reader, setReader] = useReader(ws, place);
+  const who = useStudio((s) => s.providers.find((p) => p.id === reader.provider)?.label);
+  const { tells, seen, look, stale, noCutList } = useChecks(project, draft, version);
+  const [picked, setPicked] = useState('');
+  const [all, setAll] = useState(false);
   const [back, setBack] = useState(false);
   const [sending, setSending] = useState(false);
-  const flags = [...(stale ? [] : seen), ...tells];
+  const fresh = stale ? [] : seen;
+  const flags = [...fresh.filter((f) => f.serious), ...tells, ...fresh.filter((f) => !f.serious)];
+  // One over the limit is shown rather than hidden behind “1 more”.
+  const listed = all || flags.length <= SHOWN + 1 ? flags : flags.slice(0, SHOWN);
+  const places = new Set(placesOf(draft.data).map((p) => p.id));
+  const pickFlag = (f: Flag) => {
+    setPicked(picked === f.id ? '' : f.id);
+    if (picked !== f.id) onPick?.(f.place);
+  };
   const fix = (of: Flag[]) => {
     const label = of.length === 1 ? `Fix: ${of[0]!.said.slice(0, 90)}` : `Fix the ${of.length} things flagged`;
     send(ws, place, choice, { label, text: fixText(draft, version, of) }).then(() => { toast('Sent. The answer shows beside the piece.'); onSent?.(); }).catch(failed);
   };
   const start = () => {
     setSending(true);
-    op('review_start', { draftId: draft.id, versionId: version?.id ?? null, provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined }, ws)
+    op('review_start', { draftId: draft.id, versionId: version?.id ?? null, provider: reader.provider || undefined, model: reader.model || undefined, effort: reader.effort || undefined }, ws)
       .catch(failed).finally(() => setSending(false));
   };
   const looked = look?.data.status === 'done';
-  const again = <button type="button" className="btn sm" disabled={!choice.provider || !lookable || sending} onClick={start}>{looked || look?.data.status === 'failed' ? 'Look again' : 'Have a fresh agent look'}</button>;
+  const before = looked || look?.data.status === 'failed';
+  const again = <button type="button" className="btn sm" disabled={!reader.provider || !lookable || sending} onClick={start}>{!who ? 'Have a fresh agent look' : before ? `Look again with ${who}` : `Have a fresh ${who} look`}</button>;
+  const offered = look?.data.status !== 'looking' && (!looked || stale || !settled);
   const waved = project.data.waved;
 
   return (
@@ -150,14 +180,23 @@ export function Checks({ project, draft, version, lookable, notYet, onSent, sett
           {!look && <p>{lookable ? 'An agent that didn’t make it can look it over like a stranger would. It changes nothing.' : notYet}</p>}
         </>
       )}
-      {flags.length > 0 && <ul className="flags">{flags.map((f) => <Item key={f.key} project={project} flag={f} canFix={!settled && Boolean(choice.provider)} onFix={() => fix([f])} />)}</ul>}
+      {elsewhere && <p>{elsewhere.label} is being looked at. <button type="button" className="lk" onClick={elsewhere.show}>Show</button></p>}
+      {flags.length > 0 && (
+        <ul className="flags">
+          {listed.map((f) => <Item key={f.id} project={project} flag={f} on={picked === f.id} onPick={() => pickFlag(f)} onShow={onShow && picked === f.id && places.has(f.place) ? () => onShow(f.place) : undefined} canFix={!settled && Boolean(choice.provider)} onFix={() => fix([f])} />)}
+        </ul>
+      )}
+      {flags.length > SHOWN + 1 && <button type="button" className="lk" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${flags.length - SHOWN} more`}</button>}
       {settled && flags.length > 0 && <p>Reopen the piece to have {flags.length === 1 ? 'it' : 'them'} fixed.</p>}
       {look?.data.status !== 'looking' && (
         <div className="tries">
           {!settled && flags.length > 1 && <button type="button" className="btn sm" disabled={!choice.provider} onClick={() => fix(flags)}>Fix all {flags.length}</button>}
-          {(!looked || stale || !settled) && again}
+          {offered && again}
         </div>
       )}
+      {offered && lookable && reader.provider && <div className="reader"><AgentPicker choice={reader} onChange={setReader} /></div>}
+      {offered && !reader.provider && <p>No agent is ready to look. <button type="button" className="lk" onClick={() => go('agents')}>Connect one under Agents</button></p>}
+      {noCutList && <p>The writing playbook quotes no phrases under “Cut on sight”, so stock phrases aren’t checked. <button type="button" className="lk" onClick={() => go('library', 'how-writing')}>Open it</button></p>}
       {waved.length > 0 && (
         <div className="waved">
           <button type="button" className="lk" onClick={() => setBack(!back)} aria-expanded={back}>{back ? 'Hide' : `${waved.length} you said ${waved.length === 1 ? 'is' : 'are'} fine`}</button>

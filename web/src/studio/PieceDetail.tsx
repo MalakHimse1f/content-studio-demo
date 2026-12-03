@@ -44,13 +44,19 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
   const latest = versions.find((v) => v.id === project.data.finalVersionId) ?? versions.at(-1);
   const view = useView(project.id).ws;
   const edited = editedDraft(view, drafts);
-  // What the check is about: whatever is being looked at right now, else the draft on screen, else the final's.
-  const looking = useDocs('review', project.workspaceId!).find((r) => r.data.projectId === project.id && r.data.status === 'looking');
-  const held = drafts.find((d) => d.id === looking?.data.draftId) ?? drafts.find((d) => d.id === view)
-    ?? drafts.find((d) => d.id === latest?.data.draftId) ?? drafts[0];
-  const checked = versions.find((v) => v.id === (looking?.data.versionId ?? (latest?.data.draftId === held?.id && project.data.finalVersionId ? latest?.id : held?.data.showing)));
+  // The check is about the draft on screen. With none picked: one being looked at, else the final's.
+  const looks = useDocs('review', project.workspaceId!).filter((r) => r.data.projectId === project.id && r.data.status === 'looking');
+  const onScreen = drafts.find((d) => d.id === view);
+  const held = onScreen ?? drafts.find((d) => d.id === looks[0]?.data.draftId) ?? drafts.find((d) => d.id === latest?.data.draftId) ?? drafts[0];
+  const running = onScreen ? undefined : looks.find((r) => r.data.draftId === held?.id)?.data.versionId;
+  const checked = versions.find((v) => v.id === (running ?? (latest?.data.draftId === held?.id && project.data.finalVersionId ? latest?.id : held?.data.showing)));
   const whole = held && checked && checked.data.draftId === held.id && !checked.data.making && !stillMissing(held.data, checked.data).length ? checked : null;
   const wordsOnly = held ? !placesOf(held.data).length : false;
+  const away = looks.find((r) => !(r.data.draftId === held?.id && r.data.versionId === (wordsOnly ? null : whole?.id ?? null)));
+  const awayVersion = versions.find((v) => v.id === away?.data.versionId);
+  const awayDraft = drafts.find((d) => d.id === away?.data.draftId);
+  /** Opens a version as a post, at a slide or shot when one is meant. */
+  const openPost = (v: Doc<'version'>, place = '') => { void showVersion(v); if (v.data.draftId) goTo(project.id, v.data.draftId); preview(project.id, v.id, place); };
   const cutting = versions.find((v) => v.id === edited?.data.showing);
   const remove = (draft: Doc<'draft'>) => op('draft_remove', { id: draft.id }, draft.workspaceId)
     .then(() => { setLeaving(''); goTo(project.id, 'board'); toast(`Removed draft ${draft.data.label}`); }).catch(failed);
@@ -97,7 +103,9 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
       {held && (
         <Checks key={held.id} project={project} draft={held} version={wordsOnly ? null : whole}
           lookable={wordsOnly || (Boolean(whole) && (!held.data.video || Boolean(slotOf(whole!.data, CUT)?.media)))}
-          notYet={held.data.video ? 'A fresh agent can look once the video is joined.' : 'A fresh agent can look once a version has every picture.'} settled={project.data.stage === 'done'} />
+          notYet={held.data.video ? 'A fresh agent can look once the video is joined.' : 'A fresh agent can look once a version has every picture.'} settled={project.data.stage === 'done'}
+          onShow={whole && !wordsOnly ? (place) => openPost(whole, place) : undefined}
+          elsewhere={awayDraft ? { label: awayVersion?.data.label ?? `Draft ${awayDraft.data.label}`, show: () => (awayVersion ? openPost(awayVersion) : goTo(project.id, awayDraft.id)) } : null} />
       )}
       {drafts.length > 0 && (
         <section className="in-sec">

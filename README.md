@@ -65,10 +65,12 @@ Drawing uses Chrome or Edge, with no way out to the network, and ffmpeg for vide
 Before you call something finished, the studio shows what would give it away.
 
 - Free rules check the words: phrases on the writing playbook's cut list, words your notes say never
-  to use, claims that something was tested or photographed, numbers nothing the studio has read or
-  been told backs, and emoji bullets or strings of long dashes. Agents get the same list as they write.
-- **Have a fresh agent look** sends a version to an agent that has seen none of the making. It can only
-  look. It says whether it believed it and what gave it away, slide by slide.
+  to use, claims that something was tested or photographed, figures nothing the studio has read or
+  been told backs, and emoji bullets or repeated long dashes. Agents get the same list as they write.
+- **Have a fresh agent look** sends a version to an agent that has seen none of the making, a
+  different one from the maker's when you have two. It can only look: no connected tools, no spending,
+  nothing that needs a yes. It says whether it believed it and what gave it away. Pick a finding to
+  see the slide or shot.
 - Each thing has **Fix it** and **It's fine**. Say why something is fine and agents learn it. Picking a
   final with something serious still flagged takes a second press.
 - What the reader looks for is the playbook **A second pair of eyes**; change it by asking.

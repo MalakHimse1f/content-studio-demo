@@ -34,6 +34,8 @@ export type SessionSpec = {
   mcp: { url: string; key: string };
   /** Extra tool servers of the agent's own that the user switched on for the studio. */
   connectors: string[];
+  /** The session is there to look: where the provider can enforce it, nothing on disk changes. */
+  lookOnly?: boolean;
   /** Asks the user. Resolves false if they refuse or the turn is stopped. */
   ask: (ask: Ask) => Promise<boolean>;
   /** Whether a paid generation tool may run now, and why not. */

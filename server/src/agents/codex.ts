@@ -188,7 +188,7 @@ class CodexSession implements AgentSession {
       cwd: this.#spec.cwd,
       ...(this.#spec.model ? { model: this.#spec.model } : {}),
       approvalPolicy: 'on-request',
-      sandbox: 'workspace-write',
+      sandbox: this.#spec.lookOnly ? 'read-only' : 'workspace-write',
       developerInstructions: this.#spec.instructions,
       config: threadConfig(this.#spec, own),
     };

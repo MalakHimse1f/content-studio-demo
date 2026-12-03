@@ -168,6 +168,7 @@ export const BUILTIN: Builtin[] = [
 - Follow the account's voice and the team notes over everything here.
 
 ## Cut on sight
+Every phrase quoted here is flagged in anything about to be posted.
 - "Unlock", "elevate", "game-changer", "dive in", "in today's world", "here's the thing".
 - Rule-of-three lists by reflex, a question followed by its own answer, emoji as bullet points.
 - A closing line that only repeats the post, or begs for comments: "follow for more", "comment below", "let me know in the comments", "let that sink in".

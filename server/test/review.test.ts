@@ -17,12 +17,14 @@ type Use = (name: string, args: Record<string, unknown>) => Promise<{ ok: boolea
 let during: ((use: Use) => Promise<void>) | null = null;
 let asked = '';
 const folders: string[] = [];
+let opened: SessionSpec;
 
 const agent: AgentDriver = {
   id: 'claude', label: 'Claude',
   probe: async () => ({ state: 'ready', detail: '', version: '1', models: [{ id: 'm1', label: 'M1', efforts: ['low'], defaultEffort: 'low' }], defaultModel: 'm1', abilities: [], connectors: [] }),
   async open(spec: SessionSpec) {
     folders.push(spec.cwd);
+    opened = spec;
     return {
       alive: true, resumed: false,
       turn: async (input) => {
@@ -99,19 +101,29 @@ test('the writing playbook’s cut list is what gets flagged, whole words only',
   assert.deepEqual(at('A runlock is not a word we cut.'), []);
   assert.deepEqual(at('1,284 saw it, 12% split, in 2026.'), []);
   assert.deepEqual(at('1,300 saw it and 21% split.'), ['number:1300', 'number:21%']);
-  assert.deepEqual(at('🍞 one\n🥖 two'), ['bullets:caption']);
+  assert.match(at('🍞 one\n🥖 two')[0]!, /^bullets:caption:/);
+  assert.equal(at('Diving in, elevating it — twice — over.').length, 3, 'verb endings and two long dashes');
+});
+
+test('a figure is backed only by the same kind of figure', () => {
+  const at = (text: string) => tellsIn([{ place: 'caption', label: 'Caption', text }], { phrases: [], never: [], evidence: 'Price: $49.00. 5 slides. 37 repeat customers. 9/10 came back.' }).map((t) => t.key);
+  assert.deepEqual(at('Yours for $49, as 37 customers and 9 out of 10 of them know.'), []);
+  assert.deepEqual(at('Only $5, loved by 500 people, 3 times faster.'), ['number:$5', 'number:500people', 'number:3timesfaster']);
+  assert.deepEqual(at('Hour 96, day 4, slide 5.'), []);
 });
 
 test('what the rules flag follows the team’s notes and evidence, and waving a flag teaches agents why', async () => {
   const { ws, project, draft } = await piece('Gunwale', 'Unlock the artisanal 43% fix. We tested it for a week.');
   await must('note_save', { workspaceId: ws, scope: 'workspace', voiceKind: 'avoid', text: 'artisanal' }, ws);
-  assert.deepEqual((await flags(ws, project)).sort(), ['claim:we tested it for a week', 'never:artisanal', 'number:43%', 'phrase:unlock']);
+  assert.deepEqual((await flags(ws, project)).sort(), ['claim:we tested it for', 'never:artisanal', 'number:43%', 'phrase:unlock']);
   await must('workspace_update', { id: ws, patch: { about: 'We repair canoes. 43% of what comes in is gunwales.' } }, ws);
   assert.ok(!(await flags(ws, project)).includes('number:43%'), 'their own word backs the number');
-  await must('flag_wave', { projectId: project, key: 'claim:we tested it for a week', quote: 'We tested it', why: 'We did, in November.' }, ws);
+  await must('flag_wave', { projectId: project, key: 'claim:we tested it for', quote: 'We tested it for 68%', why: 'We did, in November.' }, ws);
+  await must('draft_save', { id: draft, draft: { caption: 'Unlock the artisanal 43% fix. We tested it for a month, and 68% held.' } }, ws);
+  assert.ok((await flags(ws, project)).includes('number:68%'), 'a note made by waving vouches for no number');
   assert.ok(!(await flags(ws, project)).some((k) => k.startsWith('claim:')));
   assert.ok(studio.store.list('note', ws).some((n) => n.data.text.includes('We did, in November.')));
-  await must('flag_wave', { projectId: project, key: 'claim:we tested it for a week', undo: true }, ws);
+  await must('flag_wave', { projectId: project, key: 'claim:we tested it for', undo: true }, ws);
   assert.ok((await flags(ws, project)).some((k) => k.startsWith('claim:')));
   await turn(ws, `project:${project}`, async (use) => {
     const saved = (await use('draft_save', { id: draft, draft: { caption: 'Elevate your paddle by 70%.' } })).result;
@@ -125,6 +137,7 @@ test('a fresh agent that didn’t make a piece looks at it, changes nothing and 
   const place = `project:${project}`;
   const maker = await turn(ws, place, async (use) => {
     assert.match((await use('review_report', { passes: true, summary: 'Mine is fine.' })).text, /Nothing here is waiting/);
+    assert.ok((await use('board_add', { projectId: project, items: [{ kind: 'sticky', text: 'I made it quiet on purpose.' }] })).ok);
   });
   during = async (use) => {
     assert.match(asked, /second pair of eyes/);
@@ -132,7 +145,12 @@ test('a fresh agent that didn’t make a piece looks at it, changes nothing and 
     assert.match((await use('draft_save', { id: draft, draft: { caption: 'Better.' } })).text, /fresh eyes/);
     assert.match((await use('review_report', { passes: true, summary: 'Fine.', findings: [{ serious: true, seen: 'Nothing only they would know.' }] })).text, /can’t pass/);
     assert.match((await use('review_report', { passes: false, summary: 'Thin.', findings: [{ place: 'fr_nope', serious: true, seen: 'Nothing only they would know.' }] })).text, /no place/);
-    assert.ok((await use('project_get', { id: project })).ok);
+    const seen = await use('project_get', { id: project });
+    assert.ok(seen.ok && !seen.text.includes('quiet on purpose'), 'the maker’s notes are kept from the reader');
+    assert.equal(opened.lookOnly, true);
+    assert.deepEqual(opened.connectors, []);
+    assert.equal(await opened.ask({ title: 'Run a command', detail: 'ls' }), false, 'nothing that needs a yes, and nobody is asked');
+    assert.equal(opened.allowPaidTool('artlist', 'generate_image').ok, false);
     assert.ok((await use('review_report', { passes: false, summary: 'It could be anyone’s.', findings: [{ serious: false, seen: 'The close is flat.' }, { place: 'caption', serious: true, seen: 'Nothing only they would know.', fix: 'Say which thwart.' }] })).ok);
   };
   const started = await must('review_start', { draftId: draft }, ws);

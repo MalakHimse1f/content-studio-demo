@@ -357,8 +357,10 @@ The brief: the content must not read as AI slop; most people should believe thou
 Round 1 listed a quality gate as a gap. Decided:
 
 - No score. Two checks that can be explained: rules on the words, and a reader that didn't make it.
-- The reader is a new agent session in an empty folder. The app refuses it every action that changes
-  anything. It sees what goes out before it reads how it was made.
+- The reader is a new agent session in an empty folder, by default a different agent from the maker's.
+  The app refuses it every action that changes anything, gives it no connectors, answers no to anything
+  that would need asking, and withholds the maker's cards and notes. It sees what goes out before it
+  reads what was asked for.
 - The rules follow the writing playbook and the team notes, so asking in the app changes them. An
   agent's own brief can't vouch for a number it wrote.
 - Only the person waves a flag through. A reason becomes a note, and later readers are told.
