@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
+import { playbooksFor } from '@studio/shared/playbooks';
 import { formatGap } from '@studio/shared/research';
 import { monthCommitted } from '@studio/shared/spending';
 import { IdeaDetail } from '../idea/IdeaDetail.tsx';
@@ -26,6 +27,8 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
   const recipes = useDocs('recipe', workspace.id);
   const suggestions = useDocs('suggestion', workspace.id);
   const captures = useDocs('capture', workspace.id);
+  const sheets = useDocs('libraryItem', workspace.id);
+  const playbooks = useDocs('playbook', workspace.id);
   const estimates = useDocs('estimate', workspace.id);
   const activity = useStudio((s) => (thread ? s.activity.get(thread.id) : undefined));
   const thing = useStudio((s) => s.docs.get(place.split(':')[1] ?? '') ?? null);
@@ -37,16 +40,18 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
   const end = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const gap = thing?.kind === 'recipe' ? formatGap((thing as Doc<'recipe'>).data, (id) => captures.find((c) => c.id === id)?.data) : '';
-  const context = contextFor(place, workspace, thing, gap);
+  const book = place.startsWith('library:how-') ? playbooksFor(playbooks, workspace.id).find((b) => b.key === place.slice('library:how-'.length)) : undefined;
+  const canDraw = Boolean(providers.find((p) => p.id === choice.provider)?.abilities.includes('Makes images'));
+  const context = contextFor(place, workspace, thing, { gap, canDraw, book });
 
   const all = useMemo(() => {
     if (!thread) return [];
     const here = (d: { id: string; data: { threadId: string | null } }) => d.data.threadId === thread.id && d.id !== thing?.id;
     return requests(allMessages.filter((m) => m.data.threadId === thread.id), [
       ...notes.filter((n) => here(n) && (n.data.active || n.data.proposed)),
-      ...concepts.filter(here), ...recipes.filter(here), ...suggestions.filter(here),
+      ...concepts.filter(here), ...recipes.filter(here), ...suggestions.filter(here), ...sheets.filter(here), ...playbooks.filter(here),
     ]);
-  }, [allMessages, notes, concepts, recipes, suggestions, thread?.id, thing?.id]);
+  }, [allMessages, notes, concepts, recipes, suggestions, sheets, playbooks, thread?.id, thing?.id]);
 
   // What is shown open: work under way or not yet seen, anything still waiting on the person, and what is next in line.
   const read = all.filter((r) => !r.queued);

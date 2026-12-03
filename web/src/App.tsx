@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
+import { playbooksFor } from '@studio/shared/playbooks';
 import { ContextPane } from './agent/ContextPane.tsx';
 import { useStudio, useDocs } from './lib/store.ts';
 import { placeOf, useRoute } from './lib/route.ts';
@@ -9,6 +10,9 @@ import { Agents } from './pages/Agents.tsx';
 import { Backlog } from './pages/Backlog.tsx';
 import { Brand } from './pages/Brand.tsx';
 import { Format } from './pages/Format.tsx';
+import { Library } from './pages/Library.tsx';
+import { Playbook } from './pages/Playbook.tsx';
+import { Sheet } from './pages/Sheet.tsx';
 import { Research } from './pages/Research.tsx';
 import { Source } from './pages/Source.tsx';
 import { Welcome } from './pages/Welcome.tsx';
@@ -25,6 +29,7 @@ export function App() {
   const { current } = useWorkspace();
   const thing = useStudio((s) => s.docs.get(route.id));
   const workspaces = useDocs('workspace');
+  const playbooks = useDocs('playbook');
   const [learning, setLearning] = useState(false);
   const [welcomed, setWelcomed] = useState(true);
   useOutsideChanges();
@@ -36,8 +41,14 @@ export function App() {
   if (!ready) return <div className="app boot">{problem ? <p>{problem}</p> : <i className="bar-load" role="status" aria-label="Opening the studio" />}</div>;
   if (!current || !welcomed) return <Welcome onDone={() => setWelcomed(true)} />;
 
+  const book = route.page === 'library' && route.id.startsWith('how-') ? playbooksFor(playbooks, current.id).find((b) => `how-${b.key}` === route.id) : undefined;
   const page =
     route.page === 'agents' ? <Agents />
+    : route.page === 'library' ? (
+      book ? <Playbook key={book.key} workspace={current} book={book} />
+      : thing?.kind === 'libraryItem' && thing.workspaceId === current.id ? <Sheet key={thing.id} workspace={current} item={thing as Doc<'libraryItem'>} />
+      : <Library workspace={current} />
+    )
     : route.page === 'brand' ? <Brand workspace={current} />
     : route.page === 'research' ? (
       thing?.kind === 'recipe' && thing.workspaceId === current.id ? <Format workspace={current} format={thing as Doc<'recipe'>} />

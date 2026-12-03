@@ -149,3 +149,19 @@ Still open:
 - Claim-by-claim citations, canonical post and account ids, and age- or format-matched baselines.
 - TikTok and Instagram discovery, deeper comments, pasted comments or analytics, motion and sound.
 - The one-at-a-time review deck, with a visual opening beside the payoff (research-runs slice).
+
+## Slice 4a: Library and playbooks
+
+- Sheets are one page each: named view slots (missing ones striped or dashed), extra references,
+  "in every prompt" words, details, label text for products, an AI-person switch for characters.
+- Playbooks are plain Markdown with eight shipped defaults, overridden per client or for everyone.
+  Agents change them with exact find/replace edits, can't drop most of one, and every version is kept.
+- What an agent writes on a sheet after reading the web is marked "Check details" until the person
+  confirms it; its playbook changes and removals wait as one-tap cards showing the changed lines.
+- Verified with a real Claude request ("prompts for videos should get this lighting quality", picture
+  attached): it read the video playbook, added a house-light section and the page showed the change.
+- Not verified: Codex or Antigravity making sheet views with their own image tools through the studio
+  (no quota or credits spent without the user's go-ahead; Antigravity is unavailable on this machine
+  to delegated runs).
+- Open: the prototype's Library also lists voices and saved posts; saved posts live under Research and
+  voices wait for the media slice. Brand kit is a sheet like the others, with no colour or type editor.

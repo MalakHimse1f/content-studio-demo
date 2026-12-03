@@ -378,6 +378,12 @@ export const libraryItem = z.object({
   labelText: text(1000).default(''),
   url: text(1000).default(''),
   isAi: z.boolean().default(false),
+  /** The words every prompt repeats for this thing, so it comes out the same. */
+  promptText: text(1500).default(''),
+  /** Filled in by an agent that had read the web, and not yet looked over by the person. */
+  check: z.boolean().default(false),
+  threadId: id.nullable().default(null),
+  threadAt: iso.default(''),
 });
 
 /** What the team has told agents. Read by every agent before it works. */
@@ -425,6 +431,10 @@ export const playbook = z.object({
   purpose: text(400),
   body: text(30000),
   changeNote: text(600).default(''),
+  /** What it replaced, so the change can be shown. */
+  before: text(30000).default(''),
+  threadId: id.nullable().default(null),
+  threadAt: iso.default(''),
 });
 
 export const slot = z.object({

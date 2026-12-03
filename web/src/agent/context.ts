@@ -1,7 +1,9 @@
 // What the right pane says about the thing on screen, and what can be done about it.
 import type { Doc } from '@studio/shared/domain';
-import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
-import { breakDown, findIdeas, findSources, learnFormat } from '../lib/tasks.ts';
+import { FORMAT_LABEL, LIBRARY_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
+import type { Playbook } from '@studio/shared/playbooks';
+import { missingViews } from '@studio/shared/sheets';
+import { breakDown, checkSheet, describeSheet, findIdeas, findSources, learnFormat, makeViews, sheetsFromSite, tryPlaybook } from '../lib/tasks.ts';
 
 /** `run` asks an agent straight away; `learning` opens what agents know. */
 export type Action = { label: string } & ({ kind: 'run'; text: string } | { kind: 'learning' });
@@ -11,9 +13,53 @@ export type Context = { eyebrow: string; title: string; blurb: string; placehold
 const run = (task: { label: string; text: string }): Action => ({ kind: 'run', ...task });
 const remember: Action = { label: 'Teach it your taste', kind: 'learning' };
 
-/** `gap` is what a format on screen still lacks, if anything. */
-export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Doc | null, gap = ''): Context {
+type Extra = {
+  /** What a format on screen still lacks, if anything. */
+  gap?: string;
+  /** Whether the chosen agent can make pictures itself. */
+  canDraw?: boolean;
+  /** The playbook on screen. */
+  book?: Playbook;
+};
+
+export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Doc | null, { gap = '', canDraw = false, book }: Extra = {}): Context {
   const name = workspace.data.name;
+  if (book) {
+    return {
+      eyebrow: 'Playbook',
+      title: book.title,
+      blurb: 'Say what should be different, or attach an example of what you want. The page shows what changed.',
+      placeholder: 'e.g. make our videos get this kind of light',
+      actions: [run(tryPlaybook(workspace, book))],
+    };
+  }
+  if (thing?.kind === 'libraryItem') {
+    const item = thing as Doc<'libraryItem'>;
+    const missing = missingViews(item.data);
+    const some = item.data.media.length > 0;
+    const described = some || Boolean(item.data.promptText || item.data.description);
+    return {
+      eyebrow: LIBRARY_LABEL[item.data.kind],
+      title: item.data.name,
+      blurb: !described ? 'Drop in photos, or say what it looks like.' : missing.length ? `Still missing: ${missing.join(', ').toLowerCase()}.${canDraw ? '' : ' This agent can’t make pictures, so it writes prompts. Codex and Antigravity can.'}` : 'Say what to change about it.',
+      placeholder: 'Say what to change or what it looks like',
+      actions: [
+        ...(missing.length && described ? [run(makeViews(item, canDraw))] : []),
+        ...(some && !item.data.promptText ? [run(describeSheet(item))] : []),
+        ...(item.data.media.length > 1 ? [run(checkSheet(item))] : []),
+      ],
+    };
+  }
+  if (place === 'library') {
+    const site = sheetsFromSite(workspace);
+    return {
+      eyebrow: 'Library',
+      title: name,
+      blurb: 'Sheets keep things the same from picture to picture. Playbooks say how they get made.',
+      placeholder: 'Say what to add, or how to make something',
+      actions: [...(site ? [run(site)] : []), remember],
+    };
+  }
   if (thing?.kind === 'concept') {
     const idea = (thing as Doc<'concept'>).data;
     return {

@@ -1,0 +1,193 @@
+// How things get made. Each playbook is plain writing that every agent reads before it makes that kind
+// of thing. The studio ships a version; the person changes it by asking, for one workspace or for all.
+import type { Data, Doc } from './domain.ts';
+
+export type Builtin = { key: string; title: string; purpose: string; body: string };
+
+export const BUILTIN: Builtin[] = [
+  {
+    key: 'images',
+    title: 'Photographs that look real',
+    purpose: 'Every still image meant to pass as a photograph.',
+    body: `## Before prompting
+- Decide who took this and with what: a phone held by a friend, a roaster's own snapshot, a paid product shoot. Prompt for that photographer.
+- Gather the sheets for everyone and everything in frame (library_get) and attach their pictures as references.
+
+## Write the prompt in this order
+1. The moment: who is doing what, mid-action, in one sentence.
+2. The words from each sheet's "in every prompt" text, unchanged.
+3. Place, time of day, and the one real light source and its direction.
+4. Camera: lens length, distance, height, depth of field.
+5. Texture that proves it happened: wear, crumbs, condensation, creases, an off-centre crop.
+
+## Avoid
+- "Cinematic", "stunning", "8k", "masterpiece", "hyper-realistic". They produce the glossy look people spot at once.
+- Perfect symmetry, floating objects, evenly lit faces, spotless surfaces.
+- Words inside the picture. Set type in code on top of it.
+
+## Check every result at full size
+- Hands, teeth, eyes, reflections, shadows that agree with the light.
+- Faces, products and labels against their sheets. A label that differs by one letter is a reject.
+- If a stranger would say "that's AI", it is not finished.`,
+  },
+  {
+    key: 'video',
+    title: 'Video clips',
+    purpose: 'Any generated moving shot.',
+    body: `## Plan the shot first
+- One clip, one action, one camera move. Write what happens second by second.
+- Start from an approved still (a keyframe) whenever the model allows it, so the look is settled before motion.
+- Keep the product still when you can; let hands, steam, light or the camera move around it. Hands working a product is where clips break.
+
+## The prompt
+1. Subject and action, with timing.
+2. Each sheet's "in every prompt" text, unchanged, and its pictures as references.
+3. Camera: handheld or locked off, lens, move and speed.
+4. Light: source, direction, how it changes.
+5. What must not change during the clip.
+
+## Review frame by frame
+- Pull frames across the whole clip, not just the first and last.
+- Reject drifting faces, morphing hands, changing labels, objects that appear or vanish, impossible physics.
+- Say plainly what is wrong and fix the prompt before spending on another try.
+
+## Spend
+- Estimate before generating, including the tries you expect to need.`,
+  },
+  {
+    key: 'multi-shot',
+    title: 'Videos longer than one generation',
+    purpose: 'Keeping people, places and objects the same across several generations.',
+    body: `## Before any generation
+- Write the shot list: for each shot the action, length, framing, who and what is in it, and how it cuts to the next.
+- Every recurring person, product and place needs a sheet. Make missing sheets first and get them approved.
+- Fix what never changes: wardrobe, props and where they sit, time of day, light direction, lens, colour.
+
+## Keyframes before motion
+- Make a still for the first frame of every shot from the sheets, and have the person approve the set side by side.
+- A character sheet on a plain background, attached to every shot, holds a face better than a styled start frame.
+
+## Generating
+- Attach the same sheets and repeat each sheet's "in every prompt" text word for word in every shot.
+- Where a shot continues the last one, start it from that clip's final frame.
+- Cut on action, on a look, or to a detail, so small differences are not compared side by side.
+
+## Continuity review
+- After each shot, compare faces, hair, clothes, props, label, light and screen direction with the shots before it.
+- Retry a failing shot at most twice, then change the shot instead of spending again.`,
+  },
+  {
+    key: 'ugc',
+    title: 'Videos that look like a person made them',
+    purpose: 'Creator-style and testimonial videos.',
+    body: `## It should feel unpolished the way the real ones do
+- Phone held in one hand, arm's length, slightly under eye level. Small shake, a late focus pull, a head partly out of frame.
+- Room light and window light. Real clutter. No studio, no music swell, no colour grade.
+- Speech with false starts and ordinary words. Captions the way the app's own captions look.
+
+## Structure
+- Learn the words from real organic posts first: read their transcripts and keep the rhythm, not the sentences.
+- Write short hooks (3–5 seconds) separately from bodies, so hooks can be swapped and tested.
+- Silent selfie with held text, then product shots from the holder's point of view, works when speech is hard to make natural.
+
+## Honesty
+- A person made with AI, or a testimonial nobody actually gave, must carry a clear label saying so.
+- Never put words in a real person's mouth or imply a result nobody had.`,
+  },
+  {
+    key: 'motion',
+    title: 'Motion graphics',
+    purpose: 'Animated text, charts, product moves and brand animation.',
+    body: `## Make graphics in code, not with a video generator
+- Write them as HTML, CSS and SVG (or a motion library), so text is sharp, spelled right and editable.
+- Use the brand kit's colours, type and logo files. Never redraw a logo.
+
+## Craft
+- One idea on screen at a time. Give the eye somewhere to start.
+- Ease every move (no linear motion); let things overshoot slightly and settle. Stagger groups.
+- Hold text long enough to read it twice. Cut on the beat of the voice or music.
+- Design for the first frame: it is the thumbnail.
+
+## Check
+- Watch it at phone size. Look at frames from the start, middle and end of every transition.
+- Safe margins clear of each platform's buttons and captions.`,
+  },
+  {
+    key: 'carousels',
+    title: 'Carousels and image posts',
+    purpose: 'Slides and single-image posts.',
+    body: `## Shape
+- Slide 1 earns the swipe with a specific claim, picture or question. No title slides.
+- One point per slide. Each slide makes the next one wanted.
+- The last useful slide pays off the first. Any ask comes after the payoff, once.
+
+## Look
+- One grid, one type pairing, one palette across the set, same light in every photograph.
+- Text is set in code over the picture, never generated inside it.
+- Readable on a phone without zooming; nothing important under the platform's own buttons.
+
+## Check
+- Lay all slides side by side. Anything that looks made by a different hand gets redone.`,
+  },
+  {
+    key: 'writing',
+    title: 'Hooks, captions and copy',
+    purpose: 'Every word that gets published.',
+    body: `## Sound like a person who knows the subject
+- Concrete nouns, real numbers, names of actual things. If any competitor could post it, rewrite it.
+- Short sentences next to longer ones. Say the thing; skip the warm-up.
+- Follow the account's voice and the team notes over everything here.
+
+## Cut on sight
+- "Unlock", "elevate", "game-changer", "dive in", "in today's world", "here's the thing".
+- Rule-of-three lists by reflex, a question followed by its own answer, emoji as bullet points.
+- A closing line that only repeats the post, or begs for comments.
+
+## Hooks
+- Write at least five openings that work in different ways. Keep the one a stranger would stop for.
+- Never promise what the piece does not deliver.`,
+  },
+  {
+    key: 'sheets',
+    title: 'Character, product and place sheets',
+    purpose: 'The reference pictures that keep things the same from image to image.',
+    body: `## Every sheet
+- Plain light grey background, flat even light, no props unless they belong to the thing.
+- The same person, object or room in every view. Attach the earlier views as references when making the next.
+- Write the "in every prompt" text: 30–60 words naming only what is visible and fixed.
+
+## Characters
+- Front, three-quarter, profile, full body. Same clothes, hair and age in all four. Neutral expression.
+- Say whether the person is made with AI. For a real person, use only photos they agreed to.
+
+## Products
+- Front, side, top, in a hand for scale, and a straight-on close-up of the label.
+- Type the label text exactly as printed, and the real dimensions. Prompts that show the label quote it.
+- Start from real photos of the real product. Never invent packaging.
+
+## Places
+- A wide view, the view from the other side, and one telling detail. Note where the light comes from.
+
+## Approve before use
+- Look at the views side by side. If one looks like a different thing, remake it.`,
+  },
+];
+
+export type Playbook = Builtin & {
+  /** Whose version is in force here. */
+  from: 'studio' | 'everyone' | 'workspace';
+  doc: Doc<'playbook'> | null;
+};
+
+/** The version in force for a workspace: its own, else everyone's, else the studio's. */
+export function playbooksFor(docs: Doc<'playbook'>[], workspaceId: string | null): Playbook[] {
+  const everyone = docs.filter((d) => d.data.scope === 'everyone');
+  const own = docs.filter((d) => d.data.scope === 'workspace' && d.workspaceId === workspaceId);
+  const keys = [...new Set([...BUILTIN.map((b) => b.key), ...everyone.map((d) => d.data.key), ...own.map((d) => d.data.key)])];
+  return keys.map((key) => {
+    const doc = own.find((d) => d.data.key === key) ?? everyone.find((d) => d.data.key === key) ?? null;
+    const shipped = BUILTIN.find((b) => b.key === key);
+    const data: Data<'playbook'> | Builtin = doc?.data ?? shipped!;
+    return { key, title: data.title, purpose: data.purpose, body: data.body, from: doc ? doc.data.scope : 'studio', doc };
+  });
+}

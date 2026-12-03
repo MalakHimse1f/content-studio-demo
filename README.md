@@ -40,6 +40,19 @@ Once an agent has read the web, what it wants every future agent to remember wai
 (unless it is your own words), and changes to the workspace, accounts, client statuses, your decisions
 and anything it wants removed wait for one tap from you.
 
+## Library
+
+Sheets for characters, products, places, the brand kit and references: each shows the views it
+still lacks, and the words every prompt repeats for it. Drop photos in, or ask an agent. Codex and
+Antigravity can be asked to make missing views with their own image tools (not yet tried end to end);
+Claude writes the prompts for you.
+
+**Playbooks** say how images, video, multi-shot video, creator-style video, motion graphics,
+carousels, writing and sheets get made. Agents read them before making anything. Open one and say
+what should be different ("get this light in our videos", with a picture attached): the page shows
+exactly what changed, keeps every version, and can be undone. A change applies to one client unless
+you choose everyone. No playbook can switch off spending approval or your OK.
+
 ## Agents outside the app
 
 The Agents page shows the one command that connects an agent running in your own terminal.

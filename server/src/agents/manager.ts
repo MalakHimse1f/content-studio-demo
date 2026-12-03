@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import type { Data, Doc } from '@studio/shared/domain';
+import { playbooksFor, type Playbook } from '@studio/shared/playbooks';
 import type { Activity, Actor, AgentPrefs, ProviderInfo } from '@studio/shared/protocol';
 import type { Config } from '../config.ts';
 import type { Hub } from '../http/hub.ts';
@@ -124,6 +125,8 @@ class Reply {
   }
 }
 
+const stamp = (p: Playbook) => (p.doc ? `${p.doc.id}:${p.doc.rev}` : 'studio');
+
 type Who = { actor: Actor; threadId: string | null };
 
 const OUTSIDE_MEMORY_MS = 12 * 60 * 60_000;
@@ -141,6 +144,8 @@ type Live = {
   said: string;
   /** Notes this session has been told, as they were then. */
   notes: Map<string, { rev: number; line: string }>;
+  /** Playbooks as they stood when this session was last told. */
+  playbooks: Map<string, string>;
   /** Ideas the agent has been told were turned down. */
   turnedDown: Set<string>;
   pause: NodeJS.Timeout | null;
@@ -428,7 +433,7 @@ export class AgentManager {
   #entry(threadId: string): Live {
     let live = this.#live.get(threadId);
     if (!live) {
-      live = { said: '', session: null, provider: null, revoke: () => {}, queue: [], running: null, stopping: false, asks: new Map(), reply: null, notes: new Map(), turnedDown: new Set(), pause: null, idle: null, used: Date.now() };
+      live = { said: '', session: null, provider: null, revoke: () => {}, queue: [], running: null, stopping: false, asks: new Map(), reply: null, notes: new Map(), playbooks: new Map(), turnedDown: new Set(), pause: null, idle: null, used: Date.now() };
       this.#live.set(threadId, live);
     }
     return live;
@@ -652,6 +657,7 @@ export class AgentManager {
       live.revoke = issued.revoke;
       // A resumed session may remember notes since withdrawn; the list in its instructions replaces them.
       live.notes = new Map(notes.map((n) => [n.id, told(n)]));
+      live.playbooks = new Map(this.#playbooks(thread.workspaceId).map((p) => [p.key, stamp(p)]));
       live.turnedDown = new Set(this.#turnedDown(thread.workspaceId).map((c) => c.id));
       return { session, fresh: true };
     } catch (error) {
@@ -698,6 +704,7 @@ export class AgentManager {
       workspace ? `Workspace: ${workspace.data.name} (id ${workspace.id}, ${workspace.data.kind}).${workspace.data.about ? ` ${workspace.data.about}` : ''}` : 'No workspace is open.',
       `Your working folder is ${cwd}. To show the user a file you made, bring it into the studio with media_import.`,
       `## Team notes (follow these; this list replaces any you saw before)\n${notes.length ? notes.map((n) => `- ${told(n).line}`).join('\n') : 'None.'}`,
+      `## Playbooks (read the one that covers what you are about to make, with playbook_get)\n${this.#playbooks(thread.workspaceId).map((p) => `- ${p.key}: ${p.title}. ${p.purpose}${p.from === 'studio' ? '' : ' (changed here)'}`).join('\n')}`,
       ...(this.#turnedDown(thread.workspaceId).length ? [`## Ideas the user turned down (don't pitch these or anything like them; learn from why)\n${this.#turnedDown(thread.workspaceId).slice(-30).map(refusal).join('\n')}`] : []),
     ].join('\n\n');
   }
@@ -715,6 +722,9 @@ export class AgentManager {
     const refused = this.#turnedDown(thread.workspaceId).filter((c) => !live.turnedDown.has(c.id));
     if (refused.length) context.push(`Ideas turned down since you last looked:\n${refused.map(refusal).join('\n')}`);
     for (const c of refused) live.turnedDown.add(c.id);
+    const changed = this.#playbooks(thread.workspaceId).filter((p) => live.playbooks.get(p.key) !== stamp(p));
+    if (changed.length) context.push(`Playbooks changed since you last looked. Read them again before making anything they cover: ${changed.map((p) => p.key).join(', ')}`);
+    for (const p of changed) live.playbooks.set(p.key, stamp(p));
     if (needsHistory) {
       const history = this.#history(thread.id, message.id);
       if (history) context.push(`Earlier requests about this (some may have been answered by a different agent):\n${history}`);
@@ -730,8 +740,16 @@ export class AgentManager {
     return { text: `<studio-context>\n${context.join('\n\n')}\n</studio-context>\n\n${words || 'Look at the attached files.'}`, attachments };
   }
 
+  #playbooks(workspaceId: string | null) {
+    return playbooksFor(this.#deps.store.list('playbook', workspaceId), workspaceId);
+  }
+
   #where(thread: Doc<'thread'>): string {
     const [kind, id] = thread.data.place.split(':');
+    if (id?.startsWith('how-')) {
+      const book = this.#playbooks(thread.workspaceId).find((p) => p.key === id.slice(4));
+      if (book) return `The user has the playbook "${book.title}" open (key ${book.key}). What they ask here usually means changing it: playbook_get, then playbook_save.`;
+    }
     if (id) {
       const doc = this.#deps.store.any(id);
       if (doc?.kind === 'project') {
@@ -739,6 +757,7 @@ export class AgentManager {
         return `The user has the project "${p.title}" open (id ${doc.id}, ${p.format} for ${p.platform}, stage: ${p.stage}).`;
       }
       if (doc?.kind === 'recipe') return `The user has the format "${(doc as Doc<'recipe'>).data.name}" open (id ${doc.id}). Read it with read before changing it.`;
+      if (doc?.kind === 'libraryItem') return `The user has the ${(doc as Doc<'libraryItem'>).data.kind.replace('_', ' ')} sheet "${(doc as Doc<'libraryItem'>).data.name}" open (id ${doc.id}). Read it with library_get.`;
       if (doc?.kind === 'concept') return `The user has the idea "${(doc as Doc<'concept'>).data.title}" open (id ${doc.id}). Read it with read before changing it.`;
       if (doc?.kind === 'capture') {
         const c = (doc as Doc<'capture'>).data;

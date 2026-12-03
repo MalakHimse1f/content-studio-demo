@@ -1,5 +1,7 @@
 // Things a button asks an agent to do, so the same request reads the same wherever the button is.
 import type { Doc } from '@studio/shared/domain';
+import type { Playbook } from '@studio/shared/playbooks';
+import { missingViews, sheetOf } from '@studio/shared/sheets';
 
 export function readSite(workspace: Doc<'workspace'>) {
   const site = workspace.data.website.trim();
@@ -29,4 +31,36 @@ export const findSources = (workspace: Doc<'workspace'>) => ({
 export const breakDown = (source: Doc<'capture'>) => ({
   label: 'Break this one down',
   text: `Study source ${source.id}. Read it with capture_get and look at it with capture_frames (look at more moments with \`at\` if the opening or a transition is unclear). Save your reading with capture_analyze: the hook, the beats with times, framing, light, sound, pacing, on-screen text, what commenters keep saying, and why it works. Then say in two sentences what is worth borrowing.`,
+});
+
+export const makeViews = (item: Doc<'libraryItem'>, canDraw: boolean) => {
+  const missing = missingViews(item.data).join(', ');
+  const open = `Open sheet ${item.id} with library_get, look at its pictures with media_view, and read the playbooks "sheets" and "images".`;
+  return canDraw
+    ? { label: item.data.media.length ? 'Make the missing views' : 'Make the first views', text: `${open} Make these missing views: ${missing}. Use your own image tool with the existing pictures as references; if it would cost money, propose an estimate first. Bring each result in with media_import, compare it with the others, and add it with library_picture under its view name only if it is clearly the same ${sheetOf(item.data.kind).one}. Say shortly which you added and which you couldn't make.` }
+    : { label: item.data.media.length ? 'Write prompts for the missing views' : 'Write prompts for each view', text: `${open} For each missing view (${missing}) write the exact image prompt I can run elsewhere, following those playbooks and repeating the sheet's promptText. Put the prompts in your reply, each under its view name, ready to paste. Here long text belongs in the reply.` };
+};
+
+export const describeSheet = (item: Doc<'libraryItem'>) => ({
+  label: 'Write its prompt words',
+  text: `Open sheet ${item.id} with library_get and look at its pictures with media_view. Following the "sheets" playbook, write promptText, a short description and only the details you can actually see, with library_save. Say what you need from me, such as real dimensions.`,
+});
+
+export const checkSheet = (item: Doc<'libraryItem'>) => ({
+  label: 'Check the views match',
+  text: `Look at every picture on sheet ${item.id} side by side (library_get, media_view). Say in at most three sentences whether they are clearly the same ${sheetOf(item.data.kind).one}, and name any view that drifts and why. Change nothing.`,
+});
+
+export function sheetsFromSite(workspace: Doc<'workspace'>) {
+  const site = workspace.data.website.trim();
+  if (!site) return null;
+  return {
+    label: 'Start sheets from the website',
+    text: `Look through ${site} for the products, and any recurring people or places, that content about ${workspace.data.name} would show. Make up to three sheets with library_save, bring in real photos from the site with media_import and add them with library_picture, and record only what the site states. Say shortly what is missing.`,
+  };
+}
+
+export const tryPlaybook = (workspace: Doc<'workspace'>, book: Playbook) => ({
+  label: 'Try it on a sample',
+  text: `Read the playbook "${book.key}" (playbook_get) and look in the Library. Write the exact prompt, or the exact words for a writing playbook, that you would use for one sample piece for ${workspace.data.name}. Put it in your reply, then name in one line the two rules that shaped it most. Generate nothing and save nothing.`,
 });

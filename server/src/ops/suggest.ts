@@ -15,7 +15,7 @@ const quoted = (data: Input | undefined) => {
 
 const listed = (given: Input = {}) => Object.entries(given)
   .filter(([, v]) => v !== undefined && v !== '')
-  .map(([k, v]) => `${k.replace(/([A-Z])/g, ' $1').toLowerCase()}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)
+  .map(([k, v]) => `${k.replace(/([A-Z])/g, ' $1').toLowerCase().replace(/^./, (c) => c.toUpperCase())}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)
   .join('\n').slice(0, 1500);
 
 /** What is being asked, in the words the person reads above the button. */
@@ -34,6 +34,10 @@ function describe(op: string, title: string, input: Input, target: Input | undef
     case 'workspace_update': return say(`Change the details of ${it}`, listed(input.patch));
     case 'record_set': return say(`Mark ${it} ${String(input.status).replace('_', ' ')}`, listed({ recipient: input.recipient, channel: input.channel, note: input.note }));
     case 'restore': return say(`Put ${it} back to an earlier version`);
+    case 'library_remove': return say(`Remove the sheet ${it}`);
+    case 'library_picture': return say(`Take a picture off ${it}`);
+    case 'playbook_save': return say(`Change the playbook \u201c${input.title ?? input.key}\u201d`, input.changeNote);
+    case 'playbook_reset': return say(`Drop the changes to the playbook ${it}`);
     default: return say(target ? `${title}: ${it}` : title);
   }
 }

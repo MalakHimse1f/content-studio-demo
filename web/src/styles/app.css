@@ -511,3 +511,72 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 
 .limit.warn{border:1px solid #e3c27a;background:#fffaf0;color:var(--ink);border-radius:9px;padding:9px 11px}
 .saved p.lines{white-space:pre-line;color:var(--t2);font-size:12px}
+
+/* The Library: sheets with their gaps in view, and the playbooks. */
+.library .sheets{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px;align-items:stretch}
+.sheet-card{display:flex;flex-direction:column;gap:5px;text-align:left;border:1px solid var(--bd);border-radius:12px;padding:7px 7px 10px;background:#fff;min-width:0;transition:border-color .15s,transform .45s var(--spring)}
+.sheet-card:hover{border-color:#000;transform:translateY(-2px)}
+.sheet-card .cover{display:grid;place-items:center;aspect-ratio:1;border-radius:7px;overflow:hidden;background:var(--f2)}
+.sheet-card .cover img,.sheet-card .views img{width:100%;height:100%;object-fit:cover;display:block}
+.sheet-card .views{display:grid;gap:3px}
+.sheet-card .views i{aspect-ratio:1;border-radius:4px;overflow:hidden;background:var(--f2)}
+.sheet-card .cover.miss,.sheet-card .views i.miss{background:repeating-linear-gradient(135deg,#ededed 0 5px,#f7f7f7 5px 10px)}
+.sheet-card b{font-size:13px;font-weight:600;padding:2px 4px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheet-card small{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font:400 10.5px var(--mono);color:var(--t3);padding:0 4px}
+.sheet-card .cover small{font-size:10.5px}
+.sheet-card small em{font-style:normal;color:#6b4a00;border:1px solid #e3c27a;background:#fffaf0;border-radius:5px;padding:1px 5px}
+.sheet-add{display:flex;min-height:150px;border:1px dashed var(--bd);border-radius:12px;transition:border-color .15s,background .15s}
+.sheet-add.over,.sheet-add:hover{border-color:#000;background:var(--f1)}
+.sheet-add>button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:14px;text-align:center}
+.sheet-add>button svg{width:16px;height:16px}
+.sheet-add b{font-size:12.5px;font-weight:600}
+.sheet-add span{font-size:11.5px;line-height:1.4;color:var(--t3)}
+.sheet-add form{flex:1;display:flex;flex-direction:column;justify-content:center;gap:9px;padding:14px}
+.sheet-add form>div{display:flex;align-items:center;gap:10px}
+.sheet-add .bar-load{margin:auto}
+.books{display:flex;flex-direction:column}
+.books .irow{align-items:center}
+.books .irow>span:nth-child(2){flex:1;min-width:0}
+.books .tag{margin-left:auto;flex:none}
+
+.view-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;align-items:start}
+.vslot{display:flex;flex-direction:column;gap:6px;margin:0;min-width:0}
+.vslot>.thumb{width:100%;aspect-ratio:3/4}
+.vslot>.thumb.miss{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:1px dashed var(--bd);background:var(--f1);font-size:11.5px;color:var(--t2);padding:10px;text-align:center}
+.vslot>.thumb.miss svg{width:15px;height:15px}
+.vslot.over>.thumb,.vslot>.thumb.miss:hover{border:1px solid #000}
+.vslot figcaption{display:flex;align-items:baseline;gap:9px;min-height:17px}
+.vslot figcaption span{font-size:12px;font-weight:500;margin-right:auto}
+.vslot figcaption .lk{font-size:11px;color:var(--t2)}
+.extra{display:flex;flex-direction:column;gap:6px;min-width:0}
+.extra select.nin{height:30px;font-size:12px;border-radius:7px;max-width:100%}
+.checkit{display:flex;align-items:center;gap:14px;justify-content:space-between;flex-wrap:wrap}
+.tick{display:flex;gap:10px;align-items:flex-start;font-size:13px}
+.tick input{margin-top:3px;accent-color:#000}
+.tick span{display:flex;flex-direction:column;gap:2px}
+.tick small{font-size:11.5px;color:var(--t3)}
+.specs{display:flex;flex-direction:column;gap:8px;align-items:flex-start;max-width:620px}
+.specs>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:8px;align-items:center;width:100%}
+.specs .nin{height:34px;font-size:13px;border-radius:8px}
+
+.playbook .md{max-width:640px;font-size:13.5px}
+.playbook .md h2{margin-top:22px;font-size:15px}
+.playbook .body-edit{min-height:420px;width:100%;font:400 12.5px/1.65 var(--mono)}
+.changed{display:flex;flex-direction:column;gap:7px;background:var(--f1);border-radius:12px;padding:13px 15px;max-width:640px}
+.changed>b{font:500 10.5px var(--mono);color:var(--t2)}
+.changed>p{font-size:13px}
+.changes{display:flex;flex-direction:column;gap:3px;font-size:12.5px;line-height:1.5}
+.changed .changes{max-height:300px;overflow:auto}
+.changes p{flex:none}
+.changes p{overflow-wrap:anywhere;border-radius:5px;padding:2px 7px}
+.changes .head{font-weight:600;padding-top:6px}
+.changes .gap{color:var(--t3)}
+.changes ins{text-decoration:none}
+.changes .add{background:#e9f5e9}
+.changes .del{color:var(--t3)}
+.saved .changes{display:flex;flex-direction:column;gap:3px;margin:2px 0;max-height:240px;overflow:auto}
+.version{display:flex;align-items:center;justify-content:space-between;gap:14px;border-top:1px solid var(--hair);padding:9px 0;max-width:640px}
+.version span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.version b{font-size:12.5px;font-weight:500}
+.version small{font:400 10.5px var(--mono);color:var(--t3)}
+.made span i{display:block;font-style:normal;font-size:11.5px;color:var(--t2);line-height:1.4;margin-top:3px}

@@ -2,7 +2,7 @@
 import type { Doc } from '@studio/shared/domain';
 
 /** Things a request left behind, each shown where it was asked. */
-export type Saved = Doc<'note'> | Doc<'concept'> | Doc<'recipe'> | Doc<'suggestion'>;
+export type Saved = Doc<'note'> | Doc<'concept'> | Doc<'recipe'> | Doc<'suggestion'> | Doc<'libraryItem'> | Doc<'playbook'>;
 export type Result = Doc<'message'> | Saved;
 export type Request = { id: string; asked: Doc<'message'> | null; results: Result[]; queued: boolean; at: string; latest: string };
 
@@ -41,6 +41,10 @@ export function outcome(request: Request): string {
   const made = request.results.find((r) => r.kind === 'concept' || r.kind === 'recipe') as Doc<'concept'> | Doc<'recipe'> | undefined;
   if (made?.kind === 'concept') return `${made.createdAt >= request.at ? 'Pitched' : 'Revised'}: ${(made as Doc<'concept'>).data.title}`;
   if (made) return `Format: ${(made as Doc<'recipe'>).data.name}`;
+  const book = request.results.find((r) => r.kind === 'playbook') as Doc<'playbook'> | undefined;
+  if (book) return `Playbook changed: ${book.data.title}`;
+  const sheet = request.results.find((r) => r.kind === 'libraryItem') as Doc<'libraryItem'> | undefined;
+  if (sheet) return `Sheet: ${sheet.data.name}`;
   const note = request.results.find((r) => r.kind === 'note') as Doc<'note'> | undefined;
   if (note) return `${note.data.proposed ? 'Waiting for your OK' : 'Saved'}: ${note.data.text}`;
   const said = request.results.flatMap((r) => (r.kind === 'message' && (r as Doc<'message'>).data.role === 'agent' ? [words(r as Doc<'message'>)] : []))
