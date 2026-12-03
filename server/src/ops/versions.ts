@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { cutShot, videoEdit, type Data, type Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
-import { aspectOf, CUT, cutState, PIXELS, placesOf, placesToMake, slotOf, stillMissing, unfilledShots, type Place } from '@studio/shared/media';
+import { aspectOf, CUT, cutSettings, cutState, PIXELS, placesOf, placesToMake, slotOf, stillMissing, unfilledShots, type Place } from '@studio/shared/media';
 import { MOST_SECONDS } from '../media/making.ts';
 import { KNOWN_FONTS } from '../media/render.ts';
 import { StoreError, type Writer } from '../store/store.ts';
@@ -139,11 +139,12 @@ const SHOPTALK = /\b\d{3,4}\s?[x×]\s?\d{3,4}\b|\b(html|css|svg|fps)\b|\b(graphi
 export const madeWithWords = (named: string[]) => [...new Set(named.flatMap((name) => {
   const tool = name.replace(/^mcp__studio__/, '').trim();
   if (/^(graphic_render|motion_render)$|^drawn in code/i.test(tool)) return ['Drawn in code'];
-  return /^(media|version|project|library|playbook|job|fonts)_[a-z_]+$/.test(tool) ? [] : [tool];
+  return /^(media|version|project|library|playbook|job|fonts|clip|video)_[a-z_]+$/.test(tool) ? [] : [tool];
 }))];
 
 /** The rules for making media, the same wherever it is asked for. */
 export const MAKING_RULES = `How each place gets made:
+- Generated video is the expensive part, so a clip that goes wrong part way is not thrown away. First see whether trimming around the fault is enough (video_edit from and seconds, free). If the shot needs the time, keep the good stretch, generate only what is missing, starting from the frame at the cut, and join them with clip_splice. A whole new take is only for a clip with nothing usable in it, and you say why. Price only the seconds being made. playbook_get video, “Use what you paid for”.
 - Pass each page you write straight to graphic_render or motion_render as \`html\`. Writing scripts to build pages only stops the work while they approve commands.
 - A photograph: your own built-in image tool, if you have one; their asking covers it. Anything that charges credits or money: estimate_propose first, then end your turn and wait. If you have neither, version_put with only \`prompt\` (a complete prompt they can paste into another tool) and say so.
 - Graphics, charts, lettering and motion: write them in HTML and have the studio draw them, free, with graphic_render or motion_render. Never use a video generator for motion graphics.
@@ -163,7 +164,7 @@ function mediaTask(project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'v
     : video.style === 'motion'
       ? `This is a motion piece: draw the whole video in code, ${size.w}×${size.h}, ${video.durationSec}s, with motion_render into the place "${CUT}".`
       : moving
-        ? `They have looked at the stills and want these shots moving. For each, make a clip at ${size.w}×${size.h} that starts from its still (the file in the place now), at least as long as the shot. Video generation costs money: price every clip and the retries you expect with estimate_propose and end your turn before making any. Retry a failing shot at most twice, then say what is wrong. Follow the multi-shot playbook.`
+        ? `They have looked at the stills and want these shots moving. For each, make a clip at ${size.w}×${size.h} that starts from its still (the file in the place now), at least as long as the shot. Video generation costs money: price every clip and the retries you expect with estimate_propose and end your turn before making any. When part of a clip goes wrong, keep the rest and remake only that stretch; try it at most twice, then say what is wrong. Follow the video and multi-shot playbooks.`
         : `For each empty shot make a still of its opening frame, ${size.w}×${size.h}, consistent across shots, so they can look at them side by side before anything moving is paid for. Where a shot already holds a moving clip and you are asked to change it, make a new clip. When every shot is filled, the studio joins them into one video.`;
   return `Make version ${version.data.label} (${version.id}) of draft ${draft.data.label} of “${project.data.title}” (project ${project.id}, ${FORMAT_LABEL[project.data.format].toLowerCase()} for ${PLATFORM_LABEL[project.data.platform]}). ${kind}
 The places to fill:
@@ -174,6 +175,40 @@ When everything is in, call version_finish, with a disclosure line if anything m
 }
 
 const placeNames = (places: Place[], draft: Data<'draft'>) => (places.length === 1 ? places[0]!.label.toLowerCase() : draft.video ? 'the video' : 'the pictures');
+
+/** Asking for one shot's clip to be put right from a moment on, keeping what comes before. */
+function patchTask(project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, patch: { number: number; shot: string; media: string; seconds: number; from: number; at: number; need: number; note: string }) {
+  const { number, shot, media, seconds, from, at, need, note } = patch;
+  return `Version ${version.data.label} (${version.id}) of draft ${draft.data.label} of “${project.data.title}” (project ${project.id}) carries the last one over with one thing to put right.
+Shot ${number} (place ${shot}) holds clip ${media}, ${seconds}s long; the shot starts ${from}s into it. It is good up to ${at}s into the clip and goes wrong after that.${note ? ` What goes wrong: ${note}` : ''}
+Keep the good stretch and remake only the other ${need}s:
+1. Look at the clip with clip_frames around ${at}s. If the fault has already begun there, cut earlier.
+2. Take the frame at your cut (clip_frames with at) and start the new generation from it, with the same model, sheets and light.
+3. Price only the seconds being made, at the shortest length the model offers that covers them, with estimate_propose. End your turn and wait.
+4. Join them with clip_splice [{"media": "${media}", "from": ${from}, "to": your cut}, {"media": the new clip}] and check every seam. If it comes right again before the end and the model takes a first and a last frame, make only the gap and keep the end too.
+5. version_put the result into ${shot}, then video_join.
+${MAKING_RULES}
+When it is in, call version_finish. Finish with two sentences in plain words: what you kept and what you remade.`;
+}
+
+/** Sends the request a version waits on. Nothing is left behind when it can't be sent. */
+function askFor(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, created: boolean, ask: { label: string; text: string; provider?: 'claude' | 'codex' | 'antigravity' | undefined; model?: string | undefined; effort?: string | undefined }) {
+  let sent: { threadId: string; messageId: string };
+  try {
+    sent = ctx.agents.send({
+      workspaceId: project.workspaceId, place: `project:${project.id}`, label: ask.label, text: ask.text,
+      attachments: [], provider: ask.provider, model: ask.model, effort: ask.effort,
+    });
+  } catch (error) {
+    if (created) ctx.store.write(ctx.actor, 'Nothing could be asked', (w) => {
+      w.update('draft', draft.id, { showing: draft.data.showing });
+      w.update('project', project.id, { stage: project.data.stage });
+      w.remove(version.id);
+    });
+    throw error;
+  }
+  return ctx.store.write(ctx.actor, `Asked for ${version.data.label}`, (w) => brief(w.update('version', version.id, { making: true, ...sent })));
+}
 
 const html = z.string().min(20).max(400_000).optional().describe('The whole page as one string.');
 const htmlMedia = id.optional().describe('Or the id of an .html file added with media_import.');
@@ -347,21 +382,35 @@ export const versionOps: Op[] = [
       if (!targets.length) throw new StoreError('invalid', 'Nothing in this version is empty.');
       const what = input.moving ? (targets.length === 1 ? `${targets[0]!.label.toLowerCase()} moving` : 'the shots moving') : placeNames(targets, draft.data);
       const label = instruction ? `${version.data.label}: ${instruction}` : filling ? `Make ${what} for ${version.data.label}` : from ? `Make ${from.data.label} again` : `Make ${what} for draft ${draft.data.label}`;
-      let sent: { threadId: string; messageId: string };
-      try {
-        sent = ctx.agents.send({
-          workspaceId: project.workspaceId, place: `project:${project.id}`, label, text: mediaTask(project, draft, version, targets, instruction, input.moving),
-          attachments: [], provider: input.provider, model: input.model, effort: input.effort,
-        });
-      } catch (error) {
-        if (!filling) ctx.store.write(ctx.actor, 'Nothing could be asked', (w) => {
-          w.update('draft', draft.id, { showing: draft.data.showing });
-          w.update('project', project.id, { stage: project.data.stage });
-          w.remove(version.id);
-        });
-        throw error;
-      }
-      return ctx.store.write(ctx.actor, `Asked for ${version.data.label}`, (w) => brief(w.update('version', version.id, { making: true, ...sent })));
+      return askFor(ctx, project, draft, version, !filling, { label, text: mediaTask(project, draft, version, targets, instruction, input.moving), provider: input.provider, model: input.model, effort: input.effort });
+    },
+  }),
+  defineOp({
+    name: 'version_patch', title: 'Remake the rest of a clip', personOnly: true,
+    description: 'A shot’s clip is good up to a moment (`at`, seconds into the clip) and wrong after it: opens a new version and asks an agent to keep the good stretch and remake only what is missing. Anything paid is priced for approval first.',
+    input: z.object({ versionId: id, shotId: id, at: z.number().min(0).max(1200), note: z.string().max(600).default(''), ...choice }),
+    run: (ctx, input) => {
+      const { version: from, project, draft } = versionFor(ctx, input.versionId);
+      const number = (draft.data.video?.shots.findIndex((s) => s.id === input.shotId) ?? -1) + 1;
+      if (!number) throw new StoreError('invalid', 'That shot is no longer in the draft.');
+      const media = slotOf(from.data, input.shotId)?.media;
+      const info = media ? ctx.media.get(media) : null;
+      if (!info?.mime.startsWith('video/')) throw new StoreError('invalid', 'Only a moving clip can be kept in part.');
+      const set = cutSettings(draft.data, from.data, input.shotId);
+      const round = (n: number) => Math.round(n * 100) / 100;
+      const need = round(set.seconds - (input.at - set.from));
+      if (input.at - set.from < 0.2) throw new StoreError('invalid', 'Almost nothing comes before that moment. Ask for a new take instead.');
+      if (need < 0.2 || (info.durationSec && input.at > info.durationSec + 0.05)) throw new StoreError('invalid', 'Nothing of the shot comes after that moment.');
+      if (versionsOf(ctx, project).some((v) => v.data.draftId === draft.id && (v.data.making || drawing(ctx, v)))) throw new StoreError('conflict', 'Something is already being made for this draft. Wait for it, or stop it.');
+      const version = createVersion(ctx, project, draft, { from, remake: [], making: true, threadId: null, messageId: null });
+      // Asking for the rest to be remade is their leave to replace it here, even when the clip is their own file.
+      ctx.store.write(ctx.actor, 'Opened the shot for remaking', (w) => w.update('version', version.id, { items: version.data.items.map((i) => (i.frameId === input.shotId ? { ...i, own: false } : i)) }));
+      const note = input.note.trim();
+      return askFor(ctx, project, draft, version, true, {
+        label: `Remake shot ${number} from ${round(input.at - set.from)}s, keeping what comes before${note ? `: ${note}` : ''}`.slice(0, 200),
+        text: patchTask(project, draft, version, { number, shot: input.shotId, media: media!, seconds: round(info.durationSec ?? 0), from: set.from, at: round(input.at), need, note }),
+        provider: input.provider, model: input.model, effort: input.effort,
+      });
     },
   }),
   defineOp({
@@ -509,6 +558,15 @@ export const versionOps: Op[] = [
     run: async (ctx, input) => {
       const job = startJoin(ctx, input.versionId);
       return isAgent(ctx) ? jobReply(await ctx.making.wait(job.id, 40_000)) : { jobId: job.id };
+    },
+  }),
+  defineOp({
+    name: 'clip_splice', title: 'Keep the good parts of clips',
+    description: 'Joins good stretches of clips into one clip, free, on this computer: how footage already paid for is kept when only part of it went wrong. Give the parts in order, each with `from` and `to` in seconds into its own clip, for example the old clip up to just before the fault, then the newly generated rest. Returns the new media, where the seams are, and `check`, a picture with a row per seam (two frames before, two after): look at it with media_view, then version_put the media.',
+    input: z.object({ parts: z.array(z.object({ media: id, from: z.number().min(0).max(1200).default(0), to: z.number().min(0).max(1200).optional() })).min(2).max(8) }),
+    run: async (ctx, input) => {
+      const done = await ctx.making.splice(input.parts);
+      return { ...done, next: 'Look at `check` with media_view. If a seam shows (a jump in position, light or face), move the cut or cut to another angle there. Then version_put the new media.' };
     },
   }),
   defineOp({

@@ -169,6 +169,47 @@ test('shots are joined with their words and one soundtrack, and a later change s
   assert.equal(spread.moments.length, 20);
 });
 
+test('the good part of a clip is kept and only the rest replaced', { timeout: 180_000 }, async () => {
+  const ws = (await must('workspace_create', { name: 'Patches' }, null)).id as string;
+  const red = await make('good-start.mp4', ['-f', 'lavfi', '-i', 'color=c=red:size=720x1280:rate=24:duration=4', '-f', 'lavfi', '-i', 'sine=frequency=330:duration=4', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest']);
+  const blue = await make('new-rest.mp4', ['-f', 'lavfi', '-i', 'color=c=blue:size=360x640:rate=30:duration=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p']);
+  const still = await make('not-a-clip.png', ['-f', 'lavfi', '-i', 'color=c=green:size=64x64', '-frames:v', '1']);
+
+  assert.match((await op('clip_splice', { parts: [{ media: red, to: 9 }, { media: blue }] }, ws)).error!, /only 4\.\d+s long/);
+  assert.match((await op('clip_splice', { parts: [{ media: red, to: 2 }, { media: still }] }, ws)).error!, /not a video/);
+  const done = await must('clip_splice', { parts: [{ media: red, from: 0.5, to: 2 }, { media: blue }] }, ws);
+  assert.deepEqual(done.seams, [1.5]);
+  assert.ok(Math.abs(done.seconds - 3.5) < 0.05, String(done.seconds));
+  const info = probe(done.media);
+  assert.deepEqual([info.streams[0].width, info.streams[0].height], [720, 1280]);
+  assert.ok(Math.abs(Number(info.format.duration) - 3.5) < 0.1, info.format.duration);
+  assert.match(done.notes.join(' '), /Part 2 is smaller/);
+  const colour = (at: number) => [...execFileSync('ffmpeg', ['-v', 'error', '-ss', String(at), '-i', studio.media.file(done.media), '-frames:v', '1', '-vf', 'scale=1:1,format=rgb24', '-f', 'rawvideo', '-'], { windowsHide: true })];
+  assert.ok(colour(1.4)[0]! > 180 && colour(1.4)[2]! < 80, 'the old footage right up to the seam');
+  assert.ok(colour(1.52)[2]! > 180 && colour(1.52)[0]! < 80, 'the new footage right after it');
+  assert.ok(studio.media.get(done.check).mime.startsWith('image/'));
+
+  // The person marks where it goes wrong: a new version keeps the clip and asks for only what is missing.
+  const idea = await must('concept_save', { idea: { platform: 'tiktok', format: 'short_video', title: 'Pour', topic: 'brew', hook: 'Watch the bloom.', angle: 'One pour.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'The pour' }] } } }, ws);
+  await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
+  const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
+  const draft = await must('draft_save', { projectId: project, draft: { video: { durationSec: 4, style: 'ugc', continuity: {}, shots: [{ part: 'Pour', from: 0, to: 4, sees: 'The pour' }] } } }, ws);
+  const shot = draft.video.shots[0].id as string;
+  const v = (await must('version_start', { draftId: draft.id }, ws)).id as string;
+  assert.match((await op('version_patch', { versionId: v, shotId: shot, at: 2 }, ws)).error!, /Only a moving clip/);
+  await must('version_put', { versionId: v, place: shot, media: red }, ws);
+  await finished(joins().at(-1)!.id);
+  assert.match((await op('version_patch', { versionId: v, shotId: shot, at: 0.1 }, ws)).error!, /Ask for a new take/);
+  assert.match((await op('version_patch', { versionId: v, shotId: shot, at: 4 }, ws)).error!, /Nothing of the shot comes after/);
+  const next = await must('version_patch', { versionId: v, shotId: shot, at: 2.4, note: 'The hand melts.' }, ws);
+  assert.notEqual(next.id, v);
+  assert.equal(slotOf(version(next.id).data, shot)!.media, red, 'the clip is carried over, not cleared');
+  assert.deepEqual([slotOf(version(v).data, shot)!.own, slotOf(version(next.id).data, shot)!.own], [true, false], 'their own clip may be replaced in the new version only');
+  const asked = studio.store.get('message', next.messageId).data;
+  assert.match(asked.prompt ?? JSON.stringify(asked.parts), /remake only the other 1\.6s/);
+  assert.match(asked.prompt ?? JSON.stringify(asked.parts), /The hand melts/);
+});
+
 test('words over a shot are escaped, and drawn on nothing', () => {
   const draft = { video: { aspect: '9:16' as const, style: 'ugc' as const, durationSec: 3, music: '', continuity: { characters: '', products: '', places: '', light: '', wardrobe: '', voice: '' }, shots: [] } };
   const page = wordsHtml(draft, 'Fish & <chips>', 'top', 1080, 1920);

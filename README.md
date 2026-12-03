@@ -60,6 +60,18 @@ final**.
 
 Drawing uses Chrome or Edge, with no way out to the network, and ffmpeg for video.
 
+## When a clip goes wrong
+
+Generated video is the expensive part, so a clip that goes wrong part way is not thrown away. In
+**Edit**, pause where the shot goes wrong and either **End it there** (free) or **Remake the rest**:
+your agent keeps the first seconds, generates only what is missing from the frame at the cut, joins the
+two into one clip, checks the seam, and prices only the new seconds. It is a new version, so the old
+clip is still there. Agents are told to do the same by default; a whole new take needs a reason. The
+rules are in the **video** playbook, “Use what you paid for”.
+
+The joining has been run with a real agent on test clips. It has not yet been run with a paid video
+model.
+
 ## Does it hold up
 
 Before you call something finished, the studio shows what would give it away.

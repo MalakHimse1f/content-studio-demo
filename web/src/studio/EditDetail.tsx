@@ -59,6 +59,41 @@ function Sound({ name, onRemove, add, onAdd, disabled }: { name: string | null; 
   );
 }
 
+type PartProps = Props & { shotId: string; number: number; start: number; runs: number; from: number; wanted: number; busy: boolean };
+
+/** A clip that goes wrong part way: keep what comes before, either by ending there or by remaking the rest. */
+function PartWay({ project, version, shotId, number, start, runs, from, wanted, busy }: PartProps) {
+  const [choice] = useChoice(project.workspaceId!, `project:${project.id}`);
+  const playing = useHead(version.id, (h) => h.playing);
+  const into = useHead(version.id, (h) => Math.round((h.t - start) * 10) / 10);
+  const [note, setNote] = useState('');
+  const [sending, setSending] = useState(false);
+  const inside = !playing && into >= 0.3 && into <= runs - 0.2;
+  const end = () => void changeEdit(version, { shot: { id: shotId, seconds: into } }).then(() => toast(`Shot ${number} now ends at ${into.toFixed(1)} s`));
+  const remake = (e: FormEvent) => {
+    e.preventDefault();
+    setSending(true);
+    op<Version & Version['data']>('version_patch', { versionId: version.id, shotId, at: round(from + into), note: note.trim(), provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined }, project.workspaceId!)
+      .then(() => toast('Asked. You see the price before anything is made.')).catch(failed).finally(() => setSending(false));
+  };
+  return (
+    <section className="in-sec">
+      <h4>Goes wrong part way?</h4>
+      {!inside ? <p>Pause where it goes wrong, and keep what comes before.</p> : (
+        <form className="part-way" onSubmit={remake}>
+          <p>Good up to <b>{into.toFixed(1)} s</b> into this shot.</p>
+          <input className="nin" value={note} onChange={(e) => setNote(e.target.value)} maxLength={600} placeholder="What goes wrong (optional)" aria-label="What goes wrong" />
+          <div className="row2">
+            <button type="button" className="btn" onClick={end}>End it there</button>
+            <button className="btn" disabled={!choice.provider || busy || sending}>Remake the rest</button>
+          </div>
+          <p className="said">Ending it there is free. Remaking keeps the first {into.toFixed(1)} s and prices only the other {Math.max(0.2, wanted - into).toFixed(1)} s.</p>
+        </form>
+      )}
+    </section>
+  );
+}
+
 /** The comments on moments of this version, oldest first. */
 const useRemarks = (version: Version) => useDocs('comment', version.workspaceId!)
   .filter((c) => c.data.anchor.kind === 'time' && c.data.anchor.versionId === version.id)
@@ -136,6 +171,7 @@ function ShotDetail({ project, draft, version, shotId, locked, busy }: Props & {
           </>
         )}
       </section>
+      {clip && !locked && <PartWay project={project} draft={draft} version={version} shotId={shotId} number={index + 1} start={when.start} runs={runs} from={set.from} wanted={set.seconds} busy={busy} />}
       <section className="in-sec">
         <h4>Framing</h4>
         <Chips all={FRAMINGS} names={FRAMING} value={set.framing} onPick={(v) => change({ framing: v })} disabled={locked} />

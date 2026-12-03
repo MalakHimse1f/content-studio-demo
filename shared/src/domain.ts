@@ -658,8 +658,8 @@ export const message = z.object({
   readAt: iso.default(''),
   /** Who the person chose to answer this message. */
   use: z.object({ provider: text(40), model: text(80), effort: text(30) }).nullable().default(null),
-  /** What the agent is told, when the person is shown something shorter (an approval, for one). */
-  prompt: text(4000).default(''),
+  /** What the agent is told, when the person is shown something shorter (an approval, for one). It can carry a whole long post. */
+  prompt: text(80_000).default(''),
   /** What was on screen when it was sent, so “this” and “here” mean something. */
   looking: text(8000).default(''),
 });

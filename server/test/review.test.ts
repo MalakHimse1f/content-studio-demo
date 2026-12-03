@@ -177,6 +177,16 @@ test('a fresh agent that didn’t make a piece looks at it, changes nothing and 
   assert.match(looks[0]!.data.error, /without saying/);
 });
 
+test('a long post goes to the reader whole', async () => {
+  const body = `${'A long line about a thwart. '.repeat(600)}The very last words.`;
+  const { ws, draft } = await piece('Long thwart', 'Short.');
+  await must('draft_save', { id: draft, draft: { body } }, ws);
+  during = async () => assert.match(asked, /The very last words\./);
+  const started = await must('review_start', { draftId: draft }, ws);
+  await studio.agents.settled(started.threadId);
+  assert.equal(during, null);
+});
+
 test('a look waits for a version with nothing missing', async () => {
   const ws = (await must('workspace_create', { name: 'Slides' }, null)).id as string;
   const account = (await must('account_save', { account: { name: 'Slides page', type: 'brand' } }, ws)).id as string;

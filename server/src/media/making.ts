@@ -9,7 +9,7 @@ import type { Actor } from '@studio/shared/protocol';
 import type { Config } from '../config.ts';
 import { now, StoreError, type Store } from '../store/store.ts';
 import { redact } from '../util/redact.js';
-import { continuitySheets, grab, joinShots, probeClip, sheetOf, type JoinShot } from './join.ts';
+import { continuitySheets, grab, joinShots, probeClip, seamSheet, sheetOf, spliceClips, type JoinShot } from './join.ts';
 import type { Media } from './media.ts';
 import { ChromeRenderer, type Renderer, type Size } from './render.ts';
 
@@ -226,6 +226,25 @@ export class Making {
       const frames: string[] = [];
       for (const [i, f] of kept.entries()) frames.push((await this.#media.addFile(f, `frame-${i + 1}${path.extname(f)}`)).id);
       return { frames, moments, seconds: duration };
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  /** Good stretches of clips the studio holds, joined into one, with a picture of every seam. */
+  async splice(parts: Array<{ media: string; from: number; to?: number | undefined }>): Promise<{ media: string; seconds: number; seams: number[]; check: string; notes: string[] }> {
+    const stretches = parts.map((p) => {
+      const info = this.#media.get(p.media);
+      if (!info.mime.startsWith('video/')) throw new StoreError('invalid', `${info.name} is not a video.`);
+      return { file: this.#media.file(p.media), from: p.from, to: p.to ?? null };
+    });
+    const dir = fs.mkdtempSync(path.join(this.#config.workDir, 'splice-'));
+    const signal = AbortSignal.timeout(300_000);
+    try {
+      const out = path.join(dir, 'patched.mp4');
+      const done = await spliceClips(stretches, dir, out, signal);
+      const check = await this.#media.addFile(await seamSheet(out, done.seams, dir, signal), 'seams.jpg');
+      return { media: (await this.#media.addFile(out, 'patched.mp4')).id, ...done, check: check.id };
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

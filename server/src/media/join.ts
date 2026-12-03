@@ -57,15 +57,16 @@ export type Joined = {
   notes: string[];
 };
 
-export type Clip = { duration: number; audio: boolean };
+export type Clip = { duration: number; audio: boolean; width: number; height: number };
 
 export async function probeClip(file: string): Promise<Clip> {
-  const { stdout } = await run('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,duration:format=duration', '-of', 'json', file], { timeout: 30_000, windowsHide: true });
-  const out = JSON.parse(stdout) as { streams?: Array<{ codec_type?: string; duration?: string }>; format?: { duration?: string } };
-  const picture = Number(out.streams?.find((s) => s.codec_type === 'video')?.duration);
+  const { stdout } = await run('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,duration,width,height:format=duration', '-of', 'json', file], { timeout: 30_000, windowsHide: true });
+  const out = JSON.parse(stdout) as { streams?: Array<{ codec_type?: string; duration?: string; width?: number; height?: number }>; format?: { duration?: string } };
+  const video = out.streams?.find((s) => s.codec_type === 'video');
+  const picture = Number(video?.duration);
   const whole = Number(out.format?.duration);
   // The picture can be shorter than the sound beside it, and the picture is what a shot needs.
-  return { duration: Number.isFinite(picture) && picture > 0 ? picture : Number.isFinite(whole) ? whole : 0, audio: Boolean(out.streams?.some((s) => s.codec_type === 'audio')) };
+  return { duration: Number.isFinite(picture) && picture > 0 ? picture : Number.isFinite(whole) ? whole : 0, audio: Boolean(out.streams?.some((s) => s.codec_type === 'audio')), width: video?.width ?? 0, height: video?.height ?? 0 };
 }
 
 async function ff(args: string[], cwd: string, signal: AbortSignal, failed: string) {
@@ -204,6 +205,68 @@ export async function joinShots(plan: JoinPlan): Promise<Joined> {
     plan.dir, plan.signal, 'The soundtrack couldn’t be mixed.');
   plan.onProgress(0.95);
   return { lengths, seconds, notes };
+}
+
+/** A good stretch of one clip: from a moment to another, or to its end. */
+export type Stretch = { file: string; from: number; to: number | null };
+
+/**
+ * Good stretches of several clips, one after another, as one clip: how footage already paid for is kept
+ * when only part of it went wrong. Everything takes the first part's size.
+ */
+export async function spliceClips(stretches: Stretch[], dir: string, out: string, signal: AbortSignal): Promise<{ seconds: number; seams: number[]; notes: string[] }> {
+  const clips: Clip[] = [];
+  for (const [i, part] of stretches.entries()) clips.push(await probeClip(part.file).catch(() => { throw new StoreError('invalid', `Part ${i + 1} couldn’t be read.`); }));
+  const width = even(clips[0]!.width);
+  const height = even(clips[0]!.height);
+  if (!width || !height) throw new StoreError('invalid', 'Part 1 has no picture.');
+  const notes: string[] = [];
+  const lengths: number[] = [];
+  const files: string[] = [];
+  for (const [i, part] of stretches.entries()) {
+    const clip = clips[i]!;
+    const to = part.to ?? clip.duration;
+    if (to > clip.duration + 0.05) throw new StoreError('invalid', `Part ${i + 1} runs to ${to}s, but its clip is only ${clip.duration.toFixed(2)}s long.`);
+    const asked = Math.min(to, clip.duration) - part.from;
+    if (asked < 0.1) throw new StoreError('invalid', `Part ${i + 1} has nothing in it: from ${part.from}s to ${to.toFixed(2)}s.`);
+    if (Math.abs(clip.width / clip.height - width / height) > 0.02) notes.push(`Part ${i + 1} is a different shape and was cropped to part 1’s.`);
+    else if (clip.width < width * 0.9) notes.push(`Part ${i + 1} is smaller than part 1 and was enlarged.`);
+    const length = inFrames(asked);
+    const inputs = ['-ss', s(part.from), '-i', part.file];
+    const filters = [`[0:v]fps=${FPS},${framed('fill', width, height)},setsar=1,format=yuv420p[v]`];
+    if (clip.audio) filters.push(`[0:a]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=0:${s(length)},afade=t=in:d=0.012,afade=t=out:st=${s(Math.max(0, length - 0.025))}:d=0.025[a]`);
+    else {
+      inputs.push('-f', 'lavfi', '-t', s(length), '-i', 'anullsrc=r=48000:cl=stereo');
+      filters.push('[1:a]anull[a]');
+    }
+    const file = path.join(dir, `part-${i}.mkv`);
+    await ff([...inputs, '-filter_complex', filters.join(';'), '-map', '[v]', '-map', '[a]', '-frames:v', String(Math.round(length * FPS)), '-t', s(length),
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-r', String(FPS), '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2', file], dir, signal, `Part ${i + 1} couldn’t be cut.`);
+    lengths.push(length);
+    files.push(file);
+  }
+  const list = path.join(dir, 'parts.txt');
+  fs.writeFileSync(list, files.map((f) => `file '${path.basename(f)}'\n`).join(''));
+  const sound = clips.some((c) => c.audio) ? ['-c:a', 'aac', '-b:a', '192k'] : ['-an'];
+  await ff(['-f', 'concat', '-safe', '0', '-i', list, '-c:v', 'copy', ...sound, '-movflags', '+faststart', out], dir, signal, 'The parts couldn’t be joined.');
+  const seams: number[] = [];
+  lengths.slice(0, -1).reduce((at, length) => (seams.push(Math.round((at + length) * 1000) / 1000), at + length), 0);
+  return { seconds: Math.round(lengths.reduce((a, b) => a + b, 0) * 1000) / 1000, seams, notes };
+}
+
+/** A row for each seam: two frames before it and two after, to see whether it shows. */
+export async function seamSheet(file: string, seams: number[], dir: string, signal: AbortSignal): Promise<string> {
+  const frames: string[] = [];
+  for (const [r, seam] of seams.entries()) {
+    for (const [c, at] of [seam - 0.2, seam - 0.05, seam, seam + 0.15].entries()) {
+      const out = path.join(dir, `seam-${r}-${c}.jpg`);
+      await grab(file, Math.max(0, at), out, signal);
+      frames.push(out);
+    }
+  }
+  const out = path.join(dir, 'seams.jpg');
+  await sheetOf(frames, 4, out, signal);
+  return out;
 }
 
 /** One frame of a video, at a moment or the very last one. */

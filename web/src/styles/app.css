@@ -1155,6 +1155,8 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .flag.serious .flag-say small{color:#000;font-weight:600}
 .flag-say span,.flag>p{font-size:12.5px;line-height:1.45;margin:0;overflow-wrap:anywhere}
 .flag>p.flag-fix{color:var(--t2)}
+.part-way{display:flex;flex-direction:column;gap:8px}
+.part-way p{margin:0}
 .checks .reader{margin-top:8px}
 .checks .picker{position:relative}
 .checks .pick-pop{left:0;right:0;bottom:auto;top:calc(100% + 6px);transform-origin:30% 0}

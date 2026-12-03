@@ -59,6 +59,17 @@ export const BUILTIN: Builtin[] = [
 - Before publishing anything that passes as real footage, turn on the platform's AI label.
 - Say plainly what is wrong and fix the prompt before spending on another try.
 
+## Use what you paid for
+Generated video is the most expensive thing here. A fault in part of a clip is no reason to lose the rest. In this order:
+1. Find the first bad frame: clip_frames across the whole clip, then closer around the fault.
+2. Trim. If the good stretch carries the beat, end the shot before the fault, or start it after (video_edit). This costs nothing.
+3. Patch. If the shot needs the time, cut about a quarter second before the fault shows, take the frame at that cut, and generate only what is missing from it, at the shortest length the model offers. Join the two with clip_splice.
+4. A fault in the middle, with a good end: where the model takes a first and a last frame, generate only the gap between them and join all three parts.
+5. Cover. Cut away to a detail or a reaction already made.
+6. A whole new take only when nothing is usable: wrong face or product, or wrong from the first second. Say why before asking to spend on it.
+- Check every seam frame by frame. Movement, light and faces have to carry across it. If it shows, move the cut or change angle there.
+- Price only the seconds being generated.
+
 ## Spend
 - Estimate before generating, including the tries you expect to need.`,
   },
@@ -93,7 +104,8 @@ export const BUILTIN: Builtin[] = [
 
 ## Continuity review
 - After each shot, compare faces, hair, clothes, props, label, light and screen direction with the shots before it.
-- Retry a failing shot at most twice, then change the shot instead of spending again.`,
+- A clip that goes wrong part way is cut and patched, not redone (video playbook, “Use what you paid for”).
+- Try the missing stretch at most twice, then change the shot instead of spending again.`,
   },
   {
     key: 'ugc',

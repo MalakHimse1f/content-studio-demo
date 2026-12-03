@@ -369,3 +369,18 @@ Round 1 listed a quality gate as a gap. Decided:
 A real Claude Opus Medium look at the sample carousel found that a caption claimed daily photographs
 over drawn slides and that the hour labels didn't fit the pickup day. "Fix it" on the second made
 version A2 in the app.
+
+## Slice 11: keep what was paid for
+
+Lane: "Even if part of a clip is not usable, if we can cut before the error and regenerate only what's
+needed, that should be the default behavior." Decided:
+
+- Built into the studio, not only written as advice: agents get a tool that cuts and joins stretches
+  of clips (clip_splice) and shows the seams, and the Edit step has "Remake the rest" at the paused
+  moment.
+- Trimming is tried first, since it is free. Then only the missing stretch is generated, from the
+  frame at the cut. A whole retake is the exception and has to be explained.
+- Only the missing seconds are priced, and the missing stretch is tried at most twice.
+- Pressing "Remake the rest" is the person's leave to replace that shot's clip in the new version, even
+  when the clip is their own file. The earlier version keeps it.
+- Not yet proven with a paid video model: that needs a spending limit from Lane.
