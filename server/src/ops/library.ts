@@ -8,8 +8,8 @@ import { defineOp, patchOf, workspaceOf, type Op, type OpContext } from './regis
 import { suggest } from './suggest.ts';
 
 const fields = patchOf(libraryItem.omit({ media: true, check: true, approved: true, threadId: true, threadAt: true }));
-const WORDS = ['name', 'description', 'promptText', 'specs', 'labelText', 'isAi'] as const;
-const EMPTY = { name: '', description: '', promptText: '', specs: [], labelText: '', isAi: false };
+const WORDS = ['kind', 'name', 'description', 'promptText', 'specs', 'labelText', 'url', 'isAi'] as const;
+const EMPTY = { kind: '', name: '', description: '', promptText: '', specs: [], labelText: '', url: '', isAi: false };
 
 const readWeb = (ctx: OpContext) => ctx.actor.type !== 'user' && !ctx.approved && ctx.agents.hasReadWeb(ctx);
 const from = (ctx: OpContext) => (ctx.threadId ? { threadId: ctx.threadId, threadAt: now() } : {});
@@ -72,8 +72,10 @@ export const libraryOps: Op[] = [
       const name = input.view?.trim() ?? '';
       const slot = sheetOf(current.data.kind).views.find((v) => v.toLowerCase() === name.toLowerCase()) ?? name;
       const replaces = Boolean(slot) && current.data.media.some((m) => m.media !== input.media && m.view.toLowerCase() === slot.toLowerCase());
+      // Moving a picture from one view to another leaves the first one empty, which is taking it away.
+      const moves = current.data.media.some((m) => m.media === input.media && m.view && m.view.toLowerCase() !== slot.toLowerCase());
       // Taking a picture away, or putting another in its place, waits for the person.
-      if (readWeb(ctx) && (input.remove || replaces)) return suggest(ctx, { name: 'library_picture', title: 'Change a sheet’s pictures' }, { ...input, view: slot });
+      if (readWeb(ctx) && (input.remove || replaces || moves)) return suggest(ctx, { name: 'library_picture', title: 'Change a sheet’s pictures' }, { ...input, view: slot });
       if (!input.remove && !ctx.media.get(input.media).mime.startsWith('image/')) throw new StoreError('invalid', 'Sheets hold pictures. Take a still from a video first.');
       const others = current.data.media.filter((m) => m.media !== input.media && !(slot && !input.remove && m.view.toLowerCase() === slot.toLowerCase()));
       const media = input.remove ? others : [...others, { media: input.media, view: slot }];

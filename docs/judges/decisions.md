@@ -193,3 +193,18 @@ Gemini (late, reviewed the first commit): most points matched the above. Also fi
 to every client from an outside agent were shown nowhere; deleting a playbook of your own asks twice and
 returns to the Library; earlier versions can be compared before going back; each playbook has its own
 prompt hint; an unnamed sheet cannot be saved; non-pictures dropped on a sheet say why.
+
+### Slice 4a re-check (Sol and Sonnet: both "revise")
+
+Acted on: every save that lands on everyone's playbook names the text it replaces and shows the
+difference first; agents can read everyone's version; undoing back to what lies underneath drops the
+change instead of copying it; deleted playbooks of your own can be brought back; agent restores of a
+sheet can't re-approve it or remove "made with AI"; moving a view's picture, or changing a sheet's kind
+or link, waits like other overwrites; approval cards show old and new pictures, name and purpose
+changes and every changed line; an agent's last change to a sheet can be undone from the sheet;
+multi-shot defers to how the chosen model takes references and first frames.
+
+Not taken: ending approval when the person swaps a picture themselves (they are the approver and just
+saw it); expiring requests made before this fix (only existed on test copies).
+
+Not re-reviewed: this last round of fixes goes to the panel with the next slice.

@@ -214,7 +214,15 @@ export const coreOps: Op[] = [
       // A note's scope decides which workspace holds it, so the two are restored together.
       const scope = current.kind === 'note' ? (past.data as { scope: string }).scope : null;
       const home = scope === 'everyone' ? { workspaceId: null } : scope === 'workspace' && !current.workspaceId ? { workspaceId: workspaceOf(ctx) } : {};
-      return brief(w.update(current.kind, input.id, (now) => (byAgent && current.kind === 'workspace' ? { ...(past.data as object), budget: (now as { budget: unknown }).budget } : past.data) as never, home));
+      // Some things only the person can say, so an agent going back in time doesn't take them back.
+      const keep = (now: unknown) => {
+        if (!byAgent) return past.data;
+        if (current.kind === 'workspace') return { ...(past.data as object), budget: (now as { budget: unknown }).budget };
+        if (current.kind !== 'libraryItem') return past.data;
+        const [then, is] = [past.data as { isAi?: boolean; check?: boolean }, now as { isAi: boolean; check: boolean }];
+        return { ...then, isAi: is.isAi || Boolean(then.isAi), check: is.check || Boolean(then.check), approved: false };
+      };
+      return brief(w.update(current.kind, input.id, (now) => keep(now) as never, home));
     }),
   }),
 

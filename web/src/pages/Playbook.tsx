@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from 'react';
 
 import type { Data, Doc } from '@studio/shared/domain';
-import { BUILTIN, versionOf, type Playbook as Book } from '@studio/shared/playbooks';
+import { BUILTIN, playbooksFor, versionOf, type Playbook as Book } from '@studio/shared/playbooks';
 import { Markdown } from '../agent/Markdown.tsx';
 import { op } from '../lib/api.ts';
 import { ago } from '../lib/format.ts';
@@ -18,31 +18,35 @@ export function Playbook({ workspace, book }: { workspace: Doc<'workspace'>; boo
   // Everything this client or everyone ever had for this playbook, dropped or not.
   const kept = docs.filter((d) => d.data.key === book.key && (d.data.scope === 'everyone' || d.workspaceId === workspace.id));
   const { doc } = book;
-  const [writing, setWriting] = useState<{ body: string; why: string; everyone: boolean; from: Book['from']; version: string } | null>(null);
+  const [writing, setWriting] = useState<{ body: string; why: string; everyone: boolean; versions: Record<'workspace' | 'everyone', string> } | null>(null);
   const [saving, setSaving] = useState(false);
   const [versions, setVersions] = useState<Version[] | null>(null);
   const save = (input: object) => {
     setSaving(true);
     return op('playbook_save', { key: book.key, workspaceId: workspace.id, ...input }, workspace.id)
-      .then(() => { setWriting(null); setVersions(null); toast('Saved. Agents read it before they next make anything.'); })
+      .then(() => { setWriting(null); setVersions(null); setSharing(false); setSeen(''); toast('Saved. Agents read it before they next make anything.'); })
       .catch(failed)
       .finally(() => setSaving(false));
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const scope = writing!.everyone ? 'everyone' : 'workspace';
-    // Saving a client's own version over everyone's is a choice, not a conflict, so only that skips the check.
-    void save({ scope, body: writing!.body, changeNote: writing!.why.trim() || 'Edited by hand', ...(scope === 'workspace' || writing!.from !== 'workspace' ? { version: writing!.version } : {}) });
+    void save({ scope, version: writing!.versions[scope], body: writing!.body, changeNote: writing!.why.trim() || 'Edited by hand' });
   };
-  const start = () => setWriting({ body: book.body, why: '', everyone: false, from: book.from, version: versionOf(book) });
+  // Whichever scope a change lands in, it names the text it would replace there.
+  const there = (scope: 'workspace' | 'everyone') => (scope === 'workspace' ? book : playbooksFor(kept, null).find((b) => b.key === book.key));
+  const standing = (scope: 'workspace' | 'everyone') => versionOf(there(scope));
+  const start = () => setWriting({ body: book.body, why: '', everyone: false, versions: { workspace: standing('workspace'), everyone: standing('everyone') } });
   const ask = () => document.querySelector<HTMLTextAreaElement>('.right textarea')?.focus();
   const [dropping, setDropping] = useState(false);
   const [seen, setSeen] = useState('');
   // A playbook the studio doesn't ship disappears with its changes, so that one asks twice.
-  const reset = () => op('playbook_reset', { id: doc!.id }, workspace.id).then(() => { setVersions(null); if (!shipped) go('library'); }).catch(failed);
-  // After a first change, undoing it and dropping the changes are the same thing.
-  const first = doc?.rev === 1;
+  const reset = () => op('playbook_reset', { id: doc!.id, rev: doc!.rev }, workspace.id).then(() => { setVersions(null); if (!shipped) go('library'); }).catch(failed);
   const shipped = BUILTIN.some((b) => b.key === book.key);
+  // What would apply without these changes. Undoing back to exactly that means dropping them, not keeping a copy of it.
+  const under = doc ? playbooksFor(kept.filter((d) => d.id !== doc.id), doc.data.scope === 'everyone' ? null : workspace.id).find((b) => b.key === book.key) : undefined;
+  const first = Boolean(doc) && (under ? doc!.data.before === under.body : doc!.rev === 1);
+  const [sharing, setSharing] = useState(false);
   const earlier = () => Promise.all(kept.map((d) => op<Version[]>('history', { id: d.id }).then((all) => all.map((v) => ({ ...v, doc: d.id })))))
     .then((all) => setVersions(all.flat().filter((v) => !v.data.off && !(v.doc === doc?.id && v.rev === doc.rev)).sort((a, b) => b.at.localeCompare(a.at))))
     .catch(failed);
@@ -58,6 +62,9 @@ export function Playbook({ workspace, book }: { workspace: Doc<'workspace'>; boo
         <div className="chips" role="radiogroup" aria-label="Who it applies to">
           {[false, true].map((everyone) => <button type="button" key={String(everyone)} role="radio" aria-checked={writing.everyone === everyone} className={`chip${writing.everyone === everyone ? ' on' : ''}`} onClick={() => setWriting({ ...writing, everyone })}>{everyone ? 'Everyone' : `Only ${workspace.data.name}`}</button>)}
         </div>
+        {writing.everyone && there('everyone')?.body !== writing.body && (
+          <div className="changed"><b>What this changes for every client</b><Changes before={there('everyone')?.body ?? ''} after={writing.body} first={20} /></div>
+        )}
         <div className="form-f">
           <button className="btn sm pri" disabled={saving || writing.body.trim().length < 40}>Save</button>
           <button type="button" className="lk" onClick={() => setWriting(null)}>Cancel</button>
@@ -81,12 +88,22 @@ export function Playbook({ workspace, book }: { workspace: Doc<'workspace'>; boo
           <p>{doc.data.changeNote}</p>
           <Changes key={doc.rev} before={doc.data.before} after={doc.data.body} first={12} />
           <div className="form-f">
-            {!first && doc.data.before && <button type="button" className="lk" disabled={saving} onClick={() => void save({ scope: doc.data.scope, version: versionOf(book), body: doc.data.before, changeNote: `Undid: ${doc.data.changeNote}`.slice(0, 600) })}>Undo this change</button>}
-            {doc.data.scope === 'workspace' && <button type="button" className="lk" disabled={saving} onClick={() => void save({ scope: 'everyone', body: doc.data.body, title: doc.data.title, purpose: doc.data.purpose, changeNote: `From ${workspace.data.name}: ${doc.data.changeNote}`.slice(0, 600) })}>Use for every client</button>}
+            {!first && doc.data.before && <button type="button" className="lk" disabled={saving} onClick={() => void save({ scope: doc.data.scope, version: standing(doc.data.scope), body: doc.data.before, changeNote: `Undid: ${doc.data.changeNote}`.slice(0, 600) })}>Undo this change</button>}
+            {doc.data.scope === 'workspace' && !sharing && there('everyone')?.body !== doc.data.body && <button type="button" className="lk" onClick={() => setSharing(true)}>Use for every client</button>}
             {shipped ? <button type="button" className="lk" onClick={() => void reset()}>{first ? 'Undo this change' : doc.data.scope === 'everyone' ? 'Drop all changes' : 'Drop the changes made here'}</button>
               : dropping ? <><button type="button" className="lk" onClick={() => void reset()}>Yes, delete it</button><button type="button" className="lk" onClick={() => setDropping(false)}>Keep it</button></>
               : <button type="button" className="lk" onClick={() => setDropping(true)}>Delete this playbook</button>}
           </div>
+          {sharing && doc.data.scope === 'workspace' && (
+            <>
+              <b>What every client would get instead</b>
+              <Changes before={there('everyone')?.body ?? ''} after={doc.data.body} />
+              <div className="form-f">
+                <button type="button" className="btn sm pri" disabled={saving} onClick={() => void save({ scope: 'everyone', version: standing('everyone'), body: doc.data.body, title: doc.data.title, purpose: doc.data.purpose, changeNote: `From ${workspace.data.name}: ${doc.data.changeNote}`.slice(0, 600) })}>Use it for every client</button>
+                <button type="button" className="lk" onClick={() => setSharing(false)}>Not now</button>
+              </div>
+            </>
+          )}
         </section>
       )}
       <Markdown text={book.body} />
@@ -99,10 +116,10 @@ export function Playbook({ workspace, book }: { workspace: Doc<'workspace'>; boo
                 <div key={`${v.doc}:${v.rev}`}>
                   <div className="version">
                     <span><b>{v.data.changeNote || 'Change'}</b><small>{v.by} · {ago(v.at)}{v.data.scope === 'everyone' ? ' · every client' : ''}</small></span>
-                    {v.data.body !== book.body && <button type="button" className="lk" aria-expanded={seen === `${v.doc}:${v.rev}`} onClick={() => setSeen((s) => (s === `${v.doc}:${v.rev}` ? '' : `${v.doc}:${v.rev}`))}>{seen === `${v.doc}:${v.rev}` ? 'Hide' : 'Compare'}</button>}
-                    <button type="button" className="lk" disabled={saving || v.data.body === book.body} onClick={() => void save({ scope: v.data.scope, ...(v.data.scope === 'workspace' || book.from !== 'workspace' ? { version: versionOf(book) } : {}), title: v.data.title, purpose: v.data.purpose, body: v.data.body, changeNote: `Went back to: ${v.data.changeNote}`.slice(0, 600) })}>Go back to this</button>
+                    {v.data.body !== there(v.data.scope)?.body && <button type="button" className="lk" aria-expanded={seen === `${v.doc}:${v.rev}`} onClick={() => setSeen((s) => (s === `${v.doc}:${v.rev}` ? '' : `${v.doc}:${v.rev}`))}>{seen === `${v.doc}:${v.rev}` ? 'Hide' : 'Compare'}</button>}
+                    <button type="button" className="lk" disabled={saving || v.data.body === there(v.data.scope)?.body} onClick={() => void save({ scope: v.data.scope, version: standing(v.data.scope), title: v.data.title, purpose: v.data.purpose, body: v.data.body, changeNote: `Went back to: ${v.data.changeNote}`.slice(0, 600) })}>Go back to this</button>
                   </div>
-                  {seen === `${v.doc}:${v.rev}` && <div className="changed"><b>What going back would change</b><Changes before={book.body} after={v.data.body} first={20} /></div>}
+                  {seen === `${v.doc}:${v.rev}` && <div className="changed"><b>What going back would change</b><Changes before={there(v.data.scope)?.body ?? ''} after={v.data.body} first={20} /></div>}
                 </div>
               ))}
             </>

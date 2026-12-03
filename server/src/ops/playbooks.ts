@@ -40,10 +40,10 @@ export const playbookOps: Op[] = [
   }),
   defineOp({
     name: 'playbook_get', title: 'Read a playbook', readOnly: true,
-    description: 'One playbook as it stands here.',
-    input: z.object({ workspaceId: id.optional(), key }),
+    description: 'One playbook as it stands here. Before changing one for every client, read it with scope "everyone": a client may have its own version.',
+    input: z.object({ workspaceId: id.optional(), key, scope: scope.optional() }),
     run: (ctx, input) => {
-      const found = inForce(ctx, input.workspaceId ?? ctx.workspaceId).find((p) => p.key === input.key);
+      const found = inForce(ctx, input.scope === 'everyone' ? null : input.workspaceId ?? ctx.workspaceId).find((p) => p.key === input.key);
       if (!found) throw new StoreError('not_found', `There is no playbook called ${input.key}. See playbooks_list.`);
       return { key: found.key, title: found.title, covers: found.purpose, from: found.from, id: found.doc?.id ?? null, version: versionOf(found), body: found.body };
     },
@@ -89,9 +89,10 @@ export const playbookOps: Op[] = [
   defineOp({
     name: 'playbook_reset', title: 'Go back to an earlier playbook', guarded: true,
     description: 'Drops this workspace’s (or everyone’s) changes to a playbook, so what lies underneath applies again. Its versions are kept. To return to one earlier version instead, save its text with playbook_save.',
-    input: z.object({ id }),
+    input: z.object({ id, rev: z.number().int().optional() }),
     run: (ctx, input) => ctx.store.write(ctx.actor, 'Dropped changes to a playbook', (w) => {
       const doc = w.get('playbook', input.id);
+      if (input.rev !== undefined && input.rev !== doc.rev) throw new StoreError('conflict', 'This playbook changed in the meantime. Look again.');
       w.update('playbook', doc.id, { off: true, changeNote: 'Dropped the changes', before: doc.data.body, threadId: ctx.threadId, threadAt: ctx.threadId ? now() : '' });
       return { reset: doc.data.key, shipped: BUILTIN.some((b) => b.key === doc.data.key) };
     }),

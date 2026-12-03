@@ -17,8 +17,8 @@ export function lineDiff(before: string, after: string): Line[] {
 
 function middle(a: string[], b: string[]): Line[] {
   if (a.length * b.length > MOST) {
-    const [old, next] = [new Set(a), new Set(b)];
-    return [...a.filter((l) => !next.has(l)).map((text): Line => ({ type: 'del', text })), ...b.map((text): Line => ({ type: old.has(text) ? 'same' : 'add', text }))];
+    // All of the old, then all of the new: blunt, but nothing that moved or changed can hide.
+    return [...a.map((text): Line => ({ type: 'del', text })), ...b.map((text): Line => ({ type: 'add', text }))];
   }
   // The longest run of lines both keep, counted from the end.
   const keep = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));

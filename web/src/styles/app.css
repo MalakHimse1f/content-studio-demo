@@ -569,7 +569,11 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .changed>p{font-size:13px}
 .changes{display:flex;flex-direction:column;gap:3px;font-size:12.5px;line-height:1.5}
 .playbook .pg-h .acts{display:flex;gap:8px;flex:none}
-.newshot{width:96px;aspect-ratio:3/4;object-fit:cover;border-radius:8px}
+.newshot{width:96px;aspect-ratio:3/4;object-fit:cover;border-radius:8px;display:block}
+.saved .shots{display:flex;gap:10px;margin-top:2px}
+.shots figure{display:flex;flex-direction:column;gap:3px;margin:0}
+.shots figcaption{font-size:11px;color:var(--t2)}
+.books .irow>.lk{flex:none;font-size:12px}
 .changes p{flex:none}
 .changes p{overflow-wrap:anywhere;border-radius:5px;padding:2px 7px}
 .changes .head{font-weight:600;padding-top:6px}

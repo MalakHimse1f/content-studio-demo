@@ -4,6 +4,7 @@ import { useRef, useState, type DragEvent, type FormEvent } from 'react';
 import type { Data, Doc } from '@studio/shared/domain';
 import { pictureFor, sheetOf } from '@studio/shared/sheets';
 import { op, upload } from '../lib/api.ts';
+import { ago } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
@@ -56,6 +57,7 @@ export function Sheet({ workspace, item }: { workspace: Doc<'workspace'>; item: 
   const [edits, setEdits] = useState<Partial<Data<'libraryItem'>>>({});
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const byAgent = item.rev > 1 && item.updatedBy !== 'you';
   const now = { ...data, ...edits };
   const dirty = Object.entries(edits).some(([k, v]) => JSON.stringify(v) !== JSON.stringify(data[k as keyof typeof data]));
   const edit = (patch: Partial<Data<'libraryItem'>>) => setEdits((e) => ({ ...e, ...patch }));
@@ -88,6 +90,9 @@ export function Sheet({ workspace, item }: { workspace: Doc<'workspace'>; item: 
   return (
     <div className="doc-in sheet-page">
       <div className="pg-h"><div><h1>{data.name}</h1><p className="doc-l">{group.kind === 'reference' ? 'Pictures to work from.' : `Made once, then used in every picture and video that shows ${group.kind === 'brand_kit' ? 'the brand' : 'it'}.`}</p></div></div>
+      {byAgent && (
+        <p className="approval"><span>Changed by {item.updatedBy} · {ago(item.updatedAt)}</span><button type="button" className="lk" onClick={() => void run('restore', { id: item.id, rev: item.rev - 1 })}>Undo that</button></p>
+      )}
       {data.check ? (
         <div className="limit warn checkit">
           <span>Filled in after reading the web. Look over the pictures and details before anything is made from them.</span>

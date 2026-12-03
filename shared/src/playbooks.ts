@@ -76,9 +76,10 @@ export const BUILTIN: Builtin[] = [
 - A character sheet on a plain background, attached to every shot, holds a face better than a styled start frame.
 
 ## Generating
-- Attach the same sheets and repeat each sheet's "in every prompt" text word for word in every shot.
+- Check how the chosen model combines references and a first frame, and follow the video clip playbook for whichever you use.
+- Where it takes references, attach the same sheets to every shot and repeat each "in every prompt" text word for word. Where it only takes a first frame, put the sheets into that still and prompt the motion.
 - Where a shot continues the last one, start it from that clip's final frame, if that frame is clean (sharp, nothing drifted).
-- For a new angle, go back to a still made from the sheets, so small errors don't pile up from clip to clip. Attach the sheet again on every clip.
+- For a new angle, go back to a still made from the sheets, so small errors don't pile up from clip to clip.
 - Use one model and one aspect ratio for a whole sequence.
 - Cut on action, on a look, or to a detail, so small differences are not compared side by side.
 

@@ -92,7 +92,7 @@ test('what an agent wrote after reading the web is marked, and what it would rem
   await op('library_picture', { id: bag.id, media: front, view: 'Front' });
   const swap = await use('library_picture', { id: bag.id, media: other, view: 'front' });
   assert.equal(swap.result.waiting, true);
-  assert.match(studio.store.get('suggestion', swap.result.suggestionId).data.summary, /Replace the front picture/);
+  assert.match(studio.store.get('suggestion', swap.result.suggestionId).data.summary, /Change the front picture/);
   assert.equal(studio.store.get('libraryItem', bag.id).data.media[0]!.media, front);
   assert.equal((await use('library_picture', { id: bag.id, media: other, view: 'Side' })).result.check, true);
   const wrote = await use('library_save', { id: bag.id, item: { description: 'Grown at 2,100 m.' } });
@@ -146,6 +146,10 @@ test('a playbook changes by exact edits, one client at a time, and every version
   assert.equal(local.scope, 'workspace');
   assert.doesNotMatch(studio.store.get('playbook', shared.id).data.body, /brisk/);
   assert.match((await use('playbook_save', { key: 'motion', changeNote: 'Which?', edits: [{ find: '', replace: 'Anything at all here.' }] })).text, /which client/);
+  // Standing on a client with its own version, everyone's can still be read and changed against.
+  const all = (await op('playbook_get', { key: 'motion', scope: 'everyone' })).result;
+  assert.doesNotMatch(all.body, /brisk/);
+  assert.ok((await op('playbook_save', { key: 'motion', scope: 'everyone', version: all.version, changeNote: 'Slower still', edits: [{ find: '', replace: 'Hold the last frame.' }] })).ok);
 });
 
 test('an approval ends when an agent changes the sheet, and an AI label is only taken off by the person', async () => {
@@ -157,6 +161,21 @@ test('an approval ends when an agent changes the sheet, and an AI label is only 
   assert.equal(studio.store.get('libraryItem', host.id).data.isAi, true);
   await agent('library_save', { id: host.id, item: { promptText: 'Grey bob, round glasses.' } });
   assert.equal(studio.store.get('libraryItem', host.id).data.approved, false);
+  // Going back to before the label was set doesn't take it off, or bring an approval back.
+  await op('library_approve', { id: host.id, rev: studio.store.get('libraryItem', host.id).rev, approved: true });
+  const plain = (await op('library_save', { item: { kind: 'character', name: 'Ola' } })).result;
+  await op('library_save', { id: plain.id, item: { isAi: true } });
+  await ask('Tidy these up.', `library:${plain.id}`);
+  const inside = await connect(opened.at(-1)!.mcp.key);
+  assert.ok((await inside('restore', { id: plain.id, rev: 1 })).ok);
+  assert.deepEqual([studio.store.get('libraryItem', plain.id).data.isAi, studio.store.get('libraryItem', plain.id).rev], [true, 3]);
+  assert.ok((await inside('restore', { id: host.id, rev: 2 })).ok);
+  assert.equal(studio.store.get('libraryItem', host.id).data.approved, false);
+  // After reading the web, moving the front picture elsewhere waits too.
+  const face = await picture(9);
+  await op('library_picture', { id: plain.id, media: face, view: 'Front' });
+  await agent('captures_list', { workspaceId: ws });
+  assert.equal((await agent('library_picture', { id: plain.id, media: face, view: 'Profile' })).result.waiting, true);
 });
 
 test('a long rewrite is compared without running out of room', () => {

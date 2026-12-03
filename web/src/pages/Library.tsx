@@ -94,7 +94,11 @@ function Add({ workspace, group }: { workspace: Doc<'workspace'>; group: Group }
 
 export function Library({ workspace }: { workspace: Doc<'workspace'> }) {
   const items = useDocs('libraryItem', workspace.id).filter((i) => i.workspaceId === workspace.id);
-  const books = playbooksFor(useDocs('playbook', workspace.id), workspace.id);
+  const docs = useDocs('playbook', workspace.id);
+  const books = playbooksFor(docs, workspace.id);
+  // Playbooks of their own that were deleted: nothing lies underneath, so this is the way back.
+  const gone = docs.filter((d) => d.data.off && (d.data.scope === 'everyone' || d.workspaceId === workspace.id) && !books.some((b) => b.key === d.data.key));
+  const bring = (d: Doc<'playbook'>) => op('playbook_save', { key: d.data.key, workspaceId: workspace.id, scope: d.data.scope, title: d.data.title, purpose: d.data.purpose, body: d.data.body, changeNote: 'Brought back' }, workspace.id).catch(failed);
   return (
     <div className="doc-in library">
       <div className="pg-h">
@@ -120,6 +124,13 @@ export function Library({ workspace }: { workspace: Doc<'workspace'> }) {
               <span><b>{b.title}</b><small>{b.purpose}</small></span>
               {b.doc && <i className="tag">Changed {ago(b.doc.updatedAt)}</i>}
             </button>
+          ))}
+          {gone.map((d) => (
+            <div key={d.id} className="irow">
+              <span className="fi"><Icon svg={IC.learn} /></span>
+              <span><b>{d.data.title}</b><small>Deleted {ago(d.updatedAt)}</small></span>
+              <button type="button" className="lk" onClick={() => void bring(d)}>Bring back</button>
+            </div>
           ))}
         </div>
       </section>
