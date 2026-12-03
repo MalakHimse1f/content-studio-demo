@@ -8,6 +8,7 @@ import type { Config } from '../config.ts';
 import type { Media } from '../media/media.ts';
 import type { Research } from '../research/capture.ts';
 import { Store, StoreError } from '../store/store.ts';
+import { suggest } from './suggest.ts';
 
 export type Services = { config: Config; store: Store; media: Media; agents: AgentManager; research: Research };
 
@@ -16,6 +17,8 @@ export type OpContext<S extends Services = Services> = S & {
   /** The workspace the caller is looking at; agents the app runs get the one they were asked in. */
   workspaceId: string | null;
   threadId: string | null;
+  /** The person has just said yes to exactly this. */
+  approved?: boolean;
 };
 
 export type Op = {
@@ -31,7 +34,7 @@ export type Op = {
   agentOnly?: boolean;
   /** What it returns was written by strangers on the web. */
   web?: boolean;
-  /** Changes what every agent follows, or removes things. Held back in a request that has been reading the web. */
+  /** Changes what every agent follows, or removes things. From an agent that has read the web, it waits for the person. */
   guarded?: boolean;
   run: (ctx: OpContext, input: any) => unknown;
 };
@@ -84,10 +87,8 @@ export class Registry {
     if (!parsed.success) {
       throw new StoreError('invalid', parsed.error.issues.slice(0, 6).map((i) => `${i.path.join('.') || name}: ${i.message}`).join('; '));
     }
-    if (ctx.threadId && op.guarded && ctx.agents.readingWeb(ctx.threadId)) {
-      throw new StoreError('invalid', `Held back: this request has been reading the web, so it can't ${op.title.toLowerCase()}. Tell the person what you suggest and let them do it in the app.`);
-    }
-    if (ctx.threadId && op.web) ctx.agents.sawWeb(ctx.threadId);
+    if (op.guarded && !ctx.approved && ctx.agents.hasReadWeb(ctx)) return suggest(ctx, op, parsed.data);
+    if (op.web) ctx.agents.sawWeb(ctx);
     return op.run(ctx, parsed.data);
   }
 }

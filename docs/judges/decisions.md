@@ -115,3 +115,37 @@ Known limits, not yet addressed:
   are not built.
 - The one-at-a-time review deck comes with the research-runs slice.
 
+
+## Slice 3 re-check
+
+Sonnet: "revise before sign-off". Sol 6.2: "revise before sign-off" (`results/slice-3b-*.md`).
+Gemini still could not judge (Antigravity needs reinstalling).
+
+Acted on:
+
+- Address filter: IPv4 written as IPv6 and more link-local ranges now count as private
+  (Sonnet ran the bypass); the proxy keeps an explicit port in a tunnel request.
+- The refusal after reading the web is now a one-tap question in place: the action waits as a
+  card (on the thing it was asked about, and on Brand for outside agents) and runs only on yes,
+  and only if what it changes is as it was. This holds for the rest of a thread that has ever read
+  the web, because the agent's resumed session still holds the page. Outside agents are held for
+  12 hours after they read through the studio.
+- Notes in such a thread wait for Keep unless they are the person's own words from that request.
+  Keep applies exactly the version shown, and not over a note edited since.
+- Reading a source's history counts as reading the web.
+- Formats: posts that worked and ordinary posts are listed apart; at least one ordinary post is
+  required; a format that loses support says what is missing and takes no new ideas until fixed.
+- "Strong" needs two accounts whose broken-down posts did at least twice their usual. Every cited
+  video needs timed beats.
+- Agents must give a topic; changing an idea's title, subject or opening re-checks it against all
+  near ideas, and the idea names the one it differs from.
+- The posts an idea leans on, with their numbers, sit beside Keep. First questions say "you" for
+  your own brand and offer one main button.
+
+Still open:
+
+- An outside agent's own web tools, and files or terminal commands, are not counted.
+- The studio cannot judge whether a stated difference or a format's contrast is true.
+- Claim-by-claim citations, canonical post and account ids, and age- or format-matched baselines.
+- TikTok and Instagram discovery, deeper comments, pasted comments or analytics, motion and sound.
+- The one-at-a-time review deck, with a visual opening beside the payoff (research-runs slice).

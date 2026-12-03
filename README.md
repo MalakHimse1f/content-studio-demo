@@ -33,10 +33,12 @@ The studio's browser and video reader reach the web through a small filter on yo
 refuses addresses on this machine or your home network.
 
 When several strong posts share a shape, agents can save it as a **format**: at least three broken-down
-examples from two accounts, plus what ordinary posts do differently.
+posts that worked, from two accounts, plus an ordinary post read to compare against. An idea is only
+called **strong** when posts from two accounts that did at least twice their usual show it.
 
-Anything an agent wants every future agent to remember, written after it read the web, waits for your
-**Keep**. In that same request it also can't change the workspace, accounts, client statuses or your decisions.
+Once an agent has read the web, what it wants every future agent to remember waits for your **Keep**
+(unless it is your own words), and changes to the workspace, accounts, client statuses, your decisions
+and anything it wants removed wait for one tap from you.
 
 ## Agents outside the app
 

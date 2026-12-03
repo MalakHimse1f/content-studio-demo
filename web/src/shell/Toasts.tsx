@@ -23,7 +23,7 @@ export const failed = (error: unknown) => toast((error as Error).message || 'Tha
 
 export function useOutsideChanges(): void {
   useEffect(() => onChanges((e) => {
-    if (e.actor.type === 'outside') toast(`${e.actor.name}: ${e.summary.charAt(0).toLowerCase()}${e.summary.slice(1)}`);
+    if (e.actor.type === 'outside') toast(`${e.actor.name.charAt(0).toUpperCase()}${e.actor.name.slice(1)}: ${e.summary.charAt(0).toLowerCase()}${e.summary.slice(1)}`);
   }), []);
 }
 

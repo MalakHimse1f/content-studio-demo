@@ -22,6 +22,18 @@ const whole = (i: Idea) => `${i.title} ${i.hook ?? ''} ${i.angle ?? ''}`;
 const words = (text = '') => [...stems(text)].sort().join(' ');
 const equal = (a?: string, b?: string) => words(a) !== '' && words(a) === words(b);
 
+const TURNS = /\b(no|not|never|don['\u2019]?t|doesn['\u2019]?t|stop|avoid|without)\b/i;
+
+/** Whether a sentence is the person\u2019s own words handed back: nearly all theirs, and nothing turned around. */
+export function ownWords(text: string, said: string): boolean {
+  const mine = [...stems(text)];
+  if (mine.length < 3) return false;
+  const theirs = stems(said);
+  if (mine.filter((w) => theirs.has(w)).length / mine.length < 0.8) return false;
+  if ((text.match(/\d+/g) ?? []).some((n) => !new RegExp(`(?<!\\d)${n}(?!\\d)`).test(said))) return false;
+  return TURNS.test(text) === TURNS.test(said);
+}
+
 /** The same title or the same opening, whatever the order of the words. */
 export const sameIdea = (a: Idea, b: Idea) => equal(a.title, b.title) || equal(a.hook, b.hook);
 

@@ -18,6 +18,7 @@ import { coreOps } from './ops/core.ts';
 import { formatOps } from './ops/formats.ts';
 import { ideaOps } from './ops/ideas.ts';
 import { researchOps } from './ops/research.ts';
+import { suggestionOps } from './ops/suggest.ts';
 import { Registry, type Services } from './ops/registry.ts';
 import { Store } from './store/store.ts';
 
@@ -30,6 +31,7 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
   const hub = new Hub();
   const tokens = new Tokens(config.agentToken);
   const registry = new Registry().add(...coreOps, ...agentOps, ...researchOps, ...ideaOps, ...formatOps);
+  registry.add(...suggestionOps(registry));
   let port = () => config.port;
   const agents = new AgentManager({
     config, store, media, hub, tokens, registry,

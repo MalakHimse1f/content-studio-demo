@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
-import { timesUsual } from '@studio/shared/research';
+import { formatGap, timesUsual } from '@studio/shared/research';
 import { op } from '../lib/api.ts';
 import { go } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
@@ -18,15 +18,30 @@ export function Format({ workspace, format }: { workspace: Doc<'workspace'>; for
   const docs = useStudio((s) => s.docs);
   const ideas = useDocs('concept', workspace.id).filter((c) => c.data.recipeId === format.id);
   const [removing, setRemoving] = useState(false);
-  const examples = f.captureIds.map((c) => docs.get(c)).filter((d): d is Doc<'capture'> => d?.kind === 'capture');
+  const posts = (ids: string[]) => ids.map((c) => docs.get(c)).filter((d): d is Doc<'capture'> => d?.kind === 'capture');
+  const examples = posts(f.captureIds);
+  const ordinary = posts(f.contrastIds);
+  const gap = formatGap(f, (c) => (docs.get(c) as Doc<'capture'> | undefined)?.data);
+  const card = (s: Doc<'capture'>) => {
+    const times = timesUsual(s.data);
+    return (
+      <button type="button" key={s.id} className="scard" onClick={() => go('research', s.id)}>
+        <Thumb source={s} />
+        {times !== null && <i className="times">{times}× usual</i>}
+        <b>{nameOf(s)}</b>
+        <small>{s.data.account}</small>
+      </button>
+    );
+  };
   const rules = ([['Shooting', f.rules.shots], ['Captions', f.rules.captions], ['Sound', f.rules.sound]] as const).filter(([, v]) => v);
-  const gone = f.captureIds.length - examples.length;
+  const gone = f.captureIds.length + f.contrastIds.length - examples.length - ordinary.length;
   return (
     <div className="doc-in format-page">
       <div className="pg-h">
         <div><h1>{f.name}</h1><p className="doc-l">{PLATFORM_LABEL[f.platform]} · {FORMAT_LABEL[f.format]} · from {examples.length} {examples.length === 1 ? 'example' : 'examples'}</p></div>
       </div>
       <p className="body">{f.summary}</p>
+      {gap && <p className="limit warn">Not ready for new ideas: it {gap}.</p>}
       <section className="sec">
         <h2>How it runs</h2>
         <ol className="skeleton">{f.skeleton.map((s, i) => <li key={i}><small>{s.when || i + 1}</small><p>{s.what}</p></li>)}</ol>
@@ -42,23 +57,12 @@ export function Format({ workspace, format }: { workspace: Doc<'workspace'>; for
         {f.whyItWorks && <><h2>Why it works</h2><p className="body">{f.whyItWorks}</p></>}
         <h3>What ordinary posts do instead</h3>
         <p className="body">{f.contrast}</p>
+        {ordinary.length > 0 && <div className="sgrid">{ordinary.map(card)}</div>}
       </section>
       <section className="sec">
         <h2>Learned from</h2>
-        <div className="sgrid">
-          {examples.map((s) => {
-            const times = timesUsual(s.data);
-            return (
-              <button type="button" key={s.id} className="scard" onClick={() => go('research', s.id)}>
-                <Thumb source={s} />
-                {times !== null && times >= 1.5 && <i className="times">{times}× usual</i>}
-                <b>{nameOf(s)}</b>
-                <small>{s.data.account}</small>
-              </button>
-            );
-          })}
-        </div>
-        {gone > 0 && <p className="limit">{gone} {gone === 1 ? 'example has' : 'examples have'} since been removed.</p>}
+        <div className="sgrid">{examples.map(card)}</div>
+        {gone > 0 && <p className="limit">{gone} {gone === 1 ? 'post it was learned from has' : 'posts it was learned from have'} since been removed.</p>}
       </section>
       {ideas.length > 0 && (
         <section className="sec">

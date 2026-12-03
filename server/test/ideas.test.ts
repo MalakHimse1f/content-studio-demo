@@ -43,7 +43,7 @@ const call = async (name: string, args: Record<string, unknown>) => {
   return { ok: !reply.isError, text, result: reply.isError ? null : JSON.parse(text) };
 };
 const idea = (title: string, hook: string, extra: Record<string, unknown> = {}) => ({
-  platform: 'instagram', format: 'carousel', title, hook, angle: 'Show the work behind the product.', sketch: { kind: 'slides', lines: [{ label: '1', text: hook }] }, ...extra,
+  platform: 'instagram', format: 'carousel', title, topic: title, hook, angle: 'Show the work behind the product.', sketch: { kind: 'slides', lines: [{ label: '1', text: hook }] }, ...extra,
 });
 const ask = async (text: string) => {
   const { threadId } = (await op('agent_ask', { text, place: 'backlog' })).result;
@@ -82,7 +82,10 @@ test('the same idea is not pitched twice, and strong needs real evidence', async
 const source = (account: string, extra: Record<string, unknown> = {}) => studio.store.write({ type: 'user' }, 'Added a source', (w) => w.create('capture', {
   url: `https://example.com/${account}/${Math.random()}`, kind: 'video', platform: 'tiktok', method: 'video-tool', status: 'read', capturedAt: new Date().toISOString(), account, title: `By ${account}`, ...extra,
 } as never, { workspaceId: ws })).id;
-const studied = (account: string) => source(account, { analysis: { hook: 'A cold open on the broken part.', beats: [{ from: 0, to: 3, what: 'The break, close up.' }] } });
+const studied = (account: string, views: number | null = 5000) => source(account, {
+  analysis: { hook: 'A cold open on the broken part.', beats: [{ from: 0, to: 3, what: 'The break, close up.' }] },
+  ...(views === null ? {} : { stats: { views }, baseline: { medianViews: 1000, sample: 12 } }),
+});
 
 test('an idea is only as strong as what was read and broken down', async () => {
   const unread = source('ana');
@@ -97,6 +100,9 @@ test('an idea is only as strong as what was read and broken down', async () => {
   const [a, b, c] = [studied('ana'), studied('ana'), studied('ben')];
   const sameMaker = await call('concept_save', { workspaceId: ws, idea: idea('Repacking a throw bag fast', 'Twelve seconds, and it never knots.', { strength: 'strong', inspiredBy: [...cite(a), ...cite(b)] }) });
   assert.equal(sameMaker.ok, false);
+  const flat = await call('concept_save', { workspaceId: ws, idea: idea('Coiling a bow line one handed', 'One hand, no tangle.', { strength: 'strong', inspiredBy: [...cite(studied('gil', null)), ...cite(studied('hal', 900))] }) });
+  assert.equal(flat.ok, false);
+  assert.match(flat.text, /twice what is usual/);
   const proven = (await call('concept_save', { workspaceId: ws, idea: idea('Repacking a throw bag fast', 'Twelve seconds, and it never knots.', { strength: 'strong', inspiredBy: [...cite(a), ...cite(c)] }) })).result;
   assert.equal(proven.strength, 'strong');
 
@@ -117,24 +123,34 @@ test('revising an idea into one already pitched is refused', async () => {
   assert.ok(studio.store.get('concept', first.id));
 });
 
-test('a format needs several studied examples and an ordinary post to compare', async () => {
-  const [a, b, c] = [studied('cora'), studied('cora'), studied('dev')];
+test('a format needs several posts that worked and an ordinary one to compare', async () => {
+  const [a, b, c, usual] = [studied('cora'), studied('cora'), studied('dev'), studied('cora', 700)];
   const format = (captureIds: string[], extra: Record<string, unknown> = {}) => call('recipe_save', { workspaceId: ws, format: {
     name: 'Break, mend, test', platform: 'tiktok', format: 'short_video', summary: 'Show the damage, fix it, load it.',
     skeleton: [{ when: '0–3 s', what: 'The damage.' }, { when: '3–20 s', what: 'The fix.' }], fixed: ['Opens on damage'],
-    contrast: 'Their ordinary posts open on a talking head and never test the repair.', captureIds, ...extra,
+    contrast: 'Their ordinary posts open on a talking head and never test the repair.', captureIds, contrastIds: [usual], ...extra,
   } });
-  assert.equal((await format([a, b])).ok, false);
-  assert.match((await format([a, b, studied('cora')])).text, /one account/);
+  assert.match((await format([a, b])).text, /captureIds/);
+  assert.match((await format([a, b, studied('cora')])).text, /second account/);
   assert.equal((await format([a, b, c], { contrast: 'n/a' })).ok, false);
+  assert.match((await format([a, b, c], { contrastIds: [] })).text, /ordinary post/);
+  assert.match((await format([a, b, usual], { contrastIds: [c] })).text, /worse than usual/);
+  assert.match((await format([a, b, c], { contrastIds: [studied('dev', 9000)] })).text, /isn't an ordinary post/);
   const saved = await format([a, b, c]);
   assert.ok(saved.ok, saved.text);
   const made = await call('concept_save', { workspaceId: ws, idea: idea('Mending a torn spray skirt', 'It split on the first rapid.', { recipeId: saved.result.id }) });
   assert.ok(made.ok, made.text);
+  await op('capture_remove', { id: usual });
+  const unsupported = await call('concept_save', { workspaceId: ws, idea: idea('Splicing a frayed painter line', 'Three strands, no knot.', { recipeId: saved.result.id }) });
+  assert.equal(unsupported.ok, false);
+  assert.match(unsupported.text, /ordinary post/);
+  // What was already pitched in it can still be worked on.
+  assert.ok((await call('concept_save', { id: made.result.id, idea: { angle: 'Show the split before anything else.' } })).ok);
 });
 
 test('what was learned from the web waits for the person before every agent follows it', async () => {
-  const threadId = (await op('agent_ask', { text: 'Read their site.', place: 'brand' })).result.threadId as string;
+  const doomed = (await op('concept_save', { idea: idea('Lacing a canvas deck by hand', 'Forty holes, one cord.') })).result;
+  const threadId = (await op('agent_ask', { text: 'Read their site. And keep our captions short, always.', place: 'brand' })).result.threadId as string;
   await studio.agents.settled(threadId);
   const key = opened.at(-1)!.mcp.key;
   const inside = new Client({ name: 'inside', version: '1' });
@@ -151,13 +167,36 @@ test('what was learned from the web waits for the person before every agent foll
     const held = await use('note_save', { text: 'Every board carries a lifetime guarantee.', topic: 'facts' });
     const noteId = JSON.parse(held.text).id as string;
     assert.equal(studio.store.get('note', noteId).data.active, false);
-    assert.equal((await use('workspace_update', { id: ws, patch: { about: 'Rewritten by a web page.' } })).ok, false);
+    const change = await use('workspace_update', { id: ws, patch: { about: 'Rewritten by a web page.' } });
+    assert.ok(change.ok, change.text);
+    assert.match(change.text, /"waiting":true/);
+    assert.notEqual(studio.store.get('workspace', ws).data.about, 'Rewritten by a web page.');
+    const turnDown = JSON.parse((await use('concept_decide', { id: doomed.id, decision: 'reject', reason: 'Too slow.' })).text);
+    const asked = studio.store.get('suggestion', turnDown.suggestionId);
+    assert.match(asked.data.summary, /Turn down .Lacing a canvas deck/);
+    assert.equal(asked.data.threadId, threadId);
+    assert.equal((await use('suggestion_decide', { id: asked.id, allow: true })).ok, false);
+    assert.equal((await use('restore', { id: asked.id, rev: 1 })).ok, false);
+    assert.equal(studio.store.get('concept', doomed.id).data.status, 'new');
+    assert.ok((await op('suggestion_decide', { id: asked.id, allow: true })).ok);
+    assert.equal(studio.store.get('concept', doomed.id).data.status, 'rejected');
+    assert.equal((await op('suggestion_decide', { id: asked.id, allow: true })).ok, false);
+    const stale = JSON.parse((await use('concept_decide', { id: doomed.id, decision: 'reopen' })).text);
+    await op('concept_decide', { id: doomed.id, decision: 'keep' });
+    assert.match((await op('suggestion_decide', { id: stale.suggestionId, allow: true })).error!, /changed since/);
+    assert.ok((await op('suggestion_decide', { id: stale.suggestionId, allow: false })).ok);
+    // Their own words, handed back, need no second look.
+    const theirs = await use('note_save', { text: 'Always keep our captions short.', topic: 'taste' });
+    assert.doesNotMatch(theirs.text, /"proposed": ?true/);
+    const twisted = await use('note_save', { text: 'Never keep our captions short.', topic: 'taste' });
+    assert.match(twisted.text, /"proposed": ?true/);
     assert.equal((await use('note_save', { id: noteId, active: true })).ok, true);
     assert.equal(studio.store.get('note', noteId).data.active, false);
     assert.equal((await use('note_decide', { id: noteId, keep: true })).ok, false);
     const listed = await use('notes_list', {});
     assert.doesNotMatch(listed.text, /lifetime guarantee/);
-    assert.ok((await op('note_decide', { id: noteId, keep: true })).ok);
+    assert.equal((await op('note_decide', { id: noteId, rev: 1, keep: true })).ok, false);
+    assert.ok((await op('note_decide', { id: noteId, rev: studio.store.get('note', noteId).rev, keep: true })).ok);
     assert.equal(studio.store.get('note', noteId).data.active, true);
     assert.equal(studio.store.get('thread', threadId).data.readWeb, true);
   } finally {

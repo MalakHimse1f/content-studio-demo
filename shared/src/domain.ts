@@ -150,7 +150,10 @@ export const recipe = z.object({
   contrast: text(800),
   avoid: z.array(text(400)).max(12).default([]),
   needs: z.array(text(400)).max(12).default([]),
+  /** The examples: posts that worked and share the shape. */
   captureIds: z.array(id).min(3).max(20),
+  /** Ordinary posts read to compare against, so a habit isn't mistaken for the cause. */
+  contrastIds: z.array(id).max(8).default([]),
   threadId: id.nullable().default(null),
   threadAt: iso.default(''),
 });
@@ -208,6 +211,8 @@ export const concept = z.object({
   status: z.enum(['new', 'accepted', 'rejected']).default('new'),
   rejectReason: text(600).default(''),
   decidedAt: iso.nullable().default(null),
+  /** Earlier ideas this stands close to; `distinctFrom` says how it differs. */
+  nearIds: z.array(id).max(4).default([]),
   distinctFrom: text(600).default(''),
   /** The request that pitched or last revised it, so the result shows where it was asked. */
   threadId: id.nullable().default(null),
@@ -390,8 +395,27 @@ export const note = z.object({
   active: z.boolean().default(true),
   /** Saved by an agent that had just been reading the web: not followed until the person says so. */
   proposed: z.boolean().default(false),
-  /** The note a proposal would change. */
+  /** The note a proposal would change, and how it stood when the change was suggested. */
   replaces: id.nullable().default(null),
+  replacesRev: z.number().int().default(0),
+});
+
+/** Something an agent that has been reading the web wants done. It happens only if the person says so. */
+export const suggestion = z.object({
+  op: text(80),
+  input: z.record(z.string(), z.unknown()),
+  summary: text(400),
+  detail: text(1600).default(''),
+  /** The records it would change, as they were when it was asked. */
+  targets: z.array(z.object({ id, rev: z.number().int() })).default([]),
+  /** Who asked. It runs as them, so an agent\u2019s limits still apply. */
+  actor: z.union([
+    z.object({ type: z.literal('agent'), provider: text(80), model: text(80), threadId: id.nullable() }),
+    z.object({ type: z.literal('outside'), name: text(160) }),
+  ]),
+  status: z.enum(['open', 'done', 'dropped']).default('open'),
+  threadId: id.nullable().default(null),
+  threadAt: iso.default(''),
 });
 
 export const playbook = z.object({
@@ -491,7 +515,7 @@ export const message = z.object({
 
 export const KINDS = {
   workspace, account, strategy, proposal, voiceRule, peer, capture, recipe, run, trend, concept, project,
-  boardItem, connector, draft, version, comment, estimate, job, libraryItem, note, playbook, slot, checkin,
+  boardItem, connector, draft, version, comment, estimate, job, libraryItem, note, suggestion, playbook, slot, checkin,
   plan, record, thread, message,
 } as const;
 

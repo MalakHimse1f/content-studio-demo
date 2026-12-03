@@ -14,8 +14,8 @@ import { browserPath } from '../src/research/tools.ts';
 import { parseVtt } from '../src/research/transcribe.ts';
 import { frameTimes, MAX_FRAMES } from '../src/research/video.ts';
 import { looksLikeVideo } from '../src/research/ytdlp.ts';
-import { Egress, resolvePublic } from '../src/util/egress.ts';
-import { fetchRemote } from '../src/util/fetch.ts';
+import { authority, Egress, resolvePublic } from '../src/util/egress.ts';
+import { fetchRemote, isPrivateAddress } from '../src/util/fetch.ts';
 
 test('one post has one address, whatever was pasted', () => {
   const watch = 'https://www.youtube.com/watch?v=abc123';
@@ -73,7 +73,7 @@ test('the filter refuses this computer, however it is asked, and passes on what 
   // A name that is checked and connected to in one step: whatever it answers later no longer matters.
   const allowed = new Egress(async (host) => (host === 'site.test' ? '127.0.0.1' : resolvePublic(host)));
   try {
-    for (const host of ['127.0.0.1', 'localhost', '[::1]']) {
+    for (const host of ['127.0.0.1', 'localhost', '[::1]', '[::ffff:127.0.0.1]', '[::ffff:7f00:1]']) {
       assert.equal(await through(strict, host), 403, host);
       assert.equal(await tunnel(strict, host), 403, host);
     }
@@ -86,6 +86,17 @@ test('the filter refuses this computer, however it is asked, and passes on what 
     await allowed.close();
     site.close();
   }
+});
+
+test('a private address is private however it is written', () => {
+  for (const inside of ['127.0.0.1', '10.1.2.3', '172.31.0.1', '192.168.0.9', '169.254.169.254', '100.64.0.1', '0.0.0.0', '255.255.255.255', '::', '::1', '::ffff:7f00:1', '::ffff:c0a8:9', '::ffff:a9fe:a9fe', '::7f00:1', '::ffff:0:7f00:1', '64:ff9b::7f00:1', '2002:7f00:1::', 'fd00::1', 'fe80::1', 'fe90::1', 'febf::1', 'fe80::1%12', 'ff02::1', 'not an address']) {
+    assert.ok(isPrivateAddress(inside), inside);
+  }
+  for (const out of ['8.8.8.8', '172.32.0.1', '::ffff:808:808', '2606:4700:4700::1111']) assert.ok(!isPrivateAddress(out), out);
+  assert.deepEqual(authority('example.com:80'), { host: 'example.com', port: 80 });
+  assert.deepEqual(authority('[2606:4700::1111]:443'), { host: '2606:4700::1111', port: 443 });
+  assert.equal(authority('2130706433:80').host, '127.0.0.1');
+  for (const odd of ['example.com', 'a@b:80', 'example.com:80/x', '']) assert.throws(() => authority(odd), Error, odd);
 });
 
 test('a wall is called a wall, and a real page is not', () => {

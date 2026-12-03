@@ -124,6 +124,10 @@ class Reply {
   }
 }
 
+type Who = { actor: Actor; threadId: string | null };
+
+const OUTSIDE_MEMORY_MS = 12 * 60 * 60_000;
+
 type Live = {
   session: AgentSession | null;
   provider: ProviderId | null;
@@ -133,8 +137,8 @@ type Live = {
   stopping: boolean;
   asks: Map<string, (state: 'allowed' | 'denied' | 'expired') => void>;
   reply: Reply | null;
-  /** This request has read something from the web. */
-  web: boolean;
+  /** The person's own words in the request being worked on. */
+  said: string;
   /** Notes this session has been told, as they were then. */
   notes: Map<string, { rev: number; line: string }>;
   /** Ideas the agent has been told were turned down. */
@@ -163,6 +167,8 @@ export class AgentManager {
   #live = new Map<string, Live>();
   #activity = new Map<string, Activity>();
   #closed = false;
+  /** When each outside agent last read the web. It has no thread to remember that for it. */
+  #outsideRead = new Map<string, number>();
 
   constructor(deps: ManagerDeps) {
     this.#deps = deps;
@@ -366,16 +372,28 @@ export class AgentManager {
     };
   }
 
-  /** Whether the request being worked on has read anything from the web. */
-  readingWeb(threadId: string): boolean {
-    return this.#live.get(threadId)?.web ?? false;
+  /**
+   * Whether what this caller does may be steered by something it read on the web. A resumed session
+   * still holds pages from earlier requests, so once a thread has read the web it counts from then on.
+   */
+  hasReadWeb({ actor, threadId }: Who): boolean {
+    if (actor.type === 'outside') return Date.now() - (this.#outsideRead.get(actor.name) ?? 0) < OUTSIDE_MEMORY_MS;
+    return actor.type === 'agent' && threadId !== null && Boolean(this.#deps.store.find('thread', threadId)?.data.readWeb);
   }
 
-  sawWeb(threadId: string): void {
-    const live = this.#live.get(threadId);
-    if (live) live.web = true;
+  sawWeb({ actor, threadId }: Who): void {
+    if (actor.type === 'outside') this.#outsideRead.set(actor.name, Date.now());
+    if (threadId) this.#markRead(threadId);
+  }
+
+  #markRead(threadId: string): void {
     const { store } = this.#deps;
     if (store.find('thread', threadId)?.data.readWeb === false) store.write(SYSTEM, 'Read the web', (w) => w.update('thread', threadId, { readWeb: true }));
+  }
+
+  /** What the person themselves wrote or pressed in the request being worked on. */
+  lastSaid(threadId: string): string {
+    return this.#live.get(threadId)?.said ?? '';
   }
 
   /** Shows something in the conversation the agent is in, such as an estimate to approve. */
@@ -410,7 +428,7 @@ export class AgentManager {
   #entry(threadId: string): Live {
     let live = this.#live.get(threadId);
     if (!live) {
-      live = { web: false, session: null, provider: null, revoke: () => {}, queue: [], running: null, stopping: false, asks: new Map(), reply: null, notes: new Map(), turnedDown: new Set(), pause: null, idle: null, used: Date.now() };
+      live = { said: '', session: null, provider: null, revoke: () => {}, queue: [], running: null, stopping: false, asks: new Map(), reply: null, notes: new Map(), turnedDown: new Set(), pause: null, idle: null, used: Date.now() };
       this.#live.set(threadId, live);
     }
     return live;
@@ -456,7 +474,7 @@ export class AgentManager {
     });
     const reply = new Reply(store, hub, thread, newId('turn'), actor);
     live.reply = reply;
-    live.web = false;
+    live.said = message.data.role === 'user' ? message.data.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n') : '';
     const running = new Map<string, string>();
     let result: TurnResult = { reason: 'stopped' };
 
@@ -507,7 +525,7 @@ export class AgentManager {
       return;
     }
     // The agent's own web tools and connected services bring in strangers' words too.
-    if (event.type === 'tool' && (event.name === 'WebSearch' || event.name === 'WebFetch' || /^mcp__(?!studio__)/.test(event.name))) this.sawWeb(threadId);
+    if (event.type === 'tool' && (event.name === 'WebSearch' || event.name === 'WebFetch' || /^mcp__(?!studio__)/.test(event.name))) this.#markRead(threadId);
     if (live.asks.size) return this.#collect(reply, event);
     this.#settle(live);
     if (event.type === 'thinking') return this.#setActivity(threadId, 'thinking', 'Thinking');

@@ -5,8 +5,10 @@ import path from 'node:path';
 import { z } from 'zod';
 
 import { account, id, KINDS, note, record, workspace, type Kind, type Doc } from '@studio/shared/domain';
+import { ownWords } from '@studio/shared/similar';
 import { StoreError, now } from '../store/store.ts';
 import { bare, defineOp, patchOf, workspaceOf, type Op } from './registry.ts';
+import { suggest } from './suggest.ts';
 import { inside } from '../util/paths.ts';
 import { fetchRemote } from '../util/fetch.ts';
 
@@ -83,28 +85,31 @@ export const coreOps: Op[] = [
   }),
   defineOp({
     name: 'note_save', title: 'Save a note for future agents',
-    description: 'Whenever the user gives feedback that should apply beyond this one piece (a preference, a dislike, a fact, a way of working), save it here in one or two plain sentences, keeping their own words in `original`. Scope "everyone" applies to every client. If a note on the same point exists, update it instead of adding another. A note saved after reading the web waits for their OK: the reply says `proposed`.',
+    description: 'Whenever the user gives feedback that should apply beyond this one piece (a preference, a dislike, a fact, a way of working), save it here in one or two plain sentences, keeping their own words in `original`. Scope "everyone" applies to every client. If a note on the same point exists, update it instead of adding another. Once you have read the web, anything that isn\u2019t their own words waits for their OK: the reply says `proposed`.',
     input: z.object({ ...maybeWorkspace, id: id.optional(), scope: note.shape.scope.optional(), topic: bare(note.shape.topic).optional(), text: z.string().min(3).max(1500).optional(), original: z.string().max(2000).optional(), source: z.string().max(300).optional(), active: z.boolean().optional() }),
-    run: (ctx, input) => ctx.store.write(ctx.actor, input.id ? 'Updated a note' : 'Saved a note', (w) => {
+    run: (ctx, input) => {
       const { id: noteId, workspaceId, ...given } = input;
+      const agent = ctx.actor.type !== 'user';
+      // What a stranger's page says must not become something every agent follows unchecked.
+      const read = agent && !ctx.approved && ctx.agents.hasReadWeb(ctx);
+      const before = noteId ? ctx.store.get('note', noteId) : null;
+      if (read && before && !before.data.proposed && given.active === false) return suggest(ctx, { name: 'note_save', title: 'Turn off a note' }, input);
+      // Their own words, handed back, need no second look.
+      const theirs = ctx.threadId !== null && given.text !== undefined && ownWords(given.text, ctx.agents.lastSaid(ctx.threadId));
+      return ctx.store.write(ctx.actor, noteId ? 'Updated a note' : 'Saved a note', (w) => {
       // Where an agent saved it from shows a receipt, new or changed.
       const from = ctx.threadId ? { threadId: ctx.threadId, threadAt: now() } : {};
       const existing = noteId ? w.get('note', noteId) : null;
-      const agent = ctx.actor.type !== 'user';
-      // What a stranger's page says about the business must not become something every agent follows unchecked.
-      const facts = (given.topic ?? existing?.data.topic) === 'facts';
-      const waits = ctx.threadId !== null && (ctx.agents.readingWeb(ctx.threadId) || (facts && ctx.store.get('thread', ctx.threadId).data.readWeb));
       if (existing?.data.proposed && agent) {
         return waiting(w.update('note', existing.id, { ...given, ...from, active: false } as never));
       }
-      if (waits) {
-        if (existing && given.active === false) throw new StoreError('invalid', 'Held back: this request has been reading the web. Ask the person to turn that note off.');
+      if (read && !theirs) {
         const base = existing?.data;
         const scope = given.scope ?? base?.scope ?? (workspaceId ?? ctx.workspaceId ? 'workspace' : 'everyone');
         const text = given.text ?? base?.text;
         if (!text) throw new StoreError('invalid', 'Pass the note’s text.');
         const home = existing && !given.scope ? existing.workspaceId : scope === 'everyone' ? null : workspaceOf(ctx, workspaceId);
-        return waiting(w.create('note', { ...base, ...given, ...from, scope, text, receipt: null, active: false, proposed: true, replaces: existing?.id ?? null }, { workspaceId: home }));
+        return waiting(w.create('note', { ...base, ...given, ...from, scope, text, receipt: null, active: false, proposed: true, replaces: existing?.id ?? null, replacesRev: existing?.rev ?? 0 }, { workspaceId: home }));
       }
       if (noteId) {
         const current = existing!;
@@ -116,20 +121,23 @@ export const coreOps: Op[] = [
       const scope = given.scope ?? (workspaceId ?? ctx.workspaceId ? 'workspace' : 'everyone');
       const receipt = ctx.threadId ? { receipt: { text: given.text ?? '', before: null } } : {};
       return brief(w.create('note', { ...given, ...from, ...receipt, scope }, { workspaceId: scope === 'everyone' ? null : workspaceOf(ctx, workspaceId) }));
-    }),
+      });
+    },
   }),
   defineOp({
     name: 'note_decide', title: 'Keep or discard a suggested note', personOnly: true,
     description: 'The person’s answer to a note an agent saved after reading the web.',
-    input: z.object({ id, keep: z.boolean() }),
+    input: z.object({ id, rev: z.number().int().describe('The version of the suggestion the person saw.'), keep: z.boolean() }),
     run: (ctx, input) => ctx.store.write(ctx.actor, input.keep ? 'Kept a suggested note' : 'Discarded a suggested note', (w) => {
       const offered = w.get('note', input.id);
       if (!offered.data.proposed) throw new StoreError('conflict', 'That note has already been decided.');
+      if (offered.rev !== input.rev) throw new StoreError('conflict', 'This suggestion changed while you were reading it. Read it again.');
       if (!input.keep) {
         w.remove(offered.id);
         return { discarded: offered.id };
       }
       const old = offered.data.replaces ? ctx.store.find('note', offered.data.replaces) : null;
+      if (old && offered.data.replacesRev && old.rev !== offered.data.replacesRev) throw new StoreError('conflict', 'The note this would replace has changed since. Discard this and ask again.');
       if (!old) return brief(w.update('note', offered.id, { active: true, proposed: false, replaces: null, receipt: { text: offered.data.text, before: null } }));
       const { text, topic, scope, original, source, threadId, threadAt } = offered.data;
       w.remove(offered.id);
@@ -171,7 +179,7 @@ export const coreOps: Op[] = [
     input: z.object({ ...maybeWorkspace, kind: kind.optional(), id: id.optional(), where: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional().describe('Keep records whose fields equal these values, for example {"projectId": "pc_1"}.'), limit: z.number().int().min(1).max(300).optional() }),
     run: (ctx, input) => {
       const found = input.id ? ctx.store.any(input.id) : null;
-      if (ctx.threadId && (input.kind === 'capture' || found?.kind === 'capture')) ctx.agents.sawWeb(ctx.threadId);
+      if (input.kind === 'capture' || found?.kind === 'capture') ctx.agents.sawWeb(ctx);
       if (input.id) {
         const doc = found;
         if (!doc) throw new StoreError('not_found', `There is nothing with id ${input.id}.`);
@@ -187,7 +195,10 @@ export const coreOps: Op[] = [
     name: 'history', title: 'See earlier versions', readOnly: true,
     description: 'Earlier states of one record, newest first, with who made each.',
     input: z.object({ id }),
-    run: (ctx, input) => ctx.store.history(input.id).slice(0, 30),
+    run: (ctx, input) => {
+      if (input.id.startsWith('cap_')) ctx.agents.sawWeb(ctx);
+      return ctx.store.history(input.id).slice(0, 30);
+    },
   }),
   defineOp({
     name: 'restore', title: 'Restore an earlier version', guarded: true,
@@ -199,7 +210,7 @@ export const coreOps: Op[] = [
       const current = ctx.store.any(input.id);
       if (!current) throw new StoreError('invalid', 'That record was deleted. Restore is for records that still exist.');
       const byAgent = ctx.actor.type !== 'user';
-      if (byAgent && (current.kind === 'estimate' || current.kind === 'record')) throw new StoreError('invalid', 'Approvals and client records can only be changed by the user.');
+      if (byAgent && (current.kind === 'estimate' || current.kind === 'record' || current.kind === 'suggestion')) throw new StoreError('invalid', 'Approvals and client records can only be changed by the user.');
       // A note's scope decides which workspace holds it, so the two are restored together.
       const scope = current.kind === 'note' ? (past.data as { scope: string }).scope : null;
       const home = scope === 'everyone' ? { workspaceId: null } : scope === 'workspace' && !current.workspaceId ? { workspaceId: workspaceOf(ctx) } : {};

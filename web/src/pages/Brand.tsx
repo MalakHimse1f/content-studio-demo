@@ -11,6 +11,7 @@ import { failed, toast } from '../shell/Toasts.tsx';
 import { Voice } from './Voice.tsx';
 import { Kind } from './WorkspaceForm.tsx';
 import { Offered } from '../agent/SavedNote.tsx';
+import { Suggested } from '../agent/Suggested.tsx';
 
 const GROUPS: Array<[Data<'note'>['topic'], string]> = [
   ['facts', 'Facts to get right'], ['taste', 'Taste'], ['visual', 'Look'], ['video', 'Video'], ['process', 'How you work'], ['other', 'Everything else'],
@@ -23,9 +24,10 @@ export function Brand({ workspace }: { workspace: Doc<'workspace'> }) {
   const every = useDocs('note', workspace.id);
   const notes = every.filter((n) => n.data.active).slice().reverse();
   const offered = every.filter((n) => n.data.proposed);
+  const asked = useDocs('suggestion', workspace.id).filter((s) => s.data.status === 'open' && s.workspaceId === workspace.id);
   const keepAll = async () => {
     try {
-      for (const n of offered) await op('note_decide', { id: n.id, keep: true }, workspace.id);
+      for (const n of offered) await op('note_decide', { id: n.id, rev: n.rev, keep: true }, workspace.id);
     } catch (error) {
       failed(error as Error);
     }
@@ -47,10 +49,13 @@ export function Brand({ workspace }: { workspace: Doc<'workspace'> }) {
   return (
     <div className="doc-in">
       <div className="pg-h"><div><h1>{data.name}</h1><p className="doc-l">What every agent knows before it writes a word.</p></div></div>
-      {offered.length > 0 && (
+      {offered.length + asked.length > 0 && (
         <section className="sec">
-          <h2>Waiting for your OK <i className="tag">{offered.length}</i></h2>
-          <div className="offers">{offered.map((n) => <Offered key={n.id} note={n} workspace={workspace} />)}</div>
+          <h2>Waiting for your OK <i className="tag">{offered.length + asked.length}</i></h2>
+          <div className="offers">
+            {asked.map((s) => <Suggested key={s.id} asked={s} />)}
+            {offered.map((n) => <Offered key={n.id} note={n} workspace={workspace} />)}
+          </div>
           {offered.length > 1 && <button type="button" className="btn sm task" onClick={() => void keepAll()}>Keep all {offered.length}</button>}
         </section>
       )}

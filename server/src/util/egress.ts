@@ -18,6 +18,13 @@ export const resolvePublic: Resolve = async (host) => {
 
 const bare = (host: string) => host.replace(/^\[|\]$/g, '');
 
+/** The host and port a CONNECT names. Both are required: a URL parser would drop an explicit :80. */
+export function authority(named: string): { host: string; port: number } {
+  const parts = /^(\[[^\]]+\]|[^\s:/@?#[\]]+):(\d{1,5})$/.exec(named);
+  if (!parts) throw new Error('not a host and port');
+  return { host: bare(new URL(`http://${parts[1]}`).hostname), port: Number(parts[2]) };
+}
+
 export class Egress {
   #resolve: Resolve;
   #server: http.Server | null = null;
@@ -66,9 +73,9 @@ export class Egress {
   async #tunnel(request: http.IncomingMessage, client: net.Socket, head: Buffer): Promise<void> {
     client.on('error', () => client.destroy());
     try {
-      const target = new URL(`http://${request.url ?? ''}`);
-      const address = await this.#resolve(bare(target.hostname));
-      const upstream = net.connect(Number(target.port || 443), address, () => {
+      const target = authority(request.url ?? '');
+      const address = await this.#resolve(target.host);
+      const upstream = net.connect(target.port, address, () => {
         client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
         if (head.length) upstream.write(head);
         upstream.pipe(client);

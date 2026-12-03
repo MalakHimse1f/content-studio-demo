@@ -1,29 +1,23 @@
 // What a claim about "what works" rests on. Strength follows the sources, not the agent's confidence.
 import type { Data, Doc } from '@studio/shared/domain';
+import { maker, timesUsual, wasRead } from '@studio/shared/research';
 import { StoreError, type Writer } from '../store/store.ts';
 import type { OpContext } from './registry.ts';
 
 export type Strength = Data<'concept'>['strength'];
 const RANK: Record<Strength, number> = { thin: 0, promising: 1, strong: 2 };
 
-const readable = (c: Doc<'capture'>) => c.data.status === 'read' || c.data.status === 'partial';
+const readable = (c: Doc<'capture'>) => wasRead(c.data);
 
-/** Who made it, so two posts by one account don't count as two proofs. */
-export function maker(c: Doc<'capture'>): string {
-  if (c.data.account) return c.data.account.toLowerCase();
-  try {
-    return new URL(c.data.url).hostname.replace(/^www\./, '');
-  } catch {
-    return c.id;
-  }
-}
+/** A post counts as proof when it did at least this many times what is usual for its account. */
+export const PROOF = 2;
 
 /** The most that can be claimed for something resting on these sources. */
 export function strongestFor(sources: Array<Doc<'capture'> | null>): Strength {
   const read = sources.filter((c): c is Doc<'capture'> => c !== null && readable(c));
   if (!read.length) return 'thin';
-  const studied = new Map(read.filter((c) => c.data.analysis).map((c) => [c.id, maker(c)]));
-  return studied.size >= 2 && new Set(studied.values()).size >= 2 ? 'strong' : 'promising';
+  const proof = read.filter((c) => c.data.analysis && (timesUsual(c.data) ?? 0) >= PROOF);
+  return new Set(proof.map((c) => maker(c.data))).size >= 2 ? 'strong' : 'promising';
 }
 
 export const capped = (strength: Strength, limit: Strength): Strength => (RANK[strength] > RANK[limit] ? limit : strength);
@@ -33,7 +27,7 @@ export function citable(ctx: OpContext, workspaceId: string, captureId: string):
   const source = ctx.store.get('capture', captureId);
   if (source.workspaceId !== workspaceId) throw new StoreError('invalid', `${captureId} belongs to another workspace.`);
   if (!readable(source)) throw new StoreError('invalid', `Nothing has been read from ${captureId}, so it can't be what this borrows from.`);
-  if (source.data.kind === 'video' && (!source.data.analysis || (source.data.video && !source.data.analysis.beats.length))) {
+  if (source.data.kind === 'video' && !source.data.analysis?.beats.length) {
     throw new StoreError('invalid', `Look at ${captureId} before citing it: capture_frames, then save a breakdown with timed beats using capture_analyze.`);
   }
   return source;

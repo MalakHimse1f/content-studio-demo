@@ -12,7 +12,7 @@ export function Questions({ idea }: { idea: Doc<'concept'> }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const said = given.map((q) => `Q: ${q}\nA: ${answers[q]!.trim()}`).join('\n\n');
-    void task.run(given.map((q) => answers[q]!.trim()).join(' · ').slice(0, 300), `My answers about idea ${idea.id}:\n\n${said}\n\nSave anything that should hold beyond this idea with note_save, then revise the idea with concept_save and remove the questions I answered.`);
+    void task.run(given.map((q) => answers[q]!.trim()).join(' · ').slice(0, 2000), `My answers about idea ${idea.id}:\n\n${said}\n\nSave anything that should hold beyond this idea with note_save, then revise the idea with concept_save and remove the questions I answered.`);
     setAnswers({});
   };
   return (

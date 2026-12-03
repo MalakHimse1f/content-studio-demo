@@ -2,7 +2,7 @@
 import type { Doc } from '@studio/shared/domain';
 
 /** Things a request left behind, each shown where it was asked. */
-export type Saved = Doc<'note'> | Doc<'concept'> | Doc<'recipe'>;
+export type Saved = Doc<'note'> | Doc<'concept'> | Doc<'recipe'> | Doc<'suggestion'>;
 export type Result = Doc<'message'> | Saved;
 export type Request = { id: string; asked: Doc<'message'> | null; results: Result[]; queued: boolean; at: string; latest: string };
 
@@ -36,6 +36,8 @@ export const words = (m: Doc<'message'> | null) => m?.data.parts.flatMap((p) => 
 
 /** What came of a request, in a line, so two presses of the same button can be told apart. */
 export function outcome(request: Request): string {
+  const asked = request.results.find((r) => r.kind === 'suggestion') as Doc<'suggestion'> | undefined;
+  if (asked) return `${asked.data.status === 'open' ? 'Waiting for your OK' : asked.data.status === 'done' ? 'You said yes' : 'You said no'}: ${asked.data.summary}`;
   const made = request.results.find((r) => r.kind === 'concept' || r.kind === 'recipe') as Doc<'concept'> | Doc<'recipe'> | undefined;
   if (made?.kind === 'concept') return `${made.createdAt >= request.at ? 'Pitched' : 'Revised'}: ${(made as Doc<'concept'>).data.title}`;
   if (made) return `Format: ${(made as Doc<'recipe'>).data.name}`;

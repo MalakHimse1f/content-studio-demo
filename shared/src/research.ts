@@ -7,3 +7,25 @@ export function timesUsual(capture: Data<'capture'>): number | null {
   const usual = capture.baseline?.medianViews ?? 0;
   return views !== null && usual > 0 ? Math.round((views / usual) * 10) / 10 : null;
 }
+
+export const wasRead = (capture: Data<'capture'>) => capture.status === 'read' || capture.status === 'partial';
+
+/** Who made it, so two posts by one account don't count as two proofs. */
+export function maker(capture: Data<'capture'>): string {
+  if (capture.account) return capture.account.toLowerCase();
+  try {
+    return new URL(capture.url).hostname.replace(/^www\./, '');
+  } catch {
+    return capture.url;
+  }
+}
+
+/** What a format still lacks before new ideas can rest on it, or '' when it holds up. */
+export function formatGap(format: Data<'recipe'>, find: (id: string) => Data<'capture'> | null | undefined): string {
+  const read = (ids: string[]) => ids.map(find).filter((c): c is Data<'capture'> => Boolean(c) && wasRead(c!));
+  const examples = read(format.captureIds);
+  if (examples.length < 3) return 'needs at least three examples that worked';
+  if (new Set(examples.map(maker)).size < 2) return 'needs an example from a second account';
+  if (!read(format.contrastIds).length) return 'needs an ordinary post to compare against';
+  return '';
+}

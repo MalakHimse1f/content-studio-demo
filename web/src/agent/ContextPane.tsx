@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
+import { formatGap } from '@studio/shared/research';
 import { monthCommitted } from '@studio/shared/spending';
 import { IdeaDetail } from '../idea/IdeaDetail.tsx';
 import { send, useChoice, useThread } from '../lib/ask.ts';
@@ -23,6 +24,8 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
   const notes = useDocs('note', workspace.id);
   const concepts = useDocs('concept', workspace.id);
   const recipes = useDocs('recipe', workspace.id);
+  const suggestions = useDocs('suggestion', workspace.id);
+  const captures = useDocs('capture', workspace.id);
   const estimates = useDocs('estimate', workspace.id);
   const activity = useStudio((s) => (thread ? s.activity.get(thread.id) : undefined));
   const thing = useStudio((s) => s.docs.get(place.split(':')[1] ?? '') ?? null);
@@ -33,21 +36,23 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const following = useRef(true);
-  const context = contextFor(place, workspace, thing);
+  const gap = thing?.kind === 'recipe' ? formatGap((thing as Doc<'recipe'>).data, (id) => captures.find((c) => c.id === id)?.data) : '';
+  const context = contextFor(place, workspace, thing, gap);
 
   const all = useMemo(() => {
     if (!thread) return [];
     const here = (d: { id: string; data: { threadId: string | null } }) => d.data.threadId === thread.id && d.id !== thing?.id;
     return requests(allMessages.filter((m) => m.data.threadId === thread.id), [
       ...notes.filter((n) => here(n) && (n.data.active || n.data.proposed)),
-      ...concepts.filter(here), ...recipes.filter(here),
+      ...concepts.filter(here), ...recipes.filter(here), ...suggestions.filter(here),
     ]);
-  }, [allMessages, notes, concepts, recipes, thread?.id, thing?.id]);
+  }, [allMessages, notes, concepts, recipes, suggestions, thread?.id, thing?.id]);
 
   // What is shown open: work under way or not yet seen, anything still waiting on the person, and what is next in line.
   const read = all.filter((r) => !r.queued);
   const latest = read.at(-1);
   const unanswered = (r: Request) => r.results.some((m) => (m.kind === 'note' && (m as Doc<'note'>).data.proposed)
+    || (m.kind === 'suggestion' && (m as Doc<'suggestion'>).data.status === 'open')
     || (m.kind === 'message' && (m as Doc<'message'>).data.parts.some((p) => p.type === 'estimate' && estimates.some((e) => e.id === p.estimateId && e.data.status === 'waiting'))));
   const current = latest && (activity || unanswered(latest) || latest.latest > (thread?.data.clearedAt ?? '')) ? latest : undefined;
   const held = read.filter((r) => r !== current && unanswered(r));

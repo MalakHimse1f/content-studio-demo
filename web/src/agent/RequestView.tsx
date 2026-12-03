@@ -8,6 +8,7 @@ import { Made } from './Made.tsx';
 import { Reply } from './Reply.tsx';
 import { words, type Request } from './requests.ts';
 import { SavedNote } from './SavedNote.tsx';
+import { Suggested } from './Suggested.tsx';
 
 function Attached({ ids }: { ids: string[] }) {
   const media = useStudio((s) => s.media);
@@ -44,6 +45,7 @@ export function RequestView({ request, workspace, activity, agent, retry }: Prop
       )}
       {results.map((r) => {
         if (r.kind === 'note') return <SavedNote key={r.id} note={r as Doc<'note'>} workspace={workspace} />;
+        if (r.kind === 'suggestion') return <Suggested key={r.id} asked={r as Doc<'suggestion'>} />;
         if (r.kind === 'concept' || r.kind === 'recipe') return <Made key={r.id} doc={r as Doc<'concept'> | Doc<'recipe'>} since={at} />;
         const message = r as Doc<'message'>;
         if (message.data.role === 'event') return <p key={r.id} className="event">{words(message)}</p>;

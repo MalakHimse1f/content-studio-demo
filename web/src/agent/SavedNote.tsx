@@ -12,14 +12,14 @@ export function Offered({ note, workspace }: { note: Doc<'note'>; workspace: Doc
   const [sending, setSending] = useState(false);
   const decide = (keep: boolean) => {
     setSending(true);
-    op('note_decide', { id: note.id, keep }, workspace.id).catch(failed).finally(() => setSending(false));
+    op('note_decide', { id: note.id, rev: note.rev, keep }, workspace.id).catch(failed).finally(() => setSending(false));
   };
   return (
     <div className="saved offered">
       <b>Remember this {note.data.scope === 'everyone' ? 'for everyone' : `for ${workspace.data.name}`}?</b>
       <p>{note.data.text}</p>
       {old && <span>Instead of: {old.data.text}</span>}
-      <span>Written after reading the web, so check it.</span>
+      <span>Suggested after reading the web, so check it.</span>
       <div>
         <button type="button" className="btn sm pri" disabled={sending} onClick={() => decide(true)}>Keep</button>
         <button type="button" className="btn sm" disabled={sending} onClick={() => decide(false)}>Discard</button>

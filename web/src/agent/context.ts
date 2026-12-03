@@ -11,7 +11,8 @@ export type Context = { eyebrow: string; title: string; blurb: string; placehold
 const run = (task: { label: string; text: string }): Action => ({ kind: 'run', ...task });
 const remember: Action = { label: 'Teach it your taste', kind: 'learning' };
 
-export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Doc | null): Context {
+/** `gap` is what a format on screen still lacks, if anything. */
+export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Doc | null, gap = ''): Context {
   const name = workspace.data.name;
   if (thing?.kind === 'concept') {
     const idea = (thing as Doc<'concept'>).data;
@@ -31,11 +32,13 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
     return {
       eyebrow: `Format · ${PLATFORM_LABEL[format.platform]} ${FORMAT_LABEL[format.format].toLowerCase()}`,
       title: format.name,
-      blurb: 'Say what to change, or make something in it.',
+      blurb: gap ? `Not ready for new ideas: it ${gap}.` : 'Say what to change, or make something in it.',
       placeholder: 'Say what to change about this format',
       actions: [
-        run({ label: 'Pitch an idea in this format', text: `Read format ${thing.id}, the team notes and concepts_list, then pitch one idea for ${name} made in this format. Save it with concept_save with recipeId ${thing.id}, citing the examples you borrow from.` }),
-        run({ label: 'Test it against more posts', text: `Read format ${thing.id}. Find two more posts that use it, one that did well and one that did not, read and break them down, and correct the format with recipe_save to match.` }),
+        gap
+          ? run({ label: 'Find what it’s missing', text: `Format ${thing.id} ${gap}. Find and read what is needed, break each down with capture_analyze, and update the format with recipe_save: posts that worked in captureIds, ordinary ones in contrastIds.` })
+          : run({ label: 'Pitch an idea in this format', text: `Read format ${thing.id}, the team notes and concepts_list, then pitch one idea for ${name} made in this format. Save it with concept_save with recipeId ${thing.id}, citing the examples you borrow from.` }),
+        run({ label: 'Test it against more posts', text: `Read format ${thing.id}. Find two more posts that use it, one that did well and one that did not, read and break them down, and correct the format with recipe_save to match: posts that worked in captureIds, ordinary ones in contrastIds.` }),
       ],
     };
   }

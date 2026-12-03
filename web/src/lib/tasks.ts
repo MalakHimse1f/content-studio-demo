@@ -18,7 +18,7 @@ export const findIdeas = (workspace: Doc<'workspace'>) => ({
 
 export const learnFormat = (workspace: Doc<'workspace'>) => ({
   label: 'Learn a format',
-  text: `Learn one repeatable format that is working for businesses or creators like ${workspace.data.name}. Find at least three posts that share a shape, from at least two accounts, each far above what is usual for its account, and one ordinary post from one of those accounts to compare. Read each with capture_url, study it with capture_frames and save a breakdown with capture_analyze. Then save the format with recipe_save. Finish with one sentence on when to use it.`,
+  text: `Learn one repeatable format that is working for businesses or creators like ${workspace.data.name}. Find at least three posts that share a shape, from at least two accounts, each far above what is usual for its account, and one ordinary post from one of those accounts to compare. Read each with capture_url, study it with capture_frames and save a breakdown with capture_analyze. Then save the format with recipe_save: the posts that worked in captureIds, the ordinary one in contrastIds. Finish with one sentence on when to use it.`,
 });
 
 export const findSources = (workspace: Doc<'workspace'>) => ({
