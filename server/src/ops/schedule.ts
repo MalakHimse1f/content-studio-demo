@@ -176,12 +176,16 @@ export const scheduleOps: Op[] = [
   }),
   defineOp({
     name: 'slot_posted', title: 'Mark as posted', asksPerson: true,
-    description: 'Records that the person posted a piece, with when and the link if known. The studio posts nowhere, and only the person knows what went out: when you call it, they are asked to confirm. Its after-post plan and check-ins start from then. `undo` takes a mistaken mark back.',
+    description: 'Records that the person posted a piece, with when and the link if known. Pass the slot’s id, or the piece’s id if it never had a time. The studio posts nowhere, and only the person knows what went out: when you call it, they are asked to confirm. Its after-post plan and check-ins start from then. `undo` takes a mistaken mark back.',
     input: z.object({ id, at: z.string().max(40).optional(), url: z.string().max(1000).optional(), undo: z.boolean().optional() }),
     run: (ctx, input) => {
-      const current = ctx.store.get('slot', input.id);
-      const project = ctx.store.get('project', current.data.projectId);
+      const piece = ctx.store.any(input.id)?.kind === 'project' ? ctx.store.get('project', input.id) : null;
+      if (piece && !piece.data.finalVersionId) throw new StoreError('invalid', 'A piece is marked posted once its final is approved.');
+      const found = piece ? ctx.store.list('slot', piece.workspaceId!).find((s) => s.data.projectId === piece.id && s.data.status !== 'skipped') : ctx.store.get('slot', input.id);
       const by = ctx.actor.type === 'user' ? 'user' as const : 'agent' as const;
+      // Posted without ever having had a time: it gets one, the time it went out.
+      const current = found ?? { id: '', workspaceId: piece!.workspaceId, data: slot.parse({ projectId: piece!.id, versionId: piece!.data.finalVersionId, accountId: piece!.data.accountId, platform: piece!.data.platform, at: input.at ? moment(input.at) : new Date().toISOString(), status: 'scheduled', by, after: withIds(STARTING, []) }) };
+      const project = ctx.store.get('project', current.data.projectId);
       if (input.url && !/^https?:\/\//i.test(input.url)) throw new StoreError('invalid', 'The link to the post starts with http.');
       const was = current.data.status === 'posted';
       if (input.undo && !was) throw new StoreError('conflict', 'That one isn’t marked posted.');
@@ -192,8 +196,9 @@ export const scheduleOps: Op[] = [
       if (postedAt && Date.parse(postedAt) > Date.now() + 5 * 60_000) throw new StoreError('invalid', 'That is still to come. Mark it once it is out.');
       const url = input.undo ? '' : input.url ?? current.data.postUrl;
       return ctx.store.write(ctx.actor, `${input.undo ? 'Took back the posted mark on' : was ? 'Updated the post of' : 'Marked posted:'} “${project.data.title}”`, (w) => {
-        const doc = w.update('slot', current.id, { status: input.undo ? 'scheduled' : 'posted', postedAt, postUrl: url, previous: null, ...(input.undo ? { after: current.data.after.map((a) => ({ ...a, done: false })) } : {}) });
-        if (input.undo) for (const c of w.list('checkin', current.workspaceId).filter((c) => c.data.slotId === current.id)) w.remove(c.id);
+        const held = found ?? w.create('slot', current.data, { workspaceId: project.workspaceId });
+        const doc = w.update('slot', held.id, { status: input.undo ? 'scheduled' : 'posted', postedAt, postUrl: url, previous: null, ...(input.undo ? { after: current.data.after.map((a) => ({ ...a, done: false })) } : {}) });
+        if (input.undo) for (const c of w.list('checkin', current.workspaceId!).filter((c) => c.data.slotId === held.id)) w.remove(c.id);
         else plantCheckins(w, doc);
         const records = w.list('record', project.workspaceId).filter((r) => r.data.targetId === project.id);
         const mine = was ? records.find((r) => r.data.status === 'posted' && r.data.at === current.data.postedAt) : undefined;

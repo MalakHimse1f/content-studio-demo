@@ -419,3 +419,11 @@ The brief: video generation is expensive, and work must survive being interrupte
 - Pressing a post or video, on the card or in the pane, opens it over the page and grows out of what was
   pressed. Only "Full reading" goes elsewhere.
 - A swipe that starts on the playing video is still a swipe; a press is a press.
+
+## Feedback B3, a finish you can see
+
+- A piece now has a last step of its own: **Final**, after Drafts (and Edit, for video). It shows the post as it will look and holds the approve button, pinned to the bottom of the panel so it is never below the fold. Before this the only way to approve was inside a preview opened from a menu.
+- Every step has one clear way on in the header ("Next: Drafts", "Next: Edit", "Next: Final"). Remaking is the secondary action.
+- Approved pieces can be marked posted without first being given a time. The studio creates the slot at the moment it is marked.
+- "Done" reads as **Approved** everywhere.
+- Checked on a copy of sample data with stand-in agents: approving asks no agent. Not checked against a real paid generation.

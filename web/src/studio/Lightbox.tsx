@@ -1,5 +1,5 @@
-// A version as the post it will be, on its platform, under its account's name. Picking the final one
-// happens here.
+// A version as the post it will be, on its platform, under its account's name. Approving the final one
+// happens here: as the piece's last step, or in a look over the canvas.
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -13,6 +13,7 @@ import { useStudio } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 import { Checks, useChecks } from './Checks.tsx';
+import { Approved } from './Final.tsx';
 import { editOf, hasEdit, join, useJoin, useRunning } from './edit.ts';
 import { goTo } from './piece.ts';
 import { arrived, lengthOf, Preview, useShotTimes } from './Preview.tsx';
@@ -130,7 +131,10 @@ function Post({ workspace, project, draft, version, slide, setSlide, seek, onTim
   );
 }
 
-function Open({ workspace, project, drafts, versions, version, draft }: Props & { version: Version; draft: Draft }) {
+/** Shown as the piece's Final step rather than over the canvas: how to turn to another version there. */
+type Inline = { pick: (versionId: string) => void };
+
+export function Open({ workspace, project, drafts, versions, version, draft, inline }: Props & { version: Version; draft: Draft; inline?: Inline }) {
   const waiting = useWaiting(workspace.id);
   const drawing = useDrawing(workspace.id);
   const state = stateOf(version, draft, project, waiting.has(version.id), drawing.has(version.id));
@@ -149,9 +153,11 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
   const stage = useRef<HTMLDivElement>(null);
   const post = useRef<HTMLDivElement>(null);
   const at = versions.findIndex((v) => v.id === version.id);
-  const go = (n: number) => { const next = versions[n]; if (next) preview(project.id, next.id); };
+  const turn = (versionId: string) => (inline ? inline.pick(versionId) : preview(project.id, versionId));
+  const go = (n: number) => { const next = versions[n]; if (next) turn(next.id); };
   const slides = draft.data.video ? 0 : draft.data.frames.length;
-  const close = () => preview(project.id, null);
+  /** Back to the canvas, where whatever was just asked for lands. */
+  const close = () => (inline ? goTo(project.id, draft.id) : preview(project.id, null));
 
   /** Turns the post to a slide, or stops the video on a shot. */
   const turnTo = (place: string) => {
@@ -169,7 +175,8 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
-      if (e.key === 'Escape') close();
+      if (e.key === 'Escape' && !inline) close();
+      else if (e.key === 'Escape') return;
       else if (e.key === '[') go(at - 1);
       else if (e.key === ']') go(at + 1);
       else if (e.key === 'ArrowLeft' && slides > 1) { setTouched(true); setSlide((n) => Math.max(0, n - 1)); }
@@ -225,7 +232,7 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
   const tools = [...new Set([...items.map((i) => (i.own ? 'Your own files' : i.tool)), ...version.data.madeWith].filter(Boolean))];
   const text = words(version.data.caption, version.data.hashtags);
   const name = `${project.data.title.slice(0, 60).replace(/[^\w -]+/g, '')} ${version.data.label}`.trim();
-  const edit = () => { void showVersion(version); goTo(project.id, hasEdit(draft) ? editOf(draft.id) : draft.id); close(); };
+  const edit = () => { void showVersion(version); if (!inline) preview(project.id, null); goTo(project.id, hasEdit(draft) ? editOf(draft.id) : draft.id); };
   const say = (e: FormEvent) => {
     e.preventDefault();
     if (!remark.trim()) return;
@@ -242,11 +249,11 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
   const section = (title: string, body: ReactNode, more = false) => <section className={`in-sec${more ? ' lb-more' : ''}`}><h4>{title}</h4>{body}</section>;
 
   return (
-    <div className="lb on" role="dialog" aria-modal="true" aria-label={`Version ${version.data.label}`}>
-      <div className="lb-sc" onClick={close} />
-      <div className="lb-st" ref={stage} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
-        <button type="button" className="lb-x" onClick={close} aria-label="Close"><Icon svg={IC.x} /></button>
-        <span className="lb-lab">{PLATFORM_LABEL[project.data.platform]} · {FORMAT_LABEL[project.data.format]} · preview</span>
+    <div className={`lb on${inline ? ' inline' : ''}`} {...(inline ? { role: 'region' } : { role: 'dialog', 'aria-modal': true })} aria-label={inline ? 'Final' : `Version ${version.data.label}`}>
+      {!inline && <div className="lb-sc" onClick={close} />}
+      <div className="lb-st" ref={stage} onClick={(e) => { if (!inline && e.target === e.currentTarget) close(); }}>
+        {!inline && <button type="button" className="lb-x" onClick={close} aria-label="Close"><Icon svg={IC.x} /></button>}
+        <span className="lb-lab">{PLATFORM_LABEL[project.data.platform]} · {FORMAT_LABEL[project.data.format]} · as it will look</span>
         <button type="button" className="lb-nv l" disabled={at <= 0} onClick={() => go(at - 1)} aria-label="Earlier version"><Icon svg={IC.al} /></button>
         <div className="lb-in" ref={post} onPointerDown={() => setTouched(true)}>
           <Post workspace={workspace} project={project} draft={draft} version={version} slide={slide} setSlide={(n) => { setTouched(true); setSlide(n); }} seek={seek}
@@ -267,7 +274,7 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
               const own = drafts.find((d) => d.id === v.data.draftId);
               const first = own ? shownFiles(v, own)[0] : undefined;
               const film = first && media.get(first)?.mime.startsWith('video/');
-              return <button type="button" key={v.id} className={v.id === version.id ? 'on' : ''} onClick={() => preview(project.id, v.id)} title={v.data.label}>
+              return <button type="button" key={v.id} className={v.id === version.id ? 'on' : ''} onClick={() => turn(v.id)} title={v.data.label}>
                 {first ? (film ? <video src={`/media/${first}`} muted preload="metadata" /> : <img src={`/media/${first}`} alt="" />) : null}<span>{v.data.label}</span>
               </button>;
             })}
@@ -311,26 +318,34 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
             <button className="btn sm" disabled={!choice.provider || !remark.trim()}>Send</button>
           </form>
         ))}
-        <section className="in-sec">
+        {(files.length > 0 || text || state === 'final' || !inline) && (
+          <section className="in-sec lb-also">
+            <div className="tries">
+              {state !== 'final' && (leaving
+                ? <span className="part-ask"><button type="button" className="lk" onClick={() => setLeaving(false)}>Keep it</button><button type="button" className="btn sm" onClick={() => void op('version_remove', { id: version.id }, workspace.id).then(close).catch(failed)}>Remove {version.data.label}</button></span>
+                : <button type="button" className="lk lb-rm" onClick={() => setLeaving(true)}>Remove this version</button>)}
+              {files.length > 0 && <button type="button" className="btn sm" onClick={() => download(files, name, (id) => media.get(id)?.mime ?? '')}><Icon svg={IC.dl} />{files.length > 1 ? `Download ${files.length} files` : 'Download'}</button>}
+              {text && <button type="button" className="btn sm" onClick={() => void copy(text, 'Copied the caption')}><Icon svg={IC.copy} />Copy caption</button>}
+              {state === 'final' && <button type="button" className="btn sm" onClick={() => void pickFinal({ versionId: null })}>Reopen the piece</button>}
+              {state === 'final' && <button type="button" className="btn sm" onClick={edit}>{hasEdit(draft) ? 'Open the edit' : 'Edit on canvas'}</button>}
+            </div>
+          </section>
+        )}
+        <div className="lb-foot">
           {state === 'final' ? (
-            <div className="fin"><Icon svg={IC.okb} /><span><b>This is the final.</b> The piece is done. Download it and copy the caption to post it.</span></div>
+            <Approved project={project} workspace={workspace} />
           ) : (
-            <p role={anyway ? 'alert' : undefined}>{missing.length ? 'It can be picked once nothing is empty.' : unjoined ? (joining.error || 'Join the shots into one video, then pick it.') : anyway && doubt ? `${doubt.why} Press again to pick it anyway.` : 'Picking it finishes the piece.'}</p>
+            <>
+              <p role={anyway ? 'alert' : undefined}>{missing.length ? 'It can be approved once nothing is empty.' : unjoined ? (joining.error || 'Join the shots into one video, then approve it.') : anyway && doubt ? `${doubt.why} Press again to approve it anyway.` : 'Approving it finishes the piece, ready to schedule.'}</p>
+              <div className="tries">
+                <button type="button" className="btn sm" onClick={edit}>{hasEdit(draft) ? 'Open the edit' : 'Edit on canvas'}</button>
+                {unjoined
+                  ? <button type="button" className="btn sm pri" disabled={state === 'making'} onClick={() => void join(version)}>{joining.running !== null ? `Joining · ${joining.running}%` : 'Join the video'}</button>
+                  : <button type="button" className="btn sm pri" disabled={missing.length > 0 || state === 'making'} onClick={() => (doubt && !anyway ? setAnyway(true) : void pickFinal({ versionId: version.id }))}><Icon svg={IC.ok} />{anyway && doubt ? `Approve ${version.data.label} ${doubt.pick}` : `Approve ${version.data.label} as final`}</button>}
+              </div>
+            </>
           )}
-          <div className="in-act">
-            {state === 'final'
-              ? <button type="button" className="btn wide" onClick={() => void pickFinal({ versionId: null })}>Reopen the piece</button>
-              : unjoined
-              ? <button type="button" className="btn pri wide" disabled={state === 'making'} onClick={() => void join(version)}>{joining.running !== null ? `Joining · ${joining.running}%` : 'Join the video'}</button>
-              : <button type="button" className="btn pri wide" disabled={missing.length > 0 || state === 'making'} onClick={() => (doubt && !anyway ? setAnyway(true) : void pickFinal({ versionId: version.id }))}>{anyway && doubt ? `Pick ${version.data.label} ${doubt.pick}` : `Pick ${version.data.label} as final`}</button>}
-            {files.length > 0 && <button type="button" className="btn wide" onClick={() => download(files, name, (id) => media.get(id)?.mime ?? '')}><Icon svg={IC.dl} />{files.length > 1 ? `Download ${files.length} files` : 'Download'}</button>}
-            {text && <button type="button" className="btn wide" onClick={() => void copy(text, 'Copied the caption')}><Icon svg={IC.copy} />Copy caption</button>}
-            <button type="button" className="btn wide" onClick={edit}>{hasEdit(draft) ? 'Open the edit' : 'Edit on canvas'}</button>
-          </div>
-          {state !== 'final' && (leaving
-            ? <p className="part-ask"><button type="button" className="btn sm" onClick={() => void op('version_remove', { id: version.id }, workspace.id).then(close).catch(failed)}>Remove {version.data.label}</button><button type="button" className="lk" onClick={() => setLeaving(false)}>Keep it</button></p>
-            : <button type="button" className="lk" onClick={() => setLeaving(true)}>Remove this version</button>)}
-        </section>
+        </div>
       </aside>
     </div>
   );

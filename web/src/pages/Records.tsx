@@ -73,7 +73,7 @@ export function Records() {
               <div className="irow-w">
                 <button type="button" className="irow" onClick={() => open(p)}>
                   <span className="fi"><Icon svg={formatIcon(p.data.format)} /></span>
-                  <span><b>{p.data.title}</b><small>{name(p.workspaceId)} · {PLATFORM_LABEL[p.data.platform]} {FORMAT_LABEL[p.data.format].toLowerCase()} · {STAGE_LABEL[p.data.stage].toLowerCase()}{latest?.data.recipient ? ` · ${latest.data.recipient}` : ''}</small></span>
+                  <span><b>{p.data.title}</b><small>{name(p.workspaceId)} · {PLATFORM_LABEL[p.data.platform]} {FORMAT_LABEL[p.data.format].toLowerCase()} · {p.data.stage === 'done' ? 'final' : STAGE_LABEL[p.data.stage].toLowerCase()}{latest?.data.recipient ? ` · ${latest.data.recipient}` : ''}</small></span>
                   <i className="tag">{RECORD_LABEL[p.data.record]}</i>
                 </button>
                 <button type="button" className="btn sm" onClick={() => setMarking(marking === p.id ? '' : p.id)} aria-expanded={marking === p.id}>Mark</button>

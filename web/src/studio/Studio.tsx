@@ -10,6 +10,7 @@ import { useStudio } from '../lib/store.ts';
 import { Canvas } from './Canvas.tsx';
 import { editedDraft } from './edit.ts';
 import { EditView } from './EditView.tsx';
+import { FinalStep, isFinalStep } from './Final.tsx';
 import { usePiece, useView } from './piece.ts';
 import { buildBoard } from './send.ts';
 import { useVersions } from './versions.ts';
@@ -26,7 +27,8 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
   const agent = useStudio((s) => s.providers.find((p) => p.id === (thread?.data.provider ?? choice.provider))?.label ?? 'The agent');
   const { project, idea, board, drafts } = piece;
   const versions = useVersions(workspace.id, projectId);
-  const edited = editedDraft(useView(projectId).ws, drafts);
+  const at = useView(projectId).ws;
+  const edited = editedDraft(at, drafts);
   const version = versions.find((v) => v.id === edited?.data.showing);
   const nothing = board.length === 0 && drafts.length === 0;
   const starting = useRef(false);
@@ -49,7 +51,9 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
   }
   return (
     <div className="studio-page">
-      {edited && version
+      {isFinalStep(at) && drafts.length > 0
+        ? <FinalStep workspace={workspace} project={project} drafts={drafts} versions={versions} />
+        : edited && version
         ? <EditView key={version.id} workspace={workspace} project={project} drafts={drafts} versions={versions} draft={edited} version={version} />
         : <Canvas key={project.id} workspace={workspace} piece={{ ...piece, project }} />}
       {nothing && (

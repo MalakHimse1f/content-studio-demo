@@ -22,7 +22,7 @@ export const FORMAT_LABEL: Record<Data<'concept'>['format'], string> = {
 export const VIDEO_FORMATS: ReadonlyArray<Data<'concept'>['format']> = ['short_video', 'ugc_video', 'brand_video', 'motion_graphic', 'long_video'];
 export const isVideoFormat = (f: Data<'concept'>['format']) => VIDEO_FORMATS.includes(f);
 
-export const STAGE_LABEL: Record<Data<'project'>['stage'], string> = { todo: 'To develop', board: 'Board', draft: 'Draft', media: 'Media', done: 'Done' };
+export const STAGE_LABEL: Record<Data<'project'>['stage'], string> = { todo: 'To develop', board: 'Board', draft: 'Draft', media: 'Media', done: 'Approved' };
 
 export const RECORD_LABEL: Record<Data<'project'>['record'], string> = {
   not_sent: 'Not sent', in_review: 'In review', sent: 'Sent', changes_requested: 'Changes requested',

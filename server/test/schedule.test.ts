@@ -282,3 +282,21 @@ test('check-ins follow the posting time and the plan, and a confirmed one keeps 
   await must('checkin_confirm', { id: mine()[0]!.id, metrics: [{ name: 'Likes', value: '4' }] }, ws);
   assert.match((await op('slot_posted', { id: slot.id, undo: true }, ws)).error!, /confirmed/);
 });
+
+test('a finished piece can be marked posted without ever having had a time', async () => {
+  const { ws, account } = await shop('Straight out');
+  const one = await finished(ws, 'A torn spray skirt', account);
+  const posted = await must('slot_posted', { id: one.project }, ws);
+  assert.equal(posted.status, 'posted');
+  assert.equal(posted.projectId, one.project);
+  assert.equal(project(one.project).record, 'posted');
+  // The same piece again corrects that post rather than making a second.
+  await must('slot_posted', { id: one.project, url: 'https://example.com/p/9' }, ws);
+  assert.equal(studio.store.list('slot', ws).length, 1);
+  assert.equal(studio.store.list('slot', ws)[0]!.data.postUrl, 'https://example.com/p/9');
+  assert.ok(studio.store.list('checkin', ws).length > 0, 'its after-post plan starts');
+  // Nothing unapproved can be called posted.
+  const two = await finished(ws, 'A split paddle blade', account);
+  await must('version_final', { projectId: two.project, versionId: null }, ws);
+  assert.match((await op('slot_posted', { id: two.project }, ws)).error!, /approved/);
+});
