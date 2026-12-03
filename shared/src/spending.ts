@@ -22,11 +22,13 @@ export function roomForOneMore(e: Estimate): boolean {
   return round(Math.max(e.calls * each, e.spent) + each) <= e.ceiling;
 }
 
+/** Approvals belong to the month they were given in; they don't carry over. */
+export const approvedThisMonth = (e: Doc<'estimate'>, now = new Date()) => (e.data.decidedAt || e.createdAt).startsWith(now.toISOString().slice(0, 7));
+
 /** What this month's approvals have already claimed against the limit. */
 export function monthCommitted(estimates: Doc<'estimate'>[], workspaceId: string, unit: string, now = new Date()): number {
-  const month = now.toISOString().slice(0, 7);
   return round(estimates
-    .filter((e) => e.workspaceId === workspaceId && e.data.unit.toLowerCase() === unit.toLowerCase() && e.createdAt.startsWith(month))
+    .filter((e) => e.workspaceId === workspaceId && e.data.unit.toLowerCase() === unit.toLowerCase() && approvedThisMonth(e, now))
     .reduce((sum, { data }) => {
       if (data.status === 'approved') return sum + Math.max(data.spent, data.ceiling ?? 0);
       // A finished one counts what was reported; with nothing reported, what the calls could have cost.

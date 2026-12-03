@@ -1,0 +1,387 @@
+// Reading one source from start to finish. Everything saved here was read by a tool; what couldn't be
+// read is listed as missing rather than filled in.
+import fs from 'node:fs';
+import path from 'node:path';
+
+import type { Data, Doc } from '@studio/shared/domain';
+import type { Actor } from '@studio/shared/protocol';
+import type { Config } from '../config.ts';
+import type { Media } from '../media/media.ts';
+import { now, type Store } from '../store/store.ts';
+import { fetchRemote } from '../util/fetch.ts';
+import { redact } from '../util/redact.js';
+import { Browsing } from './browser.ts';
+import { canTranscribe, Tools } from './tools.ts';
+import { listen, parseVtt, type Line } from './transcribe.ts';
+import { contactSheet, findCuts, frameAt, frameTimes, soundOf } from './video.ts';
+import { download, looksLikeVideo, median, platformOf, ReadError, readComments, readVideo, recent, type Video } from './ytdlp.ts';
+
+const AT_ONCE = 2;
+const LONGEST_VIDEO = 15 * 60;
+const FILE = /\.(mp4|mov|webm|jpe?g|png|webp|gif|mp3|m4a|wav|pdf)$/i;
+
+/** One address for one thing, so the same post isn't read and suggested twice. */
+export function canonical(address: string): URL {
+  const url = new URL(/^[a-z]+:\/\//i.test(address.trim()) ? address.trim() : `https://${address.trim()}`);
+  url.hash = '';
+  url.hostname = url.hostname.toLowerCase();
+  for (const key of [...url.searchParams.keys()]) {
+    if (/^(utm_|fbclid|gclid|igsh|si$|feature$|is_from_webapp|sender_device|_r$|_t$)/.test(key)) url.searchParams.delete(key);
+  }
+  if (platformOf(url) === 'youtube') {
+    const short = url.hostname === 'youtu.be' ? url.pathname.slice(1) : /^\/(?:shorts|live)\/([\w-]+)/.exec(url.pathname)?.[1];
+    const video = short || (url.pathname === '/watch' ? url.searchParams.get('v') : null);
+    if (video) return new URL(`https://www.youtube.com/watch?v=${video}`);
+  }
+  if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/+$/, '');
+  return url;
+}
+
+type Patch = Partial<Data<'capture'>>;
+
+type Job = {
+  id: string;
+  signal: AbortSignal;
+  dir: string;
+  missing: string[];
+  set: (patch: Patch) => void;
+  step: (text: string) => void;
+};
+
+export class Research {
+  readonly tools: Tools;
+  readonly browsing: Browsing;
+  #config: Config;
+  #store: Store;
+  #media: Media;
+  #waiting: Array<() => void> = [];
+  #running = 0;
+  #jobs = new Map<string, { abort: AbortController; done: Promise<void> }>();
+  #closed = false;
+
+  constructor(deps: { config: Config; store: Store; media: Media; browsing?: Browsing }) {
+    this.#config = deps.config;
+    this.#store = deps.store;
+    this.#media = deps.media;
+    this.tools = new Tools(deps.config);
+    this.browsing = deps.browsing ?? new Browsing(deps.config);
+    this.#recover();
+  }
+
+  /** Anything half read when the studio last closed is marked so, with a way to try again. */
+  #recover(): void {
+    const stuck = this.#store.list('capture').filter((c) => c.data.status === 'reading');
+    if (!stuck.length) return;
+    this.#store.write({ type: 'system' }, 'Marked interrupted reading', (w) => {
+      for (const c of stuck) w.update('capture', c.id, { status: c.data.title ? 'partial' : 'blocked', step: '', problem: 'The studio closed while this was being read.' });
+    });
+  }
+
+  /** The record of an address already read or being read in this workspace. */
+  existing(workspaceId: string, url: URL): Doc<'capture'> | null {
+    return this.#store.list('capture', workspaceId).find((c) => c.workspaceId === workspaceId && c.data.url === url.href) ?? null;
+  }
+
+  start(actor: Actor, workspaceId: string, url: URL): Doc<'capture'> {
+    const found = this.existing(workspaceId, url);
+    if (found) return found;
+    const platform = platformOf(url);
+    const video = looksLikeVideo(url);
+    const doc = this.#store.write(actor, `Reading ${url.hostname}`, (w) => w.create('capture', {
+      url: url.href, kind: video ? 'video' : platform === 'web' ? 'page' : 'post', platform, method: video ? 'video-tool' : 'browser',
+      status: 'reading', step: 'Waiting its turn', capturedAt: now(),
+    }, { workspaceId }));
+    this.#queue(actor, doc.id, (job) => this.#fromAddress(job, url));
+    return doc;
+  }
+
+  again(actor: Actor, id: string): Doc<'capture'> {
+    const doc = this.#store.get('capture', id);
+    if (this.#jobs.has(id)) return doc;
+    const next = this.#store.write(actor, 'Reading it again', (w) => w.update('capture', id, { status: 'reading', step: 'Waiting its turn', problem: '', missing: [], needsSignIn: false }));
+    const file = doc.data.method === 'user-upload' ? (doc.data.video ?? doc.data.sheet ?? doc.data.thumb) : null;
+    this.#queue(actor, id, (job) => (file ? this.#fromFile(job, file) : this.#fromAddress(job, new URL(doc.data.url))));
+    return next;
+  }
+
+  /** A video, screenshot or document the person (or an agent) brought in by hand. */
+  importFile(actor: Actor, workspaceId: string, mediaId: string, about: { title?: string; url?: string }): Doc<'capture'> {
+    const info = this.#media.get(mediaId);
+    const url = about.url ? canonical(about.url) : null;
+    const kind = info.mime.startsWith('video/') ? 'video' : info.mime.startsWith('image/') ? 'screenshot' : 'file';
+    const doc = this.#store.write(actor, 'Added a source', (w) => w.create('capture', {
+      url: url?.href ?? '', kind, platform: url ? platformOf(url) : 'web', method: 'user-upload',
+      status: 'reading', step: 'Waiting its turn', capturedAt: now(), title: about.title || info.name,
+      ...(kind === 'video' ? { video: mediaId } : { thumb: info.mime.startsWith('image/') ? mediaId : null }),
+    }, { workspaceId }));
+    this.#queue(actor, doc.id, (job) => this.#fromFile(job, mediaId));
+    return doc;
+  }
+
+  /** The recent posts of an account. TikTok often won't say who a handle is until one of its videos has been read. */
+  async accountPosts(url: URL, limit: number, signal: AbortSignal) {
+    const options = { cwd: this.#config.workDir, signal, cookies: this.browsing.cookies() };
+    try {
+      return await recent(url, limit, options);
+    } catch (error) {
+      signal.throwIfAborted();
+      if (platformOf(url) !== 'tiktok') throw error;
+      const handle = url.pathname.split('/')[1] ?? '';
+      const page = await this.browsing.read(url, signal);
+      const own = page.videos.find((v) => v.includes(`/${handle}/video/`));
+      if (!own) throw error;
+      const video = await readVideo(new URL(own), options);
+      return recent(new URL(video.accountUrl), limit, options);
+    }
+  }
+
+  /** Resolves when the reading ends, or after `ms`. */
+  async wait(id: string, ms: number): Promise<void> {
+    const job = this.#jobs.get(id);
+    if (!job) return;
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([job.done, new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))]);
+    clearTimeout(timer);
+  }
+
+  cancel(id: string): void {
+    this.#jobs.get(id)?.abort.abort();
+  }
+
+  async close(): Promise<void> {
+    this.#closed = true;
+    for (const job of this.#jobs.values()) job.abort.abort();
+    for (const start of this.#waiting.splice(0)) start();
+    await Promise.allSettled([...this.#jobs.values()].map((j) => j.done));
+    await this.browsing.close();
+  }
+
+  #queue(actor: Actor, id: string, work: (job: Job) => Promise<void>): void {
+    const abort = new AbortController();
+    const dir = path.join(this.#config.workDir, `read-${id}`);
+    const set = (patch: Patch) => {
+      if (abort.signal.aborted || !this.#store.find('capture', id)) return abort.abort();
+      this.#store.write(actor, 'Read a source', (w) => w.update('capture', id, patch as never));
+    };
+    const missing: string[] = [];
+    const job: Job = { id, signal: abort.signal, dir, missing, set, step: (step) => set({ step }) };
+    const run = async () => {
+      if (this.#running >= AT_ONCE) await new Promise<void>((start) => this.#waiting.push(start));
+      else this.#running++;
+      try {
+        abort.signal.throwIfAborted();
+        fs.mkdirSync(dir, { recursive: true });
+        await work(job);
+        const read = this.#store.get('capture', id).data;
+        const nothing = !read.caption && !read.text && !read.frames.length && !read.transcript.length;
+        set({ status: nothing ? 'blocked' : missing.length || read.problem ? 'partial' : 'read', step: '', missing });
+      } catch (error) {
+        if (this.#closed || !this.#store.find('capture', id)) return;
+        const read = this.#store.get('capture', id).data;
+        const problem = abort.signal.aborted ? 'Reading was stopped.' : redact((error as Error).message).slice(0, 600);
+        if (!abort.signal.aborted && !(error instanceof ReadError) && (error as { code?: string }).code !== 'invalid') console.error('[research]', redact((error as Error).stack ?? ''));
+        this.#store.write(actor, 'Couldn’t read a source', (w) => w.update('capture', id, {
+          status: read.caption || read.text || read.frames.length ? 'partial' : 'blocked', step: '', problem, missing,
+          needsSignIn: error instanceof ReadError && error.needsSignIn,
+        }));
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+        const next = this.#waiting.shift();
+        if (next) next();
+        else this.#running--;
+        this.#jobs.delete(id);
+      }
+    };
+    // Started on the next tick so the record exists in the map before anything can finish.
+    this.#jobs.set(id, { abort, done: Promise.resolve().then(run) });
+  }
+
+  async #fromAddress(job: Job, url: URL): Promise<void> {
+    if (FILE.test(url.pathname) && platformOf(url) === 'web') {
+      job.step('Downloading the file');
+      const { bytes, name } = await fetchRemote(url.href);
+      const info = await this.#media.add(bytes, name);
+      job.set({ kind: info.mime.startsWith('video/') ? 'video' : info.mime.startsWith('image/') ? 'screenshot' : 'file', title: name, thumb: info.mime.startsWith('image/') ? info.id : null });
+      return this.#fromFile(job, info.id);
+    }
+    if (!looksLikeVideo(url)) return this.#fromPage(job, url);
+
+    job.step('Reading the post');
+    let cookies: string | null = null;
+    let video: Video;
+    try {
+      video = await readVideo(url, { signal: job.signal, cwd: job.dir });
+    } catch (error) {
+      job.signal.throwIfAborted();
+      if (!(error instanceof ReadError)) throw error;
+      const signedIn = this.browsing.cookies();
+      try {
+        if (!error.needsSignIn || !signedIn) throw error;
+        video = await readVideo(url, { signal: job.signal, cwd: job.dir, cookies: signedIn });
+        cookies = signedIn;
+      } catch (again) {
+        job.signal.throwIfAborted();
+        // A picture post, or a site that won't talk to the video reader: look at it in the browser instead.
+        job.missing.push(`The video itself: ${(again as Error).message}`);
+        await this.#fromPage(job, url);
+        if (again instanceof ReadError && again.needsSignIn) job.set({ needsSignIn: true });
+        return;
+      }
+    }
+    job.set({
+      title: video.title, account: video.account, audience: video.audience, postedAt: video.postedAt,
+      durationSec: video.durationSec, stats: video.stats, caption: video.caption, comments: video.comments,
+    });
+
+    job.step('Reading what is said');
+    let transcript: Line[] = [];
+    for (const track of video.captions) {
+      try {
+        transcript = parseVtt((await fetchRemote(track.url)).bytes.toString('utf8'));
+        if (transcript.length) {
+          job.set({ transcript, transcriptSource: track.source });
+          break;
+        }
+      } catch {
+        job.signal.throwIfAborted();
+      }
+    }
+
+    if (video.live) job.missing.push('It is still live, so the video was not downloaded.');
+    else if ((video.durationSec ?? 0) > LONGEST_VIDEO) job.missing.push('It is longer than 15 minutes, so only its words and numbers were read.');
+    else {
+      try {
+        job.step('Downloading the video');
+        let shown = 0;
+        const file = await download(url, job.dir, {
+          signal: job.signal, cwd: job.dir, cookies,
+          onProgress: (percent) => {
+            if (percent - shown >= 20) job.step(`Downloading the video · ${Math.round((shown = percent))}%`);
+          },
+        });
+        const info = await this.#media.addFile(file, `${job.id}.mp4`);
+        job.set({ video: info.id, durationSec: video.durationSec ?? info.durationSec });
+        await this.#watch(job, info.id, transcript.length > 0);
+      } catch (error) {
+        job.signal.throwIfAborted();
+        job.missing.push(`The picture and sound: ${redact((error as Error).message).slice(0, 200)}`);
+      }
+    }
+    if (!this.#store.get('capture', job.id).data.transcript.length && !this.#store.get('capture', job.id).data.video) {
+      job.missing.push('What is said: there were no captions.');
+    }
+
+    if (video.stats.comments !== 0) {
+      job.step('Reading the comments');
+      let comments = video.comments;
+      if (!comments.length) {
+        comments = await readComments(url, { signal: job.signal, cwd: job.dir, cookies }).catch(() => []);
+        job.signal.throwIfAborted();
+      }
+      if (comments.length) job.set({ comments });
+      else await this.#commentsFromPage(job, url);
+    }
+
+    if (video.accountUrl && (platformOf(url) === 'youtube' || platformOf(url) === 'tiktok')) {
+      job.step('Comparing with their usual posts');
+      try {
+        const account = new URL(video.accountUrl);
+        if (platformOf(url) === 'youtube' && url.href.includes('watch') && (video.durationSec ?? 0) > 180) account.pathname = `${account.pathname.replace(/\/$/, '')}/videos`;
+        const { posts, audience } = await recent(account, 21, { signal: job.signal, cwd: job.dir, cookies });
+        const views = posts.filter((p) => p.url !== url.href && p.views !== null).map((p) => p.views!);
+        const usual = views.length >= 5 ? median(views) : null;
+        job.set({ ...(usual ? { baseline: { medianViews: usual, sample: views.length } } : {}), ...(video.audience === null && audience !== null ? { audience } : {}) });
+        if (!usual) job.missing.push('What is usual for this account: too few recent posts showed view counts.');
+      } catch {
+        job.signal.throwIfAborted();
+        job.missing.push('What is usual for this account: their recent posts could not be listed.');
+      }
+    }
+  }
+
+  async #commentsFromPage(job: Job, url: URL): Promise<void> {
+    job.step('Looking for comments');
+    try {
+      const page = await this.browsing.read(url, job.signal);
+      if (page.comments.length) return job.set({ comments: page.comments });
+    } catch {
+      job.signal.throwIfAborted();
+    }
+    job.missing.push('Comments: the site did not show them.');
+  }
+
+  async #fromPage(job: Job, url: URL): Promise<void> {
+    job.step('Opening the page');
+    const page = await this.browsing.read(url, job.signal);
+    const picture = async (bytes: Buffer | null, name: string) => (bytes ? (await this.#media.add(bytes, name)).id : null);
+    const first = await picture(page.first, `${job.id}-first.jpg`);
+    const tall = await picture(page.tall, `${job.id}-page.jpg`);
+    if (page.problem) {
+      // A picture of the wall helps the person see what happened, but it is not the source.
+      job.set({ method: 'browser', thumb: first, problem: page.problem, needsSignIn: page.needsSignIn, title: page.title });
+      return;
+    }
+    job.set({
+      method: 'browser', title: page.title, account: page.author, postedAt: page.publishedAt, caption: page.description,
+      text: page.text, comments: page.comments, thumb: first, sheet: tall, frames: first ? [{ t: 0, media: first }] : [],
+    });
+    const platform = platformOf(url);
+    if (platform !== 'web') job.missing.push('Views, likes and shares: this page does not give them to a reader.');
+    if (!page.comments.length && platform !== 'web') job.missing.push('Comments: the page did not show them.');
+  }
+
+  async #fromFile(job: Job, mediaId: string): Promise<void> {
+    const info = this.#media.get(mediaId);
+    if (info.mime.startsWith('video/')) {
+      job.set({ video: info.id, durationSec: info.durationSec });
+      return this.#watch(job, info.id, false);
+    }
+    if (info.mime.startsWith('image/')) return job.set({ thumb: info.id, sheet: info.id, frames: [{ t: 0, media: info.id }] });
+    if (info.mime.startsWith('audio/')) return this.#hear(job, this.#media.file(info.id));
+    if (info.mime === 'application/pdf') {
+      job.missing.push('The words inside the PDF. An agent can open the file itself.');
+      return job.set({ text: `A PDF named ${info.name} (media ${info.id}).` });
+    }
+    job.set({ text: fs.readFileSync(this.#media.file(info.id), 'utf8').slice(0, 60_000) });
+  }
+
+  /** Cuts, frames, a contact sheet and, when nothing captioned it, the words. */
+  async #watch(job: Job, mediaId: string, captioned: boolean): Promise<void> {
+    const file = this.#media.file(mediaId);
+    const duration = this.#media.get(mediaId).durationSec ?? 0;
+    job.step('Watching it');
+    const cuts = await findCuts(file, job.dir, job.signal);
+    const frames: Array<{ t: number; media: string }> = [];
+    const files: string[] = [];
+    for (const [i, t] of frameTimes(duration, cuts).entries()) {
+      const out = path.join(job.dir, `frame_${String(i).padStart(2, '0')}.jpg`);
+      if (!(await frameAt(file, t, out, job.signal))) continue;
+      files.push(out);
+      frames.push({ t, media: (await this.#media.addFile(out, `${job.id}-${t}s.jpg`)).id });
+    }
+    const sheet = await contactSheet(job.dir, files, job.signal);
+    job.set({
+      cuts, frames, thumb: frames[0]?.media ?? null,
+      sheet: sheet ? (await this.#media.addFile(sheet, `${job.id}-sheet.jpg`)).id : null,
+    });
+    if (!frames.length) job.missing.push('Pictures from the video: none could be taken.');
+    if (!captioned) await this.#hear(job, file);
+  }
+
+  async #hear(job: Job, file: string): Promise<void> {
+    job.step('Listening to it');
+    const sound = await soundOf(file, job.dir, job.signal);
+    if (!sound) return job.set({ transcriptSource: 'no sound' });
+    if (!canTranscribe(this.#config)) {
+      job.missing.push('What is said: there are no captions and speech-to-text is not set up.');
+      return;
+    }
+    try {
+      const said = await listen(this.#config, sound, job.signal);
+      job.set({ transcript: said, transcriptSource: said.length ? 'speech-to-text' : 'no speech' });
+    } catch (error) {
+      job.signal.throwIfAborted();
+      job.missing.push(`What is said: ${(error as Error).message.slice(0, 200)}`);
+    }
+  }
+}

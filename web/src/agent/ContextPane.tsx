@@ -1,24 +1,29 @@
-// The right pane: what the thing on screen is, what is happening to it, and a box to ask about it.
+// The right pane: the thing on screen, what can be done about it, and the work under way on it.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
 import { monthCommitted } from '@studio/shared/spending';
+import { IdeaDetail } from '../idea/IdeaDetail.tsx';
 import { send, useChoice, useThread } from '../lib/ask.ts';
+import { op } from '../lib/api.ts';
 import { ago } from '../lib/format.ts';
-import { plant } from '../lib/seed.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { AskBox } from './AskBox.tsx';
-import { contextFor, type Try } from './context.ts';
+import { contextFor, type Action } from './context.ts';
+import { Estimate } from './Parts.tsx';
 import { RequestView } from './RequestView.tsx';
-import { requests, words, type Request } from './requests.ts';
+import { outcome, requests, words, type Request } from './requests.ts';
 
-export function ContextPane({ workspace, place }: { workspace: Doc<'workspace'>; place: string }) {
+type Props = { workspace: Doc<'workspace'>; place: string; onLearning: () => void };
+
+export function ContextPane({ workspace, place, onLearning }: Props) {
   const thread = useThread(workspace.id, place);
   const allMessages = useDocs('message', workspace.id);
   const notes = useDocs('note', workspace.id);
   const estimates = useDocs('estimate', workspace.id);
   const activity = useStudio((s) => (thread ? s.activity.get(thread.id) : undefined));
+  const thing = useStudio((s) => s.docs.get(place.split(':')[1] ?? '') ?? null);
   const providers = useStudio((s) => s.providers);
   const [choice, setChoice] = useChoice(workspace.id, place);
   const [dropped, setDropped] = useState<File[] | null>(null);
@@ -26,21 +31,24 @@ export function ContextPane({ workspace, place }: { workspace: Doc<'workspace'>;
   const scroller = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const following = useRef(true);
-  const context = contextFor(place, workspace);
+  const context = contextFor(place, workspace, thing);
 
   const all = useMemo(() => {
     if (!thread) return [];
     return requests(allMessages.filter((m) => m.data.threadId === thread.id), notes.filter((n) => n.data.threadId === thread.id && n.data.active));
   }, [allMessages, notes, thread?.id]);
 
-  // What is shown open: the latest request, anything still waiting on the person, and what is next in line.
+  // What is shown open: work under way or not yet seen, anything still waiting on the person, and what is next in line.
   const read = all.filter((r) => !r.queued);
-  const current = read.at(-1);
+  const latest = read.at(-1);
   const unanswered = (r: Request) => r.results.some((m) => m.kind === 'message' && (m as Doc<'message'>).data.parts.some((p) => p.type === 'estimate' && estimates.some((e) => e.id === p.estimateId && e.data.status === 'waiting')));
-  const held = read.slice(0, -1).filter(unanswered);
-  const earlier = read.slice(0, -1).filter((r) => !unanswered(r));
+  const current = latest && (activity || unanswered(latest) || latest.latest > (thread?.data.clearedAt ?? '')) ? latest : undefined;
+  const held = read.filter((r) => r !== current && unanswered(r));
+  const earlier = read.filter((r) => r !== current && !unanswered(r));
   const queued = all.filter((r) => r.queued);
+  const outside = place === 'backlog' ? estimates.filter((e) => !e.data.threadId && e.data.status === 'waiting' && e.workspaceId === workspace.id) : [];
   const agent = providers.find((p) => p.id === thread?.data.provider)?.label ?? 'The agent';
+  const busy = Boolean(activity);
 
   useEffect(() => {
     following.current = true;
@@ -53,10 +61,14 @@ export function ContextPane({ workspace, place }: { workspace: Doc<'workspace'>;
     if (hidden > 0) box.scrollTop += hidden;
   });
 
-  const attempt = (t: Try) => {
-    if (!t.run) return plant(t.text);
-    send(workspace.id, place, choice, { label: t.label, text: t.text }).catch(failed);
+  const act = (a: Action) => {
+    if (a.kind === 'learning') return onLearning();
+    following.current = true;
+    send(workspace.id, place, choice, { label: a.label, text: a.text }).catch(failed);
   };
+  const retry = current?.asked
+    ? () => void send(workspace.id, place, choice, { text: current.asked!.data.prompt || words(current.asked), label: current.asked!.data.prompt ? words(current.asked) : undefined }).catch(failed)
+    : undefined;
   const drop = (e: DragEvent) => {
     e.preventDefault();
     setOver(false);
@@ -76,7 +88,12 @@ export function ContextPane({ workspace, place }: { workspace: Doc<'workspace'>;
       <header className="in-sec ctx-h">
         <div className="in-k"><span>{context.eyebrow}</span></div>
         <h3>{context.title}</h3>
-        {!current && <p>{context.blurb}</p>}
+        <p>{context.blurb}</p>
+        {context.actions.length > 0 && (
+          <div className="tries">
+            {context.actions.map((a) => <button key={a.label} className="try" disabled={a.kind === 'run' && (!choice.provider || busy)} onClick={() => act(a)}>{a.label}</button>)}
+          </div>
+        )}
         {budget.monthlyLimit > 0 && (
           <div className="ctx-spend">
             <span>Set aside this month</span><em>{spent.toLocaleString()} of {budget.monthlyLimit.toLocaleString()} {budget.unit}</em>
@@ -85,13 +102,19 @@ export function ContextPane({ workspace, place }: { workspace: Doc<'workspace'>;
         )}
       </header>
       <div className="ctx-b" ref={scroller} onWheel={(e) => { if (e.deltaY < 0) following.current = false; }}>
-        {!current && queued.length === 0 && (
-          <div className="tries">{context.tries.map((t) => <button key={t.label} className="try" disabled={t.run && !choice.provider} onClick={() => attempt(t)}>{t.label}</button>)}</div>
-        )}
+        {outside.map((e) => <section className="rq" key={e.id}><div className="rq-q"><small>{e.createdBy} asks</small></div><Estimate id={e.id} /></section>)}
         {held.map((r) => <RequestView key={r.id} request={r} workspace={workspace} agent={agent} />)}
-        {current && <RequestView key={current.id} request={current} workspace={workspace} activity={activity} agent={agent} />}
+        {current && (
+          <>
+            <RequestView key={current.id} request={current} workspace={workspace} activity={activity} agent={agent} retry={retry} />
+            {!activity && !unanswered(current) && thread && (
+              <button className="btn sm seen-b" onClick={() => op('agent_clear', { threadId: thread.id }).catch(failed)}>Done</button>
+            )}
+          </>
+        )}
         <div ref={end} />
         {queued.map((r) => <RequestView key={r.id} request={r} workspace={workspace} agent={agent} />)}
+        {thing?.kind === 'concept' && <IdeaDetail idea={thing as Doc<'concept'>} />}
         {earlier.length > 0 && <Earlier key={place} list={earlier} workspace={workspace} agent={agent} />}
       </div>
       <AskBox
@@ -99,7 +122,7 @@ export function ContextPane({ workspace, place }: { workspace: Doc<'workspace'>;
         placeholder={context.placeholder}
         choice={choice}
         onChoice={setChoice}
-        working={Boolean(activity)}
+        working={busy}
         threadId={thread?.id ?? null}
         files={dropped}
         onFiles={() => setDropped(null)}
@@ -112,17 +135,17 @@ export function ContextPane({ workspace, place }: { workspace: Doc<'workspace'>;
   );
 }
 
-/** What was asked here before, folded to a line each. */
+/** What was done here before, told apart by what came of it. */
 function Earlier({ list, workspace, agent }: { list: Request[]; workspace: Doc<'workspace'>; agent: string }) {
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState('');
   return (
     <div className="earlier">
-      <button className="lk" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide earlier requests' : `Earlier here · ${list.length}`}</button>
+      <button className="lk" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide' : `Done here · ${list.length}`}</button>
       {open && [...list].reverse().map((r) => (
         <div key={r.id} className="earlier-i">
           <button onClick={() => setShown(shown === r.id ? '' : r.id)} aria-expanded={shown === r.id}>
-            <span>{words(r.asked) || 'Earlier work'}</span><small>{ago(r.at)}</small>
+            <span>{outcome(r)}</span><small>{ago(r.at)}</small>
           </button>
           {shown === r.id && <RequestView request={r} workspace={workspace} agent={agent} />}
         </div>

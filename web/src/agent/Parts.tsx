@@ -2,6 +2,7 @@
 import { useState } from 'react';
 
 import type { Data } from '@studio/shared/domain';
+import { callsAllowed } from '@studio/shared/spending';
 import { op } from '../lib/api.ts';
 import { go } from '../lib/route.ts';
 import { useDoc } from '../lib/store.ts';
@@ -12,11 +13,21 @@ export type Tool = Extract<Part, { type: 'tool' }>;
 
 const base = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
+const PAST: Record<string, string> = {
+  Add: 'Added', Ask: 'Asked', Break: 'Broke', Change: 'Changed', Check: 'Checked', Create: 'Created', Get: 'Got', Keep: 'Kept', List: 'Listed', Look: 'Looked',
+  Open: 'Opened', Read: 'Read', Remove: 'Removed', Report: 'Reported', Restore: 'Restored', Save: 'Saved', Scan: 'Scanned', Search: 'Searched', See: 'Saw', Set: 'Set',
+};
+/** "Save a note" while it runs, "Saved a note" once it has. */
+const past = (title: string) => title.replace(/^\w+/, (verb) => PAST[verb] ?? verb);
+
 export function stepText(tool: Tool): { label: string; detail: string } {
   const running = tool.state === 'running';
   const t = tool.title;
   const phrase = (doing: string, did: string, detail = '') => ({ label: running ? doing : did, detail });
-  if (tool.name.startsWith('mcp__studio__')) return { label: t || tool.name.slice(13).replace(/_/g, ' '), detail: '' };
+  if (tool.name.startsWith('mcp__studio__')) {
+    const label = t || tool.name.slice(13).replace(/_/g, ' ');
+    return { label: tool.state === 'done' ? past(label) : label, detail: '' };
+  }
   if (tool.name === 'WebSearch') return phrase('Searching the web', 'Searched the web', t);
   if (tool.name === 'WebFetch') return phrase('Reading a page', 'Read a page', t);
   if (tool.name === 'Read' || tool.name === 'Glob' || tool.name === 'Grep') return phrase('Reading files', 'Read files', base(t));
@@ -92,7 +103,7 @@ export function Estimate({ id }: { id: string }) {
         {e.retries > 0 && <li className="sub"><span>Up to {e.retries} {e.retries === 1 ? 'retry' : 'retries'}</span><em>in the total</em></li>}
       </ul>
       <div className="spend-t"><span>Most it can spend</span><b>{amount(e.ceiling)}</b></div>
-      {e.status === 'waiting' && <p className="spend-s">Counts every call at the highest price.{e.quoted === false ? ' These prices are the agent’s own worst case; the service sets the real charge.' : ''}</p>}
+      {e.status === 'waiting' && <p className="spend-s">Stops after {callsAllowed(e)} paid {callsAllowed(e) === 1 ? 'call' : 'calls'}. The total holds if none costs more than {e.quoted === false ? 'the agent’s estimate; the service sets the real charge' : 'quoted'}.</p>}
       {e.status === 'waiting' ? (
         <div className="r2">
           {e.ceiling !== null && <button type="button" className="btn sm pri" disabled={sending} onClick={() => decide(true)}>Approve up to {amount(e.ceiling)}</button>}
@@ -105,14 +116,19 @@ export function Estimate({ id }: { id: string }) {
   );
 }
 
-export function Problem({ part, agent }: { part: Extract<Part, { type: 'error' }>; agent: string }) {
+export function Problem({ part, agent, retry }: { part: Extract<Part, { type: 'error' }>; agent: string; retry?: () => void }) {
   const title = part.kind === 'sign_in' ? `${agent} needs you to sign in again` : part.kind === 'limit' ? `${agent} has hit its usage limit` : 'That didn’t finish';
   return (
     <div className="agbox problem">
       <b>{title}</b>
-      <span>{part.kind === 'limit' ? 'Switch to another agent below and carry on. It picks up where this one stopped.' : part.text.split('\n')[0]!.slice(0, 300)}</span>
+      <span>{part.kind === 'limit' ? 'Pick another agent below, then try again. It carries on from here.' : part.text.split('\n')[0]!.slice(0, 300)}</span>
       {part.text.length > 0 && <details><summary>What it said</summary><pre>{part.text}</pre></details>}
-      {part.kind === 'sign_in' && <div className="r2"><button type="button" className="btn sm" onClick={() => go('agents')}>Open Agents</button></div>}
+      {(retry || part.kind === 'sign_in') && (
+        <div className="r2">
+          {retry && <button type="button" className="btn sm pri" onClick={retry}>Try again</button>}
+          {part.kind === 'sign_in' && <button type="button" className="btn sm" onClick={() => go('agents')}>Open Agents</button>}
+        </div>
+      )}
     </div>
   );
 }

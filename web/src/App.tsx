@@ -7,6 +7,8 @@ import { useWorkspace } from './lib/workspace.ts';
 import { Agents } from './pages/Agents.tsx';
 import { Backlog } from './pages/Backlog.tsx';
 import { Brand } from './pages/Brand.tsx';
+import { Research } from './pages/Research.tsx';
+import { Source } from './pages/Source.tsx';
 import { Welcome } from './pages/Welcome.tsx';
 import { Header } from './shell/Header.tsx';
 import { Learning } from './shell/Learning.tsx';
@@ -31,8 +33,14 @@ export function App() {
   if (!ready) return <div className="app boot">{problem ? <p>{problem}</p> : <i className="bar-load" role="status" aria-label="Opening the studio" />}</div>;
   if (!current || !welcomed) return <Welcome onDone={() => setWelcomed(true)} />;
 
-  const page = route.page === 'agents' ? <Agents /> : route.page === 'brand' ? <Brand workspace={current} /> : <Backlog workspace={current} onLearning={() => setLearning(true)} />;
+  const page =
+    route.page === 'agents' ? <Agents />
+    : route.page === 'brand' ? <Brand workspace={current} />
+    : route.page === 'research' ? (route.id ? <Source workspace={current} id={route.id} /> : <Research workspace={current} />)
+    : <Backlog workspace={current} selected={route.id} onLearning={() => setLearning(true)} />;
   const place = placeOf(route);
+  // Opening an idea selects it on the backlog, so the list stays where it was.
+  const screen = route.page === 'backlog' ? 'backlog' : `${route.page}/${route.id}`;
   return (
     <div className="app">
       <div className={`shell live${route.page === 'agents' ? ' solo' : ''}`}>
@@ -40,13 +48,13 @@ export function App() {
         <main className="mainc">
           <Header workspace={current} route={route} />
           <div className="center">
-            <div className="doc on" key={`${current.id}/${route.page}/${route.id}`}>{page}</div>
+            <div className="doc on" key={`${current.id}/${screen}`}>{page}</div>
             <Toasts />
           </div>
         </main>
         {route.page !== 'agents' && (
           <aside className="right ctxpane" aria-label="About this">
-            <ContextPane key={`${current.id}/${place}`} workspace={current} place={place} />
+            <ContextPane key={`${current.id}/${place}`} workspace={current} place={place} onLearning={() => setLearning(true)} />
           </aside>
         )}
       </div>

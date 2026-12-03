@@ -26,15 +26,18 @@ function Attached({ ids }: { ids: string[] }) {
   );
 }
 
-export function RequestView({ request, workspace, activity, agent }: { request: Request; workspace: Doc<'workspace'>; activity?: Activity; agent: string }) {
+type Props = { request: Request; workspace: Doc<'workspace'>; activity?: Activity; agent: string; retry?: () => void };
+
+export function RequestView({ request, workspace, activity, agent, retry }: Props) {
   const { asked, results, queued, at } = request;
   const lastReply = [...results].reverse().find((r) => r.kind === 'message' && (r as Doc<'message'>).data.role === 'agent')?.id;
+  const decision = asked?.data.role === 'event';
   return (
     <section className={`rq${queued ? ' queued' : ''}`}>
       {asked && (
         <div className="rq-q">
           <small>{queued ? 'Next, when this finishes' : `You asked · ${ago(at)}`}</small>
-          <p>{words(asked)}</p>
+          <p className={decision ? 'event' : ''}>{words(asked)}</p>
           <Attached ids={asked.data.parts.flatMap((p) => (p.type === 'image' ? [p.media] : []))} />
         </div>
       )}
@@ -42,7 +45,7 @@ export function RequestView({ request, workspace, activity, agent }: { request: 
         if (r.kind === 'note') return <SavedNote key={r.id} note={r as Doc<'note'>} workspace={workspace} />;
         const message = r as Doc<'message'>;
         if (message.data.role === 'event') return <p key={r.id} className="event">{words(message)}</p>;
-        return <Reply key={r.id} message={message} live={Boolean(activity) && r.id === lastReply} writing={activity?.state === 'writing' && r.id === lastReply} />;
+        return <Reply key={r.id} message={message} live={Boolean(activity) && r.id === lastReply} writing={activity?.state === 'writing' && r.id === lastReply} retry={!activity && r.id === lastReply ? retry : undefined} />;
       })}
       {activity && <LiveStatus activity={activity} agent={agent} />}
     </section>

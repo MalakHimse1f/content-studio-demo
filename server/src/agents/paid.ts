@@ -27,7 +27,9 @@ export const isBatchTool = (name: string) => /(^|_)batch(_|$)/.test(words(name))
 
 /** "claude.ai Paid_Art" and "Paid Art" are the same service. */
 export const sameName = (a: string, b: string) => words(a).replace(/_/g, '') === words(b).replace(/_/g, '');
-export const coversServer = (named: string, server: string) => words(server).replace(/_/g, '').includes(words(named).replace(/_/g, ''));
+/** The service a tool server stands for, without the prefix a harness adds in front of it. */
+const service = (name: string) => words(name).replace(/^(claude_ai|plugin)_/, '').replace(/_/g, '');
+export const coversServer = (named: string, server: string) => service(named) === service(server);
 
 export const unclearAsk = (server: string, tool: string) => ({
   title: `Use “${tool.replace(/_/g, ' ')}” from ${server.replace(/^claude_ai_/, '').replace(/_/g, ' ')}?`,

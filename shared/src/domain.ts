@@ -85,7 +85,15 @@ export const capture = z.object({
   platform: platform.or(z.literal('web')),
   method: z.enum(['video-tool', 'browser', 'user-upload']),
   status: z.enum(['reading', 'read', 'partial', 'blocked']),
+  /** What is happening while it is being read. */
+  step: text(120).default(''),
   problem: text(600).default(''),
+  /** What could not be read, in plain words. Never filled in by guessing. */
+  missing: z.array(text(300)).default([]),
+  /** True when the site wanted a signed-in visitor. */
+  needsSignIn: z.boolean().default(false),
+  /** What is usual for this account, to tell a hit from an ordinary post. */
+  baseline: z.object({ medianViews: z.number().min(0), sample: z.number().int().min(1) }).nullable().default(null),
   title: text(500).default(''),
   account: text(200).default(''),
   audience: z.number().nullable().default(null),
@@ -318,6 +326,7 @@ export const estimate = z.object({
   quoted: z.boolean().default(true),
   status: z.enum(['waiting', 'approved', 'declined', 'finished']).default('waiting'),
   spent: z.number().min(0).default(0),
+  decidedAt: iso.default(''),
   /** Paid tool calls let through so far; never more than the items plus the retry allowance. */
   calls: z.number().int().min(0).default(0),
 });
@@ -351,10 +360,11 @@ export const note = z.object({
   text: text(1500),
   original: text(2000).default(''),
   source: text(300).default(''),
-  /** The conversation it came out of, so it can be shown and undone there. */
+  /** Where an agent saved it from, so the receipt can be shown and undone there. */
   threadId: id.nullable().default(null),
-  /** When it was saved or changed from that conversation. */
   threadAt: iso.default(''),
+  /** What that agent saved, and what was there before (null for a new note), so undo takes back only that. */
+  receipt: z.object({ text: text(1500), before: z.object({ text: text(1500), topic: text(20), active: z.boolean() }).nullable() }).nullable().default(null),
   active: z.boolean().default(true),
 });
 
@@ -417,6 +427,8 @@ export const thread = z.object({
   effort: text(30).default(''),
   resume: text(200).default(''),
   status: z.enum(['idle', 'working', 'waiting', 'error']).default('idle'),
+  /** When the person last marked the work here as seen, which folds it away. */
+  clearedAt: iso.default(''),
   error: text(1500).default(''),
 });
 

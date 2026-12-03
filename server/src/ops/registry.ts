@@ -6,9 +6,10 @@ import type { Actor } from '@studio/shared/protocol';
 import type { AgentManager } from '../agents/manager.ts';
 import type { Config } from '../config.ts';
 import type { Media } from '../media/media.ts';
+import type { Research } from '../research/capture.ts';
 import { Store, StoreError } from '../store/store.ts';
 
-export type Services = { config: Config; store: Store; media: Media; agents: AgentManager };
+export type Services = { config: Config; store: Store; media: Media; agents: AgentManager; research: Research };
 
 export type OpContext<S extends Services = Services> = S & {
   actor: Actor;

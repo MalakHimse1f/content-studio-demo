@@ -1,33 +1,67 @@
-// What the right pane says about the thing on screen, and what is worth asking about it.
+// What the right pane says about the thing on screen, and what can be done about it.
 import type { Doc } from '@studio/shared/domain';
+import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
+import { breakDown, findIdeas, findSources } from '../lib/tasks.ts';
 
-/** `run` asks straight away; otherwise the words go into the box to be finished. */
-export type Try = { label: string; text: string; run: boolean };
+/** `run` asks an agent straight away; `learning` opens what agents know. */
+export type Action = { label: string } & ({ kind: 'run'; text: string } | { kind: 'learning' });
 
-export type Context = { eyebrow: string; title: string; blurb: string; placeholder: string; tries: Try[] };
+export type Context = { eyebrow: string; title: string; blurb: string; placeholder: string; actions: Action[] };
 
-export function contextFor(place: string, workspace: Doc<'workspace'>): Context {
+const run = (task: { label: string; text: string }): Action => ({ kind: 'run', ...task });
+const remember: Action = { label: 'Teach it your taste', kind: 'learning' };
+
+export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Doc | null): Context {
   const name = workspace.data.name;
+  if (thing?.kind === 'concept') {
+    const idea = (thing as Doc<'concept'>).data;
+    return {
+      eyebrow: `Idea · ${PLATFORM_LABEL[idea.platform]} ${FORMAT_LABEL[idea.format].toLowerCase()}`,
+      title: idea.title,
+      blurb: 'Say what to change and the idea updates.',
+      placeholder: 'Say what to change about this idea',
+      actions: [
+        run({ label: 'Sharpen the hook', text: `Make the hook of idea ${thing.id} stronger: more specific, more surprising, still true. Revise it with concept_save and say what changed in one sentence.` }),
+        run({ label: 'Find proof it works', text: `Find and read (capture_url) up to two more real posts that show idea ${thing.id} can work, or that show it won't. Update its inspiredBy, strength and risks to match what you actually read.` }),
+      ],
+    };
+  }
+  if (thing?.kind === 'capture') {
+    const source = thing as Doc<'capture'>;
+    return {
+      eyebrow: 'Source',
+      title: source.data.title || source.data.url,
+      blurb: 'Ask anything about it, or turn it into an idea.',
+      placeholder: 'Ask about this source',
+      actions: source.data.status === 'blocked' || source.data.status === 'reading' ? [] : [
+        run(breakDown(source)),
+        run({ label: 'Make an idea from it', text: `Study source ${source.id} (capture_get and capture_frames), then pitch one idea for ${name} that borrows what makes it work without copying it. Save it with concept_save, citing this source.` }),
+      ],
+    };
+  }
+  if (place === 'research') {
+    return {
+      eyebrow: 'Research',
+      title: name,
+      blurb: 'Posts and pages worth learning from.',
+      placeholder: 'Say what to look into',
+      actions: [run(findSources(workspace))],
+    };
+  }
   if (place === 'brand') {
     return {
       eyebrow: 'Brand',
       title: name,
       blurb: 'Everything saved here is read before anything gets written.',
       placeholder: 'Say what to add or fix',
-      tries: [
-        { label: 'Pin down the voice', run: true, text: `Ask me five short questions about how ${name} should sound. When I answer, save what you learn to notes.` },
-        { label: 'Find what’s missing', run: true, text: `Look at what the studio knows about ${name} and tell me, shortly, the three most useful things still missing.` },
-      ],
+      actions: [run({ label: 'Find what’s missing', text: `Look at what the studio knows about ${name} and tell me, shortly, the three most useful things still missing.` }), remember],
     };
   }
   return {
     eyebrow: 'Backlog',
     title: name,
-    blurb: 'Ask for something, or say what to change. It happens here.',
-    placeholder: 'Ask for ideas, or say what you like',
-    tries: [
-      { label: 'See who’s doing it well', run: true, text: `Find five accounts like ${name} whose posts are working right now. Say what each does well, with links. Only report numbers you actually saw.` },
-      { label: 'Teach it your taste', run: false, text: 'Remember this for everything we make: ' },
-    ],
+    blurb: 'Ideas land on the page. Open one to change it.',
+    placeholder: 'Say what you want ideas about',
+    actions: [run(findIdeas(workspace)), remember],
   };
 }

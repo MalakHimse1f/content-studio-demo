@@ -143,6 +143,7 @@ class CodexSession implements AgentSession {
     await on('item/completed', (p) => {
       if (!mine(p)) return;
       if (p.item.type === 'agentMessage') return this.#emit?.({ type: 'text-end', block: p.item.id, text: p.item.text ?? '' });
+      this.#calls.delete(p.item.id);
       const tool = toolOf(p.item);
       if (tool) this.#emit?.({ type: 'tool', callId: p.item.id, ...tool, state: p.item.status === 'failed' || p.item.error ? 'failed' : 'done' });
     });
@@ -168,7 +169,9 @@ class CodexSession implements AgentSession {
     await request('mcpServer/elicitation/request', async (p) => {
       if (p.serverName === 'studio') return { action: 'accept', content: {} };
       if (p.mode === 'url') return { action: 'cancel' };
-      const call = [...this.#calls.values()].reverse().find((c) => c.server === p.serverName);
+      // Codex doesn't say which call it is asking about. Only a lone call in flight can be priced by name.
+      const running = [...this.#calls.values()].filter((c) => c.server === p.serverName);
+      const call = running.length === 1 ? running[0] : running.every((c) => toolCost(c.tool) === 'free') ? running[0] : undefined;
       if (call) {
         const cost = toolCost(call.tool);
         const allowed = cost === 'free' || (cost === 'paid' ? this.#spec.allowPaidTool(p.serverName, call.tool).ok : await this.#spec.ask(unclearAsk(p.serverName, call.tool)));

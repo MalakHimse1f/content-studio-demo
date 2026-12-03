@@ -1,17 +1,21 @@
 import type { Doc } from '@studio/shared/domain';
 import { go, type Route } from '../lib/route.ts';
-import { useDoc } from '../lib/store.ts';
+import { useStudio } from '../lib/store.ts';
 import { today } from '../lib/format.ts';
 
+const PAGES: Record<string, string> = { backlog: 'Backlog', research: 'Research', brand: 'Brand', agents: 'Agents', project: 'Backlog' };
+
 export function Header({ workspace, route }: { workspace: Doc<'workspace'>; route: Route }) {
-  const project = useDoc('project', route.page === 'project' ? route.id : null);
-  const title = route.page === 'brand' ? ['Brand', workspace.data.name] : route.page === 'agents' ? ['Agents', 'who does the work'] : project ? [project.data.title, ''] : ['Backlog', today()];
+  const thing = useStudio((s) => s.docs.get(route.id));
+  const inside = thing && 'title' in thing.data ? (thing.data.title as string) || 'Source' : null;
+  const parent = route.page === 'project' ? 'backlog' : route.page;
+  const note = route.page === 'brand' ? workspace.data.name : route.page === 'agents' ? 'who does the work' : route.page === 'backlog' ? today() : '';
   return (
     <header className="chead">
       <div className="crumb2">
-        {project && <><button onClick={() => go('backlog')}>Backlog</button><i /></>}
-        <b>{title[0]}</b>
-        {title[1] && <span className="tag">{title[1]}</span>}
+        {inside && <><button onClick={() => go(parent)}>{PAGES[route.page]}</button><i /></>}
+        <b>{inside ?? PAGES[route.page] ?? 'Backlog'}</b>
+        {!inside && note && <span className="tag">{note}</span>}
       </div>
     </header>
   );

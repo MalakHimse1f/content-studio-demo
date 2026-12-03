@@ -5,14 +5,13 @@ import type { MediaInfo } from '@studio/shared/domain';
 import { op, upload } from '../lib/api.ts';
 import type { Choice } from '../lib/agents.ts';
 import { go } from '../lib/route.ts';
-import { taken, useSeed } from '../lib/seed.ts';
 import { getState, useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 import { AgentPicker } from './AgentPicker.tsx';
 
-/** Half-written words stay with the thing they were written about. */
-const drafts = new Map<string, string>();
+/** Half-written words, and files picked for them, stay with the thing they were written about. */
+const drafts = new Map<string, { text: string; attached: MediaInfo[] }>();
 
 type Props = {
   draftKey: string;
@@ -30,30 +29,15 @@ const joined = (...texts: string[]) => texts.map((t) => t.trimEnd()).filter(Bool
 const merged = (a: MediaInfo[], b: MediaInfo[]) => [...a, ...b.filter((m) => !a.some((x) => x.id === m.id))];
 
 export function AskBox({ draftKey, placeholder, choice, onChoice, working, threadId, files, onFiles, onSend }: Props) {
-  const seed = useSeed();
-  const [text, setText] = useState(() => drafts.get(draftKey) ?? '');
-  const [attached, setAttached] = useState<MediaInfo[]>([]);
+  const [text, setText] = useState(() => drafts.get(draftKey)?.text ?? '');
+  const [attached, setAttached] = useState<MediaInfo[]>(() => drafts.get(draftKey)?.attached ?? []);
   const [busy, setBusy] = useState(0);
   const [sending, setSending] = useState(false);
   const checking = useStudio((s) => s.providers.some((p) => p.state === 'checking'));
   const field = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
 
-  // The box is reused as the person moves around, so the words are swapped with the place.
-  const [key, setKey] = useState(draftKey);
-  if (key !== draftKey) {
-    setKey(draftKey);
-    setText(drafts.get(draftKey) ?? '');
-    setAttached([]);
-  }
-  useEffect(() => void drafts.set(key, text), [key, text]);
-  useEffect(() => {
-    if (!seed) return;
-    // Offered words join what is already written; they never replace it.
-    setText((now) => (now.includes(seed.text) ? now : now.trim() ? joined(now, seed.text) : seed.text));
-    field.current?.focus();
-    taken();
-  }, [seed]);
+  useEffect(() => void drafts.set(draftKey, { text, attached }), [draftKey, text, attached]);
   useEffect(() => {
     const el = field.current!;
     el.style.height = 'auto';
@@ -110,7 +94,7 @@ export function AskBox({ draftKey, placeholder, choice, onChoice, working, threa
             {busy > 0 && <span className="file loading" aria-label="Adding a file" />}
           </div>
         )}
-        <textarea ref={field} rows={2} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} onPaste={paste} placeholder={working ? 'Add something. It’s done next.' : placeholder} aria-label={placeholder} />
+        <textarea ref={field} rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} onPaste={paste} placeholder={working ? 'Add something. It’s done next.' : placeholder} aria-label={placeholder} />
         <div className="box-f">
           <button type="button" className="tool-btn" onClick={() => picker.current?.click()} aria-label="Attach a picture or file" title="Attach a picture or file"><Icon svg={IC.clip} /></button>
           <input ref={picker} type="file" multiple hidden onChange={(e) => { add(e.target.files ?? []); e.target.value = ''; }} />

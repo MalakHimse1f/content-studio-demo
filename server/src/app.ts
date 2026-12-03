@@ -11,27 +11,32 @@ import { Hub } from './http/hub.ts';
 import { createHttpServer } from './http/server.ts';
 import { Tokens } from './mcp/tokens.ts';
 import { Media } from './media/media.ts';
+import type { Browsing } from './research/browser.ts';
+import { Research } from './research/capture.ts';
 import { agentOps } from './ops/agents.ts';
 import { coreOps } from './ops/core.ts';
+import { ideaOps } from './ops/ideas.ts';
+import { researchOps } from './ops/research.ts';
 import { Registry, type Services } from './ops/registry.ts';
 import { Store } from './store/store.ts';
 
 export type Studio = Awaited<ReturnType<typeof createStudio>>;
 
-export async function createStudio(overrides: { home?: string; port?: number; drivers?: AgentDriver[] } = {}) {
+export async function createStudio(overrides: { home?: string; port?: number; drivers?: AgentDriver[]; browsing?: Browsing } = {}) {
   const config: Config = loadConfig(overrides);
   const store = new Store(config.database);
   const media = new Media(store, config.mediaDir);
   const hub = new Hub();
   const tokens = new Tokens(config.agentToken);
-  const registry = new Registry().add(...coreOps, ...agentOps);
+  const registry = new Registry().add(...coreOps, ...agentOps, ...researchOps, ...ideaOps);
   let port = () => config.port;
   const agents = new AgentManager({
     config, store, media, hub, tokens, registry,
     drivers: overrides.drivers ?? [claudeDriver, codexDriver, antigravityDriver],
     url: () => `http://127.0.0.1:${port()}`,
   });
-  const services: Services = { config, store, media, agents };
+  const research = new Research({ config, store, media, browsing: overrides.browsing });
+  const services: Services = { config, store, media, agents, research };
 
   store.onCommit(({ seq, actor, changes, summary }) => hub.publish({ type: 'changes', seq, actor, changes, summary }));
   media.onAdd((info) => hub.publish({ type: 'media', media: info }));
@@ -43,7 +48,7 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
   port = web.port;
 
   return {
-    config, store, media, hub, tokens, registry, services, agents, routes,
+    config, store, media, hub, tokens, registry, services, agents, research, routes,
     async listen(): Promise<number> {
       const listening = await web.listen();
       void agents.probe();
@@ -52,6 +57,7 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
     port: web.port,
     async close() {
       await agents.close();
+      await research.close();
       await web.close();
       store.close();
     },

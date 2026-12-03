@@ -43,3 +43,27 @@ Superseded by BRIEF B1 rather than fixed in place: finding the waiting thread, t
 half-written text moving between threads.
 
 Left for the slices that own them: the Brand page's full layout (brand and library slice).
+
+## Slice 2b review (no conversations)
+
+Sonnet "not ready", Sol "revise", Gemini "solid, but the pane is still chat in disguise"
+(`results/slice-2b-*.md`). Acted on with slice 3:
+
+- The pane describes the thing on screen. Its actions stay put; finished work folds away with Done and is listed by what came of it.
+- Ideas land on the Backlog as cards with Keep and "Not for us" (with a reason); an open idea is inspected in the pane.
+- Brand has a three-question voice form that saves notes directly, and shows every note grouped by topic.
+- "Teach it your taste" opens what agents know.
+- Paid tools: connector names must match exactly; Codex prices only a call it can identify; approvals lapse with the month and are re-checked against the limit; outside agents' estimates show on the Backlog and they are told how to hear the answer.
+- Note Undo restores what the receipt replaced and leaves later edits alone; changing who a note applies to keeps the note.
+- Retry on failed work; honest step wording; attachments stay with the thing; lighter popover borders.
+
+Deferred to the media slice: checking each paid call's real price. Until then the estimate says
+the total holds only if no call costs more than quoted, and stops at the approved number of calls.
+
+## Slice 3: research and ideas
+
+- Sources are read by tools (D6). Numbers, transcript, frames and comments are never typed by an agent; what could not be read is listed.
+- "Duplicate" is enforced in the app (word overlap on title and on the whole pitch); a near repeat needs a stated difference.
+- "Strong" needs two read sources. No numeric score until there is something honest to base it on.
+- Web content reaches agents labelled as information, never instructions; private network addresses are refused.
+

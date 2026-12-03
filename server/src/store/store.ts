@@ -19,7 +19,7 @@ export type Committed = { seq: number; actor: Actor; changes: Change[]; summary:
 export type Writer = {
   create<K extends Kind>(kind: K, data: unknown, options: { workspaceId: string | null; id?: string }): Doc<K>;
   /** Shallow-merges `patch` into the record. `rev` refuses the write if someone changed it since it was read. */
-  update<K extends Kind>(kind: K, id: string, patch: Partial<Data<K>> | ((data: Data<K>) => Data<K>), options?: { rev?: number }): Doc<K>;
+  update<K extends Kind>(kind: K, id: string, patch: Partial<Data<K>> | ((data: Data<K>) => Data<K>), options?: { rev?: number; workspaceId?: string | null }): Doc<K>;
   remove(id: string): void;
   get<K extends Kind>(kind: K, id: string): Doc<K>;
   list<K extends Kind>(kind: K, workspaceId?: string | null): Doc<K>[];
@@ -151,7 +151,7 @@ export class Store {
     const at = now();
     const save = this.db.prepare(`INSERT INTO docs(id, kind, workspace_id, rev, data, created_at, updated_at, created_by, updated_by, deleted)
       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(id) DO UPDATE SET rev = excluded.rev, data = excluded.data, updated_at = excluded.updated_at, updated_by = excluded.updated_by, deleted = excluded.deleted`);
+      ON CONFLICT(id) DO UPDATE SET workspace_id = excluded.workspace_id, rev = excluded.rev, data = excluded.data, updated_at = excluded.updated_at, updated_by = excluded.updated_by, deleted = excluded.deleted`);
     const remember = this.db.prepare('INSERT OR REPLACE INTO history(id, rev, data, at, by, deleted) VALUES(?, ?, ?, ?, ?, ?)');
     const put = (doc: Doc, deleted = false) => {
       const json = JSON.stringify(doc.data);
@@ -176,7 +176,8 @@ export class Store {
           throw new StoreError('conflict', `${kind} ${id} was changed by ${current.updatedBy} since you read it (now rev ${current.rev}). Read it again before writing.`);
         }
         const next = typeof patch === 'function' ? patch(structuredClone(current.data)) : { ...current.data, ...patch };
-        const doc = { ...current, rev: current.rev + 1, updatedAt: at, updatedBy: by, data: validate(kind, next) };
+        const workspaceId = options?.workspaceId === undefined ? current.workspaceId : options.workspaceId;
+        const doc = { ...current, workspaceId, rev: current.rev + 1, updatedAt: at, updatedBy: by, data: validate(kind, next) };
         put(doc as Doc);
         changes.push({ type: 'put', doc: doc as Doc });
         return doc;

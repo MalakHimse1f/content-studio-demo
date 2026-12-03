@@ -24,6 +24,11 @@ export const agentOps: Op[] = [
     run: (ctx, input) => ctx.agents.stop(input.threadId),
   }),
   defineOp({
+    name: 'agent_clear', title: 'Fold finished work away', personOnly: true, description: 'The person has seen the work about a thing; it folds into the history there.',
+    input: z.object({ threadId: id }),
+    run: (ctx, input) => ctx.store.write(ctx.actor, 'Marked as seen', (w) => (w.update('thread', input.threadId, { clearedAt: new Date().toISOString() }), { cleared: true })),
+  }),
+  defineOp({
     name: 'agent_answer', title: 'Answer a permission question', personOnly: true, description: 'Allows or refuses what an agent asked to do.',
     input: z.object({ askId: z.string().max(120), allow: z.boolean() }),
     run: (ctx, input) => (ctx.agents.answer(input.askId, input.allow), { answered: true }),
@@ -72,7 +77,10 @@ export const agentOps: Op[] = [
       const doc = ctx.store.write(ctx.actor, `Asked to spend on ${input.title}`, (w) =>
         w.create('estimate', { ...input, unit, projectId: input.projectId ?? null, threadId: ctx.threadId, ceiling, status: 'waiting', spent: 0, calls: 0 }, { workspaceId }));
       if (ctx.threadId) ctx.agents.attach(ctx.threadId, `estimate:${doc.id}`, { type: 'estimate', estimateId: doc.id });
-      return { estimateId: doc.id, expected: total, mostItCanSpend: ceiling, unit, status: 'waiting', next: 'The user can see it now. End your turn; you will get a message when they answer. Do not call the paid tool before then.' };
+      const next = ctx.threadId
+        ? 'The user can see it now. End your turn; you will get a message when they answer. Do not call the paid tool before then.'
+        : `The user can see it in the studio. Do not call the paid tool until read {"id": "${doc.id}"} shows status "approved".`;
+      return { estimateId: doc.id, expected: total, mostItCanSpend: ceiling, unit, status: 'waiting', next };
     },
   }),
   defineOp({
@@ -92,7 +100,7 @@ export const agentOps: Op[] = [
           if (used + ceiling > budget.monthlyLimit) throw new StoreError('invalid', `This would pass this month's limit of ${budget.monthlyLimit} ${budget.unit} (${used} already committed). Raise the limit on Brand or ask for a smaller plan.`);
         }
       }
-      const doc = ctx.store.write(ctx.actor, input.approve ? 'Approved spending' : 'Declined spending', (w) => w.update('estimate', current.id, { status: input.approve ? 'approved' : 'declined' }));
+      const doc = ctx.store.write(ctx.actor, input.approve ? 'Approved spending' : 'Declined spending', (w) => w.update('estimate', current.id, { status: input.approve ? 'approved' : 'declined', decidedAt: new Date().toISOString() }));
       const threadId = current.data.threadId;
       if (threadId && ctx.store.find('thread', threadId)) {
         const thread = ctx.store.get('thread', threadId);

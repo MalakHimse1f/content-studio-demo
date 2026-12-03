@@ -85,19 +85,18 @@ export const coreOps: Op[] = [
     input: z.object({ ...maybeWorkspace, id: id.optional(), scope: note.shape.scope.optional(), topic: bare(note.shape.topic).optional(), text: z.string().min(3).max(1500).optional(), original: z.string().max(2000).optional(), source: z.string().max(300).optional(), active: z.boolean().optional() }),
     run: (ctx, input) => ctx.store.write(ctx.actor, input.id ? 'Updated a note' : 'Saved a note', (w) => {
       const { id: noteId, workspaceId, ...given } = input;
-      // The conversation an agent saved it from shows the receipt, new or changed.
-      const data = { ...given, ...(ctx.threadId ? { threadId: ctx.threadId, threadAt: now() } : {}) };
+      // Where an agent saved it from shows a receipt, new or changed.
+      const from = ctx.threadId ? { threadId: ctx.threadId, threadAt: now() } : {};
       if (noteId) {
         const current = w.get('note', noteId);
-        const scope = data.scope ?? current.data.scope;
-        if (scope !== current.data.scope) {
-          w.remove(noteId);
-          return brief(w.create('note', { ...current.data, ...data }, { workspaceId: scope === 'everyone' ? null : workspaceOf(ctx, workspaceId) }));
-        }
-        return brief(w.update('note', noteId, data as never));
+        const { text, topic, active } = current.data;
+        const receipt = ctx.threadId ? { receipt: { text: given.text ?? text, before: { text, topic, active } } } : {};
+        const moved = given.scope && given.scope !== current.data.scope ? { workspaceId: given.scope === 'everyone' ? null : workspaceOf(ctx, workspaceId) } : {};
+        return brief(w.update('note', noteId, { ...given, ...from, ...receipt } as never, moved));
       }
-      const scope = data.scope ?? (workspaceId ?? ctx.workspaceId ? 'workspace' : 'everyone');
-      return brief(w.create('note', { ...data, scope }, { workspaceId: scope === 'everyone' ? null : workspaceOf(ctx, workspaceId) }));
+      const scope = given.scope ?? (workspaceId ?? ctx.workspaceId ? 'workspace' : 'everyone');
+      const receipt = ctx.threadId ? { receipt: { text: given.text ?? '', before: null } } : {};
+      return brief(w.create('note', { ...given, ...from, ...receipt, scope }, { workspaceId: scope === 'everyone' ? null : workspaceOf(ctx, workspaceId) }));
     }),
   }),
   defineOp({
@@ -161,7 +160,10 @@ export const coreOps: Op[] = [
       if (!current) throw new StoreError('invalid', 'That record was deleted. Restore is for records that still exist.');
       const byAgent = ctx.actor.type !== 'user';
       if (byAgent && (current.kind === 'estimate' || current.kind === 'record')) throw new StoreError('invalid', 'Approvals and client records can only be changed by the user.');
-      return brief(w.update(current.kind, input.id, (now) => (byAgent && current.kind === 'workspace' ? { ...(past.data as object), budget: (now as { budget: unknown }).budget } : past.data) as never));
+      // A note's scope decides which workspace holds it, so the two are restored together.
+      const scope = current.kind === 'note' ? (past.data as { scope: string }).scope : null;
+      const home = scope === 'everyone' ? { workspaceId: null } : scope === 'workspace' && !current.workspaceId ? { workspaceId: workspaceOf(ctx) } : {};
+      return brief(w.update(current.kind, input.id, (now) => (byAgent && current.kind === 'workspace' ? { ...(past.data as object), budget: (now as { budget: unknown }).budget } : past.data) as never, home));
     }),
   }),
 

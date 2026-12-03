@@ -184,7 +184,7 @@ class AcpSession implements AgentSession {
         this.resumed = true;
       }
     }
-    opened ??= await run(withDeadline(client.agent.createSession(request as never), 'a new conversation'));
+    opened ??= await run(withDeadline(client.agent.createSession(request as never), 'the request to start'));
     this.#session = opened.sessionId;
     this.#options = opened.configOptions ?? [];
     // A saved auto-approve mode would let it act without asking.
@@ -258,7 +258,7 @@ export const antigravityDriver: AgentDriver = {
     let agy: Running | null = null;
     try {
       agy = await start(dir);
-      const session = await agy.run(withDeadline(agy.client.agent.createSession({ cwd: dir, mcpServers: [] } as never), 'a new conversation')) as unknown as { configOptions?: Option[] };
+      const session = await agy.run(withDeadline(agy.client.agent.createSession({ cwd: dir, mcpServers: [] } as never), 'the request to start')) as unknown as { configOptions?: Option[] };
       const options = session.configOptions ?? [];
       const effort = optionNamed(options, 'thought_level');
       const model = optionNamed(options, 'model');

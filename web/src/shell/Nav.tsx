@@ -57,19 +57,23 @@ function Switcher({ workspace }: { workspace: Doc<'workspace'> }) {
 export function Nav({ workspace, route, onLearning }: { workspace: Doc<'workspace'>; route: Route; onLearning: () => void }) {
   const projects = useDocs('project', workspace.id);
   const concepts = useDocs('concept', workspace.id);
+  const captures = useDocs('capture', workspace.id);
   const notes = useDocs('note', workspace.id);
   const providers = useStudio((s) => s.providers);
   const busy = useBusyPlaces(workspace.id);
   const waiting = useWaiting();
   const inStudio = projects.filter((p) => ['board', 'draft', 'media'].includes(p.data.stage)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 6);
   const undecided = concepts.filter((c) => c.data.status === 'new').length;
+  const reading = captures.some((c) => c.data.status === 'reading');
+  const working = (page: string) => [...busy].some((place) => place === page || place.startsWith(`${page}:`));
   const trouble = providers.length > 0 && !providers.some((p) => p.state === 'ready' || p.state === 'checking');
   return (
     <nav className="nav" aria-label="Navigation">
       <Switcher workspace={workspace} />
       <div className="nav-b">
-        <Item icon={IC.bl} label="Backlog" on={route.page === 'backlog'} count={undecided} busy={busy.has('backlog')} onClick={() => go('backlog')} />
-        <Item icon={IC.brand} label="Brand" on={route.page === 'brand'} busy={busy.has('brand')} onClick={() => go('brand')} />
+        <Item icon={IC.bl} label="Backlog" on={route.page === 'backlog'} count={undecided} busy={working('backlog')} onClick={() => go('backlog')} />
+        <Item icon={IC.research} label="Research" on={route.page === 'research'} count={captures.length} quiet busy={reading || working('research')} onClick={() => go('research')} />
+        <Item icon={IC.brand} label="Brand" on={route.page === 'brand'} busy={working('brand')} onClick={() => go('brand')} />
         <div className="nav-sep" />
         <div className="nav-g"><span>In studio</span><span>{inStudio.length || ''}</span></div>
         {inStudio.length ? inStudio.map((p) => (
@@ -79,7 +83,7 @@ export function Nav({ workspace, route, onLearning }: { workspace: Doc<'workspac
         )) : <p className="nav-e">Pieces you are building show here.</p>}
       </div>
       <div className="nav-f">
-        {waiting.length > 0 && <Item icon={IC.chat} label="Waiting for you" count={waiting.length} onClick={() => { const w = waiting[0]!; if (w.workspaceId) chooseWorkspace(w.workspaceId); goToPlace(w.place); }} />}
+        {waiting.length > 0 && <Item icon={IC.wait} label="Waiting for you" count={waiting.length} onClick={() => { const w = waiting[0]!; if (w.workspaceId) chooseWorkspace(w.workspaceId); goToPlace(w.place); }} />}
         <Item icon={IC.learn} label="What agents know" count={notes.filter((n) => n.data.active).length} quiet onClick={onLearning} />
         <Item icon={IC.agents} label="Agents" on={route.page === 'agents'} count={trouble ? 1 : 0} onClick={() => go('agents')} />
       </div>

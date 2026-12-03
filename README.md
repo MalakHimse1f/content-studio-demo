@@ -18,6 +18,17 @@ Open http://127.0.0.1:4317.
 
 Data lives in `~/.content-studio` (set `STUDIO_HOME` to move it, `STUDIO_PORT` to change the port).
 
+## Research
+
+Agents read real posts, videos and pages for you, and you can paste a link yourself on the
+Research page. That uses free programs already on your computer:
+
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp) for video sites, and [ffmpeg](https://ffmpeg.org) for frames and cuts
+- Chrome or Edge, run with a separate profile that belongs to the studio; your own browser and its cookies are never touched
+- Python, only for speech-to-text on videos without captions (set up from the Research page, into the studio folder)
+
+What a site won't show is listed as missing. Some sites need you to sign in once in the studio's own window.
+
 ## Agents outside the app
 
 The Agents page shows the one command that connects an agent running in your own terminal.
