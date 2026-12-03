@@ -2,18 +2,22 @@
 import { useState, type FormEvent } from 'react';
 
 import type { Data, Doc } from '@studio/shared/domain';
-import { BUILTIN, type Playbook as Book } from '@studio/shared/playbooks';
+import { BUILTIN, versionOf, type Playbook as Book } from '@studio/shared/playbooks';
 import { Markdown } from '../agent/Markdown.tsx';
 import { op } from '../lib/api.ts';
 import { ago } from '../lib/format.ts';
+import { useDocs } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { Changes } from '../ui/Changes.tsx';
 
-type Version = { rev: number; at: string; by: string; data: Data<'playbook'> };
+type Version = { rev: number; at: string; by: string; data: Data<'playbook'>; doc?: string };
 
 export function Playbook({ workspace, book }: { workspace: Doc<'workspace'>; book: Book }) {
+  const docs = useDocs('playbook', workspace.id);
+  // Everything this client or everyone ever had for this playbook, dropped or not.
+  const kept = docs.filter((d) => d.data.key === book.key && (d.data.scope === 'everyone' || d.workspaceId === workspace.id));
   const { doc } = book;
-  const [writing, setWriting] = useState<{ body: string; why: string; everyone: boolean; rev: number } | null>(null);
+  const [writing, setWriting] = useState<{ body: string; why: string; everyone: boolean; from: Book['from']; version: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [versions, setVersions] = useState<Version[] | null>(null);
   const save = (input: object) => {
@@ -26,15 +30,19 @@ export function Playbook({ workspace, book }: { workspace: Doc<'workspace'>; boo
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const scope = writing!.everyone ? 'everyone' : 'workspace';
-    // The version check only means something when saving over the version that was opened.
-    void save({ scope, body: writing!.body, changeNote: writing!.why.trim() || 'Edited by hand', ...(scope === (doc?.data.scope ?? 'workspace') ? { rev: writing!.rev } : {}) });
+    // Saving a client's own version over everyone's is a choice, not a conflict, so only that skips the check.
+    void save({ scope, body: writing!.body, changeNote: writing!.why.trim() || 'Edited by hand', ...(scope === 'workspace' || writing!.from !== 'workspace' ? { version: writing!.version } : {}) });
   };
-  const start = () => setWriting({ body: book.body, why: '', everyone: doc?.data.scope === 'everyone', rev: doc?.rev ?? 0 });
+  const start = () => setWriting({ body: book.body, why: '', everyone: false, from: book.from, version: versionOf(book) });
+  const ask = () => document.querySelector<HTMLTextAreaElement>('.right textarea')?.focus();
   const reset = () => op('playbook_reset', { id: doc!.id }, workspace.id).then(() => setVersions(null)).catch(failed);
   // After a first change, undoing it and dropping the changes are the same thing.
   const first = doc?.rev === 1;
   const shipped = BUILTIN.some((b) => b.key === book.key);
-  const earlier = () => op<Version[]>('history', { id: doc!.id }).then((all) => setVersions(all.filter((v) => v.rev < doc!.rev))).catch(failed);
+  const earlier = () => Promise.all(kept.map((d) => op<Version[]>('history', { id: d.id }).then((all) => all.map((v) => ({ ...v, doc: d.id })))))
+    .then((all) => setVersions(all.flat().filter((v) => !v.data.off && !(v.doc === doc?.id && v.rev === doc.rev)).sort((a, b) => b.at.localeCompare(a.at))))
+    .catch(failed);
+  const hasEarlier = kept.some((d) => d.rev > 1);
   const who = book.from === 'studio' ? 'As the studio ships it' : `Changed for ${book.from === 'everyone' ? 'everyone' : workspace.data.name} by ${doc!.updatedBy} · ${ago(doc!.updatedAt)}`;
 
   if (writing) {
@@ -57,30 +65,34 @@ export function Playbook({ workspace, book }: { workspace: Doc<'workspace'>; boo
     <div className="doc-in playbook">
       <div className="pg-h">
         <div><h1>{book.title}</h1><p className="doc-l">{book.purpose}</p></div>
-        <button type="button" className="btn sm" onClick={start}>Edit by hand</button>
+        <div className="acts">
+          <button type="button" className="btn sm pri" onClick={ask}>Ask for a change</button>
+          <button type="button" className="btn sm" onClick={start}>Edit by hand</button>
+        </div>
       </div>
       <p className="limit">{who}</p>
       {doc && doc.data.changeNote && (
         <section className="changed">
           <b>Last change</b>
           <p>{doc.data.changeNote}</p>
-          <Changes before={doc.data.before} after={doc.data.body} />
+          <Changes key={doc.rev} before={doc.data.before} after={doc.data.body} first={12} />
           <div className="form-f">
-            {!first && doc.data.before && <button type="button" className="lk" disabled={saving} onClick={() => void save({ scope: doc.data.scope, body: doc.data.before, changeNote: `Undid: ${doc.data.changeNote}`.slice(0, 600) })}>Undo this change</button>}
+            {!first && doc.data.before && <button type="button" className="lk" disabled={saving} onClick={() => void save({ scope: doc.data.scope, version: versionOf(book), body: doc.data.before, changeNote: `Undid: ${doc.data.changeNote}`.slice(0, 600) })}>Undo this change</button>}
+            {doc.data.scope === 'workspace' && <button type="button" className="lk" disabled={saving} onClick={() => void save({ scope: 'everyone', body: doc.data.body, title: doc.data.title, purpose: doc.data.purpose, changeNote: `From ${workspace.data.name}: ${doc.data.changeNote}`.slice(0, 600) })}>Use for every client</button>}
             <button type="button" className="lk" onClick={() => void reset()}>{first ? (shipped ? 'Undo this change' : 'Delete this playbook') : !shipped ? 'Delete this playbook' : doc.data.scope === 'everyone' ? 'Drop all changes' : 'Drop the changes made here'}</button>
           </div>
         </section>
       )}
       <Markdown text={book.body} />
-      {doc && doc.rev > 1 && (
+      {hasEarlier && (
         <section className="sec">
           {versions === null ? <button type="button" className="lk" onClick={() => void earlier()}>Earlier versions</button> : (
             <>
               <h2>Earlier versions</h2>
               {versions.map((v) => (
-                <div className="version" key={v.rev}>
-                  <span><b>{v.data.changeNote || 'Change'}</b><small>{v.by} · {ago(v.at)}</small></span>
-                  <button type="button" className="lk" disabled={saving || v.data.body === book.body} onClick={() => void save({ scope: doc.data.scope, body: v.data.body, changeNote: `Went back to: ${v.data.changeNote}`.slice(0, 600) })}>Go back to this</button>
+                <div className="version" key={`${v.doc}:${v.rev}`}>
+                  <span><b>{v.data.changeNote || 'Change'}</b><small>{v.by} · {ago(v.at)}{v.data.scope === 'everyone' ? ' · every client' : ''}</small></span>
+                  <button type="button" className="lk" disabled={saving || v.data.body === book.body} onClick={() => void save({ scope: v.data.scope, ...(v.data.scope === 'workspace' || book.from !== 'workspace' ? { version: versionOf(book) } : {}), title: v.data.title, purpose: v.data.purpose, body: v.data.body, changeNote: `Went back to: ${v.data.changeNote}`.slice(0, 600) })}>Go back to this</button>
                 </div>
               ))}
             </>

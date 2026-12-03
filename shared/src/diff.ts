@@ -1,9 +1,25 @@
 // What changed between two versions of a piece of writing, line by line.
 export type Line = { type: 'same' | 'add' | 'del' | 'gap'; text: string };
 
+/** Past this many cells, comparing line by line costs more than it tells. */
+const MOST = 1_500_000;
+
 export function lineDiff(before: string, after: string): Line[] {
-  const a = before.split('\n');
-  const b = after.split('\n');
+  const x = before.split('\n');
+  const y = after.split('\n');
+  let head = 0;
+  while (head < x.length && head < y.length && x[head] === y[head]) head++;
+  let tail = 0;
+  while (tail < x.length - head && tail < y.length - head && x[x.length - 1 - tail] === y[y.length - 1 - tail]) tail++;
+  const same = (text: string): Line => ({ type: 'same', text });
+  return [...x.slice(0, head).map(same), ...middle(x.slice(head, x.length - tail), y.slice(head, y.length - tail)), ...x.slice(x.length - tail).map(same)];
+}
+
+function middle(a: string[], b: string[]): Line[] {
+  if (a.length * b.length > MOST) {
+    const [old, next] = [new Set(a), new Set(b)];
+    return [...a.filter((l) => !next.has(l)).map((text): Line => ({ type: 'del', text })), ...b.map((text): Line => ({ type: old.has(text) ? 'same' : 'add', text }))];
+  }
   // The longest run of lines both keep, counted from the end.
   const keep = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
   for (let i = a.length - 1; i >= 0; i--) {

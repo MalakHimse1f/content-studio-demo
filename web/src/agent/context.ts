@@ -28,7 +28,7 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
     return {
       eyebrow: 'Playbook',
       title: book.title,
-      blurb: 'Say what should be different, or attach an example of what you want. The page shows what changed.',
+      blurb: `Say what should be different, or attach an example. It changes ${name} only, unless you say every client.`,
       placeholder: 'e.g. make our videos get this kind of light',
       actions: [run(tryPlaybook(workspace, book))],
     };
@@ -41,7 +41,7 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
     return {
       eyebrow: LIBRARY_LABEL[item.data.kind],
       title: item.data.name,
-      blurb: !described ? 'Drop in photos, or say what it looks like.' : missing.length ? `Still missing: ${missing.join(', ').toLowerCase()}.${canDraw ? '' : ' This agent can’t make pictures, so it writes prompts. Codex and Antigravity can.'}` : 'Say what to change about it.',
+      blurb: !described ? 'Drop in photos, or say what it looks like.' : missing.length ? `Still missing: ${missing.join(', ').toLowerCase()}.${canDraw ? '' : ' This agent has no image tool of its own: it uses a connected one once you OK the cost, or writes the prompts.'}` : 'Say what to change about it.',
       placeholder: 'Say what to change or what it looks like',
       actions: [
         ...(missing.length && described ? [run(makeViews(item, canDraw))] : []),
@@ -57,7 +57,7 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
       title: name,
       blurb: 'Sheets keep things the same from picture to picture. Playbooks say how they get made.',
       placeholder: 'Say what to add, or how to make something',
-      actions: [...(site ? [run(site)] : []), remember],
+      actions: site ? [run(site)] : [],
     };
   }
   if (thing?.kind === 'concept') {

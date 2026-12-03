@@ -382,6 +382,8 @@ export const libraryItem = z.object({
   promptText: text(1500).default(''),
   /** Filled in by an agent that had read the web, and not yet looked over by the person. */
   check: z.boolean().default(false),
+  /** The person has looked at it as it stands and said it can be made from. Any agent change ends that. */
+  approved: z.boolean().default(false),
   threadId: id.nullable().default(null),
   threadAt: iso.default(''),
 });
@@ -433,6 +435,8 @@ export const playbook = z.object({
   changeNote: text(600).default(''),
   /** What it replaced, so the change can be shown. */
   before: text(30000).default(''),
+  /** Dropped: no longer in force, but its versions stay and can be gone back to. */
+  off: z.boolean().default(false),
   threadId: id.nullable().default(null),
   threadAt: iso.default(''),
 });

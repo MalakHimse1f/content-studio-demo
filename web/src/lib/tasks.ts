@@ -38,7 +38,7 @@ export const makeViews = (item: Doc<'libraryItem'>, canDraw: boolean) => {
   const open = `Open sheet ${item.id} with library_get, look at its pictures with media_view, and read the playbooks "sheets" and "images".`;
   return canDraw
     ? { label: item.data.media.length ? 'Make the missing views' : 'Make the first views', text: `${open} Make these missing views: ${missing}. Use your own image tool with the existing pictures as references; if it would cost money, propose an estimate first. Bring each result in with media_import, compare it with the others, and add it with library_picture under its view name only if it is clearly the same ${sheetOf(item.data.kind).one}. Say shortly which you added and which you couldn't make.` }
-    : { label: item.data.media.length ? 'Write prompts for the missing views' : 'Write prompts for each view', text: `${open} For each missing view (${missing}) write the exact image prompt I can run elsewhere, following those playbooks and repeating the sheet's promptText. Put the prompts in your reply, each under its view name, ready to paste. Here long text belongs in the reply.` };
+    : { label: item.data.media.length ? 'Make the missing views' : 'Make the first views', text: `${open} Missing views: ${missing}. If an image tool is connected here, propose an estimate and, once I approve it, make them, bring each in with media_import and add the ones that clearly match with library_picture. If none is connected, write the exact image prompt for each, following those playbooks and repeating the sheet's promptText, in your reply under its view name, ready to paste.` };
 };
 
 export const describeSheet = (item: Doc<'libraryItem'>) => ({
@@ -61,6 +61,6 @@ export function sheetsFromSite(workspace: Doc<'workspace'>) {
 }
 
 export const tryPlaybook = (workspace: Doc<'workspace'>, book: Playbook) => ({
-  label: 'Try it on a sample',
+  label: 'Preview a sample prompt',
   text: `Read the playbook "${book.key}" (playbook_get) and look in the Library. Write the exact prompt, or the exact words for a writing playbook, that you would use for one sample piece for ${workspace.data.name}. Put it in your reply, then name in one line the two rules that shaped it most. Generate nothing and save nothing.`,
 });

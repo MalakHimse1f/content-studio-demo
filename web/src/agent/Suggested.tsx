@@ -16,6 +16,10 @@ export function Suggested({ asked }: { asked: Doc<'suggestion'> }) {
   const { op: wanted, input } = asked.data;
   // A playbook change is shown as the change itself, not described.
   const book = wanted === 'playbook_save' ? playbooksFor(books, input.scope === 'everyone' ? null : asked.workspaceId).find((b) => b.key === input.key) : undefined;
+  const sheet = useDocs('libraryItem').find((d) => d.id === input.id);
+  const wording = wanted === 'library_save' && sheet ? Object.entries((input.item ?? {}) as Record<string, unknown>) : [];
+  const said = (value: unknown) => (Array.isArray(value) ? value.map((s: { name: string; value: string }) => `${s.name}: ${s.value}`).join('\n') : typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value ?? ''));
+  const label: Record<string, string> = { name: 'Name', promptText: 'In every prompt', labelText: 'Label text', description: 'Notes', specs: 'Details', isAi: 'Made with AI', url: 'Link', kind: 'Kind' };
   if (status !== 'open') {
     return <div className="saved"><b>{status === 'done' ? 'Done, with your OK' : 'You said no'}</b><p>{summary}</p></div>;
   }
@@ -27,7 +31,12 @@ export function Suggested({ asked }: { asked: Doc<'suggestion'> }) {
     <div className="saved offered">
       <b>{who.charAt(0).toUpperCase() + who.slice(1)} asks</b>
       <p>{summary}?</p>
-      {detail && <p className="lines">{detail}</p>}
+      {detail && !wording.length && <p className="lines">{detail}</p>}
+      {wording.map(([key, value]) => {
+        const was = said(sheet?.data[key as keyof Doc<'libraryItem'>['data']]);
+        return was === said(value) ? null : <div className="wording" key={key}><small>{label[key] ?? key}</small><Changes before={was} after={said(value)} /></div>;
+      })}
+      {wanted === 'library_picture' && !input.remove && <img className="newshot" src={`/media/${String(input.media)}`} alt="The new picture" />}
       {wanted === 'playbook_save' && <Changes before={book?.body ?? ''} after={String(input.body ?? '')} />}
       <span>It has been reading the web, so this waits for you.</span>
       <div className="acts">

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import type { Data, Doc } from '@studio/shared/domain';
-import { playbooksFor, type Playbook } from '@studio/shared/playbooks';
+import { playbooksFor, versionOf } from '@studio/shared/playbooks';
 import type { Activity, Actor, AgentPrefs, ProviderInfo } from '@studio/shared/protocol';
 import type { Config } from '../config.ts';
 import type { Hub } from '../http/hub.ts';
@@ -125,7 +125,6 @@ class Reply {
   }
 }
 
-const stamp = (p: Playbook) => (p.doc ? `${p.doc.id}:${p.doc.rev}` : 'studio');
 
 type Who = { actor: Actor; threadId: string | null };
 
@@ -657,7 +656,7 @@ export class AgentManager {
       live.revoke = issued.revoke;
       // A resumed session may remember notes since withdrawn; the list in its instructions replaces them.
       live.notes = new Map(notes.map((n) => [n.id, told(n)]));
-      live.playbooks = new Map(this.#playbooks(thread.workspaceId).map((p) => [p.key, stamp(p)]));
+      live.playbooks = new Map(this.#playbooks(thread.workspaceId).map((p) => [p.key, versionOf(p)]));
       live.turnedDown = new Set(this.#turnedDown(thread.workspaceId).map((c) => c.id));
       return { session, fresh: true };
     } catch (error) {
@@ -722,9 +721,9 @@ export class AgentManager {
     const refused = this.#turnedDown(thread.workspaceId).filter((c) => !live.turnedDown.has(c.id));
     if (refused.length) context.push(`Ideas turned down since you last looked:\n${refused.map(refusal).join('\n')}`);
     for (const c of refused) live.turnedDown.add(c.id);
-    const changed = this.#playbooks(thread.workspaceId).filter((p) => live.playbooks.get(p.key) !== stamp(p));
+    const changed = this.#playbooks(thread.workspaceId).filter((p) => live.playbooks.get(p.key) !== versionOf(p));
     if (changed.length) context.push(`Playbooks changed since you last looked. Read them again before making anything they cover: ${changed.map((p) => p.key).join(', ')}`);
-    for (const p of changed) live.playbooks.set(p.key, stamp(p));
+    for (const p of changed) live.playbooks.set(p.key, versionOf(p));
     if (needsHistory) {
       const history = this.#history(thread.id, message.id);
       if (history) context.push(`Earlier requests about this (some may have been answered by a different agent):\n${history}`);

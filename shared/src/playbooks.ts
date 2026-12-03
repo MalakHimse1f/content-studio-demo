@@ -12,6 +12,7 @@ export const BUILTIN: Builtin[] = [
     body: `## Before prompting
 - Decide who took this and with what: a phone held by a friend, a roaster's own snapshot, a paid product shoot. Prompt for that photographer.
 - Gather the sheets for everyone and everything in frame (library_get) and attach their pictures as references.
+- Read the chosen model's own prompt guide. Some take only a few references: send the views that match this angle, plus the label close-up if words show.
 
 ## Write the prompt in this order
 1. The moment: who is doing what, mid-action, in one sentence.
@@ -23,12 +24,13 @@ export const BUILTIN: Builtin[] = [
 ## Avoid
 - "Cinematic", "stunning", "8k", "masterpiece", "hyper-realistic". They produce the glossy look people spot at once.
 - Perfect symmetry, floating objects, evenly lit faces, spotless surfaces.
-- Words inside the picture. Set type in code on top of it.
+- Headlines and captions inside the picture: set them in code on top. A product's own label is the exception. Attach its close-up and quote it, or lay the real label over the picture.
 
 ## Check every result at full size
 - Hands, teeth, eyes, reflections, shadows that agree with the light.
 - Faces, products and labels against their sheets. A label that differs by one letter is a reject.
-- If a stranger would say "that's AI", it is not finished.`,
+- If a stranger would say "that's AI", it is not finished.
+- Before publishing anything that passes as a photograph, turn on the platform's AI label.`,
   },
   {
     key: 'video',
@@ -39,9 +41,14 @@ export const BUILTIN: Builtin[] = [
 - Start from an approved still (a keyframe) whenever the model allows it, so the look is settled before motion.
 - Keep the product still when you can; let hands, steam, light or the camera move around it. Hands working a product is where clips break.
 
+## Fit the model
+- Read the chosen model's own prompt guide. Limits differ: how many references it takes, and whether references can be used together with a first or last frame.
+- Put people, product and light into the approved still. When animating from a still, spend the words on what moves and how the camera moves.
+- Where the exact packaging matters, start from a real photo of it, or set the real label over the picture in editing.
+
 ## The prompt
 1. Subject and action, with timing.
-2. Each sheet's "in every prompt" text, unchanged, and its pictures as references.
+2. Starting from a still: describe motion and camera, and don't re-describe what the frame already shows. Starting from references: add each sheet's "in every prompt" text unchanged, and say which picture is which.
 3. Camera: handheld or locked off, lens, move and speed.
 4. Light: source, direction, how it changes.
 5. What must not change during the clip.
@@ -49,6 +56,7 @@ export const BUILTIN: Builtin[] = [
 ## Review frame by frame
 - Pull frames across the whole clip, not just the first and last.
 - Reject drifting faces, morphing hands, changing labels, objects that appear or vanish, impossible physics.
+- Before publishing anything that passes as real footage, turn on the platform's AI label.
 - Say plainly what is wrong and fix the prompt before spending on another try.
 
 ## Spend
@@ -69,8 +77,16 @@ export const BUILTIN: Builtin[] = [
 
 ## Generating
 - Attach the same sheets and repeat each sheet's "in every prompt" text word for word in every shot.
-- Where a shot continues the last one, start it from that clip's final frame.
+- Where a shot continues the last one, start it from that clip's final frame, if that frame is clean (sharp, nothing drifted).
+- For a new angle, go back to a still made from the sheets, so small errors don't pile up from clip to clip. Attach the sheet again on every clip.
+- Use one model and one aspect ratio for a whole sequence.
 - Cut on action, on a look, or to a detail, so small differences are not compared side by side.
+
+## Sound
+- Plan voice and room sound for the whole piece, not per clip. One voice, one room tone under every cut.
+
+## Assembly
+- Match colour and exposure across clips, trim the first and last frames where motion starts or stalls, and watch it through once with sound.
 
 ## Continuity review
 - After each shot, compare faces, hair, clothes, props, label, light and screen direction with the shots before it.
@@ -82,7 +98,8 @@ export const BUILTIN: Builtin[] = [
     purpose: 'Creator-style and testimonial videos.',
     body: `## It should feel unpolished the way the real ones do
 - Phone held in one hand, arm's length, slightly under eye level. Small shake, a late focus pull, a head partly out of frame.
-- Room light and window light. Real clutter. No studio, no music swell, no colour grade.
+- Room light and window light. Real clutter. No studio, no colour grade.
+- No music, no whooshes, no end card. Plain jump cuts.
 - Speech with false starts and ordinary words. Captions the way the app's own captions look.
 
 ## Structure
@@ -91,7 +108,8 @@ export const BUILTIN: Builtin[] = [
 - Silent selfie with held text, then product shots from the holder's point of view, works when speech is hard to make natural.
 
 ## Honesty
-- A person made with AI, or a testimonial nobody actually gave, must carry a clear label saying so.
+- A presenter made with AI carries a clear label saying so.
+- A testimonial only repeats what real customers actually said or experienced. A made-up experience breaks US advertising rules even when labelled.
 - Never put words in a real person's mouth or imply a result nobody had.`,
   },
   {
@@ -169,7 +187,9 @@ export const BUILTIN: Builtin[] = [
 - A wide view, the view from the other side, and one telling detail. Note where the light comes from.
 
 ## Approve before use
-- Look at the views side by side. If one looks like a different thing, remake it.`,
+- Look at the views side by side. If one looks like a different thing, remake it.
+- The person approves a sheet in the Library. Until then treat it as a draft: say so before making anything final from it.
+- For each shot, attach only the views that match its angle, plus the label close-up when words show.`,
   },
 ];
 
@@ -179,10 +199,20 @@ export type Playbook = Builtin & {
   doc: Doc<'playbook'> | null;
 };
 
+const fingerprint = (text: string) => {
+  let sum = 5381;
+  for (let i = 0; i < text.length; i++) sum = ((sum * 33) ^ text.charCodeAt(i)) >>> 0;
+  return sum.toString(36);
+};
+
+/** Names exactly one text, so a change made against it can't land on a different one, even after an update of the studio. */
+export const versionOf = (p: Playbook | undefined) => (p?.doc ? `${p.doc.id}:${p.doc.rev}` : p ? `studio:${fingerprint(p.body)}` : 'none');
+
 /** The version in force for a workspace: its own, else everyone's, else the studio's. */
 export function playbooksFor(docs: Doc<'playbook'>[], workspaceId: string | null): Playbook[] {
-  const everyone = docs.filter((d) => d.data.scope === 'everyone');
-  const own = docs.filter((d) => d.data.scope === 'workspace' && d.workspaceId === workspaceId);
+  const live = docs.filter((d) => !d.data.off);
+  const everyone = live.filter((d) => d.data.scope === 'everyone');
+  const own = live.filter((d) => d.data.scope === 'workspace' && d.workspaceId === workspaceId);
   const keys = [...new Set([...BUILTIN.map((b) => b.key), ...everyone.map((d) => d.data.key), ...own.map((d) => d.data.key)])];
   return keys.map((key) => {
     const doc = own.find((d) => d.data.key === key) ?? everyone.find((d) => d.data.key === key) ?? null;

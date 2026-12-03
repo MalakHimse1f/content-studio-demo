@@ -5,7 +5,6 @@ import type { Data, Doc } from '@studio/shared/domain';
 import { pictureFor, sheetOf } from '@studio/shared/sheets';
 import { op, upload } from '../lib/api.ts';
 import { go } from '../lib/route.ts';
-import { useStudio } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 
@@ -51,7 +50,6 @@ function Slot({ label, media, put, off }: { label: string; media: string | null;
 export function Sheet({ workspace, item }: { workspace: Doc<'workspace'>; item: Doc<'libraryItem'> }) {
   const data = item.data;
   const group = sheetOf(data.kind);
-  const media = useStudio((s) => s.media);
   const [edits, setEdits] = useState<Partial<Data<'libraryItem'>>>({});
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -59,6 +57,7 @@ export function Sheet({ workspace, item }: { workspace: Doc<'workspace'>; item: 
   const dirty = Object.entries(edits).some(([k, v]) => JSON.stringify(v) !== JSON.stringify(data[k as keyof typeof data]));
   const edit = (patch: Partial<Data<'libraryItem'>>) => setEdits((e) => ({ ...e, ...patch }));
   const run = (name: string, input: object) => op(name, input, workspace.id).catch(failed);
+  const approve = (approved: boolean) => void run('library_approve', { id: item.id, rev: item.rev, approved });
 
   const put: Put = async (files, view) => {
     try {
@@ -86,11 +85,15 @@ export function Sheet({ workspace, item }: { workspace: Doc<'workspace'>; item: 
   return (
     <div className="doc-in sheet-page">
       <div className="pg-h"><div><h1>{data.name}</h1><p className="doc-l">{group.kind === 'reference' ? 'Pictures to work from.' : `Made once, then used in every picture and video that shows ${group.kind === 'brand_kit' ? 'the brand' : 'it'}.`}</p></div></div>
-      {data.check && (
+      {data.check ? (
         <div className="limit warn checkit">
           <span>Filled in after reading the web. Look over the pictures and details before anything is made from them.</span>
-          <button type="button" className="btn sm pri" onClick={() => void run('library_checked', { id: item.id, rev: item.rev })}>Looks right</button>
+          <button type="button" className="btn sm pri" onClick={() => approve(true)}>Looks right, approve</button>
         </div>
+      ) : data.approved ? (
+        <p className="approval"><i className="tag">Approved</i><button type="button" className="lk" onClick={() => approve(false)}>Take back</button></p>
+      ) : data.media.length > 0 && (
+        <p className="approval"><button type="button" className="btn sm pri" disabled={dirty} onClick={() => approve(true)}>Approve for use</button><span>Agents treat it as a draft until you do.</span></p>
       )}
       <section className="sec">
         <div className="view-grid">
@@ -100,10 +103,10 @@ export function Sheet({ workspace, item }: { workspace: Doc<'workspace'>; item: 
           })}
           {extras.map((m) => (
             <div key={m.media} className="extra">
-              <Slot label="" media={m.media} put={put} off={off(m.media)} />
+              <Slot label={m.view} media={m.media} put={put} off={off(m.media)} />
               {open.length > 0 && (
                 <select className="nin" value="" aria-label="Use this picture as a view" onChange={(e) => e.target.value && void run('library_picture', { id: item.id, media: m.media, view: e.target.value })}>
-                  <option value="">{media.get(m.media)?.name?.slice(0, 24) || 'Use as…'}</option>
+                  <option value="">Use as…</option>
                   {open.map((v) => <option key={v} value={v}>Use as {v.toLowerCase()}</option>)}
                 </select>
               )}

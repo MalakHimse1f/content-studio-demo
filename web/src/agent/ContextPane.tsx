@@ -46,12 +46,13 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
 
   const all = useMemo(() => {
     if (!thread) return [];
-    const here = (d: { id: string; data: { threadId: string | null } }) => d.data.threadId === thread.id && d.id !== thing?.id;
+    // No receipt for the very thing on screen: the page shows it.
+    const here = (d: { id: string; data: { threadId: string | null } }) => d.data.threadId === thread.id && d.id !== thing?.id && d.id !== book?.doc?.id;
     return requests(allMessages.filter((m) => m.data.threadId === thread.id), [
       ...notes.filter((n) => here(n) && (n.data.active || n.data.proposed)),
       ...concepts.filter(here), ...recipes.filter(here), ...suggestions.filter(here), ...sheets.filter(here), ...playbooks.filter(here),
     ]);
-  }, [allMessages, notes, concepts, recipes, suggestions, sheets, playbooks, thread?.id, thing?.id]);
+  }, [allMessages, notes, concepts, recipes, suggestions, sheets, playbooks, thread?.id, thing?.id, book?.doc?.id]);
 
   // What is shown open: work under way or not yet seen, anything still waiting on the person, and what is next in line.
   const read = all.filter((r) => !r.queued);

@@ -165,3 +165,26 @@ Still open:
   to delegated runs).
 - Open: the prototype's Library also lists voices and saved posts; saved posts live under Research and
   voices wait for the media slice. Brand kit is a sheet like the others, with no colour or type editor.
+
+### Slice 4a review (Sol and Sonnet: both "revise before sign-off")
+
+Acted on:
+- A change asked from a client stays with that client unless "everyone" is said; approval cards name the scope.
+- Proposals, undo and hand edits name the exact version they were made against, so none lands on a newer one.
+- After reading the web, an agent can only fill empty sheet fields (marked to check); writing over
+  words, replacing or removing a view waits for one tap, with before and after shown.
+- No agent can switch off "made with AI" without the person. Sheets can be approved; any agent change
+  ends the approval.
+- Dropping playbook changes keeps every version; earlier ones can be gone back to.
+- Defaults: the creator-video rules from the brief (no music, whooshes or end card; plain jump cuts),
+  fitting prompts to the model's limits, motion-only prompts from a still, sound and assembly for
+  multi-shot, platform AI labels, product labels as the exception to "no words in pictures".
+- Testimonials: AI presenters are labelled and only repeat what real customers said. This is narrower
+  than "any AI testimonial with a label", because a made-up experience breaks the US rule (16 CFR 465.2).
+- Diffs are bounded; custom view names stay; empty views are smaller so prompt words are in sight.
+
+Not taken: removing the divider beside the right pane (a divider between panes, not a left-edge accent).
+
+Open: voices and a brand-kit swatch/type view; per-picture notes and provenance; "used on"; a client's
+changed playbook doesn't pick up later improvements to the shipped one; a real missing-view generation
+run with Codex or a connected tool.

@@ -33,7 +33,7 @@ function Card({ item }: { item: Doc<'libraryItem'> }) {
       <small>
         {views.length ? (missing.length ? `${views.length - missing.length} of ${views.length} views` : 'All views') : `${item.data.media.length} ${item.data.media.length === 1 ? 'picture' : 'pictures'}`}
         {item.data.isAi && ' · AI person'}
-        {item.data.check && <em>Check details</em>}
+        {item.data.check ? <em>Check details</em> : item.data.approved && ' · Approved'}
       </small>
     </button>
   );

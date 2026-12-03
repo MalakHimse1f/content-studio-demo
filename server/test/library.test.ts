@@ -88,12 +88,24 @@ test('what an agent wrote after reading the web is marked, and what it would rem
   const calm = await use('library_save', { id: bag.id, item: { labelText: 'HOUSE BLEND 340 g' } });
   assert.equal(calm.result.check, false);
   await use('captures_list', { workspaceId: ws });
+  const [front, other] = [await picture(7), await picture(8)];
+  await op('library_picture', { id: bag.id, media: front, view: 'Front' });
+  const swap = await use('library_picture', { id: bag.id, media: other, view: 'front' });
+  assert.equal(swap.result.waiting, true);
+  assert.match(studio.store.get('suggestion', swap.result.suggestionId).data.summary, /Replace the front picture/);
+  assert.equal(studio.store.get('libraryItem', bag.id).data.media[0]!.media, front);
+  assert.equal((await use('library_picture', { id: bag.id, media: other, view: 'Side' })).result.check, true);
   const wrote = await use('library_save', { id: bag.id, item: { description: 'Grown at 2,100 m.' } });
   assert.equal(wrote.result.check, true);
   assert.match(wrote.result.warning, /not yet checked/);
-  assert.equal((await use('library_checked', { id: bag.id, rev: wrote.result.rev })).ok, false);
-  assert.equal((await op('library_checked', { id: bag.id, rev: wrote.result.rev - 1 })).ok, false);
-  assert.ok((await op('library_checked', { id: bag.id, rev: wrote.result.rev })).ok);
+  const over = await use('library_save', { id: bag.id, item: { labelText: 'DECAF 1 kg' } });
+  assert.equal(over.result.waiting, true);
+  assert.equal(studio.store.get('libraryItem', bag.id).data.labelText, 'HOUSE BLEND 340 g');
+  assert.equal((await use('library_approve', { id: bag.id, rev: wrote.result.rev, approved: true })).ok, false);
+  assert.equal((await op('library_approve', { id: bag.id, rev: wrote.result.rev - 1, approved: true })).ok, false);
+  assert.ok((await op('library_approve', { id: bag.id, rev: wrote.result.rev, approved: true })).ok);
+  const sheet = () => studio.store.get('libraryItem', bag.id).data;
+  assert.deepEqual([sheet().approved, sheet().check], [true, false]);
   const removal = await use('library_remove', { id: bag.id });
   assert.equal(removal.result.waiting, true);
   assert.ok(studio.store.find('libraryItem', bag.id));
@@ -115,8 +127,8 @@ test('a playbook changes by exact edits, one client at a time, and every version
   assert.deepEqual(changes(shipped.body, mine.body).filter((l) => l.type === 'add').map((l) => l.text).filter(Boolean), [rule]);
   const other = (await op('workspace_create', { name: 'Harbor' }, null)).result.id;
   assert.equal((await op('playbook_get', { key: 'video' }, other)).result.from, 'studio');
-  assert.match((await change({ edits: [{ find: rule, replace: 'Harder light.' }], rev: mine.rev + 1 })).error!, /changed in the meantime/);
-  assert.ok((await change({ edits: [{ find: rule, replace: 'Harder light.' }], rev: mine.rev })).ok);
+  assert.match((await change({ edits: [{ find: rule, replace: 'Harder light.' }], version: shipped.version })).error!, /changed in the meantime/);
+  assert.ok((await change({ edits: [{ find: rule, replace: 'Harder light.' }], version: mine.version })).ok);
   const versions = (await op('history', { id: mine.id })).result;
   assert.deepEqual(versions.map((v: any) => v.data.body.includes(rule)), [false, true]);
   const use = await connect(studio.config.agentToken);
@@ -124,6 +136,32 @@ test('a playbook changes by exact edits, one client at a time, and every version
   assert.match((await op('playbook_save', { key: 'podcasts', changeNote: 'New', body: 'x'.repeat(80) })).error!, /needs a title/);
   assert.ok((await op('playbook_reset', { id: mine.id })).ok);
   assert.equal((await op('playbook_get', { key: 'video' })).result.body, shipped.body);
+  // Dropped, not lost.
+  assert.ok((await op('history', { id: mine.id })).result.some((v: any) => v.data.body.includes('Harder light.')));
+  assert.ok((await op('playbook_save', { key: 'video', changeNote: 'Back', version: shipped.version, body: mine.body })).ok);
+  assert.equal((await op('playbook_get', { key: 'video' })).result.body, mine.body);
+  // A change asked for on one client stays there, even where everyone's version is in force.
+  const shared = (await op('playbook_save', { key: 'motion', scope: 'everyone', changeNote: 'Slower', edits: [{ find: '', replace: 'Slow every ease down.' }] })).result;
+  const local = (await op('playbook_save', { key: 'motion', changeNote: 'Faster here', edits: [{ find: '', replace: 'Here, keep it brisk.' }] })).result;
+  assert.equal(local.scope, 'workspace');
+  assert.doesNotMatch(studio.store.get('playbook', shared.id).data.body, /brisk/);
+  assert.match((await use('playbook_save', { key: 'motion', changeNote: 'Which?', edits: [{ find: '', replace: 'Anything at all here.' }] })).text, /which client/);
+});
+
+test('an approval ends when an agent changes the sheet, and an AI label is only taken off by the person', async () => {
+  const host = (await op('library_save', { item: { kind: 'character', name: 'Ines', isAi: true } })).result;
+  await op('library_approve', { id: host.id, rev: host.rev, approved: true });
+  const agent = await connect(studio.config.agentToken);
+  const denied = await agent('library_save', { id: host.id, item: { isAi: false } });
+  assert.equal(denied.result.waiting, true);
+  assert.equal(studio.store.get('libraryItem', host.id).data.isAi, true);
+  await agent('library_save', { id: host.id, item: { promptText: 'Grey bob, round glasses.' } });
+  assert.equal(studio.store.get('libraryItem', host.id).data.approved, false);
+});
+
+test('a long rewrite is compared without running out of room', () => {
+  const lines = (tag: string) => Array.from({ length: 15000 }, (_, i) => (i % 2 ? '' : `${tag}${i % 7}`)).join('\n');
+  assert.ok(changes(lines('a'), lines('b')).some((l) => l.type === 'add'));
 });
 
 test('the agent is told what changed, and a change it wants after reading the web is shown before it counts', async () => {
@@ -144,6 +182,9 @@ test('the agent is told what changed, and a change it wants after reading the we
   assert.equal((await op('playbook_get', { key: 'video' })).result.body, before);
   const asked = studio.store.get('suggestion', wanted.result.suggestionId);
   assert.equal(asked.data.threadId, threadId);
+  const late = await use('playbook_save', { key: 'writing', edits: [{ find: '', replace: 'Say the price out loud.' }], changeNote: 'Say prices' });
+  await op('playbook_save', { key: 'writing', changeNote: 'Mine first', edits: [{ find: '', replace: 'Never mention price.' }] });
+  assert.match((await op('suggestion_decide', { id: late.result.suggestionId, allow: true })).error!, /changed in the meantime/);
   assert.ok((await op('suggestion_decide', { id: asked.id, allow: true })).ok);
   const after = (await op('playbook_get', { key: 'video' })).result;
   assert.equal(after.from, 'workspace');

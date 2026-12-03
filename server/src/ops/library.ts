@@ -2,31 +2,34 @@
 import { z } from 'zod';
 
 import { id, libraryItem, type Data, type Doc } from '@studio/shared/domain';
-import { missingViews, pictureFor, SHEETS, sheetOf } from '@studio/shared/sheets';
+import { missingViews, SHEETS, sheetOf } from '@studio/shared/sheets';
 import { now, StoreError } from '../store/store.ts';
 import { defineOp, patchOf, workspaceOf, type Op, type OpContext } from './registry.ts';
 import { suggest } from './suggest.ts';
 
-const fields = patchOf(libraryItem.omit({ media: true, check: true, threadId: true, threadAt: true }));
-const WORDS = ['name', 'description', 'promptText', 'specs', 'labelText'] as const;
+const fields = patchOf(libraryItem.omit({ media: true, check: true, approved: true, threadId: true, threadAt: true }));
+const WORDS = ['name', 'description', 'promptText', 'specs', 'labelText', 'isAi'] as const;
+const EMPTY = { name: '', description: '', promptText: '', specs: [], labelText: '', isAi: false };
 
 const readWeb = (ctx: OpContext) => ctx.actor.type !== 'user' && !ctx.approved && ctx.agents.hasReadWeb(ctx);
 const from = (ctx: OpContext) => (ctx.threadId ? { threadId: ctx.threadId, threadAt: now() } : {});
+// What the person approved is no longer what is there once an agent changes it, unless they OK'd that very change.
+const unapproved = (ctx: OpContext) => (ctx.actor.type !== 'user' && !ctx.approved ? { approved: false } : {});
 
 const view = (ctx: OpContext, doc: Doc<'libraryItem'>) => ({
   id: doc.id, rev: doc.rev, ...doc.data,
   media: doc.data.media.map((m) => ({ ...m, path: ctx.media.find(m.media) ? ctx.media.file(m.media) : null })),
   missingViews: missingViews(doc.data),
-  ...(doc.data.check ? { warning: 'Written after reading the web and not yet checked by the person. Don’t treat its details as fact.' } : {}),
+  ...(doc.data.check ? { warning: 'Changed after reading the web and not yet checked by the person. Don’t treat its details or pictures as approved.' } : {}),
 });
 
 export const libraryOps: Op[] = [
   defineOp({
     name: 'library_list', title: 'Look in the Library', readOnly: true,
-    description: 'The sheets in this workspace: characters, products, places, the brand kit and references, with the views each still lacks. Check it before making any picture or video: whatever has a sheet must be made from it.',
+    description: 'The sheets in this workspace: characters, products, places, the brand kit and references, with the views each still lacks and whether the person approved it. Check it before making any picture or video: whatever has a sheet must be made from it (open it with library_get for its pictures).',
     input: z.object({ workspaceId: id.optional() }),
     run: (ctx, input) => ctx.store.list('libraryItem', workspaceOf(ctx, input.workspaceId)).map((d) => ({
-      id: d.id, kind: d.data.kind, name: d.data.name, pictures: d.data.media.length, missingViews: missingViews(d.data), promptText: d.data.promptText, checked: !d.data.check,
+      id: d.id, kind: d.data.kind, name: d.data.name, pictures: d.data.media.length, missingViews: missingViews(d.data), promptText: d.data.promptText, labelText: d.data.labelText, specs: d.data.specs, isAi: d.data.isAi, approved: d.data.approved, needsCheck: d.data.check,
     })),
   }),
   defineOp({
@@ -46,9 +49,15 @@ export const libraryOps: Op[] = [
       const parsed = libraryItem.safeParse({ ...current?.data, ...given, ...from(ctx) });
       if (!parsed.success) throw new StoreError('invalid', parsed.error.issues.slice(0, 6).map((i) => `item.${i.path.join('.')}: ${i.message}`).join('; '));
       const next = parsed.data;
-      // What an agent wrote down after reading strangers' pages is marked until the person has looked.
-      const wrote = WORDS.some((k) => given[k] !== undefined && JSON.stringify(next[k]) !== JSON.stringify(current?.data[k] ?? (k === 'specs' ? [] : '')));
-      if (readWeb(ctx) && wrote) next.check = true;
+      const changed = WORDS.filter((k) => given[k] !== undefined && JSON.stringify(next[k]) !== JSON.stringify(current?.data[k] ?? EMPTY[k]));
+      // Writing over something already there, after reading strangers' pages, waits for the person; so does
+      // any agent saying someone made with AI wasn't.
+      const over = current && readWeb(ctx) && changed.some((k) => JSON.stringify(current.data[k]) !== JSON.stringify(EMPTY[k]));
+      const unlabels = current?.data.isAi && !next.isAi && ctx.actor.type !== 'user' && !ctx.approved;
+      if (over || unlabels) return suggest(ctx, { name: 'library_save', title: 'Change a sheet' }, input);
+      // What an agent filled in after reading the web is marked until the person has looked.
+      if (readWeb(ctx) && changed.length) next.check = true;
+      if (changed.length) Object.assign(next, unapproved(ctx));
       const workspaceId = current?.workspaceId ?? workspaceOf(ctx, input.workspaceId);
       return ctx.store.write(ctx.actor, current ? `Changed the ${next.name} sheet` : `Added a ${sheetOf(next.kind).one} sheet`, (w) =>
         view(ctx, current ? w.update('libraryItem', current.id, next) : w.create('libraryItem', next, { workspaceId })));
@@ -56,29 +65,31 @@ export const libraryOps: Op[] = [
   }),
   defineOp({
     name: 'library_picture', title: 'Put a picture on a sheet',
-    description: 'Puts a picture (a media id from media_import or an attachment) on a sheet as one of its views, replacing what was there under that name. Leave `view` out for an extra reference. Look at it against the other views first (media_view); don’t add one that looks like a different person or object. `remove` takes a picture off.',
+    description: 'Puts a picture (a media id from media_import or an attachment) on a sheet as one of its views, replacing what was there under that name (pick the view that matches the angle). Leave `view` out for an extra reference. Look at it against the other views first (media_view); don’t add one that looks like a different person or object. `remove` takes a picture off.',
     input: z.object({ id, media: id, view: z.string().max(80).optional(), remove: z.boolean().optional() }),
     run: (ctx, input) => {
       const current = ctx.store.get('libraryItem', input.id);
-      if (input.remove && readWeb(ctx)) return suggest(ctx, { name: 'library_picture', title: 'Take a picture off a sheet' }, input);
-      if (!input.remove && !ctx.media.get(input.media).mime.startsWith('image/')) throw new StoreError('invalid', 'Sheets hold pictures. Take a still from a video first.');
       const name = input.view?.trim() ?? '';
       const slot = sheetOf(current.data.kind).views.find((v) => v.toLowerCase() === name.toLowerCase()) ?? name;
+      const replaces = Boolean(slot) && current.data.media.some((m) => m.media !== input.media && m.view.toLowerCase() === slot.toLowerCase());
+      // Taking a picture away, or putting another in its place, waits for the person.
+      if (readWeb(ctx) && (input.remove || replaces)) return suggest(ctx, { name: 'library_picture', title: 'Change a sheet’s pictures' }, { ...input, view: slot });
+      if (!input.remove && !ctx.media.get(input.media).mime.startsWith('image/')) throw new StoreError('invalid', 'Sheets hold pictures. Take a still from a video first.');
       const others = current.data.media.filter((m) => m.media !== input.media && !(slot && !input.remove && m.view.toLowerCase() === slot.toLowerCase()));
       const media = input.remove ? others : [...others, { media: input.media, view: slot }];
       if (media.length > 40) throw new StoreError('invalid', 'A sheet holds at most 40 pictures. Take some off first.');
       return ctx.store.write(ctx.actor, input.remove ? `Took a picture off ${current.data.name}` : `Added a picture to ${current.data.name}`, (w) =>
-        view(ctx, w.update('libraryItem', current.id, { media, ...from(ctx), ...(readWeb(ctx) && !input.remove && !pictureFor(current.data, slot) ? { check: true } : {}) })));
+        view(ctx, w.update('libraryItem', current.id, { media, ...from(ctx), ...(readWeb(ctx) ? { check: true } : {}), ...unapproved(ctx) })));
     },
   }),
   defineOp({
-    name: 'library_checked', title: 'Confirm a sheet is right', personOnly: true,
-    description: 'The person has looked over a sheet filled in after reading the web.',
-    input: z.object({ id, rev: z.number().int() }),
-    run: (ctx, input) => ctx.store.write(ctx.actor, 'Checked a sheet', (w) => {
-      if (w.get('libraryItem', input.id).rev !== input.rev) throw new StoreError('conflict', 'This sheet changed while you were reading it. Read it again.');
-      w.update('libraryItem', input.id, { check: false });
-      return { checked: input.id };
+    name: 'library_approve', title: 'Approve a sheet', personOnly: true,
+    description: 'The person has looked over a sheet as it stands and says it can be made from, or takes that back.',
+    input: z.object({ id, rev: z.number().int(), approved: z.boolean() }),
+    run: (ctx, input) => ctx.store.write(ctx.actor, input.approved ? 'Approved a sheet' : 'Took back a sheet’s approval', (w) => {
+      if (w.get('libraryItem', input.id).rev !== input.rev) throw new StoreError('conflict', 'This sheet changed while you were looking. Look again.');
+      w.update('libraryItem', input.id, { approved: input.approved, ...(input.approved ? { check: false } : {}) });
+      return { sheet: input.id, approved: input.approved };
     }),
   }),
   defineOp({
