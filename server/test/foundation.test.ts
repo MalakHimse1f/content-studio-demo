@@ -27,7 +27,7 @@ const text = (r: any) => r.content.find((c: any) => c.type === 'text').text as s
 
 before(async () => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-test-'));
-  studio = await createStudio({ home, port: 0 });
+  studio = await createStudio({ home, port: 0, drivers: [] });
   base = `http://127.0.0.1:${await studio.listen()}`;
 });
 after(async () => {

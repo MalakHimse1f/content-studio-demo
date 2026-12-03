@@ -314,6 +314,8 @@ export const estimate = z.object({
   tool: text(120).default(''),
   status: z.enum(['waiting', 'approved', 'declined', 'finished']).default('waiting'),
   spent: z.number().min(0).default(0),
+  /** Paid tool calls let through so far; never more than the items plus the retry allowance. */
+  calls: z.number().int().min(0).default(0),
 });
 
 export const job = z.object({
@@ -429,6 +431,8 @@ export const message = z.object({
     z.object({ type: z.literal('error'), text: text(2000), kind: z.enum(['sign_in', 'limit', 'other']).default('other') }),
   ])),
   by: text(160).default(''),
+  /** Sent while the agent was still working; it is read when that turn ends. */
+  queued: z.boolean().default(false),
 });
 
 export const KINDS = {

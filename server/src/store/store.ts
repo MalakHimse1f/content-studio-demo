@@ -25,6 +25,9 @@ export type Writer = {
   list<K extends Kind>(kind: K, workspaceId?: string | null): Doc<K>[];
 };
 
+// Chat is written many times a second while an agent talks; keeping every revision of it is no use to anyone.
+const CHATTER: ReadonlySet<string> = new Set(['message', 'thread']);
+
 type Row = { id: string; kind: string; workspace_id: string | null; rev: number; data: string; created_at: string; updated_at: string; created_by: string; updated_by: string };
 
 const PREFIX: Partial<Record<Kind, string>> = {
@@ -153,7 +156,7 @@ export class Store {
     const put = (doc: Doc, deleted = false) => {
       const json = JSON.stringify(doc.data);
       save.run(doc.id, doc.kind, doc.workspaceId, doc.rev, json, doc.createdAt, doc.updatedAt, doc.createdBy, doc.updatedBy, deleted ? 1 : 0);
-      remember.run(doc.id, doc.rev, json, at, by, deleted ? 1 : 0);
+      if (!CHATTER.has(doc.kind)) remember.run(doc.id, doc.rev, json, at, by, deleted ? 1 : 0);
     };
 
     const writer: Writer = {
@@ -191,7 +194,8 @@ export class Store {
     let seq = 0;
     try {
       result = work(writer);
-      if (changes.length) {
+      seq = this.seq();
+      if (changes.some((c) => !CHATTER.has(c.type === 'put' ? c.doc.kind : c.kind))) {
         const first = changes[0]!;
         const workspaceId = first.type === 'put' ? first.doc.workspaceId : first.workspaceId;
         const ids = changes.map((c) => (c.type === 'put' ? c.doc.id : c.id));

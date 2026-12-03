@@ -1,0 +1,177 @@
+// Conversations with a scripted stand-in for an agent, which reaches the studio's tools the way a real one does.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import WebSocket from 'ws';
+
+import type { AgentDriver, AgentEvent, AgentSession, SessionSpec, TurnResult } from '../src/agents/types.ts';
+import { createStudio, type Studio } from '../src/app.ts';
+
+type Script = (turn: { text: string; spec: SessionSpec; emit: (e: AgentEvent) => void; stopped: Promise<void> }) => Promise<TurnResult | void>;
+let script: Script = async () => {};
+const opened: SessionSpec[] = [];
+const prompts: string[] = [];
+
+function fake(id: 'claude' | 'codex'): AgentDriver {
+  return {
+    id,
+    label: id === 'claude' ? 'Claude' : 'Codex',
+    probe: async () => ({ state: 'ready', detail: '', version: '1', models: [{ id: 'm1', label: 'M1', efforts: ['low', 'medium', 'high'], defaultEffort: 'medium' }], defaultModel: 'm1', abilities: [], connectors: ['Paid Art'] }),
+    async open(spec): Promise<AgentSession> {
+      opened.push(spec);
+      let stop = () => {};
+      return {
+        alive: true,
+        resumed: Boolean(spec.resume),
+        async turn(input, emit) {
+          prompts.push(input.text);
+          const stopped = new Promise<void>((resolve) => (stop = resolve));
+          emit({ type: 'resume', token: `${id}-session` });
+          return (await script({ text: input.text, spec, emit, stopped })) ?? { reason: 'done' };
+        },
+        interrupt: async () => stop(),
+        configure: async () => true,
+        close: async () => {},
+      };
+    },
+  };
+}
+
+let studio: Studio;
+let base: string;
+let home: string;
+let ws: string;
+const events: any[] = [];
+let socket: WebSocket;
+
+const cookie = () => `studio_${studio.port()}=${studio.config.webToken}`;
+const op = async (name: string, input: unknown, workspaceId?: string) => {
+  const response = await fetch(`${base}/api/op/${name}`, { method: 'POST', headers: { cookie: cookie(), 'x-studio': '1', 'content-type': 'application/json' }, body: JSON.stringify({ input, workspaceId }) });
+  return await response.json() as { ok: boolean; result?: any; error?: string };
+};
+const send = async (text: string, extra: Record<string, unknown> = {}) => (await op('conversation_send', { text, place: 'backlog', ...extra }, ws)).result as { threadId: string; messageId: string };
+const messages = (threadId: string) => studio.store.list('message').filter((m) => m.data.threadId === threadId);
+const until = async (check: () => boolean, what: string) => {
+  for (let i = 0; i < 200 && !check(); i++) await new Promise((r) => setTimeout(r, 20));
+  assert.ok(check(), `timed out waiting for ${what}`);
+};
+const mcp = async (spec: SessionSpec) => {
+  const client = new Client({ name: 'fake', version: '1' });
+  await client.connect(new StreamableHTTPClientTransport(new URL(spec.mcp.url), { requestInit: { headers: { authorization: `Bearer ${spec.mcp.key}` } } }));
+  return client;
+};
+
+before(async () => {
+  home = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-test-'));
+  studio = await createStudio({ home, port: 0, drivers: [fake('claude'), fake('codex')] });
+  base = `http://127.0.0.1:${await studio.listen()}`;
+  ws = (await op('workspace_create', { name: 'Fernway' })).result.id;
+  socket = new WebSocket(`${base.replace('http', 'ws')}/ws`, { headers: { cookie: cookie() } });
+  await new Promise<void>((resolve) => socket.once('message', () => resolve()));
+  socket.on('message', (m) => events.push(JSON.parse(m.toString())));
+});
+after(async () => {
+  socket.close();
+  await studio.close();
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test('a reply streams in, and the activity only says thinking or writing when the model is', async () => {
+  await op('note_save', { text: 'Keep captions short.' }, ws);
+  script = async ({ emit }) => {
+    emit({ type: 'thinking' });
+    emit({ type: 'tool', callId: 'c1', name: 'mcp__studio__notes_list', title: '', state: 'running' });
+    emit({ type: 'tool', callId: 'c1', name: 'mcp__studio__notes_list', title: '', state: 'done' });
+    emit({ type: 'text', block: 'a', delta: 'Hello ' });
+    emit({ type: 'text', block: 'a', delta: 'there.' });
+  };
+  events.length = 0;
+  const { threadId } = await send('Hi');
+  await studio.agents.settled(threadId);
+  const reply = messages(threadId).find((m) => m.data.role === 'agent')!;
+  assert.deepEqual(reply.data.parts.map((p) => p.type), ['tool', 'text']);
+  assert.equal((reply.data.parts[1] as { text: string }).text, 'Hello there.');
+  assert.equal((reply.data.parts[0] as { title: string }).title, 'Read the team notes');
+  const states = events.filter((e) => e.type === 'activity').map((e) => e.activity.state);
+  assert.deepEqual([...new Set(states)], ['starting', 'thinking', 'tool', 'working', 'writing', 'idle']);
+  assert.ok(events.some((e) => e.type === 'delta' && e.text === 'there.'));
+  assert.match(opened.at(-1)!.instructions, /Keep captions short/);
+  assert.equal(studio.store.get('thread', threadId).data.resume, 'claude-session');
+});
+
+test('a permission question waits for the person, and agents cannot answer it', async () => {
+  let allowed: boolean | null = null;
+  script = async ({ spec }) => {
+    allowed = await spec.ask({ title: 'Run a command', detail: 'dir' });
+  };
+  const { threadId } = await send('Do it');
+  await until(() => studio.store.get('thread', threadId).data.status === 'waiting', 'the question');
+  const ask = messages(threadId).flatMap((m) => m.data.parts).find((p) => p.type === 'ask') as { askId: string };
+  const outside = new Client({ name: 'x', version: '1' });
+  await outside.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { authorization: `Bearer ${studio.config.agentToken}` } } }));
+  const names = (await outside.listTools()).tools.map((t) => t.name);
+  for (const hidden of ['conversation_answer', 'conversation_send', 'estimate_decide', 'agents_prefs']) assert.ok(!names.includes(hidden), hidden);
+  await outside.close();
+  assert.equal(allowed, null);
+  assert.ok((await op('conversation_answer', { askId: ask.askId, allow: true })).ok);
+  await studio.agents.settled(threadId);
+  assert.equal(allowed, true);
+  assert.equal(studio.store.get('thread', threadId).data.status, 'idle');
+});
+
+test('messages sent while it works wait their turn, and stop hands the unread ones back', async () => {
+  script = async ({ stopped }) => {
+    await stopped;
+    return { reason: 'stopped' };
+  };
+  const { threadId } = await send('First');
+  await until(() => studio.hub.activity().length > 0, 'work to start');
+  await send('Second', { threadId });
+  assert.equal(messages(threadId).at(-1)!.data.queued, true);
+  const stopped = await op('conversation_stop', { threadId });
+  assert.equal(stopped.result.unsent, 'Second');
+  await studio.agents.settled(threadId);
+  assert.deepEqual(messages(threadId).map((m) => m.data.role), ['user', 'event']);
+  assert.equal(studio.hub.activity().length, 0);
+});
+
+test('changing agents mid-conversation hands the history across', async () => {
+  script = async ({ emit }) => emit({ type: 'text', block: 'a', delta: 'The teal one.' });
+  const { threadId } = await send('Which mug?');
+  await studio.agents.settled(threadId);
+  await send('And why?', { threadId, provider: 'codex' });
+  await studio.agents.settled(threadId);
+  assert.match(prompts.at(-1)!, /Which mug\?/);
+  assert.match(prompts.at(-1)!, /Claude: The teal one\./);
+  assert.equal(opened.at(-1)!.resume, '');
+  assert.ok(messages(threadId).some((m) => m.data.role === 'event'));
+});
+
+test('paid tools only run against an estimate the person approved, and only as often as it says', async () => {
+  const gate: boolean[] = [];
+  let estimateId = '';
+  script = async ({ text, spec }) => {
+    if (text.includes('Approved:')) {
+      for (let i = 0; i < 4; i++) gate.push(spec.allowPaidTool('claude.ai Paid Art', 'generate_image').ok);
+      return;
+    }
+    gate.push(spec.allowPaidTool('claude.ai Paid Art', 'generate_image').ok);
+    const client = await mcp(spec);
+    const result: any = await client.callTool({ name: 'estimate_propose', arguments: { title: 'Two stills', tool: 'Paid Art', items: [{ label: 'Still', count: 2, unitCost: 40 }], retries: 1 } });
+    estimateId = JSON.parse(result.content[0].text).estimateId;
+    const forbidden: any = await client.callTool({ name: 'workspace_update', arguments: { id: ws, patch: { budget: { monthlyLimit: 0, unit: 'credits' } } } });
+    assert.ok(forbidden.isError);
+    await client.close();
+  };
+  const { threadId } = await send('Make two stills');
+  await studio.agents.settled(threadId);
+  assert.equal(studio.store.get('estimate', estimateId).data.ceiling, 120);
+  assert.ok(messages(threadId).flatMap((m) => m.data.parts).some((p) => p.type === 'estimate'));
+  assert.ok((await op('estimate_decide', { estimateId, approve: true })).ok);
+  await studio.agents.settled(threadId);
+  assert.deepEqual(gate, [false, true, true, true, false]);
+});

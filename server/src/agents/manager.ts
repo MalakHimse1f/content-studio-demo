@@ -1,0 +1,663 @@
+// Conversations between the user and whichever agent they pick: one thread per place in the app,
+// every provider turned into the same messages, activity and questions. Keeping the studio's thread
+// separate from the provider's session, and handing history across when they change agents,
+// follows T3 Code's orchestration (MIT).
+import fs from 'node:fs';
+import path from 'node:path';
+
+import type { Data, Doc } from '@studio/shared/domain';
+import type { Activity, Actor, AgentPrefs, ProviderInfo } from '@studio/shared/protocol';
+import type { Config } from '../config.ts';
+import type { Hub } from '../http/hub.ts';
+import { INSTRUCTIONS } from '../mcp/instructions.ts';
+import type { Tokens } from '../mcp/tokens.ts';
+import type { Media } from '../media/media.ts';
+import type { Registry } from '../ops/registry.ts';
+import { newId, StoreError, type Store } from '../store/store.ts';
+import { redact } from '../util/redact.js';
+import { failureKind, type AgentDriver, type AgentEvent, type AgentSession, type Ask, type Attachment, type ProbeResult, type ProviderId, type TurnResult } from './types.ts';
+
+type Part = Data<'message'>['parts'][number];
+
+const SYSTEM: Actor = { type: 'system' };
+const USER: Actor = { type: 'user' };
+const IDLE_MS = 15 * 60_000;
+const MAX_OPEN = 6;
+const COMMIT_MS = 700;
+const HISTORY_CHARS = 14_000;
+const HIDDEN_TOOLS = new Set(['ToolSearch', 'TodoWrite', 'Think', 'think']);
+const LOST_SESSION = /no conversation found|(session|thread|conversation)\b.{0,40}\bnot found|failed to resume/i;
+
+export type SendInput = {
+  threadId?: string;
+  workspaceId: string | null;
+  place: string;
+  text: string;
+  attachments: string[];
+  provider?: ProviderId;
+  model?: string;
+  effort?: string;
+};
+
+type Prefs = AgentPrefs & { connectors: Partial<Record<ProviderId, string[]>> };
+
+/** The agent's message as it is being written. Words reach open windows at once; the database a little later. */
+class Reply {
+  id: string | null = null;
+  parts: Part[] = [];
+  #keys = new Map<string, number>();
+  #timer: NodeJS.Timeout | null = null;
+  readonly threadId: string;
+  readonly turn: string;
+  #workspaceId: string | null;
+  #actor: Actor;
+  #store: Store;
+  #hub: Hub;
+
+  constructor(store: Store, hub: Hub, thread: Doc<'thread'>, turn: string, actor: Actor) {
+    this.#store = store;
+    this.#hub = hub;
+    this.threadId = thread.id;
+    this.#workspaceId = thread.workspaceId;
+    this.turn = turn;
+    this.#actor = actor;
+  }
+
+  get empty(): boolean {
+    return this.parts.length === 0;
+  }
+
+  part(key: string): Part | undefined {
+    const at = this.#keys.get(key);
+    return at === undefined ? undefined : this.parts[at];
+  }
+
+  upsert(key: string, part: Part): void {
+    const at = this.#keys.get(key);
+    if (at === undefined) {
+      this.#keys.set(key, this.parts.length);
+      this.parts.push(part);
+    } else this.parts[at] = part;
+    this.commit();
+  }
+
+  append(key: string, delta: string): void {
+    const at = this.#keys.get(key);
+    const current = at === undefined ? undefined : this.parts[at];
+    if (at === undefined || current?.type !== 'text') return this.upsert(key, { type: 'text', text: delta.slice(0, 120_000) });
+    const room = 120_000 - current.text.length;
+    if (delta.length > room) return this.upsert(`${key}+`, { type: 'text', text: delta.slice(0, 120_000) });
+    current.text += delta;
+    if (this.id) this.#hub.publish({ type: 'delta', threadId: this.threadId, messageId: this.id, part: at, text: delta });
+    this.#timer ??= setTimeout(() => this.commit(), COMMIT_MS);
+  }
+
+  commit(): void {
+    if (this.#timer) clearTimeout(this.#timer);
+    this.#timer = null;
+    if (!this.parts.length) return;
+    const parts = structuredClone(this.parts);
+    this.#store.write(this.#actor, 'Replied', (w) => {
+      if (this.id) w.update('message', this.id, { parts });
+      else this.id = w.create('message', { threadId: this.threadId, role: 'agent', turn: this.turn, parts, by: this.#actor.type === 'agent' ? this.#actor.provider : '' }, { workspaceId: this.#workspaceId }).id;
+    });
+  }
+
+  /** Nothing may be left looking busy once the turn is over. */
+  finish(failed: boolean): void {
+    for (const part of this.parts) {
+      if (part.type === 'tool' && part.state === 'running') part.state = failed ? 'failed' : 'done';
+      if (part.type === 'ask' && part.state === 'waiting') part.state = 'expired';
+    }
+    this.commit();
+  }
+}
+
+type Live = {
+  session: AgentSession | null;
+  provider: ProviderId | null;
+  revoke: () => void;
+  queue: string[];
+  running: Promise<void> | null;
+  stopping: boolean;
+  asks: Map<string, (state: 'allowed' | 'denied' | 'expired') => void>;
+  reply: Reply | null;
+  /** Notes this session has already been told, as id:rev. */
+  notes: Set<string>;
+  idle: NodeJS.Timeout | null;
+  used: number;
+};
+
+export type ManagerDeps = {
+  config: Config;
+  store: Store;
+  media: Media;
+  hub: Hub;
+  tokens: Tokens;
+  registry: Registry;
+  drivers: AgentDriver[];
+  url: () => string;
+};
+
+export class AgentManager {
+  #deps: ManagerDeps;
+  #drivers: Map<ProviderId, AgentDriver>;
+  #probes = new Map<ProviderId, ProbeResult>();
+  #probing: Promise<void> | null = null;
+  #live = new Map<string, Live>();
+  #activity = new Map<string, Activity>();
+  #closed = false;
+
+  constructor(deps: ManagerDeps) {
+    this.#deps = deps;
+    this.#drivers = new Map(deps.drivers.map((d) => [d.id, d]));
+    this.#recover();
+  }
+
+  // Which agents this computer has ------------------------------------------------------------
+
+  probe(only?: ProviderId): Promise<void> {
+    const drivers = [...this.#drivers.values()].filter((d) => !only || d.id === only);
+    for (const driver of drivers) {
+      const known = this.#probes.get(driver.id);
+      this.#probes.set(driver.id, { ...(known ?? { detail: '', version: '', models: [], defaultModel: '', abilities: [], connectors: [] }), state: 'checking' });
+    }
+    this.#announce();
+    const run = Promise.all(drivers.map(async (driver) => {
+      let result: ProbeResult;
+      try {
+        result = await driver.probe();
+      } catch (error) {
+        result = { state: 'error', detail: redact((error as Error).message).slice(0, 300), version: '', models: [], defaultModel: '', abilities: [], connectors: [] };
+      }
+      this.#probes.set(driver.id, result);
+      if (!this.#closed) this.#announce();
+    })).then(() => {});
+    this.#probing = run;
+    return run;
+  }
+
+  providers(): ProviderInfo[] {
+    const prefs = this.#prefs();
+    return [...this.#drivers.values()].map((driver) => {
+      const probe = this.#probes.get(driver.id) ?? { state: 'checking' as const, detail: '', version: '', models: [], defaultModel: '', abilities: [], connectors: [] };
+      const on = prefs.connectors[driver.id] ?? [];
+      return { ...probe, id: driver.id, label: driver.label, connectors: probe.connectors.map((name) => ({ name, on: on.includes(name) })) };
+    });
+  }
+
+  prefs(): AgentPrefs {
+    const { provider, choice } = this.#prefs();
+    return { provider: provider || this.#firstReady() || '', choice };
+  }
+
+  setPrefs(change: { provider?: ProviderId; choice?: AgentPrefs['choice']; connector?: { provider: ProviderId; name: string; on: boolean } }): void {
+    const prefs = this.#prefs();
+    if (change.provider) prefs.provider = change.provider;
+    if (change.choice) prefs.choice = { ...prefs.choice, ...change.choice };
+    if (change.connector) {
+      const { provider, name, on } = change.connector;
+      const set = new Set(prefs.connectors[provider] ?? []);
+      if (on) set.add(name);
+      else set.delete(name);
+      prefs.connectors[provider] = [...set];
+      // Open sessions were started with the old list.
+      for (const [threadId, live] of this.#live) if (live.provider === provider && !live.running) void this.#shut(threadId, live);
+    }
+    this.#deps.store.setSetting('agentPrefs', JSON.stringify(prefs));
+    this.#announce();
+  }
+
+  #prefs(): Prefs {
+    const saved = this.#deps.store.setting('agentPrefs');
+    return { provider: '', choice: {}, connectors: {}, ...(saved ? JSON.parse(saved) as Partial<Prefs> : {}) };
+  }
+
+  #firstReady(): ProviderId | null {
+    return [...this.#drivers.keys()].find((id) => this.#probes.get(id)?.state === 'ready') ?? null;
+  }
+
+  #announce(): void {
+    this.#deps.hub.publish({ type: 'providers', providers: this.providers(), prefs: this.prefs() });
+  }
+
+  /** A model and effort the provider really offers, preferring what was asked for. */
+  #choice(provider: ProviderId, model?: string, effort?: string): { model: string; effort: string } {
+    const probe = this.#probes.get(provider);
+    const saved = this.#prefs().choice[provider];
+    const offered = probe?.models ?? [];
+    if (!offered.length) return { model: model ?? saved?.model ?? '', effort: effort ?? saved?.effort ?? '' };
+    const found = offered.find((m) => m.id === (model || saved?.model)) ?? offered.find((m) => m.id === probe!.defaultModel) ?? offered[0]!;
+    const wanted = effort || saved?.effort || '';
+    const fallback = found.efforts.includes('medium') ? 'medium' : found.defaultEffort;
+    return { model: found.id, effort: found.efforts.includes(wanted) ? wanted : fallback };
+  }
+
+  // Talking ------------------------------------------------------------------------------------
+
+  send(input: SendInput): { threadId: string; messageId: string } {
+    const { store, media } = this.#deps;
+    const text = input.text.trim();
+    if (!text && !input.attachments.length) throw new StoreError('invalid', 'Write something first.');
+    const files = input.attachments.map((id) => {
+      const info = media.find(id);
+      if (!info) throw new StoreError('not_found', 'One of the attached files is missing. Attach it again.');
+      return info;
+    });
+    const existing = input.threadId ? store.get('thread', input.threadId) : null;
+    const provider = (input.provider ?? existing?.data.provider ?? this.prefs().provider) as ProviderId;
+    if (!provider || !this.#drivers.has(provider)) throw new StoreError('invalid', 'No agent is connected yet. Open Agents to connect one.');
+    const switched = existing !== null && existing.data.provider !== provider;
+    const choice = this.#choice(provider, input.model ?? (switched ? undefined : existing?.data.model), input.effort ?? (switched ? undefined : existing?.data.effort));
+    const live = existing ? this.#live.get(existing.id) : undefined;
+    const waiting = Boolean(live?.running);
+
+    const ids = store.write(USER, 'Sent a message', (w) => {
+      const thread = existing
+        ? w.update('thread', existing.id, { provider, ...choice, ...(switched ? { resume: '' } : {}) })
+        : w.create('thread', { place: input.place, title: text.replace(/\s+/g, ' ').slice(0, 80), provider, ...choice }, { workspaceId: input.workspaceId });
+      if (switched) {
+        w.create('message', { threadId: thread.id, role: 'event', parts: [{ type: 'text', text: `${this.#drivers.get(provider)!.label} joined the conversation.` }] }, { workspaceId: thread.workspaceId });
+      }
+      const parts: Part[] = [];
+      if (text) parts.push({ type: 'text', text });
+      for (const file of files) parts.push({ type: 'image', media: file.id });
+      const message = w.create('message', { threadId: thread.id, role: 'user', parts, queued: waiting, by: 'you' }, { workspaceId: thread.workspaceId });
+      return { threadId: thread.id, messageId: message.id };
+    });
+    this.#deps.store.setSetting('agentPrefs', JSON.stringify({ ...this.#prefs(), provider, choice: { ...this.#prefs().choice, [provider]: choice } }));
+    this.#announce();
+    const entry = this.#entry(ids.threadId);
+    entry.queue.push(ids.messageId);
+    this.#kick(ids.threadId, entry);
+    return ids;
+  }
+
+  /** Stops the turn in progress. Messages not yet read are handed back to the composer. */
+  async stop(threadId: string): Promise<{ unsent: string }> {
+    const live = this.#live.get(threadId);
+    if (!live?.running) return { unsent: '' };
+    live.stopping = true;
+    const unsent: string[] = [];
+    const queued = live.queue.splice(0);
+    if (queued.length) {
+      this.#deps.store.write(USER, 'Took back a message', (w) => {
+        for (const id of queued) {
+          const message = this.#deps.store.find('message', id);
+          if (!message) continue;
+          unsent.push(...message.data.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])));
+          w.remove(id);
+        }
+      });
+    }
+    for (const resolve of [...live.asks.values()]) resolve('expired');
+    await live.session?.interrupt().catch(() => {});
+    return { unsent: unsent.join('\n\n') };
+  }
+
+  answer(askId: string, allow: boolean): void {
+    for (const live of this.#live.values()) {
+      const resolve = live.asks.get(askId);
+      if (resolve) return resolve(allow ? 'allowed' : 'denied');
+    }
+    throw new StoreError('not_found', 'That question is no longer open.');
+  }
+
+  /** Whether a tool that costs money may run: only against an estimate the user approved here, and only that many times. */
+  allowPaid(threadId: string, server: string, tool: string): { ok: true } | { ok: false; reason: string } {
+    const { store } = this.#deps;
+    const thread = store.get('thread', threadId);
+    const covers = (name: string) => !name || server.toLowerCase().replace(/[^a-z0-9]/g, '').includes(name.toLowerCase().replace(/[^a-z0-9]/g, ''));
+    const approved = store.list('estimate', thread.workspaceId).filter((e) => e.data.threadId === threadId && e.data.status === 'approved' && covers(e.data.tool));
+    for (const estimate of approved) {
+      const planned = estimate.data.items.reduce((n, i) => n + i.count, 0) + estimate.data.retries;
+      const overCeiling = estimate.data.ceiling !== null && estimate.data.spent >= estimate.data.ceiling;
+      if (estimate.data.calls >= planned || overCeiling) continue;
+      store.write(SYSTEM, 'Used part of an approved estimate', (w) => w.update('estimate', estimate.id, { calls: estimate.data.calls + 1 }));
+      return { ok: true };
+    }
+    return {
+      ok: false,
+      reason: approved.length
+        ? `The approved estimate is used up. Propose a new one with estimate_propose before calling ${tool} again.`
+        : `${tool} costs money. Propose an estimate with estimate_propose (name the tool "${server}"), then end your turn and wait for the user to approve it.`,
+    };
+  }
+
+  /** Shows something in the conversation the agent is in, such as an estimate to approve. */
+  attach(threadId: string, key: string, part: Part): void {
+    this.#live.get(threadId)?.reply?.upsert(key, part);
+  }
+
+  /** Messages still being written, so a window that connects mid-reply misses nothing. */
+  overlay(docs: Doc[]): Doc[] {
+    const writing = new Map<string, Part[]>();
+    for (const live of this.#live.values()) if (live.reply?.id) writing.set(live.reply.id, structuredClone(live.reply.parts));
+    return docs.map((doc) => (writing.has(doc.id) ? { ...doc, data: { ...doc.data, parts: writing.get(doc.id) } } as Doc : doc));
+  }
+
+  async close(): Promise<void> {
+    this.#closed = true;
+    await Promise.all([...this.#live].map(async ([threadId, live]) => {
+      if (live.running) await this.stop(threadId);
+      await Promise.race([live.running, new Promise((resolve) => setTimeout(resolve, 5000).unref())]);
+      await this.#shut(threadId, live);
+    }));
+    await this.#probing?.catch(() => {});
+  }
+
+  /** Resolves when the thread has nothing left to do. */
+  async settled(threadId: string): Promise<void> {
+    while (this.#live.get(threadId)?.running) await this.#live.get(threadId)!.running;
+  }
+
+  // One turn ------------------------------------------------------------------------------------
+
+  #entry(threadId: string): Live {
+    let live = this.#live.get(threadId);
+    if (!live) {
+      live = { session: null, provider: null, revoke: () => {}, queue: [], running: null, stopping: false, asks: new Map(), reply: null, notes: new Set(), idle: null, used: Date.now() };
+      this.#live.set(threadId, live);
+    }
+    return live;
+  }
+
+  #kick(threadId: string, live: Live): void {
+    if (live.running || this.#closed) return;
+    live.running = (async () => {
+      let next: string | undefined;
+      while ((next = live.queue.shift()) !== undefined) {
+        live.stopping = false;
+        try {
+          await this.#turn(threadId, live, next);
+        } catch (error) {
+          console.error(`[conversation ${threadId}]`, error);
+          this.#setActivity(threadId, 'idle', '');
+        }
+      }
+    })().finally(() => {
+      live.running = null;
+      live.used = Date.now();
+      if (live.idle) clearTimeout(live.idle);
+      live.idle = setTimeout(() => !live.running && void this.#shut(threadId, live), IDLE_MS);
+      live.idle.unref();
+      if (live.queue.length) this.#kick(threadId, live);
+    });
+  }
+
+  async #turn(threadId: string, live: Live, messageId: string): Promise<void> {
+    const { store, hub } = this.#deps;
+    const message = store.find('message', messageId);
+    if (!message) return;
+    let thread = store.get('thread', threadId);
+    const driver = this.#drivers.get(thread.data.provider as ProviderId)!;
+    if (live.idle) clearTimeout(live.idle);
+    const actor: Actor = { type: 'agent', provider: driver.label, model: thread.data.model, threadId };
+    store.write(SYSTEM, 'Started working', (w) => {
+      if (message.data.queued) w.update('message', messageId, { queued: false });
+      w.update('thread', threadId, { status: 'working', error: '' });
+    });
+    const reply = new Reply(store, hub, thread, newId('turn'), actor);
+    live.reply = reply;
+    const running = new Map<string, string>();
+    let result: TurnResult = { reason: 'stopped' };
+
+    try {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        this.#setActivity(threadId, 'starting', live.session ? `Sending to ${driver.label}` : `Opening ${driver.label}`);
+        const { session, fresh } = await this.#session(threadId, live, driver);
+        if (live.stopping) {
+          result = { reason: 'stopped' };
+          break;
+        }
+        thread = store.get('thread', threadId);
+        const input = this.#compose(thread, live, store.get('message', messageId), fresh && !session.resumed);
+        this.#setActivity(threadId, 'starting', `Waiting for ${driver.label}`);
+        result = await session.turn(input, (event) => this.#event(threadId, live, reply, running, event));
+        const lost = result.reason === 'failed' && reply.empty && thread.data.resume && LOST_SESSION.test(result.error);
+        if (!lost) break;
+        await this.#shut(threadId, live, true);
+        store.write(SYSTEM, 'Started a new agent session', (w) => w.update('thread', threadId, { resume: '' }));
+        live.reply = reply;
+      }
+    } catch (error) {
+      const detail = redact((error as Error).message ?? String(error));
+      result = live.stopping ? { reason: 'stopped' } : { reason: 'failed', error: detail, kind: failureKind(detail) };
+      await this.#shut(threadId, live, true);
+    }
+
+    for (const resolve of [...live.asks.values()]) resolve('expired');
+    if (result.reason === 'failed') {
+      const text = (result.error || 'Something went wrong.').slice(0, 2000);
+      reply.upsert('error', { type: 'error', text, kind: result.kind });
+      if (result.kind === 'sign_in') void this.probe(driver.id);
+    }
+    reply.finish(result.reason === 'failed');
+    live.reply = null;
+    store.write(SYSTEM, 'Finished', (w) => {
+      if (result.reason === 'stopped') w.create('message', { threadId, role: 'event', turn: reply.turn, parts: [{ type: 'text', text: 'You stopped this.' }] }, { workspaceId: thread.workspaceId });
+      w.update('thread', threadId, { status: result.reason === 'failed' ? 'error' : 'idle', error: result.reason === 'failed' ? result.error.slice(0, 1500) : '' });
+    });
+    this.#setActivity(threadId, 'idle', '');
+  }
+
+  #event(threadId: string, live: Live, reply: Reply, running: Map<string, string>, event: AgentEvent): void {
+    const { store } = this.#deps;
+    if (event.type === 'resume') {
+      if (store.get('thread', threadId).data.resume !== event.token) store.write(SYSTEM, 'Linked the agent session', (w) => w.update('thread', threadId, { resume: event.token.slice(0, 200) }));
+      return;
+    }
+    if (live.asks.size) return this.#collect(reply, event);
+    if (event.type === 'thinking') return this.#setActivity(threadId, 'thinking', 'Thinking');
+    if (event.type === 'text') {
+      reply.append(`text:${event.block}`, event.delta);
+      return this.#setActivity(threadId, 'writing', 'Writing');
+    }
+    if (event.type === 'text-end') return this.#collect(reply, event);
+    const hidden = HIDDEN_TOOLS.has(event.name);
+    if (!hidden) this.#collect(reply, event);
+    if (event.state === 'running' && !hidden) running.set(event.callId, this.#toolLabel(event.name));
+    else running.delete(event.callId);
+    const label = [...running.values()].at(-1);
+    this.#setActivity(threadId, label ? 'tool' : 'working', label ?? 'Working');
+  }
+
+  /** Keeps the message right without changing what the agent is shown to be doing. */
+  #collect(reply: Reply, event: AgentEvent): void {
+    if (event.type === 'text') reply.append(`text:${event.block}`, event.delta);
+    if (event.type === 'text-end') {
+      const part = reply.part(`text:${event.block}`);
+      if (event.text && (part?.type !== 'text' || part.text !== event.text)) reply.upsert(`text:${event.block}`, { type: 'text', text: event.text.slice(0, 120_000) });
+      else reply.commit();
+    }
+    if (event.type === 'tool') {
+      const known = reply.part(`tool:${event.callId}`);
+      const op = event.name.startsWith('mcp__studio__') ? this.#deps.registry.ops.get(event.name.slice('mcp__studio__'.length)) : undefined;
+      const title = redact(op ? op.title : event.title || (known?.type === 'tool' ? known.title : '')).slice(0, 400);
+      reply.upsert(`tool:${event.callId}`, { type: 'tool', callId: event.callId.slice(0, 120), name: event.name.slice(0, 200), title, state: event.state });
+    }
+  }
+
+  #toolLabel(name: string): string {
+    const mcp = /^mcp__(.+?)__(.+)$/.exec(name);
+    if (mcp?.[1] === 'studio') return this.#deps.registry.ops.get(mcp[2]!)?.title ?? 'Working in the studio';
+    if (/image/i.test(name) && /gen|create/i.test(name)) return 'Making an image';
+    if (mcp) return `Using ${mcp[1]!.replace(/^claude_ai_/, '').replace(/_/g, ' ')}`;
+    const known: Record<string, string> = { WebSearch: 'Searching the web', WebFetch: 'Reading a page', Read: 'Reading a file', Glob: 'Looking through files', Grep: 'Looking through files', Edit: 'Editing a file', Write: 'Writing a file', Bash: 'Running a command' };
+    return known[name] ?? 'Working';
+  }
+
+  #setActivity(threadId: string, state: Activity['state'], label: string): void {
+    const current = this.#activity.get(threadId);
+    const now = Date.now();
+    const same = current?.state === state && current.label === label;
+    if (same && now - current.heardAt < 2000) return;
+    const activity: Activity = { threadId, state, label, since: same ? current.since : now, heardAt: now };
+    if (state === 'idle') this.#activity.delete(threadId);
+    else this.#activity.set(threadId, activity);
+    this.#deps.hub.publish({ type: 'activity', activity });
+  }
+
+  #ask(threadId: string, live: Live, ask: Ask): Promise<boolean> {
+    const { store } = this.#deps;
+    const reply = live.reply;
+    if (!reply || live.stopping) return Promise.resolve(false);
+    const askId = newId('ask');
+    const part = { type: 'ask' as const, askId, title: redact(ask.title).slice(0, 600), detail: redact(ask.detail).slice(0, 3000), state: 'waiting' as const };
+    return new Promise((resolve) => {
+      live.asks.set(askId, (state) => {
+        live.asks.delete(askId);
+        reply.upsert(`ask:${askId}`, { ...part, state });
+        if (!live.asks.size) {
+          store.write(SYSTEM, 'Answered', (w) => w.update('thread', threadId, { status: 'working' }));
+          this.#setActivity(threadId, 'working', 'Working');
+        }
+        resolve(state === 'allowed');
+      });
+      reply.upsert(`ask:${askId}`, part);
+      store.write(SYSTEM, 'Asked you something', (w) => w.update('thread', threadId, { status: 'waiting' }));
+      this.#setActivity(threadId, 'waiting', 'Waiting for you');
+    });
+  }
+
+  async #session(threadId: string, live: Live, driver: AgentDriver): Promise<{ session: AgentSession; fresh: boolean }> {
+    const { store, tokens, config } = this.#deps;
+    const thread = store.get('thread', threadId);
+    if (live.session) {
+      if (live.session.alive && live.provider === driver.id && await live.session.configure(thread.data.model, thread.data.effort)) return { session: live.session, fresh: false };
+      await this.#shut(threadId, live, true);
+    }
+    await this.#makeRoom();
+    const cwd = path.join(config.workDir, thread.workspaceId ?? 'home', thread.data.place.replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 60) || 'general');
+    fs.mkdirSync(cwd, { recursive: true });
+    const issued = tokens.issue(() => {
+      const current = store.get('thread', threadId);
+      return { actor: { type: 'agent', provider: driver.label, model: current.data.model, threadId }, workspaceId: current.workspaceId, threadId };
+    });
+    try {
+      const notes = this.#notes(thread.workspaceId);
+      const session = await driver.open({
+        cwd,
+        instructions: this.#instructions(thread, driver, cwd, notes),
+        model: thread.data.model,
+        effort: thread.data.effort,
+        resume: thread.data.resume,
+        mcp: { url: `${this.#deps.url()}/mcp`, key: issued.token },
+        connectors: this.#prefs().connectors[driver.id] ?? [],
+        ask: (ask) => this.#ask(threadId, live, ask),
+        allowPaidTool: (server, tool) => this.allowPaid(threadId, server, tool),
+      });
+      live.session = session;
+      live.provider = driver.id;
+      live.revoke = issued.revoke;
+      live.notes = new Set(notes.map((n) => `${n.id}:${n.rev}`));
+      return { session, fresh: true };
+    } catch (error) {
+      issued.revoke();
+      throw error;
+    }
+  }
+
+  async #shut(threadId: string, live: Live, keep = false): Promise<void> {
+    const session = live.session;
+    live.session = null;
+    live.revoke();
+    live.revoke = () => {};
+    if (live.idle) clearTimeout(live.idle);
+    if (!keep && !live.running && !live.queue.length) this.#live.delete(threadId);
+    await session?.close().catch(() => {});
+  }
+
+  async #makeRoom(): Promise<void> {
+    const open = [...this.#live].filter(([, l]) => l.session);
+    if (open.length < MAX_OPEN) return;
+    const oldest = open.filter(([, l]) => !l.running).sort((a, b) => a[1].used - b[1].used)[0];
+    if (oldest) await this.#shut(oldest[0], oldest[1]);
+  }
+
+  // What the agent is told ------------------------------------------------------------------------
+
+  #notes(workspaceId: string | null): Doc<'note'>[] {
+    return this.#deps.store.list('note', workspaceId).filter((n) => n.data.active);
+  }
+
+  #instructions(thread: Doc<'thread'>, driver: AgentDriver, cwd: string, notes: Doc<'note'>[]): string {
+    const workspace = thread.workspaceId ? this.#deps.store.find('workspace', thread.workspaceId) : null;
+    return [
+      INSTRUCTIONS,
+      '## This conversation',
+      `You are ${driver.label}, talking with the user inside the studio app. They see your reply and a short line for each tool you use, so don't narrate your tool calls and don't paste long work into chat.`,
+      workspace ? `Workspace: ${workspace.data.name} (id ${workspace.id}, ${workspace.data.kind}).${workspace.data.about ? ` ${workspace.data.about}` : ''}` : 'No workspace is open.',
+      `Your working folder is ${cwd}. To show the user a file you made, bring it into the studio with media_import.`,
+      notes.length ? `## Team notes (follow these)\n${notes.map((n) => `- [${n.data.topic}] ${n.data.text}`).join('\n')}` : '## Team notes\nNone yet.',
+    ].join('\n\n');
+  }
+
+  #compose(thread: Doc<'thread'>, live: Live, message: Doc<'message'>, needsHistory: boolean): { text: string; attachments: Attachment[] } {
+    const { store, media } = this.#deps;
+    const context: string[] = [this.#where(thread)];
+    const unseen = this.#notes(thread.workspaceId).filter((n) => !live.notes.has(`${n.id}:${n.rev}`));
+    if (unseen.length) context.push(`Team notes added or changed since you last looked:\n${unseen.map((n) => `- [${n.data.topic}] ${n.data.text}`).join('\n')}`);
+    for (const n of unseen) live.notes.add(`${n.id}:${n.rev}`);
+    if (needsHistory) {
+      const history = this.#history(thread.id, message.id);
+      if (history) context.push(`Earlier in this conversation (possibly with a different agent):\n${history}`);
+    }
+    const words = message.data.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n\n');
+    const attachments: Attachment[] = message.data.parts.flatMap((p) => {
+      if (p.type !== 'image') return [];
+      const info = media.find(p.media);
+      return info ? [{ path: media.file(info.id), mime: info.mime, name: info.name }] : [];
+    });
+    const attached = message.data.parts.flatMap((p) => (p.type === 'image' ? [media.find(p.media)] : [])).filter((i) => i !== null);
+    if (attached.length) context.push(`Files attached to this message:\n${attached.map((i) => `- ${i.name} (media id ${i.id}, ${i.mime}) at ${media.file(i.id)}`).join('\n')}`);
+    return { text: `<studio-context>\n${context.join('\n\n')}\n</studio-context>\n\n${words || 'Look at the attached files.'}`, attachments };
+  }
+
+  #where(thread: Doc<'thread'>): string {
+    const [kind, id] = thread.data.place.split(':');
+    if (id) {
+      const doc = this.#deps.store.any(id);
+      if (doc?.kind === 'project') {
+        const p = (doc as Doc<'project'>).data;
+        return `The user has the project "${p.title}" open (id ${doc.id}, ${p.format} for ${p.platform}, stage: ${p.stage}).`;
+      }
+      if (doc) return `The user has this ${kind} open: id ${doc.id}.`;
+    }
+    return `The user is on the ${kind} screen.`;
+  }
+
+  #history(threadId: string, before: string): string {
+    const all = this.#deps.store.list('message').filter((m) => m.data.threadId === threadId);
+    const earlier = all.slice(0, Math.max(all.findIndex((m) => m.id === before), 0));
+    const lines = earlier.flatMap((m) => {
+      const words = m.data.parts.flatMap((p) => (p.type === 'text' ? [p.text] : p.type === 'tool' && p.name.startsWith('mcp__studio__') ? [`(used ${p.name.slice(13)})`] : []));
+      if (!words.length || m.data.role === 'event') return [];
+      return [`${m.data.role === 'user' ? 'User' : m.data.by || 'Agent'}: ${words.join(' ')}`];
+    });
+    const text = lines.join('\n');
+    return text.length > HISTORY_CHARS ? `…${text.slice(-HISTORY_CHARS)}` : text;
+  }
+
+  /** The studio may have closed in the middle of something. */
+  #recover(): void {
+    const { store } = this.#deps;
+    const stuck = store.list('thread').filter((t) => t.data.status === 'working' || t.data.status === 'waiting');
+    const queued = store.list('message').filter((m) => m.data.queued);
+    if (!stuck.length && !queued.length) return;
+    store.write(SYSTEM, 'Tidied up after a restart', (w) => {
+      for (const message of store.list('message')) {
+        const open = message.data.parts.some((p) => (p.type === 'tool' && p.state === 'running') || (p.type === 'ask' && p.state === 'waiting'));
+        if (!open && !message.data.queued) continue;
+        w.update('message', message.id, {
+          queued: false,
+          parts: message.data.parts.map((p) => (p.type === 'tool' && p.state === 'running' ? { ...p, state: 'failed' as const } : p.type === 'ask' && p.state === 'waiting' ? { ...p, state: 'expired' as const } : p)),
+        });
+      }
+      for (const thread of stuck) {
+        w.update('thread', thread.id, { status: 'idle' });
+        w.create('message', { threadId: thread.id, role: 'event', parts: [{ type: 'text', text: 'The studio closed before this finished. Send a message to carry on.' }] }, { workspaceId: thread.workspaceId });
+      }
+    });
+  }
+}

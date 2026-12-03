@@ -36,7 +36,29 @@ export const coreOps: Op[] = [
     name: 'workspace_update', title: 'Change a workspace',
     description: 'Rename a workspace, change its website, description, time zone, monthly media budget, scheduling mode or setup step, or archive it.',
     input: z.object({ id, patch: workspace.partial() }),
-    run: (ctx, input) => ctx.store.write(ctx.actor, 'Updated the workspace', (w) => brief(w.update('workspace', input.id, input.patch as never))),
+    run: (ctx, input) => {
+      if (input.patch.budget && ctx.actor.type !== 'user') throw new StoreError('invalid', 'Only the user can change the spending limit. Ask them to do it in the app.');
+      return ctx.store.write(ctx.actor, 'Updated the workspace', (w) => brief(w.update('workspace', input.id, input.patch as never)));
+    },
+  }),
+  defineOp({
+    name: 'workspace_overview', title: 'Read the workspace', readOnly: true,
+    description: 'Start here: what this client or brand is, who posts, the current strategy, what is in the backlog and how much of each thing the studio holds.',
+    input: z.object(maybeWorkspace),
+    run: (ctx, input) => {
+      const ws = workspaceOf(ctx, input.workspaceId);
+      const mine = <K extends Kind>(k: K) => ctx.store.list(k, ws).filter((d) => d.workspaceId === ws);
+      const counts: Record<string, number> = {};
+      for (const k of ['capture', 'recipe', 'concept', 'project', 'libraryItem', 'playbook', 'slot', 'peer'] as const) counts[k] = mine(k).length;
+      const strategies = mine('strategy').sort((a, b) => b.data.version - a.data.version);
+      return {
+        workspace: brief(ctx.store.get('workspace', ws)),
+        accounts: mine('account').map(brief),
+        strategy: strategies[0] ? brief(strategies[0]) : null,
+        projects: mine('project').filter((p) => p.data.stage !== 'done').slice(-40).map(brief),
+        counts,
+      };
+    },
   }),
   defineOp({
     name: 'account_save', title: 'Add or change an account',
@@ -135,7 +157,9 @@ export const coreOps: Op[] = [
       if (!past) throw new StoreError('not_found', `There is no rev ${input.rev}.`);
       const current = ctx.store.any(input.id);
       if (!current) throw new StoreError('invalid', 'That record was deleted. Restore is for records that still exist.');
-      return brief(w.update(current.kind, input.id, () => past.data as never));
+      const byAgent = ctx.actor.type !== 'user';
+      if (byAgent && (current.kind === 'estimate' || current.kind === 'record')) throw new StoreError('invalid', 'Approvals and client records can only be changed by the user.');
+      return brief(w.update(current.kind, input.id, (now) => (byAgent && current.kind === 'workspace' ? { ...(past.data as object), budget: (now as { budget: unknown }).budget } : past.data) as never));
     }),
   }),
 

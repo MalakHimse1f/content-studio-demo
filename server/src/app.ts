@@ -1,39 +1,57 @@
-// Puts the studio together: storage, actions, tools for agents and the web server.
+// Puts the studio together: storage, actions, tools for agents, conversations and the web server.
 import type { Snapshot } from '@studio/shared/protocol';
 
+import { antigravityDriver } from './agents/acp.ts';
+import { claudeDriver } from './agents/claude.ts';
+import { codexDriver } from './agents/codex.ts';
+import { AgentManager } from './agents/manager.ts';
+import type { AgentDriver } from './agents/types.ts';
 import { loadConfig, type Config } from './config.ts';
 import { Hub } from './http/hub.ts';
 import { createHttpServer } from './http/server.ts';
 import { Tokens } from './mcp/tokens.ts';
 import { Media } from './media/media.ts';
+import { agentOps } from './ops/agents.ts';
 import { coreOps } from './ops/core.ts';
 import { Registry, type Services } from './ops/registry.ts';
 import { Store } from './store/store.ts';
 
 export type Studio = Awaited<ReturnType<typeof createStudio>>;
 
-export async function createStudio(overrides: { home?: string; port?: number } = {}) {
+export async function createStudio(overrides: { home?: string; port?: number; drivers?: AgentDriver[] } = {}) {
   const config: Config = loadConfig(overrides);
   const store = new Store(config.database);
   const media = new Media(store, config.mediaDir);
   const hub = new Hub();
   const tokens = new Tokens(config.agentToken);
-  const services: Services = { config, store, media };
-  const registry = new Registry().add(...coreOps);
+  const registry = new Registry().add(...coreOps, ...agentOps);
+  let port = () => config.port;
+  const agents = new AgentManager({
+    config, store, media, hub, tokens, registry,
+    drivers: overrides.drivers ?? [claudeDriver, codexDriver, antigravityDriver],
+    url: () => `http://127.0.0.1:${port()}`,
+  });
+  const services: Services = { config, store, media, agents };
 
   store.onCommit(({ seq, actor, changes, summary }) => hub.publish({ type: 'changes', seq, actor, changes, summary }));
   media.onAdd((info) => hub.publish({ type: 'media', media: info }));
 
-  const snapshot = (): Snapshot => ({ seq: store.seq(), docs: store.all(), media: media.list(), providers: [], activity: hub.activity() });
+  const snapshot = (): Snapshot => ({ seq: store.seq(), docs: agents.overlay(store.all()), media: media.list(), providers: agents.providers(), prefs: agents.prefs(), activity: hub.activity() });
 
   const routes = new Map<string, (body: any) => unknown>();
   const web = createHttpServer({ config, services, registry, tokens, hub, snapshot, routes });
+  port = web.port;
 
   return {
-    config, store, media, hub, tokens, registry, services, routes,
-    listen: web.listen,
+    config, store, media, hub, tokens, registry, services, agents, routes,
+    async listen(): Promise<number> {
+      const listening = await web.listen();
+      void agents.probe();
+      return listening;
+    },
     port: web.port,
     async close() {
+      await agents.close();
       await web.close();
       store.close();
     },
