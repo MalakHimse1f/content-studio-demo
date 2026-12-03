@@ -15,8 +15,8 @@ export function SetTime({ at, zone, label, onSave, onCancel }: { at?: string; zo
   return (
     <form className="settime" onSubmit={save}>
       <input className="nin" type="datetime-local" value={wall} onChange={(e) => setWall(e.target.value)} aria-label={`Date and time${zone === myZone() ? '' : `, ${zone}`}`} required />
-      <button className="btn sm pri" disabled={busy || !wall}>{label}</button>
       <button type="button" className="lk" onClick={onCancel}>Cancel</button>
+      <button className="btn sm pri" disabled={busy || !wall}>{label}</button>
       {zone !== myZone() && <small>Time in {zone}</small>}
     </form>
   );

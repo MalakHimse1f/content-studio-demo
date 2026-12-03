@@ -401,3 +401,12 @@ The brief: video generation is expensive, and work must survive being interrupte
 - The next request about the same thing, by any agent, is told what was bought and not seen through.
 - A service that answers "confirm first" made nothing, so the call is given back to the approval.
 - A reported charge above the quoted price closes the approval and tells the person.
+
+## Feedback B3, first fixes
+
+- The stage switcher highlights the screen being looked at; ticks still show how far the piece has come.
+- Picture pieces show Board and Drafts only. Their "Media" step opened the same canvas as Drafts, so it
+  could never be told apart; video pieces keep Edit, which is its own screen.
+- The sidebar opens and folds from a button at its foot, and stays that way. Until the person chooses,
+  making a piece folds it. In a narrow window it opens over the page.
+- Actions in cards and boxes sit at the right, with the yes furthest right.

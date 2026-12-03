@@ -66,8 +66,8 @@ export function Playbook({ workspace, book }: { workspace: Doc<'workspace'>; boo
           <div className="changed"><b>What this changes for every client</b><Changes before={there('everyone')?.body ?? ''} after={writing.body} first={20} /></div>
         )}
         <div className="form-f">
-          <button className="btn sm pri" disabled={saving || writing.body.trim().length < 40}>Save</button>
           <button type="button" className="lk" onClick={() => setWriting(null)}>Cancel</button>
+          <button className="btn sm pri" disabled={saving || writing.body.trim().length < 40}>Save</button>
         </div>
       </form>
     );
@@ -77,8 +77,8 @@ export function Playbook({ workspace, book }: { workspace: Doc<'workspace'>; boo
       <div className="pg-h">
         <div><h1>{book.title}</h1><p className="doc-l">{book.purpose}</p></div>
         <div className="acts">
-          <button type="button" className="btn sm pri" onClick={ask}>Ask for a change</button>
           <button type="button" className="btn sm" onClick={start}>Edit by hand</button>
+          <button type="button" className="btn sm pri" onClick={ask}>Ask for a change</button>
         </div>
       </div>
       <p className="limit">{who}</p>
@@ -91,7 +91,7 @@ export function Playbook({ workspace, book }: { workspace: Doc<'workspace'>; boo
             {!first && doc.data.before && <button type="button" className="lk" disabled={saving} onClick={() => void save({ scope: doc.data.scope, version: standing(doc.data.scope), body: doc.data.before, changeNote: `Undid: ${doc.data.changeNote}`.slice(0, 600) })}>Undo this change</button>}
             {doc.data.scope === 'workspace' && !sharing && there('everyone')?.body !== doc.data.body && <button type="button" className="lk" onClick={() => setSharing(true)}>Use for every client</button>}
             {shipped ? <button type="button" className="lk" onClick={() => void reset()}>{first ? 'Undo this change' : doc.data.scope === 'everyone' ? 'Drop all changes' : 'Drop the changes made here'}</button>
-              : dropping ? <><button type="button" className="lk" onClick={() => void reset()}>Yes, delete it</button><button type="button" className="lk" onClick={() => setDropping(false)}>Keep it</button></>
+              : dropping ? <><button type="button" className="lk" onClick={() => setDropping(false)}>Keep it</button><button type="button" className="lk" onClick={() => void reset()}>Yes, delete it</button></>
               : <button type="button" className="lk" onClick={() => setDropping(true)}>Delete this playbook</button>}
           </div>
           {sharing && doc.data.scope === 'workspace' && (
@@ -99,8 +99,8 @@ export function Playbook({ workspace, book }: { workspace: Doc<'workspace'>; boo
               <b>What every client would get instead</b>
               <Changes before={there('everyone')?.body ?? ''} after={doc.data.body} />
               <div className="form-f">
-                <button type="button" className="btn sm pri" disabled={saving} onClick={() => void save({ scope: 'everyone', version: standing('everyone'), body: doc.data.body, title: doc.data.title, purpose: doc.data.purpose, changeNote: `From ${workspace.data.name}: ${doc.data.changeNote}`.slice(0, 600) })}>Use it for every client</button>
                 <button type="button" className="lk" onClick={() => setSharing(false)}>Not now</button>
+                <button type="button" className="btn sm pri" disabled={saving} onClick={() => void save({ scope: 'everyone', version: standing('everyone'), body: doc.data.body, title: doc.data.title, purpose: doc.data.purpose, changeNote: `From ${workspace.data.name}: ${doc.data.changeNote}`.slice(0, 600) })}>Use it for every client</button>
               </div>
             </>
           )}

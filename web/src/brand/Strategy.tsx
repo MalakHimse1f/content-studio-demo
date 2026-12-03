@@ -96,8 +96,8 @@ function Proposal({ proposal, current, names, onApply, onDiscard, sending }: { p
       {stale && <p className="in-p">This was written against v{data.base}, and the strategy has moved on. Discard it and ask again.</p>}
       {data.fromWeb && <p className="in-p">Written after reading the web, so check it.</p>}
       <div className="row2">
-        <button type="button" className="btn sm pri" disabled={sending || stale} onClick={onApply}>Apply as v{data.base + 1}</button>
         <button type="button" className="btn sm" disabled={sending} onClick={onDiscard}>Discard</button>
+        <button type="button" className="btn sm pri" disabled={sending || stale} onClick={onApply}>Apply as v{data.base + 1}</button>
       </div>
     </div>
   );
@@ -160,8 +160,10 @@ export function Strategy({ workspace }: { workspace: Doc<'workspace'> }) {
     ) : (
       <div className="nextup">
         <div><b>No strategy yet</b><span>An agent drafts v1 from your accounts, notes and what it reads. You check it and lock it.</span></div>
-        <button type="button" className="btn pri" disabled={!task.ready || task.busy} onClick={() => ask(first)}>{first.label}</button>
-        {!task.ready && <button type="button" className="lk" onClick={() => go('agents')}>Connect an agent first</button>}
+        <div className="nextup-a">
+          {!task.ready && <button type="button" className="lk" onClick={() => go('agents')}>Connect an agent first</button>}
+          <button type="button" className="btn pri" disabled={!task.ready || task.busy} onClick={() => ask(first)}>{first.label}</button>
+        </div>
       </div>
     );
   }
@@ -198,14 +200,14 @@ export function Strategy({ workspace }: { workspace: Doc<'workspace'> }) {
         <div className="strat-f">
           {!current ? (
             <>
-              <button type="button" className="btn sm pri" disabled={sending} onClick={() => send(op('strategy_lock', { id: book.id, rev: book.rev }, workspace.id), () => toast('Strategy v1 locked'))}>Lock as v1</button>
               <button type="button" className="lk" onClick={() => { go('brand'); setTimeout(() => document.querySelector<HTMLTextAreaElement>('.right textarea')?.focus(), 50); }}>Ask for changes</button>
+              <button type="button" className="btn sm pri" disabled={sending} onClick={() => send(op('strategy_lock', { id: book.id, rev: book.rev }, workspace.id), () => toast('Strategy v1 locked'))}>Lock as v1</button>
             </>
           ) : asking ? (
             <form className="reqline" onSubmit={request} onKeyDown={(e) => e.key === 'Escape' && setAsking(false)}>
               <input className="nin" value={wanted} onChange={(e) => setWanted(e.target.value)} placeholder="What should change? e.g. fewer Reels, more from the founder" maxLength={300} aria-label="What should change" autoFocus />
-              <button className="btn sm pri" disabled={!task.ready || task.busy || wanted.trim().length < 3}>Ask</button>
               <button type="button" className="lk" onClick={() => setAsking(false)}>Cancel</button>
+              <button className="btn sm pri" disabled={!task.ready || task.busy || wanted.trim().length < 3}>Ask</button>
             </form>
           ) : (
             <>

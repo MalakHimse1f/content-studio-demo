@@ -11,9 +11,9 @@ import { initials } from '../lib/format.ts';
 import { formatIcon, IC, Icon } from '../ui/icons.tsx';
 import { NewWorkspace } from '../pages/NewWorkspace.tsx';
 
-function Item({ icon, label, on, count, quiet, busy, onClick }: { icon: string; label: string; on?: boolean; count?: number; quiet?: boolean; busy?: boolean; onClick: () => void }) {
+function Item({ icon, label, on, count, quiet, busy, folded, onClick }: { icon: string; label: string; on?: boolean; count?: number; quiet?: boolean; busy?: boolean; folded: boolean; onClick: () => void }) {
   return (
-    <button className={`nav-i${on ? ' on' : ''}${busy ? ' busy' : ''}`} onClick={onClick} data-tip={label} aria-label={busy ? `${label}, an agent is working here` : undefined}>
+    <button className={`nav-i${on ? ' on' : ''}${busy ? ' busy' : ''}`} onClick={onClick} title={folded ? label : undefined} aria-label={busy ? `${label}, an agent is working here` : label}>
       <Icon svg={icon} />
       <span className="lb2">{label}</span>
       {busy && <i className="dot" aria-hidden="true" />}
@@ -54,7 +54,7 @@ function Switcher({ workspace }: { workspace: Doc<'workspace'> }) {
   );
 }
 
-export function Nav({ workspace, route, onLearning }: { workspace: Doc<'workspace'>; route: Route; onLearning: () => void }) {
+export function Nav({ workspace, route, folded, onFold, onLearning }: { workspace: Doc<'workspace'>; route: Route; folded: boolean; onFold: () => void; onLearning: () => void }) {
   const projects = useDocs('project', workspace.id);
   const concepts = useDocs('concept', workspace.id);
   const captures = useDocs('capture', workspace.id);
@@ -75,11 +75,11 @@ export function Nav({ workspace, route, onLearning }: { workspace: Doc<'workspac
     <nav className="nav" aria-label="Navigation">
       <Switcher workspace={workspace} />
       <div className="nav-b">
-        <Item icon={IC.bl} label="Backlog" on={route.page === 'backlog' || route.page === 'deck'} count={undecided} busy={working('backlog')} onClick={() => go('backlog')} />
-        <Item icon={IC.sch} label="Schedule" on={route.page === 'schedule'} count={asking} busy={working('schedule')} onClick={() => go('schedule')} />
-        <Item icon={IC.research} label="Research" on={route.page === 'research'} count={captures.length} quiet busy={reading || working('research')} onClick={() => go('research')} />
-        <Item icon={IC.lib} label="Library" on={route.page === 'library'} busy={working('library')} onClick={() => go('library')} />
-        <Item icon={IC.brand} label="Brand" on={route.page === 'brand'} busy={working('brand')} onClick={() => go('brand')} />
+        <Item folded={folded} icon={IC.bl} label="Backlog" on={route.page === 'backlog' || route.page === 'deck'} count={undecided} busy={working('backlog')} onClick={() => go('backlog')} />
+        <Item folded={folded} icon={IC.sch} label="Schedule" on={route.page === 'schedule'} count={asking} busy={working('schedule')} onClick={() => go('schedule')} />
+        <Item folded={folded} icon={IC.research} label="Research" on={route.page === 'research'} count={captures.length} quiet busy={reading || working('research')} onClick={() => go('research')} />
+        <Item folded={folded} icon={IC.lib} label="Library" on={route.page === 'library'} busy={working('library')} onClick={() => go('library')} />
+        <Item folded={folded} icon={IC.brand} label="Brand" on={route.page === 'brand'} busy={working('brand')} onClick={() => go('brand')} />
         <div className="nav-sep" />
         <div className="nav-g"><span>In studio</span><span>{inStudio.length || ''}</span></div>
         {inStudio.length ? inStudio.map((p) => (
@@ -89,10 +89,11 @@ export function Nav({ workspace, route, onLearning }: { workspace: Doc<'workspac
         )) : <p className="nav-e">Pieces you are building show here.</p>}
       </div>
       <div className="nav-f">
-        {waiting.length > 0 && <Item icon={IC.wait} label="Waiting for you" count={waiting.length} onClick={() => { const w = waiting[0]!; if (w.workspaceId) chooseWorkspace(w.workspaceId); goToPlace(w.place); }} />}
-        <Item icon={IC.paste} label="Records" on={route.page === 'records'} busy={working('records')} onClick={() => go('records')} />
-        <Item icon={IC.learn} label="What agents know" count={notes.filter((n) => n.data.active).length} quiet onClick={onLearning} />
-        <Item icon={IC.agents} label="Agents" on={route.page === 'agents'} count={trouble ? 1 : 0} onClick={() => go('agents')} />
+        {waiting.length > 0 && <Item folded={folded} icon={IC.wait} label="Waiting for you" count={waiting.length} onClick={() => { const w = waiting[0]!; if (w.workspaceId) chooseWorkspace(w.workspaceId); goToPlace(w.place); }} />}
+        <Item folded={folded} icon={IC.paste} label="Records" on={route.page === 'records'} busy={working('records')} onClick={() => go('records')} />
+        <Item folded={folded} icon={IC.learn} label="What agents know" count={notes.filter((n) => n.data.active).length} quiet onClick={onLearning} />
+        <Item folded={folded} icon={IC.agents} label="Agents" on={route.page === 'agents'} count={trouble ? 1 : 0} onClick={() => go('agents')} />
+        <Item folded={folded} icon={IC.side} label={folded ? 'Open sidebar' : 'Close sidebar'} onClick={onFold} />
       </div>
     </nav>
   );

@@ -37,7 +37,7 @@ export function RecordForm({ target, current, onDone }: { target: Target; curren
         <input className="nin" value={channel} onChange={(e) => setChannel(e.target.value)} placeholder="How: email, Slack…" aria-label="How" maxLength={120} />
       </div>
       <textarea className="nin" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What was said (optional)" aria-label="Note" maxLength={1500} />
-      <div className="tries"><button className="btn sm pri">Record it</button><button type="button" className="lk" onClick={onDone}>Cancel</button></div>
+      <div className="tries"><button type="button" className="lk" onClick={onDone}>Cancel</button><button className="btn sm pri">Record it</button></div>
     </form>
   );
 }

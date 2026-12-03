@@ -23,6 +23,7 @@ import { Welcome } from './pages/Welcome.tsx';
 import { Header } from './shell/Header.tsx';
 import { Learning } from './shell/Learning.tsx';
 import { Nav } from './shell/Nav.tsx';
+import { useSidebar } from './shell/sidebar.ts';
 import { Toasts, useOutsideChanges } from './shell/Toasts.tsx';
 
 export function App() {
@@ -36,6 +37,7 @@ export function App() {
   const playbooks = useDocs('playbook');
   const [learning, setLearning] = useState(false);
   const [welcomed, setWelcomed] = useState(true);
+  const sidebar = useSidebar(route);
   useOutsideChanges();
 
   useEffect(() => {
@@ -74,8 +76,8 @@ export function App() {
   const screen = ['backlog', 'brand', 'deck', 'schedule'].includes(route.page) ? route.page : `${route.page}/${route.id}`;
   return (
     <div className="app">
-      <div className={`shell live${route.page === 'agents' ? ' solo' : ''}${route.page === 'deck' ? ' deciding' : ''}${route.page === 'project' ? ' navc making' : ''}`}>
-        <Nav workspace={current} route={route} onLearning={() => setLearning(true)} />
+      <div className={`shell live${route.page === 'agents' ? ' solo' : ''}${route.page === 'deck' ? ' deciding' : ''}${route.page === 'project' ? ' making' : ''}${sidebar.folded ? ' navc' : ''}${sidebar.over ? ' navo' : ''}`}>
+        <Nav workspace={current} route={route} folded={sidebar.folded} onFold={sidebar.toggle} onLearning={() => setLearning(true)} />
         <main className="mainc">
           <Header workspace={current} route={route} />
           <div className="center">

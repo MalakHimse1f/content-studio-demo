@@ -93,21 +93,21 @@ export function Peers({ workspace, kind, selected }: { workspace: Doc<'workspace
         <form className="reqline" onSubmit={add} onKeyDown={(e) => e.key === 'Escape' && setAdding(false)}>
           <input className="nin" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name or @handle" aria-label="Name or handle" maxLength={120} autoFocus />
           <select className="nin" value={platform} onChange={(e) => setPlatform(e.target.value)} aria-label="Platform">{PLATFORMS.map((p) => <option key={p} value={p}>{PLATFORM_LABEL[p]}</option>)}</select>
-          <button className="btn sm pri" disabled={!name.trim()}>Add</button>
           <button type="button" className="lk" onClick={() => setAdding(false)}>Cancel</button>
+          <button className="btn sm pri" disabled={!name.trim()}>Add</button>
         </form>
       ) : peers.length === 0 && !finding ? (
         <div className="nextup">
           <div><b>{kind === 'creator' ? 'No creators yet' : 'No competitors yet'}</b><span>{kind === 'creator' ? 'People with your audience whose structure is worth borrowing.' : 'An agent reads what they post and what lands for them.'}</span></div>
           <div className="nextup-a">
-            <button type="button" className="btn pri" disabled={!task.ready || task.busy} onClick={look}>{find.label}</button>
             <button type="button" className="btn" onClick={() => setAdding(true)}>Add one yourself</button>
+            <button type="button" className="btn pri" disabled={!task.ready || task.busy} onClick={look}>{find.label}</button>
           </div>
         </div>
       ) : (
         <div className="nextup-a">
-          <button type="button" className="btn sm" disabled={!task.ready || task.busy} onClick={look}>Find more</button>
           <button type="button" className="lk" onClick={() => setAdding(true)}>Add one yourself</button>
+          <button type="button" className="btn sm" disabled={!task.ready || task.busy} onClick={look}>Find more</button>
         </div>
       )}
     </>

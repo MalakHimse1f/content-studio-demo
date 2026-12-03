@@ -79,7 +79,7 @@ function Add({ workspace, group }: { workspace: Doc<'workspace'>; group: Group }
       {busy ? <i className="bar-load" role="status" aria-label="Adding" /> : open ? (
         <form onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
           <input className="nin" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Name it" aria-label={`Name of the ${group.one}`} maxLength={160} />
-          <div><button className="btn sm pri" disabled={!name.trim()}>Add</button><button type="button" className="lk" onClick={() => setOpen(false)}>Cancel</button></div>
+          <div><button type="button" className="lk" onClick={() => setOpen(false)}>Cancel</button><button className="btn sm pri" disabled={!name.trim()}>Add</button></div>
         </form>
       ) : (
         <button type="button" onClick={() => setOpen(true)}>

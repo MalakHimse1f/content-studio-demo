@@ -25,17 +25,17 @@ export function Decide({ idea }: { idea: Doc<'concept'> }) {
   if (status !== 'new') {
     return (
       <div className="decided">
-        {status === 'accepted' && piece && <button type="button" className="btn sm pri" onClick={() => go('project', piece.id)}>Open in studio</button>}
         <span>{status === 'accepted' ? 'Kept' : rejectReason ? `Turned down: ${rejectReason}` : 'Turned down'}</span>
         <button type="button" className="lk" disabled={sending} onClick={() => decide('reopen')}>{status === 'accepted' ? 'Undo' : 'Bring back'}</button>
+        {status === 'accepted' && piece && <button type="button" className="btn sm pri" onClick={() => go('project', piece.id)}>Open in studio</button>}
       </div>
     );
   }
   if (!saying) {
     return (
       <div className="decide">
-        <button type="button" className="btn sm pri" disabled={sending} onClick={() => decide('keep')}>Keep</button>
         <button type="button" className="btn sm" disabled={sending} onClick={() => setSaying(true)}>Not for us</button>
+        <button type="button" className="btn sm pri" disabled={sending} onClick={() => decide('keep')}>Keep</button>
       </div>
     );
   }
@@ -52,8 +52,8 @@ export function Decide({ idea }: { idea: Doc<'concept'> }) {
       </div>
       <input className="nin" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={600} placeholder="Why? Agents read this before pitching" aria-label="Why it isn’t for us" autoFocus />
       <div className="decide">
-        <button className="btn sm pri" disabled={sending}>{reason.trim() ? 'Turn down' : 'Turn down without a reason'}</button>
         <button type="button" className="lk" onClick={() => setSaying(false)}>Cancel</button>
+        <button className="btn sm pri" disabled={sending}>{reason.trim() ? 'Turn down' : 'Turn down without a reason'}</button>
       </div>
     </form>
   );

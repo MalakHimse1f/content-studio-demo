@@ -68,8 +68,8 @@ export function Brand({ workspace, selected }: { workspace: Doc<'workspace'>; se
           <div className="offers">
             {asked.map((s) => <Suggested key={s.id} asked={s} />)}
             {offered.map((n) => <Offered key={n.id} note={n} workspace={workspace} />)}
+            {offered.length > 1 && <button type="button" className="btn sm all" onClick={() => void keepAll()}>Keep all {offered.length}</button>}
           </div>
-          {offered.length > 1 && <button type="button" className="btn sm task" onClick={() => void keepAll()}>Keep all {offered.length}</button>}
         </section>
       )}
       <section className="bsec" id="b-accounts">

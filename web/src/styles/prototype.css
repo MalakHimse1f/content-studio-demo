@@ -1120,7 +1120,7 @@ button.tag:hover{border-color:#000;color:#000}
 /* =====================================================================
    v3 (F3, F4): side nav, center header, Backlog, deck sketch, inspired-by
    ===================================================================== */
-:root{--hand:"Comic Sans MS","Comic Sans","Comic Neue","Chalkboard SE","Chalkboard",cursive;--stk:#fdf0a6;--stk-ai:#ececec;--nav-w:232px}
+:root{--nav-open:232px;--hand:"Comic Sans MS","Comic Sans","Comic Neue","Chalkboard SE","Chalkboard",cursive;--stk:#fdf0a6;--stk-ai:#ececec;--nav-w:232px}
 .ring{display:inline-block;vertical-align:middle}
 .shell{grid-template:minmax(0,1fr)/var(--nav-w) minmax(0,1fr) 328px}
 .shell.navc{--nav-w:56px}
@@ -1685,14 +1685,14 @@ button.tag:hover{border-color:#000;color:#000}
 }
 @container app (max-width:1000px){
   .shell{--nav-w:56px}
-  .shell .nav-ws{padding:0;justify-content:center}
-  .shell .nav-ws .nm,.shell .nav-ws .mk,.shell .nav-tg{display:none}
-  .shell .nav-i{justify-content:center;padding:0;gap:0}
-  .shell .nav-i .lb2,.shell .nav-g,.shell .nav-e,.shell .nav-p small,.shell .nav-p b{display:none}
-  .shell .nav-i .cnt{position:absolute;right:1px;top:1px;min-width:15px;height:15px;font-size:9px;padding:0 3px}
-  .shell .nav-p{grid-template-columns:1fr;justify-items:center;padding:7px 0}
-  .shell .nav-b{padding:8px 6px}
-  .shell .nav-sep{display:block}
+  .shell:not(.navo) .nav-ws{padding:0;justify-content:center}
+  .shell:not(.navo) .nav-ws .nm,.shell:not(.navo) .nav-ws .mk,.shell:not(.navo) .nav-tg{display:none}
+  .shell:not(.navo) .nav-i{justify-content:center;padding:0;gap:0}
+  .shell:not(.navo) .nav-i .lb2,.shell:not(.navo) .nav-g,.shell:not(.navo) .nav-e,.shell:not(.navo) .nav-p small,.shell:not(.navo) .nav-p b{display:none}
+  .shell:not(.navo) .nav-i .cnt{position:absolute;right:1px;top:1px;min-width:15px;height:15px;font-size:9px;padding:0 3px}
+  .shell:not(.navo) .nav-p{grid-template-columns:1fr;justify-items:center;padding:7px 0}
+  .shell:not(.navo) .nav-b{padding:8px 6px}
+  .shell:not(.navo) .nav-sep{display:block}
   .bl-r{grid-template-columns:28px minmax(0,1fr) 36px 140px 100px}
   .bl-r .wh{display:none}
   .stg button .t{display:none}

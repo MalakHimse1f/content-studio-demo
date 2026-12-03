@@ -60,12 +60,12 @@ export function SlotDetail({ slot }: { slot: Slot }) {
           <SetTime at={d.at} zone={zone} label="Move" onCancel={() => setMoving(false)} onSave={(at) => run(ws, 'slot_save', { id: slot.id, at }).then(() => setMoving(false))} />
         ) : !posted && (
           <div className="tries">
-            {d.status === 'proposed' && <button type="button" className="btn sm pri" onClick={() => void run(ws, 'slot_save', { id: slot.id, approve: true })}>Approve this time</button>}
-            {was && <button type="button" className="btn sm" onClick={() => void run(ws, 'slot_save', { id: slot.id, revert: true })}>{d.status === 'proposed' ? `Keep ${fullIn(was.at, zone)}` : 'Put it back'}</button>}
-            <button type="button" className="btn sm" onClick={() => setMoving(true)}>Change time</button>
             {leaving
-              ? <><button type="button" className="btn sm" onClick={() => void op('slot_remove', { id: slot.id }, ws).then(() => { go('schedule'); toast('Unscheduled. It stays finished.'); }).catch(failed)}>Take it off</button><button type="button" className="lk" onClick={() => setLeaving(false)}>Keep it</button></>
+              ? <><button type="button" className="lk" onClick={() => setLeaving(false)}>Keep it</button><button type="button" className="btn sm" onClick={() => void op('slot_remove', { id: slot.id }, ws).then(() => { go('schedule'); toast('Unscheduled. It stays finished.'); }).catch(failed)}>Take it off</button></>
               : <button type="button" className="lk" onClick={() => setLeaving(true)}>Unschedule</button>}
+            <button type="button" className="btn sm" onClick={() => setMoving(true)}>Change time</button>
+            {was && <button type="button" className="btn sm" onClick={() => void run(ws, 'slot_save', { id: slot.id, revert: true })}>{d.status === 'proposed' ? `Keep ${fullIn(was.at, zone)}` : 'Put it back'}</button>}
+            {d.status === 'proposed' && <button type="button" className="btn sm pri" onClick={() => void run(ws, 'slot_save', { id: slot.id, approve: true })}>Approve this time</button>}
           </div>
         )}
       </section>
@@ -140,8 +140,8 @@ function Posted({ slot, zone, passed, locked }: { slot: Slot; zone: string; pass
         <label>Link to the post, if you have it<input className="nin" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" maxLength={1000} inputMode="url" /></label>
         <label>Went out at<input className="nin" type="datetime-local" value={at} max={wallIn(Date.now(), zone)} onChange={(e) => setAt(e.target.value)} /><small>{at ? '' : posted ? `Leave empty to keep ${fullIn(d.postedAt!, zone)}` : 'Leave empty for right now'}</small></label>
         <div className="tries">
-          <button className={`btn sm${passed || posted ? ' pri' : ''}`}>{posted ? 'Save' : 'Mark as posted'}</button>
           {posted && <button type="button" className="lk" onClick={() => setFixing(false)}>Cancel</button>}
+          <button className={`btn sm${passed || posted ? ' pri' : ''}`}>{posted ? 'Save' : 'Mark as posted'}</button>
         </div>
       </form>
     </section>
@@ -194,7 +194,7 @@ function AfterPlan({ slot }: { slot: Slot }) {
             <select className="nin" value={offset} onChange={(e) => setOffset(Number(e.target.value))} aria-label="How long after">{OFFSETS.map((o) => <option key={o} value={o}>{offsetWords(o)}</option>)}</select>
             <label className="aft-c"><input type="checkbox" checked={checking} onChange={(e) => setChecking(e.target.checked)} />Check the numbers then</label>
           </div>
-          <div className="tries"><button className="btn sm pri" disabled={!action.trim()}>Add</button><button type="button" className="lk" onClick={() => setAdding(false)}>Cancel</button></div>
+          <div className="tries"><button type="button" className="lk" onClick={() => setAdding(false)}>Cancel</button><button className="btn sm pri" disabled={!action.trim()}>Add</button></div>
         </form>
       ) : <button type="button" className="lk" onClick={() => setAdding(true)}>Add a step</button>}
     </section>
@@ -243,8 +243,8 @@ function CheckIn({ checkin, slot, project, zone, listens }: { checkin: Doc<'chec
           {shot}
           {busy ? <p className="ck-reading" role="status">Reading the numbers<i className="bar-load" /></p> : (
             <div className="tries">
-              <button type="button" className="btn sm pri" disabled={!choice.provider} onClick={() => void ask(c.screenshot!).catch(failed)}>Read it</button>
               <button type="button" className="lk" onClick={() => setMetrics([{ name: '', value: '', expected: '', verdict: 'unknown' }])}>Type the numbers myself</button>
+              <button type="button" className="btn sm pri" disabled={!choice.provider} onClick={() => void ask(c.screenshot!).catch(failed)}>Read it</button>
             </div>
           )}
         </>
@@ -254,8 +254,8 @@ function CheckIn({ checkin, slot, project, zone, listens }: { checkin: Doc<'chec
           {shot}
           <p className="ck-none">No numbers could be read from this one.</p>
           <div className="tries">
-            <button type="button" className="btn sm pri" disabled={sending} onClick={() => file.current?.click()}>{sending ? 'Adding it…' : 'Use another screenshot'}</button>
             <button type="button" className="lk" onClick={() => setMetrics([{ name: '', value: '', expected: '', verdict: 'unknown' }])}>Type the numbers myself</button>
+            <button type="button" className="btn sm pri" disabled={sending} onClick={() => file.current?.click()}>{sending ? 'Adding it…' : 'Use another screenshot'}</button>
             {picker}
           </div>
         </>
@@ -283,8 +283,8 @@ function CheckIn({ checkin, slot, project, zone, listens }: { checkin: Doc<'chec
           ))}
           {lessons.length < 3 && <button type="button" className="lk" onClick={() => setLessons([...lessons, ''])}>Add a lesson</button>}
           <div className="tries">
-            <button className="btn sm pri" disabled={!metrics.some((m) => m.name.trim() && m.value.trim())}>Confirm</button>
             <button type="button" className="lk" onClick={() => file.current?.click()}>Use another screenshot</button>
+            <button className="btn sm pri" disabled={!metrics.some((m) => m.name.trim() && m.value.trim())}>Confirm</button>
             {picker}
           </div>
         </form>

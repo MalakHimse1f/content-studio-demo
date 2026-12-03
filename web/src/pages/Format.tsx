@@ -77,7 +77,7 @@ export function Format({ workspace, format }: { workspace: Doc<'workspace'>; for
       )}
       <div className="form-f">
         {removing ? (
-          <><button type="button" className="btn sm pri" onClick={() => op('recipe_remove', { id: format.id }, workspace.id).then(() => go('research')).catch(failed)}>Remove this format</button><button type="button" className="lk" onClick={() => setRemoving(false)}>Keep it</button></>
+          <><button type="button" className="lk" onClick={() => setRemoving(false)}>Keep it</button><button type="button" className="btn sm pri" onClick={() => op('recipe_remove', { id: format.id }, workspace.id).then(() => go('research')).catch(failed)}>Remove this format</button></>
         ) : <button type="button" className="lk" onClick={() => setRemoving(true)}>Remove</button>}
       </div>
     </div>

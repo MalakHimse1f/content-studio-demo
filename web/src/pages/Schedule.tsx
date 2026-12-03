@@ -133,8 +133,8 @@ function DueCard({ checkin, slot, project, count, zone, listens }: { checkin: Do
         <span>{project?.data.title}, posted {fullIn(slot.data.postedAt ?? slot.data.at, zone)}. {!reading ? 'Paste or drop a screenshot of how it did.' : checkin.data.metrics.length ? 'Confirm what was read.' : 'Nothing could be read from the screenshot.'}</span>
       </div>
       <div className="nextup-a">
-        {!reading && <button type="button" className="btn pri" disabled={sending} onClick={() => file.current?.click()}>{sending ? 'Adding it…' : 'Choose a screenshot'}</button>}
         <button type="button" className={`btn${reading ? ' pri' : ''}`} onClick={() => go('schedule', slot.id)}>Open it</button>
+        {!reading && <button type="button" className="btn pri" disabled={sending} onClick={() => file.current?.click()}>{sending ? 'Adding it…' : 'Choose a screenshot'}</button>}
         <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { add(e.target.files?.[0]); e.target.value = ''; }} />
       </div>
     </div>
@@ -191,8 +191,8 @@ function Unplaced({ project, account, zone }: { project: Doc<'project'>; account
           <span className="fi"><Icon svg={formatIcon(project.data.format)} /></span>
           <span><b>{project.data.title}</b><small>{PLATFORM_LABEL[project.data.platform]}{account ? ` · ${account.data.name}` : ''} · {FORMAT_LABEL[project.data.format]}</small></span>
         </button>
-        <button type="button" className="btn sm pri" disabled={!task.ready || task.busy} onClick={() => void task.run(ask.label, ask.text)}>{task.doing(ask.label) ? 'Finding one' : 'Find a time'}</button>
         <button type="button" className="btn sm" onClick={() => setSetting(!setting)} aria-expanded={setting}>Set it myself</button>
+        <button type="button" className="btn sm pri" disabled={!task.ready || task.busy} onClick={() => void task.run(ask.label, ask.text)}>{task.doing(ask.label) ? 'Finding one' : 'Find a time'}</button>
       </div>
       {setting && <SetTime zone={zone} label="Schedule" onCancel={() => setSetting(false)} onSave={(at) => op<{ id: string }>('slot_save', { projectId: project.id, at }, project.workspaceId).then((s) => go('schedule', s.id)).catch(failed)} />}
     </div>

@@ -76,14 +76,14 @@ function Item({ project, flag, on, onPick, onShow, onFix, canFix }: ItemProps) {
       {fine ? (
         <form className="gen-f" onSubmit={wave}>
           <input className="nin" value={why} onChange={(e) => setWhy(e.target.value)} maxLength={300} placeholder="Why? Agents learn it (optional)" aria-label="Why it is fine" autoFocus />
-          <button className="btn sm">It’s fine</button>
           <button type="button" className="lk" onClick={() => setFine(false)}>Cancel</button>
+          <button className="btn sm">It’s fine</button>
         </form>
       ) : (
         <div className="flag-do">
           {onShow && <button type="button" className="lk" onClick={onShow}>Show it</button>}
-          {canFix && <button type="button" className="lk" onClick={onFix}>Fix it</button>}
           <button type="button" className="lk" onClick={() => setFine(true)}>It’s fine</button>
+          {canFix && <button type="button" className="lk" onClick={onFix}>Fix it</button>}
         </div>
       )}
     </li>

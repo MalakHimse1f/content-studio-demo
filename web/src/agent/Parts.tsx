@@ -78,8 +78,8 @@ export function Ask({ part }: { part: Extract<Part, { type: 'ask' }> }) {
       <b>{part.title}</b>
       {part.detail && (part.plain ? <span>{part.detail}</span> : <pre>{part.detail}</pre>)}
       <div className="r2">
-        <button type="button" className="btn sm pri" disabled={sending} onClick={() => answer(true)}>Allow once</button>
         <button type="button" className="btn sm" disabled={sending} onClick={() => answer(false)}>Don’t allow</button>
+        <button type="button" className="btn sm pri" disabled={sending} onClick={() => answer(true)}>Allow once</button>
       </div>
     </div>
   );
@@ -107,8 +107,8 @@ export function Estimate({ id }: { id: string }) {
       {e.status === 'waiting' && <p className="spend-s">Stops after {callsAllowed(e)} paid {callsAllowed(e) === 1 ? 'call' : 'calls'}. The total holds if none costs more than {e.quoted === false ? 'the agent’s estimate; the service sets the real charge' : 'quoted'}.</p>}
       {e.status === 'waiting' ? (
         <div className="r2">
-          {e.ceiling !== null && <button type="button" className="btn sm pri" disabled={sending} onClick={() => decide(true)}>Approve up to {amount(e.ceiling)}</button>}
           <button type="button" className="btn sm" disabled={sending} onClick={() => decide(false)}>Decline</button>
+          {e.ceiling !== null && <button type="button" className="btn sm pri" disabled={sending} onClick={() => decide(true)}>Approve up to {amount(e.ceiling)}</button>}
         </div>
       ) : (
         <p className="spend-s">{e.status === 'approved' ? 'Approved' : e.status === 'declined' ? 'Declined' : 'Finished'}{e.calls > 0 ? ` · ${e.calls} of ${callsAllowed(e)} paid calls` : ''}{e.status !== 'declined' && e.spent > 0 ? ` · ${amount(e.spent)} spent` : ''}</p>
@@ -128,8 +128,8 @@ export function Problem({ part, agent, retry }: { part: Extract<Part, { type: 'e
       {part.text.length > 0 && <details><summary>What it said</summary><pre>{part.text}</pre></details>}
       {(retry || part.kind === 'sign_in') && (
         <div className="r2">
-          {retry && <button type="button" className="btn sm pri" onClick={retry}>Try again</button>}
           {part.kind === 'sign_in' && <button type="button" className="btn sm" onClick={() => go('agents')}>Open Agents</button>}
+          {retry && <button type="button" className="btn sm pri" onClick={retry}>Try again</button>}
         </div>
       )}
     </div>

@@ -37,9 +37,9 @@ export function FirstAsk({ workspace, ready, find, read }: Props) {
         <label className="field" key={a.key}><span>{a.label}</span><input className="nin" value={said[a.key] ?? ''} onChange={(e) => setSaid({ ...said, [a.key]: e.target.value })} placeholder={a.hint} maxLength={600} /></label>
       ))}
       <div className="form-f">
-        <button className="btn pri" disabled={!ready || saving || !given.length}>Save and find ideas</button>
         {read && <button type="button" className="lk" disabled={!ready} onClick={read.run}>{read.label}</button>}
         <button type="button" className="lk" disabled={!ready} onClick={find}>Skip and find ideas</button>
+        <button className="btn pri" disabled={!ready || saving || !given.length}>Save and find ideas</button>
       </div>
     </form>
   );

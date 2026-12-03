@@ -56,6 +56,8 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
   const edited = editedDraft(here, drafts);
   const spot = edited ?? drafts.find((d) => d.id === here);
   const jump = (ws: string) => { setMenu(''); goTo(projectId, ws); };
+  const viewing = edited ? 2 : here === 'board' ? 0 : 1;
+  const step = (i: number) => `${stage > i ? 'done' : ''}${viewing === i ? ' on' : ''}`.trim();
   const ready = Boolean(choice.provider) && !busy;
   // The next step is about the draft being looked at, or the first one.
   const target = spot ?? drafts[0];
@@ -77,7 +79,6 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
     void makeMedia(target, choice, { instruction: wanting.trim(), ...(shown ? { from: shown.id } : {}) }).then((made) => made && hasEdit(target) && goTo(projectId, editOf(target.id)));
     setWanting('');
   };
-  const seeMedia = () => { const draft = drafts.find((d) => d.data.showing === (final?.id ?? versions.at(-1)?.id)) ?? target; if (draft) jump(draft.id); };
   const editable = drafts.filter((d) => hasEdit(d) && versions.some((v) => v.id === d.data.showing));
   const cutting = editable.find((d) => d.id === target?.id) ?? editable[0];
   const another = () => { setMenu(''); wanted.add(projectId); void makeDrafts(workspace.id, projectId, choice, 1, instruction.trim()); setInstruction(''); };
@@ -86,9 +87,9 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
       <div className="crumb2"><button onClick={() => go('backlog')}>Backlog</button><i /><b title={project.data.title}>{project.data.title}</b></div>
       <div className="hmid">
         <div className="stg" aria-label="Stage">
-          <button type="button" className={stage > 0 ? 'done' : 'on'} onClick={() => jump('board')}><span className="n">{stage > 0 ? <Icon svg={IC.ok} /> : 1}</span><span className="t">Board</span></button>
-          <button type="button" className={stage > 1 ? 'done' : stage === 1 ? 'on' : ''} disabled={!drafts.length} onClick={() => jump(drafts[0]!.id)}><span className="n">{stage > 1 ? <Icon svg={IC.ok} /> : 2}</span><span className="t">Drafts</span></button>
-          <button type="button" className={stage > 2 ? 'done' : stage === 2 ? 'on' : ''} disabled={!versions.length} title={cutting ? 'Shots, time line and sound' : versions.length ? 'The versions made so far' : 'Make pictures from a draft first'} onClick={cutting ? () => jump(editOf(cutting.id)) : seeMedia}><span className="n">{stage > 2 ? <Icon svg={IC.ok} /> : 3}</span><span className="t">{drafts.some(hasEdit) ? 'Edit' : 'Media'}</span></button>
+          <button type="button" className={step(0)} aria-current={viewing === 0 ? 'step' : undefined} onClick={() => jump('board')}><span className="n">{stage > 0 ? <Icon svg={IC.ok} /> : 1}</span><span className="t">Board</span></button>
+          <button type="button" className={step(1)} aria-current={viewing === 1 ? 'step' : undefined} disabled={!drafts.length} onClick={() => jump(target!.id)}><span className="n">{stage > 1 ? <Icon svg={IC.ok} /> : 2}</span><span className="t">Drafts</span></button>
+          {drafts.some(hasEdit) && <button type="button" className={step(2)} aria-current={viewing === 2 ? 'step' : undefined} disabled={!cutting} title={cutting ? 'Shots, time line and sound' : 'Make the video from a draft first'} onClick={() => jump(editOf(cutting!.id))}><span className="n">{stage > 2 ? <Icon svg={IC.ok} /> : 3}</span><span className="t">Edit</span></button>}
         </div>
         {drafts.length > 0 && (
           <div className="wsw">
@@ -110,7 +111,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
           ? <button type="button" className="btn sm pri" disabled={!ready || board.length === 0} onClick={() => void makeDrafts(workspace.id, projectId, choice, 2)}><Icon svg={IC.spark} /><span>{busy && board.length > 0 ? 'Working' : 'Make drafts'}</span></button>
           : (<>
             <div className="wsw end newd">
-              <button type="button" className="btn sm" disabled={!ready} onClick={() => setMenu(menu === 'new' ? '' : 'new')} aria-expanded={menu === 'new'}><Icon svg={IC.plus} /><span className="t">New draft</span></button>
+              <button type="button" className="btn sm" disabled={!ready} onClick={() => setMenu(menu === 'new' ? '' : 'new')} aria-expanded={menu === 'new'} title="New draft"><Icon svg={IC.plus} /><span className="t">New draft</span></button>
               <div className={`wsm wide${menu === 'new' ? ' on' : ''}`}>
                 <form onSubmit={(e) => { e.preventDefault(); another(); }}>
                   <input className="nin" value={instruction} onChange={(e) => setInstruction(e.target.value)} maxLength={400} placeholder="What should it try? (optional)" aria-label="What the new draft should try" />

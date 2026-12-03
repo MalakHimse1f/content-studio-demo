@@ -56,8 +56,8 @@ function AccountForm({ workspace, account, onDone }: { workspace: Doc<'workspace
       <button type="button" className="btn sm task" onClick={() => set({ platforms: [...now.platforms, platformRow()] })}>Add a platform</button>
       <label className="field"><span>How {now.type === 'person' ? 'they sound' : 'it sounds'} <em>optional, an agent can learn it from posts</em></span><textarea className="nin area" rows={3} value={now.voice} onChange={(e) => set({ voice: e.target.value })} maxLength={4000} /></label>
       <div className="form-f">
-        <button className="btn sm pri" disabled={saving || !now.name.trim()}>Save</button>
         <button type="button" className="lk" onClick={onDone}>Cancel</button>
+        <button className="btn sm pri" disabled={saving || !now.name.trim()}>Save</button>
       </div>
     </form>
   );
@@ -114,8 +114,8 @@ export function Accounts({ workspace, selected }: { workspace: Doc<'workspace'>;
         <div className="nextup">
           <div><b>Who posts?</b><span>The brand’s own account, and anyone who posts for it.</span></div>
           <div className="nextup-a">
-            <button type="button" className="btn pri" onClick={() => setEditing('new')}>Add an account</button>
             {find && <button type="button" className="btn" disabled={!task.ready || task.busy} onClick={() => { go('brand'); void task.run(find.label, find.text); }}>{find.label}</button>}
+            <button type="button" className="btn pri" onClick={() => setEditing('new')}>Add an account</button>
           </div>
         </div>
       ) : <button type="button" className="btn sm task" onClick={() => { go('brand'); setEditing('new'); }}>Add an account</button>)}

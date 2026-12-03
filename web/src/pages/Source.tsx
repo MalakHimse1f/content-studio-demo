@@ -138,8 +138,8 @@ export function Source({ workspace, id }: { workspace: Doc<'workspace'>; id: str
           {c.problem && <span>{c.problem}</span>}
           {c.missing.length > 0 && <ul className="plain">{c.missing.map((m) => <li key={m}>{m}</li>)}</ul>}
           <div className="r2">
-            {c.needsSignIn && <button type="button" className="btn sm pri" onClick={signIn}>Sign in to {host(c.url)}</button>}
             {c.method !== 'user-upload' && <button type="button" className="btn sm" disabled={retrying} onClick={again}>Read again</button>}
+            {c.needsSignIn && <button type="button" className="btn sm pri" onClick={signIn}>Sign in to {host(c.url)}</button>}
           </div>
         </div>
       )}
@@ -189,7 +189,7 @@ export function Source({ workspace, id }: { workspace: Doc<'workspace'>; id: str
       )}
       <div className="form-f">
         {removing ? (
-          <><button type="button" className="btn sm pri" onClick={remove}>Remove this source</button><button type="button" className="lk" onClick={() => setRemoving(false)}>Keep it</button></>
+          <><button type="button" className="lk" onClick={() => setRemoving(false)}>Keep it</button><button type="button" className="btn sm pri" onClick={remove}>Remove this source</button></>
         ) : <button type="button" className="lk" onClick={() => setRemoving(true)}>Remove</button>}
       </div>
     </div>

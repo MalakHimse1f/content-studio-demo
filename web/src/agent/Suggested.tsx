@@ -54,8 +54,8 @@ export function Suggested({ asked }: { asked: Doc<'suggestion'> }) {
       {wanted === 'playbook_save' && <Changes before={book?.body ?? ''} after={String(input.body ?? '')} first={8} />}
       <span>{wanted === 'slot_posted' ? 'Only you know what went out, so this waits for you.' : 'It has been reading the web, so this waits for you.'}</span>
       <div className="acts">
-        <button type="button" className="btn sm pri" disabled={sending} onClick={() => decide(true)}>Yes, do it</button>
         <button type="button" className="btn sm" disabled={sending} onClick={() => decide(false)}>No</button>
+        <button type="button" className="btn sm pri" disabled={sending} onClick={() => decide(true)}>Yes, do it</button>
       </div>
     </div>
   );

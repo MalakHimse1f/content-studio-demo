@@ -20,9 +20,9 @@ export function Offered({ note, workspace }: { note: Doc<'note'>; workspace: Doc
       <p>{note.data.text}</p>
       {old && <span>Instead of: {old.data.text}</span>}
       <span>Suggested after reading the web, so check it.</span>
-      <div>
-        <button type="button" className="btn sm pri" disabled={sending} onClick={() => decide(true)}>Keep</button>
+      <div className="acts">
         <button type="button" className="btn sm" disabled={sending} onClick={() => decide(false)}>Discard</button>
+        <button type="button" className="btn sm pri" disabled={sending} onClick={() => decide(true)}>Keep</button>
       </div>
     </div>
   );
@@ -44,7 +44,7 @@ function Receipt({ note, workspace }: { note: Doc<'note'>; workspace: Doc<'works
     <div className="saved">
       <b>{undone ? 'Put back in' : before ? 'Updated' : 'Saved to'} {everyone ? 'notes for everyone' : `${workspace.data.name} notes`}</b>
       <p>{text}</p>
-      <div>
+      <div className="acts">
         {untouched && <button className="lk" onClick={undo}>Undo</button>}
         {!untouched && !undone && receipt && <span>Edited since</span>}
         <button className="lk" onClick={() => op('note_save', { id: note.id, scope: everyone ? 'workspace' : 'everyone', workspaceId: workspace.id }, workspace.id).catch(failed)}>{everyone ? `Only ${workspace.data.name}` : 'Apply to all'}</button>

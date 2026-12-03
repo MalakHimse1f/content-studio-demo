@@ -37,11 +37,11 @@ export function Agents() {
         {info ? (
           <>
             <div className="form-f">
-              <button className="btn sm pri" onClick={() => copy(info[tab])}>{current.what}</button>
               <span className="seen">
                 <i className={`st ${outside ? 'ready' : 'missing'}`} />
                 {outside ? `${outside.name} was here ${ago(outside.at)}` : 'Nothing has connected from outside yet'}
               </span>
+              <button className="btn sm pri" onClick={() => copy(info[tab])}>{current.what}</button>
             </div>
             <details className="conns" key={tab}><summary>Show it</summary><Command text={info[tab]} /></details>
           </>

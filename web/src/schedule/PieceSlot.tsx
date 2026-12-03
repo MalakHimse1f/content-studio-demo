@@ -33,8 +33,8 @@ export function PieceSlot({ project }: { project: Doc<'project'> }) {
         <SetTime zone={zone} label="Schedule" onCancel={() => setSetting(false)} onSave={(at) => op('slot_save', { projectId: project.id, at }, ws).then(() => setSetting(false)).catch(failed)} />
       ) : (
         <div className="tries">
-          <button type="button" className="btn sm pri" disabled={!task.ready || task.busy} onClick={() => void task.run(ask.label, ask.text)}>{task.doing(ask.label) ? 'Finding a time' : 'Find a time'}</button>
           <button type="button" className="btn sm" onClick={() => setSetting(true)}>Set it myself</button>
+          <button type="button" className="btn sm pri" disabled={!task.ready || task.busy} onClick={() => void task.run(ask.label, ask.text)}>{task.doing(ask.label) ? 'Finding a time' : 'Find a time'}</button>
         </div>
       )}
     </section>

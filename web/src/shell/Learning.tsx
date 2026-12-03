@@ -20,8 +20,8 @@ export function NoteRow({ note, workspace, lead = '', from }: { note: Doc<'note'
         <textarea className="nin area" value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })} autoFocus rows={3} aria-label="Note" />
         {moved && <p className="note-moved">{note.updatedBy} changed this while you were editing: “{note.data.text}” <button type="button" className="lk" onClick={() => setEditing({ text: note.data.text, rev: note.rev })}>Use theirs</button></p>}
         <div className="note-acts">
-          <button type="button" className="btn sm pri" disabled={editing.text.trim().length < 3} onClick={save}>{moved ? 'Save mine' : 'Save'}</button>
           <button type="button" className="lk" onClick={() => setEditing(null)}>Cancel</button>
+          <button type="button" className="btn sm pri" disabled={editing.text.trim().length < 3} onClick={save}>{moved ? 'Save mine' : 'Save'}</button>
         </div>
       </div>
     );

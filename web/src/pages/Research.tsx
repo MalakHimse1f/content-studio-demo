@@ -92,8 +92,8 @@ export function Research({ workspace }: { workspace: Doc<'workspace'> }) {
       <div className="pg-h"><div><h1>Research</h1><p className="doc-l">Posts, videos and pages worth learning from.</p></div></div>
       <form className="readbox" onSubmit={read}>
         <input className="nin" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste a link to a post, video or page" aria-label="Link to read" inputMode="url" />
-        <button className="btn pri" disabled={sending || url.trim().length < 4}>{sending ? 'Starting' : 'Read it'}</button>
         <button type="button" className="lk" disabled={adding} onClick={() => picker.current?.click()}>{adding ? 'Adding' : 'Add a video or screenshot'}</button>
+        <button className="btn pri" disabled={sending || url.trim().length < 4}>{sending ? 'Starting' : 'Read it'}</button>
         <input ref={picker} type="file" hidden accept="video/*,image/*,audio/*,.pdf" onChange={(e) => { const file = e.target.files?.[0]; if (file) add(file); e.target.value = ''; }} />
       </form>
       <Setup />
