@@ -18,7 +18,7 @@ export const go = (page: string, id = '') => {
   location.hash = id ? `/${page}/${id}` : `/${page}`;
 };
 
-/** The conversation that belongs to what is on screen, and back again. */
+/** The name agents know the thing on screen by, and back again. */
 export const placeOf = (route: Route) => (route.id ? `${route.page}:${route.id}` : route.page);
 export const goToPlace = (place: string) => {
   const [page = 'backlog', id = ''] = place.split(':');

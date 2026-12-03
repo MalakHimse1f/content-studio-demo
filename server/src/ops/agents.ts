@@ -1,36 +1,30 @@
-// Talking to agents (the person only), connecting outside ones, and asking before money is spent.
+// Asking agents for things (the person only), connecting outside ones, and asking before money is spent.
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 import { estimate, id } from '@studio/shared/domain';
+import { monthCommitted, worstCase } from '@studio/shared/spending';
 import { StoreError } from '../store/store.ts';
-import { defineOp, workspaceOf, type Op, type OpContext } from './registry.ts';
+import { defineOp, workspaceOf, type Op } from './registry.ts';
 
 const provider = z.enum(['claude', 'codex', 'antigravity']);
 const BRIDGE = fileURLToPath(new URL('../mcp/bridge.ts', import.meta.url));
 const quote = (value: string) => (/[\s"']/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value);
 
-function monthSpend(ctx: OpContext, workspaceId: string, unit: string): number {
-  const month = new Date().toISOString().slice(0, 7);
-  return ctx.store.list('estimate', workspaceId)
-    .filter((e) => e.workspaceId === workspaceId && e.data.unit === unit && e.createdAt.startsWith(month))
-    .reduce((sum, e) => sum + (e.data.status === 'finished' ? e.data.spent : e.data.status === 'approved' ? Math.max(e.data.spent, e.data.ceiling ?? 0) : 0), 0);
-}
-
 export const agentOps: Op[] = [
   defineOp({
-    name: 'conversation_send', title: 'Send a message', personOnly: true,
-    description: 'Sends a message to an agent in the conversation for one place in the app.',
-    input: z.object({ threadId: id.optional(), workspaceId: id.nullable().optional(), place: z.string().min(1).max(120).default('backlog'), text: z.string().max(20000).default(''), attachments: z.array(id).max(12).default([]), provider: provider.optional(), model: z.string().max(80).optional(), effort: z.string().max(30).optional() }),
+    name: 'agent_ask', title: 'Ask an agent', personOnly: true,
+    description: 'Asks an agent for something about the thing on screen (`place`). `label` is what the person is shown when a button, not their own words, made the request.',
+    input: z.object({ workspaceId: id.nullable().optional(), place: z.string().min(1).max(120).default('backlog'), text: z.string().max(20000).default(''), label: z.string().max(200).optional(), attachments: z.array(id).max(12).default([]), provider: provider.optional(), model: z.string().max(80).optional(), effort: z.string().max(30).optional() }),
     run: (ctx, input) => ctx.agents.send({ ...input, workspaceId: input.workspaceId === undefined ? ctx.workspaceId : input.workspaceId }),
   }),
   defineOp({
-    name: 'conversation_stop', title: 'Stop the agent', personOnly: true, description: 'Stops the turn in progress.',
+    name: 'agent_stop', title: 'Stop the agent', personOnly: true, description: 'Stops the work in progress.',
     input: z.object({ threadId: id }),
     run: (ctx, input) => ctx.agents.stop(input.threadId),
   }),
   defineOp({
-    name: 'conversation_answer', title: 'Answer a permission question', personOnly: true, description: 'Allows or refuses what an agent asked to do.',
+    name: 'agent_answer', title: 'Answer a permission question', personOnly: true, description: 'Allows or refuses what an agent asked to do.',
     input: z.object({ askId: z.string().max(120), allow: z.boolean() }),
     run: (ctx, input) => (ctx.agents.answer(input.askId, input.allow), { answered: true }),
   }),
@@ -62,21 +56,23 @@ export const agentOps: Op[] = [
 
   defineOp({
     name: 'estimate_propose', title: 'Ask to spend', agentOnly: true,
-    description: 'Before any paid generation (images, video, voice, music through a tool that charges credits or money), show the user what you plan to make and what it costs. List every call you expect, how many retries you want in reserve, the hard ceiling, and `tool`, the name of the tool server that will charge. Use real prices from that tool\'s own quote; use null where you cannot get one. Then end your turn: you get a message when they answer.',
+    description: 'Before any paid generation (images, video, voice, music through a tool that charges credits or money), show the user what you plan to make and what it costs. `tool` is the name of the tool server that will charge and `uses` the exact tool names you will call on it. List every call you expect (one thing per call; batch tools cannot be used) and how many retries you want in reserve. Every item needs a price per call: use the service’s own quote, or, if it gives none, the most one call could cost and set `quoted` to false. The studio cannot tell which call is which, so the most it can spend is every call at the dearest price: put things with very different prices in separate estimates. Then end your turn: you get a message when they answer.',
     input: z.object({
-      workspaceId: id.optional(), projectId: id.optional(), title: z.string().min(3).max(200), items: estimate.shape.items, unit: z.string().max(30).optional(),
-      retries: z.number().int().min(0).max(20).optional(), ceiling: z.number().min(0).nullable().optional(), tool: z.string().min(1).max(120),
+      workspaceId: id.optional(), projectId: id.optional(), title: z.string().min(3).max(200),
+      items: z.array(z.object({ label: z.string().max(200), count: z.number().int().min(1).max(500), unitCost: z.number().min(0) })).min(1).max(30),
+      unit: z.string().min(1).max(30).optional(), quoted: z.boolean().optional(),
+      retries: z.number().int().min(0).max(20).optional(), tool: z.string().min(1).max(120), uses: z.array(z.string().min(1).max(120)).min(1).max(8),
     }),
     run: (ctx, input) => {
-      const priced = input.items.every((i) => i.unitCost !== null);
-      const total = priced ? input.items.reduce((sum, i) => sum + i.count * i.unitCost!, 0) : null;
-      const dearest = priced ? Math.max(...input.items.map((i) => i.unitCost!)) : 0;
-      const ceiling = input.ceiling ?? (total === null ? null : total + (input.retries ?? 0) * dearest);
       const workspaceId = workspaceOf(ctx, input.workspaceId);
+      const { budget } = ctx.store.get('workspace', workspaceId).data;
+      const unit = input.unit ?? budget.unit;
+      if (budget.monthlyLimit > 0 && unit.toLowerCase() !== budget.unit.toLowerCase()) throw new StoreError('invalid', `This workspace has a monthly limit counted in ${budget.unit}. Price the estimate in ${budget.unit}.`);
+      const { total, ceiling } = worstCase(input.items, input.retries ?? 0);
       const doc = ctx.store.write(ctx.actor, `Asked to spend on ${input.title}`, (w) =>
-        w.create('estimate', { ...input, projectId: input.projectId ?? null, threadId: ctx.threadId, ceiling, status: 'waiting', spent: 0, calls: 0 }, { workspaceId }));
+        w.create('estimate', { ...input, unit, projectId: input.projectId ?? null, threadId: ctx.threadId, ceiling, status: 'waiting', spent: 0, calls: 0 }, { workspaceId }));
       if (ctx.threadId) ctx.agents.attach(ctx.threadId, `estimate:${doc.id}`, { type: 'estimate', estimateId: doc.id });
-      return { estimateId: doc.id, total, ceiling, status: 'waiting', next: 'The user can see it now. End your turn; you will get a message when they answer. Do not call the paid tool before then.' };
+      return { estimateId: doc.id, expected: total, mostItCanSpend: ceiling, unit, status: 'waiting', next: 'The user can see it now. End your turn; you will get a message when they answer. Do not call the paid tool before then.' };
     },
   }),
   defineOp({
@@ -85,21 +81,26 @@ export const agentOps: Op[] = [
     input: z.object({ estimateId: id, approve: z.boolean() }),
     run: (ctx, input) => {
       const current = ctx.store.get('estimate', input.estimateId);
-      if (current.data.status !== 'waiting') throw new StoreError('conflict', 'That estimate has already been answered.');
-      const workspace = ctx.store.get('workspace', current.workspaceId!);
-      const { monthlyLimit, unit } = workspace.data.budget;
-      if (input.approve && monthlyLimit > 0 && unit === current.data.unit) {
-        const used = monthSpend(ctx, workspace.id, unit);
-        if (used + (current.data.ceiling ?? 0) > monthlyLimit) throw new StoreError('invalid', `This would pass this month's limit of ${monthlyLimit} ${unit} (${used} already committed). Raise the limit or ask for a smaller plan.`);
+      const { title, ceiling, unit, status } = current.data;
+      if (status !== 'waiting') throw new StoreError('conflict', 'That estimate has already been answered.');
+      if (input.approve) {
+        if (ceiling === null) throw new StoreError('invalid', 'There is no most-it-can-spend on this one. Ask for it to be priced first.');
+        const { budget } = ctx.store.get('workspace', current.workspaceId!).data;
+        if (budget.monthlyLimit > 0) {
+          if (unit.toLowerCase() !== budget.unit.toLowerCase()) throw new StoreError('invalid', `The monthly limit is counted in ${budget.unit}, so this can't be checked against it. Ask for it priced in ${budget.unit}.`);
+          const used = monthCommitted(ctx.store.list('estimate', current.workspaceId), current.workspaceId!, unit);
+          if (used + ceiling > budget.monthlyLimit) throw new StoreError('invalid', `This would pass this month's limit of ${budget.monthlyLimit} ${budget.unit} (${used} already committed). Raise the limit on Brand or ask for a smaller plan.`);
+        }
       }
       const doc = ctx.store.write(ctx.actor, input.approve ? 'Approved spending' : 'Declined spending', (w) => w.update('estimate', current.id, { status: input.approve ? 'approved' : 'declined' }));
       const threadId = current.data.threadId;
       if (threadId && ctx.store.find('thread', threadId)) {
         const thread = ctx.store.get('thread', threadId);
         const text = input.approve
-          ? `Approved: "${current.data.title}" (estimate ${current.id}). Go ahead, stay within it, and report what it actually cost with estimate_report.`
-          : `Declined: "${current.data.title}". Don't spend on it. Tell me briefly what you could do instead.`;
-        ctx.agents.send({ threadId, workspaceId: thread.workspaceId, place: thread.data.place, text, attachments: [] });
+          ? `Approved: "${title}" (estimate ${current.id}, at most ${ceiling} ${unit}). Go ahead, stay within it, and report what it actually cost with estimate_report.`
+          : `Declined: "${title}" (estimate ${current.id}). Don't spend on it. Tell me briefly what you could do instead.`;
+        const shown = input.approve ? `You approved up to ${ceiling!.toLocaleString('en-US')} ${unit} for “${title}”.` : `You declined spending on “${title}”.`;
+        ctx.agents.send({ threadId, workspaceId: thread.workspaceId, place: thread.data.place, text, label: shown, decision: true, attachments: [] });
       }
       return doc.data;
     },

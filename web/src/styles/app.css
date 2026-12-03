@@ -5,10 +5,10 @@
 .grow{flex:1}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .app.boot{display:grid;place-items:center;font-size:13px;color:var(--t2)}
+.app.boot>.bar-load{width:140px}
 .app.boot p{max-width:46ch;text-align:center;padding:20px}
-select{font:inherit;color:inherit}
 
-/* ---------- shell: nav, page, conversation ---------- */
+/* ---------- shell: nav, page, right pane ---------- */
 .shell.live{grid-template-columns:var(--nav-w) minmax(0,1fr) 372px}
 .nav{overflow:visible}
 .nav-wsw{position:relative;flex:none}
@@ -68,6 +68,17 @@ select{font:inherit;color:inherit}
 .starts li.done b{color:var(--t3);font-weight:500}
 .starts li.done>div>span{display:none}
 
+.nextup{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border:1px solid var(--bd);border-radius:14px;padding:16px;animation:pin .6s var(--spring) backwards}
+.nextup.lead{border-color:#000}
+.nextup-a{display:flex;gap:8px;flex-wrap:wrap}
+.nextup b{display:block;font-size:15px;font-weight:600;letter-spacing:-.01em}
+.nextup span{display:block;font-size:12.5px;color:var(--t2);line-height:1.45}
+.known{list-style:none;padding:0;display:flex;flex-direction:column}
+.known li{padding:8px 0;border-top:1px solid var(--hair);font-size:12.5px;line-height:1.5;overflow-wrap:anywhere}
+.known li:first-child{border-top:0}
+.btn.task{align-self:flex-start}
+.nav-p .fi.working{animation:breathe .8s ease-in-out infinite alternate}
+
 /* ---------- agents ---------- */
 .agents{display:flex;flex-direction:column;gap:10px}
 .agents .acard{gap:10px}
@@ -110,45 +121,49 @@ select{font:inherit;color:inherit}
 .note-row>p{font-size:13px;line-height:1.5;overflow-wrap:anywhere}
 .note-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font:400 10.5px var(--mono);color:var(--t3)}
 .note-acts{display:flex;align-items:center;gap:10px}
+.note-moved{font-size:12px;line-height:1.45;color:var(--t2)}
 .note-meta .lk{font:500 11.5px var(--sans);color:var(--t2)}
 
-/* ---------- conversation ---------- */
-.right.chatpane{overflow:hidden;background:#fff}
-.chat{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
-.chat.over::after{content:"Drop to attach";position:absolute;inset:8px;z-index:20;display:grid;place-items:center;border:1.5px dashed #000;border-radius:12px;background:rgba(255,255,255,.9);font-weight:600;pointer-events:none}
-.chat-h{flex:none;height:48px;display:flex;align-items:center;gap:10px;padding:0 9px 0 14px;border-bottom:1px solid var(--bd)}
-.chat-h b{flex:1;min-width:0;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chat-h .icon-btn{flex:none;width:30px;height:30px}
-.chat-hist{flex:none;max-height:40%;overflow:auto;border-bottom:1px solid var(--hair);padding:6px;display:flex;flex-direction:column;gap:1px;animation:insec .3s var(--glide) backwards}
-.chat-hist button{flex:none;text-align:left;padding:6px 9px;border-radius:8px}
-.chat-hist button:hover{background:var(--f1)}
-.chat-hist button.on{background:var(--f2)}
-.chat-hist span{display:block;font-size:12.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chat-hist small{display:block;font:400 10.5px var(--mono);color:var(--t3)}
-.chat-b{flex:1;min-height:0;overflow:auto;padding:16px 14px 12px;display:flex;flex-direction:column;gap:14px}
-.chat-b>*{flex:none}
-.chat-e{margin-top:auto;display:flex;flex-direction:column;gap:10px}
-.chat-e>p{font-size:12.5px;color:var(--t2);line-height:1.5}
-.tries{display:flex;flex-direction:column;gap:7px}
-.try{text-align:left;border:1px solid var(--bd);border-radius:11px;padding:9px 12px;animation:insec .5s var(--glide) backwards;transition:border-color .15s,transform .35s var(--spring)}
+/* ---------- right pane: the thing on screen, and what is happening to it ---------- */
+.right.ctxpane{overflow:hidden;background:#fff}
+.shell.live.solo{grid-template-columns:var(--nav-w) minmax(0,1fr)}
+.ctx{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
+.ctx.over::after{content:"Drop to attach";position:absolute;inset:8px;z-index:20;display:grid;place-items:center;border:1.5px dashed #000;border-radius:12px;background:rgba(255,255,255,.9);font-weight:600;pointer-events:none}
+.ctx-h{flex:none}
+.ctx-h h3{overflow-wrap:anywhere}
+.ctx-spend{display:grid;grid-template-columns:1fr auto;gap:6px 10px;margin-top:12px;font-size:12px}
+.ctx-spend em{font:400 11px var(--mono);font-style:normal;color:var(--t2)}
+.ctx-spend .meter{grid-column:1/-1}
+.ctx-b{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
+.ctx-b>*{flex:none}
+.tries{display:flex;flex-wrap:wrap;gap:7px;padding:14px 16px}
+.try{text-align:left;border:1px solid var(--bd);border-radius:9px;padding:7px 11px;font-size:12.5px;font-weight:500;animation:insec .5s var(--glide) backwards;transition:border-color .15s,transform .35s var(--spring)}
 .try:hover{border-color:#000}
 .try:active{transform:scale(.98)}
-.try b{display:block;font-size:12.5px;font-weight:600}
-.try span{display:block;font-size:12px;line-height:1.45;color:var(--t2)}
+.try:disabled{opacity:.4;pointer-events:none}
 
-.mine{align-self:flex-end;max-width:88%;background:var(--f2);border-radius:16px 16px 5px 16px;padding:8px 12px;font-size:13px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;animation:pin .5s var(--spring) backwards}
-.mine.queued{background:#fff;border:1px dashed var(--bd)}
-.mine small{display:block;white-space:normal;font:400 10.5px var(--mono);color:var(--t3);margin-top:4px}
-.pics{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;white-space:normal}
-.pics+p{margin-top:6px}
-.pics img{display:block;width:96px;height:96px;object-fit:cover;border-radius:9px;background:#fff}
-.event{align-self:center;max-width:90%;text-align:center;font:400 11px/1.5 var(--mono);color:var(--t3)}
+.rq{display:flex;flex-direction:column;gap:12px;padding:14px 16px;border-bottom:1px solid var(--hair);animation:insec .45s var(--glide) backwards;min-width:0}
+.rq>*{flex:none}
+.rq-q small{display:block;font:400 10.5px var(--mono);color:var(--t3);margin-bottom:3px}
+.rq-q p{font-size:13px;font-weight:500;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.rq.queued .rq-q p{color:var(--t2);font-weight:400}
+.pics{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.pics img{display:block;width:72px;height:72px;object-fit:cover;border-radius:9px;border:1px solid var(--hair)}
+.pics .doc-file{display:flex;align-items:flex-end;width:72px;height:72px;padding:6px;border-radius:9px;border:1px solid var(--bd);font:500 9.5px/1.3 var(--mono);color:#000;text-decoration:none;overflow:hidden;overflow-wrap:anywhere}
+.event{font:400 11px/1.5 var(--mono);color:var(--t3)}
+
+.earlier{display:flex;flex-direction:column;padding:12px 16px 14px;gap:4px}
+.earlier>.lk{align-self:flex-start;color:var(--t2)}
+.earlier-i>button{display:flex;width:100%;gap:10px;align-items:baseline;text-align:left;padding:7px 8px;margin:0 -8px;box-sizing:content-box;border-radius:8px;font-size:12.5px}
+.earlier-i>button:hover{background:var(--f1)}
+.earlier-i>button span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.earlier-i>button small{flex:none;font:400 10.5px var(--mono);color:var(--t3)}
+.earlier-i .rq{margin:0 -16px;border-top:1px solid var(--hair)}
 
 .reply{display:flex;flex-direction:column;gap:6px;animation:insec .45s var(--glide) backwards;min-width:0}
 .reply header{display:flex;align-items:center;gap:8px;font-size:12px}
 .reply header b{font-weight:600}
-.reply header time{font:400 10.5px var(--mono);color:var(--t3)}
-.reply-b{display:flex;flex-direction:column;gap:9px;padding-left:30px;min-width:0}
+.reply-b{display:flex;flex-direction:column;gap:9px;min-width:0}
 .reply-pic{display:block;max-width:100%;border-radius:11px}
 .pen .dots{padding:0}
 .pen .dots i{width:4px;height:4px;background:var(--t3)}
@@ -221,8 +236,8 @@ select{font:inherit;color:inherit}
 .saved div{display:flex;gap:14px;margin-top:2px}
 .saved .lk{font-size:11.5px;color:var(--t2)}
 
-/* ---------- message box and agent picker ---------- */
-.composer{flex:none;position:relative;padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px}
+/* ---------- ask box and agent picker ---------- */
+.composer{flex:none;position:relative;padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--hair)}
 .box{border:1px solid var(--bd);border-radius:14px;padding:9px 8px 7px;display:flex;flex-direction:column;gap:6px;transition:border-color .15s}
 .box:focus-within{border-color:#000}
 .box textarea{display:block;width:100%;border:0;outline:0;resize:none;padding:0 5px;font:400 13px/1.5 var(--sans);max-height:180px;background:none}
@@ -249,6 +264,8 @@ select{font:inherit;color:inherit}
 .pick-btn:hover,.pick-btn[aria-expanded=true]{background:var(--f2)}
 .pick-btn b{font-weight:600}
 .pick-btn>span:not(.icn){color:var(--t3);overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pick-btn>.pe{flex:none}
+.pick-btn>.pe::before{content:"· "}
 .pick-btn svg{flex:none;width:10px;height:10px}
 .pick-pop{position:absolute;z-index:30;left:12px;right:12px;bottom:56px;max-height:min(70vh,520px);overflow:auto;background:#fff;border:1px solid #000;border-radius:13px;box-shadow:0 22px 46px -26px rgba(0,0,0,.55);padding:6px;display:flex;flex-direction:column;opacity:0;visibility:hidden;transform:translateY(8px) scale(.97);transform-origin:30% 100%;transition:opacity .2s,transform .35s var(--spring),visibility 0s .2s}
 .pick-pop.on{opacity:1;visibility:visible;transform:none;transition-delay:0s}
@@ -263,8 +280,7 @@ select{font:inherit;color:inherit}
 .pick-list small{grid-column:2;font-size:11px;color:var(--t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pick-row{display:grid;grid-template-columns:48px minmax(0,1fr);gap:8px;align-items:center;padding:9px;margin-top:4px;border-top:1px solid var(--hair);font-size:12px;color:var(--t2)}
 .pick-row+.pick-row{margin-top:0}
-.pick-row select{width:100%;min-width:0;height:30px;border:1px solid var(--bd);border-radius:8px;background:#fff;padding:0 6px;color:#000}
-.efforts{display:flex;flex-wrap:wrap;gap:5px}
+.efforts{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
 .pick-f{font-size:11.5px;line-height:1.5;color:var(--t3);padding:7px 9px 4px;border-top:1px solid var(--hair)}
 .pick-f .lk{font-size:11.5px;color:#000}
 
@@ -276,10 +292,17 @@ select{font:inherit;color:inherit}
   .shell.live .nav-ws .mk{display:grid}
   .shell.live .nav-ws>.icn{display:none}
   .shell.live{grid-template-columns:56px minmax(0,1fr) 310px}
-  .pick-btn>span:not(.icn){display:none}
+  .pick-btn>.pm{display:none}
+  /* The folded rail names itself on hover. */
+  .shell.live .nav-i{position:relative}
+  .shell.live .nav-i[data-tip]:hover::before,.shell.live .nav-i[data-tip]:focus-visible::before{content:attr(data-tip);position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);z-index:60;padding:6px 9px;border-radius:7px;background:#000;color:#fff;font:500 11.5px/1 var(--sans);white-space:nowrap;pointer-events:none}
+  .shell.live .nav-i .cnt{right:-3px;top:-3px}
+  .shell.live.solo{grid-template-columns:56px minmax(0,1fr)}
 }
 @container app (max-width:760px){
+  .shell.live .crumb2{display:flex}
   .shell.live{grid-template:minmax(0,1fr) minmax(300px,46%)/56px minmax(0,1fr)}
+  .shell.live.solo{grid-template:minmax(0,1fr)/56px minmax(0,1fr)}
   .shell.live .right{grid-row:2;grid-column:2}
   .wel-c{padding:20px}
 }

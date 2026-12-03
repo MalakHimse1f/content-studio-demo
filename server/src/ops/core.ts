@@ -6,12 +6,12 @@ import { z } from 'zod';
 
 import { account, id, KINDS, note, record, workspace, type Kind } from '@studio/shared/domain';
 import { StoreError, now } from '../store/store.ts';
-import { defineOp, workspaceOf, type Op } from './registry.ts';
+import { bare, defineOp, patchOf, workspaceOf, type Op } from './registry.ts';
 import { inside } from '../util/paths.ts';
 import { fetchRemote } from '../util/fetch.ts';
 
 const kind = z.enum(Object.keys(KINDS) as [Kind, ...Kind[]]);
-const maybeWorkspace = { workspaceId: id.optional().describe('Defaults to the workspace of this conversation.') };
+const maybeWorkspace = { workspaceId: id.optional().describe('Defaults to the workspace the person is in.') };
 
 const brief = (doc: { id: string; rev: number; data: unknown }) => ({ id: doc.id, rev: doc.rev, ...(doc.data as object) });
 
@@ -35,7 +35,7 @@ export const coreOps: Op[] = [
   defineOp({
     name: 'workspace_update', title: 'Change a workspace',
     description: 'Rename a workspace, change its website, description, time zone, monthly media budget, scheduling mode or setup step, or archive it.',
-    input: z.object({ id, patch: workspace.partial() }),
+    input: z.object({ id, patch: patchOf(workspace) }),
     run: (ctx, input) => {
       if (input.patch.budget && ctx.actor.type !== 'user') throw new StoreError('invalid', 'Only the user can change the spending limit. Ask them to do it in the app.');
       return ctx.store.write(ctx.actor, 'Updated the workspace', (w) => brief(w.update('workspace', input.id, input.patch as never)));
@@ -63,7 +63,7 @@ export const coreOps: Op[] = [
   defineOp({
     name: 'account_save', title: 'Add or change an account',
     description: 'A brand account or a person who posts, with their platforms, handles, audience sizes (say where each number came from) and voice.',
-    input: z.object({ ...maybeWorkspace, id: id.optional(), account: account.partial() }),
+    input: z.object({ ...maybeWorkspace, id: id.optional(), account: patchOf(account).describe('Only the fields you pass change. A list such as `platforms` is replaced whole.') }),
     run: (ctx, input) => ctx.store.write(ctx.actor, 'Saved an account', (w) =>
       brief(input.id ? w.update('account', input.id, input.account as never) : w.create('account', input.account, { workspaceId: workspaceOf(ctx, input.workspaceId) }))),
   }),
@@ -82,9 +82,11 @@ export const coreOps: Op[] = [
   defineOp({
     name: 'note_save', title: 'Save a note for future agents',
     description: 'Whenever the user gives feedback that should apply beyond this one piece (a preference, a dislike, a fact, a way of working), save it here in one or two plain sentences, keeping their own words in `original`. Scope "everyone" applies to every client. If a note on the same point exists, update it instead of adding another.',
-    input: z.object({ ...maybeWorkspace, id: id.optional(), scope: note.shape.scope.optional(), topic: note.shape.topic.optional(), text: z.string().min(3).max(1500).optional(), original: z.string().max(2000).optional(), source: z.string().max(300).optional(), active: z.boolean().optional() }),
+    input: z.object({ ...maybeWorkspace, id: id.optional(), scope: note.shape.scope.optional(), topic: bare(note.shape.topic).optional(), text: z.string().min(3).max(1500).optional(), original: z.string().max(2000).optional(), source: z.string().max(300).optional(), active: z.boolean().optional() }),
     run: (ctx, input) => ctx.store.write(ctx.actor, input.id ? 'Updated a note' : 'Saved a note', (w) => {
-      const { id: noteId, workspaceId, ...data } = input;
+      const { id: noteId, workspaceId, ...given } = input;
+      // The conversation an agent saved it from shows the receipt, new or changed.
+      const data = { ...given, ...(ctx.threadId ? { threadId: ctx.threadId, threadAt: now() } : {}) };
       if (noteId) {
         const current = w.get('note', noteId);
         const scope = data.scope ?? current.data.scope;
@@ -95,7 +97,7 @@ export const coreOps: Op[] = [
         return brief(w.update('note', noteId, data as never));
       }
       const scope = data.scope ?? (workspaceId ?? ctx.workspaceId ? 'workspace' : 'everyone');
-      return brief(w.create('note', { ...data, scope, threadId: ctx.threadId }, { workspaceId: scope === 'everyone' ? null : workspaceOf(ctx, workspaceId) }));
+      return brief(w.create('note', { ...data, scope }, { workspaceId: scope === 'everyone' ? null : workspaceOf(ctx, workspaceId) }));
     }),
   }),
   defineOp({

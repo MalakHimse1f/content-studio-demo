@@ -1,0 +1,64 @@
+// Asking an agent about the thing on screen. The studio keeps a thread behind each thing so the
+// agent remembers it; the person never sees or picks one.
+import { useMemo, useSyncExternalStore } from 'react';
+
+import type { Doc } from '@studio/shared/domain';
+import { choiceFor, type Choice } from './agents.ts';
+import { op } from './api.ts';
+import { useDocs, useStudio } from './store.ts';
+import { failed } from '../shell/Toasts.tsx';
+
+/** What the person picked for a thing, kept while the studio is open. */
+let picks: ReadonlyMap<string, Choice> = new Map();
+const listeners = new Set<() => void>();
+const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
+const pick = (key: string, choice: Choice) => {
+  picks = new Map(picks).set(key, choice);
+  for (const l of listeners) l();
+};
+
+export function useThread(workspaceId: string, place: string): Doc<'thread'> | null {
+  const threads = useDocs('thread', workspaceId);
+  return useMemo(
+    () => threads.filter((t) => t.workspaceId === workspaceId && t.data.place === place).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null,
+    [threads, workspaceId, place],
+  );
+}
+
+/** Who answers for this thing: what was picked, else who answered last, else the default. */
+export function useChoice(workspaceId: string, place: string): [Choice, (c: Choice) => void] {
+  const key = `${workspaceId}/${place}`;
+  const picked = useSyncExternalStore(subscribe, () => picks.get(key));
+  const thread = useThread(workspaceId, place);
+  const providers = useStudio((s) => s.providers);
+  const prefs = useStudio((s) => s.prefs);
+  const choice = useMemo(() => {
+    if (picked && providers.some((p) => p.id === picked.provider && p.state === 'ready')) return picked;
+    const wanted = thread?.data.provider ?? prefs.provider;
+    const provider = providers.find((p) => p.id === wanted && p.state === 'ready') ?? providers.find((p) => p.state === 'ready');
+    return choiceFor(provider, thread && provider?.id === thread.data.provider ? thread.data : provider ? prefs.choice[provider.id] : undefined);
+  }, [picked, thread, prefs, providers]);
+  return [choice, (c) => pick(key, c)];
+}
+
+export const send = (workspaceId: string, place: string, choice: Choice, ask: { text: string; label?: string; attachments?: string[] }) =>
+  op<{ threadId: string }>('agent_ask', { workspaceId, place, ...ask, provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined }, workspaceId);
+
+/** For a button that has the agent do something: `label` is what the person sees they asked for. */
+export function useTask(workspaceId: string, place: string) {
+  const [choice] = useChoice(workspaceId, place);
+  const thread = useThread(workspaceId, place);
+  const busy = useStudio((s) => Boolean(thread && s.activity.get(thread.id)));
+  return {
+    ready: Boolean(choice.provider),
+    busy,
+    run: (label: string, text: string) => send(workspaceId, place, choice, { label, text }).catch(failed),
+  };
+}
+
+/** The places in a workspace where an agent is working right now. */
+export function useBusyPlaces(workspaceId: string): ReadonlySet<string> {
+  const threads = useDocs('thread', workspaceId);
+  const activity = useStudio((s) => s.activity);
+  return useMemo(() => new Set(threads.filter((t) => t.workspaceId === workspaceId && activity.has(t.id)).map((t) => t.data.place)), [threads, activity, workspaceId]);
+}

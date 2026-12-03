@@ -1,7 +1,7 @@
-// Conversations between the user and whichever agent they pick: one thread per place in the app,
-// every provider turned into the same messages, activity and questions. Keeping the studio's thread
-// separate from the provider's session, and handing history across when they change agents,
-// follows T3 Code's orchestration (MIT).
+// Work the person asks of whichever agent they pick. The studio keeps one thread behind each thing
+// on screen (the person never manages them) and turns every provider into the same messages,
+// activity and questions. Keeping that thread separate from the provider's session, and handing
+// history across when they change agents, follows T3 Code's orchestration (MIT).
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -15,6 +15,8 @@ import type { Media } from '../media/media.ts';
 import type { Registry } from '../ops/registry.ts';
 import { newId, StoreError, type Store } from '../store/store.ts';
 import { redact } from '../util/redact.js';
+import { coversServer, isBatchTool, sameName } from './paid.ts';
+import { roomForOneMore } from '@studio/shared/spending';
 import { failureKind, type AgentDriver, type AgentEvent, type AgentSession, type Ask, type Attachment, type ProbeResult, type ProviderId, type TurnResult } from './types.ts';
 
 type Part = Data<'message'>['parts'][number];
@@ -24,6 +26,8 @@ const USER: Actor = { type: 'user' };
 const IDLE_MS = 15 * 60_000;
 const MAX_OPEN = 6;
 const COMMIT_MS = 700;
+/** Words that stop arriving for this long are no longer being written. */
+const WRITING_PAUSE_MS = 5_000;
 const HISTORY_CHARS = 14_000;
 const HIDDEN_TOOLS = new Set(['ToolSearch', 'TodoWrite', 'Think', 'think']);
 const LOST_SESSION = /no conversation found|(session|thread|conversation)\b.{0,40}\bnot found|failed to resume/i;
@@ -37,9 +41,15 @@ export type SendInput = {
   provider?: ProviderId;
   model?: string;
   effort?: string;
+  /** What the person is shown in place of `text`, which only the agent reads: a button's name, or a decision they made. */
+  label?: string;
+  /** The label records something already decided, so stopping must not take it back. */
+  decision?: boolean;
 };
 
 type Prefs = AgentPrefs & { connectors: Partial<Record<ProviderId, string[]>> };
+
+const told = (note: Doc<'note'>) => ({ rev: note.rev, line: `[${note.data.topic}] ${note.data.text}` });
 
 /** The agent's message as it is being written. Words reach open windows at once; the database a little later. */
 class Reply {
@@ -122,8 +132,9 @@ type Live = {
   stopping: boolean;
   asks: Map<string, (state: 'allowed' | 'denied' | 'expired') => void>;
   reply: Reply | null;
-  /** Notes this session has already been told, as id:rev. */
-  notes: Set<string>;
+  /** Notes this session has been told, as they were then. */
+  notes: Map<string, { rev: number; line: string }>;
+  pause: NodeJS.Timeout | null;
   idle: NodeJS.Timeout | null;
   used: number;
 };
@@ -233,7 +244,13 @@ export class AgentManager {
     return { model: found.id, effort: found.efforts.includes(wanted) ? wanted : fallback };
   }
 
-  // Talking ------------------------------------------------------------------------------------
+  // Asking -------------------------------------------------------------------------------------
+
+  #threadFor(workspaceId: string | null, place: string): Doc<'thread'> | null {
+    return this.#deps.store.list('thread', workspaceId)
+      .filter((t) => t.workspaceId === workspaceId && t.data.place === place)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null;
+  }
 
   send(input: SendInput): { threadId: string; messageId: string } {
     const { store, media } = this.#deps;
@@ -244,55 +261,70 @@ export class AgentManager {
       if (!info) throw new StoreError('not_found', 'One of the attached files is missing. Attach it again.');
       return info;
     });
-    const existing = input.threadId ? store.get('thread', input.threadId) : null;
-    const provider = (input.provider ?? existing?.data.provider ?? this.prefs().provider) as ProviderId;
-    if (!provider || !this.#drivers.has(provider)) throw new StoreError('invalid', 'No agent is connected yet. Open Agents to connect one.');
-    const switched = existing !== null && existing.data.provider !== provider;
-    const choice = this.#choice(provider, input.model ?? (switched ? undefined : existing?.data.model), input.effort ?? (switched ? undefined : existing?.data.effort));
+    const existing = input.threadId ? store.get('thread', input.threadId) : this.#threadFor(input.workspaceId, input.place);
     const live = existing ? this.#live.get(existing.id) : undefined;
     const waiting = Boolean(live?.running);
+    // A message sent behind others inherits the choice of the last one in line, not the one running.
+    const ahead = live?.queue.length ? store.find('message', live.queue.at(-1)!)?.data.use : null;
+    const was = ahead ?? existing?.data;
+    const provider = (input.provider ?? was?.provider ?? this.prefs().provider) as ProviderId;
+    if (!provider || !this.#drivers.has(provider)) throw new StoreError('invalid', 'No agent is connected yet. Open Agents to connect one.');
+    const same = was?.provider === provider;
+    const use = { provider, ...this.#choice(provider, input.model ?? (same ? was?.model : undefined), input.effort ?? (same ? was?.effort : undefined)) };
 
     const ids = store.write(USER, 'Sent a message', (w) => {
-      const thread = existing
-        ? w.update('thread', existing.id, { provider, ...choice, ...(switched ? { resume: '' } : {}) })
-        : w.create('thread', { place: input.place, title: text.replace(/\s+/g, ' ').slice(0, 80), provider, ...choice }, { workspaceId: input.workspaceId });
-      if (switched) {
-        w.create('message', { threadId: thread.id, role: 'event', parts: [{ type: 'text', text: `${this.#drivers.get(provider)!.label} joined the conversation.` }] }, { workspaceId: thread.workspaceId });
-      }
+      const thread = existing ?? w.create('thread', { place: input.place, title: text.replace(/\s+/g, ' ').slice(0, 80), ...use }, { workspaceId: input.workspaceId });
       const parts: Part[] = [];
-      if (text) parts.push({ type: 'text', text });
+      if (input.label) parts.push({ type: 'text', text: input.label });
+      else if (text) parts.push({ type: 'text', text });
       for (const file of files) parts.push({ type: 'image', media: file.id });
-      const message = w.create('message', { threadId: thread.id, role: 'user', parts, queued: waiting, by: 'you' }, { workspaceId: thread.workspaceId });
+      const message = w.create('message', {
+        threadId: thread.id, role: input.decision ? 'event' : 'user', parts, queued: waiting, use, by: input.decision ? '' : 'you', prompt: input.label ? text : '',
+      }, { workspaceId: thread.workspaceId });
       return { threadId: thread.id, messageId: message.id };
     });
-    this.#deps.store.setSetting('agentPrefs', JSON.stringify({ ...this.#prefs(), provider, choice: { ...this.#prefs().choice, [provider]: choice } }));
-    this.#announce();
+    if (!input.decision) {
+      const prefs = this.#prefs();
+      // The first agent used becomes the default and stays it until the person says otherwise.
+      this.#deps.store.setSetting('agentPrefs', JSON.stringify({ ...prefs, provider: prefs.provider || provider, choice: { ...prefs.choice, [provider]: { model: use.model, effort: use.effort } } }));
+      this.#announce();
+    }
     const entry = this.#entry(ids.threadId);
     entry.queue.push(ids.messageId);
     this.#kick(ids.threadId, entry);
     return ids;
   }
 
-  /** Stops the turn in progress. Messages not yet read are handed back to the composer. */
-  async stop(threadId: string): Promise<{ unsent: string }> {
+  /** Stops the work in progress. What had not been read yet is handed back to the ask box. */
+  async stop(threadId: string): Promise<{ unsent: string; attachments: string[] }> {
     const live = this.#live.get(threadId);
-    if (!live?.running) return { unsent: '' };
+    if (!live?.running) return { unsent: '', attachments: [] };
     live.stopping = true;
     const unsent: string[] = [];
+    const attachments: string[] = [];
     const queued = live.queue.splice(0);
     if (queued.length) {
       this.#deps.store.write(USER, 'Took back a message', (w) => {
         for (const id of queued) {
           const message = this.#deps.store.find('message', id);
           if (!message) continue;
-          unsent.push(...message.data.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])));
+          // An approval already happened; it stays in the conversation for the next turn to see.
+          if (message.data.role === 'event') {
+            w.update('message', id, { queued: false, readAt: new Date().toISOString() });
+            continue;
+          }
+          for (const part of message.data.parts) {
+            // A button's request has nothing of the person's to hand back; the button is still there.
+            if (part.type === 'text' && !message.data.prompt) unsent.push(part.text);
+            if (part.type === 'image') attachments.push(part.media);
+          }
           w.remove(id);
         }
       });
     }
     for (const resolve of [...live.asks.values()]) resolve('expired');
     await live.session?.interrupt().catch(() => {});
-    return { unsent: unsent.join('\n\n') };
+    return { unsent: unsent.join('\n\n'), attachments };
   }
 
   answer(askId: string, allow: boolean): void {
@@ -303,24 +335,23 @@ export class AgentManager {
     throw new StoreError('not_found', 'That question is no longer open.');
   }
 
-  /** Whether a tool that costs money may run: only against an estimate the user approved here, and only that many times. */
+  /** Whether a tool that costs money may run: only against an estimate the user approved here that names it, and only while there is room. */
   allowPaid(threadId: string, server: string, tool: string): { ok: true } | { ok: false; reason: string } {
     const { store } = this.#deps;
     const thread = store.get('thread', threadId);
-    const covers = (name: string) => !name || server.toLowerCase().replace(/[^a-z0-9]/g, '').includes(name.toLowerCase().replace(/[^a-z0-9]/g, ''));
-    const approved = store.list('estimate', thread.workspaceId).filter((e) => e.data.threadId === threadId && e.data.status === 'approved' && covers(e.data.tool));
-    for (const estimate of approved) {
-      const planned = estimate.data.items.reduce((n, i) => n + i.count, 0) + estimate.data.retries;
-      const overCeiling = estimate.data.ceiling !== null && estimate.data.spent >= estimate.data.ceiling;
-      if (estimate.data.calls >= planned || overCeiling) continue;
-      store.write(SYSTEM, 'Used part of an approved estimate', (w) => w.update('estimate', estimate.id, { calls: estimate.data.calls + 1 }));
+    if (isBatchTool(tool)) return { ok: false, reason: `${tool} makes several things in one call, which cannot be counted against an estimate. Use the single-item tool.` };
+    const approved = store.list('estimate', thread.workspaceId).filter((e) => e.data.threadId === threadId && e.data.status === 'approved'
+      && coversServer(e.data.tool, server) && (e.data.uses ?? []).some((name) => sameName(name, tool)));
+    const open = approved.find((e) => roomForOneMore(e.data));
+    if (open) {
+      store.write(SYSTEM, 'Used part of an approved estimate', (w) => w.update('estimate', open.id, { calls: open.data.calls + 1 }));
       return { ok: true };
     }
     return {
       ok: false,
       reason: approved.length
         ? `The approved estimate is used up. Propose a new one with estimate_propose before calling ${tool} again.`
-        : `${tool} costs money. Propose an estimate with estimate_propose (name the tool "${server}"), then end your turn and wait for the user to approve it.`,
+        : `${tool} costs money. Propose an estimate with estimate_propose (tool "${server}", uses ["${tool}"]), then end your turn and wait for the user to approve it.`,
     };
   }
 
@@ -356,7 +387,7 @@ export class AgentManager {
   #entry(threadId: string): Live {
     let live = this.#live.get(threadId);
     if (!live) {
-      live = { session: null, provider: null, revoke: () => {}, queue: [], running: null, stopping: false, asks: new Map(), reply: null, notes: new Set(), idle: null, used: Date.now() };
+      live = { session: null, provider: null, revoke: () => {}, queue: [], running: null, stopping: false, asks: new Map(), reply: null, notes: new Map(), pause: null, idle: null, used: Date.now() };
       this.#live.set(threadId, live);
     }
     return live;
@@ -371,7 +402,7 @@ export class AgentManager {
         try {
           await this.#turn(threadId, live, next);
         } catch (error) {
-          console.error(`[conversation ${threadId}]`, error);
+          console.error(`[agent ${threadId}]`, error);
           this.#setActivity(threadId, 'idle', '');
         }
       }
@@ -389,13 +420,16 @@ export class AgentManager {
     const { store, hub } = this.#deps;
     const message = store.find('message', messageId);
     if (!message) return;
-    let thread = store.get('thread', threadId);
-    const driver = this.#drivers.get(thread.data.provider as ProviderId)!;
+    // Who answers is what was chosen when the message was written, applied when it is read.
+    const before = store.get('thread', threadId);
+    const use = message.data.use ?? before.data;
+    const switched = use.provider !== before.data.provider;
+    const driver = this.#drivers.get(use.provider as ProviderId)!;
     if (live.idle) clearTimeout(live.idle);
-    const actor: Actor = { type: 'agent', provider: driver.label, model: thread.data.model, threadId };
-    store.write(SYSTEM, 'Started working', (w) => {
-      if (message.data.queued) w.update('message', messageId, { queued: false });
-      w.update('thread', threadId, { status: 'working', error: '' });
+    const actor: Actor = { type: 'agent', provider: driver.label, model: use.model, threadId };
+    let thread = store.write(SYSTEM, 'Started working', (w) => {
+      if (message.data.queued) w.update('message', messageId, { queued: false, readAt: new Date().toISOString() });
+      return w.update('thread', threadId, { status: 'working', error: '', provider: use.provider, model: use.model, effort: use.effort, ...(switched ? { resume: '' } : {}) });
     });
     const reply = new Reply(store, hub, thread, newId('turn'), actor);
     live.reply = reply;
@@ -432,6 +466,7 @@ export class AgentManager {
       reply.upsert('error', { type: 'error', text, kind: result.kind });
       if (result.kind === 'sign_in') void this.probe(driver.id);
     }
+    this.#settle(live);
     reply.finish(result.reason === 'failed');
     live.reply = null;
     store.write(SYSTEM, 'Finished', (w) => {
@@ -448,18 +483,38 @@ export class AgentManager {
       return;
     }
     if (live.asks.size) return this.#collect(reply, event);
+    this.#settle(live);
     if (event.type === 'thinking') return this.#setActivity(threadId, 'thinking', 'Thinking');
     if (event.type === 'text') {
       reply.append(`text:${event.block}`, event.delta);
+      // Some agents never say a block ended, so silence ends it.
+      live.pause = setTimeout(() => this.#notWriting(threadId, running), WRITING_PAUSE_MS);
+      live.pause.unref();
       return this.#setActivity(threadId, 'writing', 'Writing');
     }
-    if (event.type === 'text-end') return this.#collect(reply, event);
+    if (event.type === 'text-end') {
+      this.#collect(reply, event);
+      return this.#notWriting(threadId, running);
+    }
     const hidden = HIDDEN_TOOLS.has(event.name);
     if (!hidden) this.#collect(reply, event);
     if (event.state === 'running' && !hidden) running.set(event.callId, this.#toolLabel(event.name));
     else running.delete(event.callId);
+    this.#busy(threadId, running);
+  }
+
+  #busy(threadId: string, running: Map<string, string>): void {
     const label = [...running.values()].at(-1);
     this.#setActivity(threadId, label ? 'tool' : 'working', label ?? 'Working');
+  }
+
+  #notWriting(threadId: string, running: Map<string, string>): void {
+    if (this.#activity.get(threadId)?.state === 'writing') this.#busy(threadId, running);
+  }
+
+  #settle(live: Live): void {
+    if (live.pause) clearTimeout(live.pause);
+    live.pause = null;
   }
 
   /** Keeps the message right without changing what the agent is shown to be doing. */
@@ -538,6 +593,7 @@ export class AgentManager {
       const notes = this.#notes(thread.workspaceId);
       const session = await driver.open({
         cwd,
+        readable: [config.mediaDir],
         instructions: this.#instructions(thread, driver, cwd, notes),
         model: thread.data.model,
         effort: thread.data.effort,
@@ -550,7 +606,8 @@ export class AgentManager {
       live.session = session;
       live.provider = driver.id;
       live.revoke = issued.revoke;
-      live.notes = new Set(notes.map((n) => `${n.id}:${n.rev}`));
+      // A resumed session may remember notes since withdrawn; the list in its instructions replaces them.
+      live.notes = new Map(notes.map((n) => [n.id, told(n)]));
       return { session, fresh: true };
     } catch (error) {
       issued.revoke();
@@ -585,25 +642,29 @@ export class AgentManager {
     const workspace = thread.workspaceId ? this.#deps.store.find('workspace', thread.workspaceId) : null;
     return [
       INSTRUCTIONS,
-      '## This conversation',
-      `You are ${driver.label}, talking with the user inside the studio app. They see your reply and a short line for each tool you use, so don't narrate your tool calls and don't paste long work into chat.`,
+      '## Where you are',
+      `You are ${driver.label}, working inside the studio app. The person asks from whatever they have on screen, and your reply shows right beside it in a narrow column, with a short line for each tool you use. Answer in a few plain sentences, don't narrate your tool calls, don't paste long work into the reply, and don't talk about chats or conversations: put the work into the studio so it appears on the page.`,
       workspace ? `Workspace: ${workspace.data.name} (id ${workspace.id}, ${workspace.data.kind}).${workspace.data.about ? ` ${workspace.data.about}` : ''}` : 'No workspace is open.',
       `Your working folder is ${cwd}. To show the user a file you made, bring it into the studio with media_import.`,
-      notes.length ? `## Team notes (follow these)\n${notes.map((n) => `- [${n.data.topic}] ${n.data.text}`).join('\n')}` : '## Team notes\nNone yet.',
+      `## Team notes (follow these; this list replaces any you saw before)\n${notes.length ? notes.map((n) => `- ${told(n).line}`).join('\n') : 'None.'}`,
     ].join('\n\n');
   }
 
   #compose(thread: Doc<'thread'>, live: Live, message: Doc<'message'>, needsHistory: boolean): { text: string; attachments: Attachment[] } {
     const { store, media } = this.#deps;
     const context: string[] = [this.#where(thread)];
-    const unseen = this.#notes(thread.workspaceId).filter((n) => !live.notes.has(`${n.id}:${n.rev}`));
-    if (unseen.length) context.push(`Team notes added or changed since you last looked:\n${unseen.map((n) => `- [${n.data.topic}] ${n.data.text}`).join('\n')}`);
-    for (const n of unseen) live.notes.add(`${n.id}:${n.rev}`);
+    const current = this.#notes(thread.workspaceId);
+    const unseen = current.filter((n) => live.notes.get(n.id)?.rev !== n.rev);
+    if (unseen.length) context.push(`Team notes added or changed since you last looked (new wording replaces old):\n${unseen.map((n) => `- ${told(n).line}`).join('\n')}`);
+    const gone = [...live.notes].filter(([id]) => !current.some((n) => n.id === id));
+    if (gone.length) context.push(`Team notes withdrawn since you last looked. Stop following them:\n${gone.map(([, note]) => `- ${note.line}`).join('\n')}`);
+    for (const [id] of gone) live.notes.delete(id);
+    for (const n of unseen) live.notes.set(n.id, told(n));
     if (needsHistory) {
       const history = this.#history(thread.id, message.id);
-      if (history) context.push(`Earlier in this conversation (possibly with a different agent):\n${history}`);
+      if (history) context.push(`Earlier requests about this (some may have been answered by a different agent):\n${history}`);
     }
-    const words = message.data.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n\n');
+    const words = message.data.prompt || message.data.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n\n');
     const attachments: Attachment[] = message.data.parts.flatMap((p) => {
       if (p.type !== 'image') return [];
       const info = media.find(p.media);
@@ -628,12 +689,14 @@ export class AgentManager {
   }
 
   #history(threadId: string, before: string): string {
-    const all = this.#deps.store.list('message').filter((m) => m.data.threadId === threadId);
+    const when = (m: Doc<'message'>) => m.data.readAt || m.createdAt;
+    const all = this.#deps.store.list('message').filter((m) => m.data.threadId === threadId).sort((a, b) => when(a).localeCompare(when(b)));
     const earlier = all.slice(0, Math.max(all.findIndex((m) => m.id === before), 0));
     const lines = earlier.flatMap((m) => {
       const words = m.data.parts.flatMap((p) => (p.type === 'text' ? [p.text] : p.type === 'tool' && p.name.startsWith('mcp__studio__') ? [`(used ${p.name.slice(13)})`] : []));
-      if (!words.length || m.data.role === 'event') return [];
-      return [`${m.data.role === 'user' ? 'User' : m.data.by || 'Agent'}: ${words.join(' ')}`];
+      // Plain events are the studio talking to the person; ones with a prompt are the person's decisions.
+      if (!words.length || (m.data.role === 'event' && !m.data.prompt)) return [];
+      return [`${m.data.role === 'agent' ? m.data.by || 'Agent' : 'User'}: ${words.join(' ')}`];
     });
     const text = lines.join('\n');
     return text.length > HISTORY_CHARS ? `…${text.slice(-HISTORY_CHARS)}` : text;
@@ -656,7 +719,7 @@ export class AgentManager {
       }
       for (const thread of stuck) {
         w.update('thread', thread.id, { status: 'idle' });
-        w.create('message', { threadId: thread.id, role: 'event', parts: [{ type: 'text', text: 'The studio closed before this finished. Send a message to carry on.' }] }, { workspaceId: thread.workspaceId });
+        w.create('message', { threadId: thread.id, role: 'event', parts: [{ type: 'text', text: 'The studio closed before this finished. Ask again to carry on.' }] }, { workspaceId: thread.workspaceId });
       }
     });
   }

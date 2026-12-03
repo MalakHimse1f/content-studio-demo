@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 
 import { useDocs } from './store.ts';
 
-/** Conversations where an agent cannot go on without the person: a permission question or a spend to approve. */
+/** Things where an agent cannot go on without the person: a permission question or a spend to approve. */
 export function useWaiting() {
   const threads = useDocs('thread');
   const estimates = useDocs('estimate');

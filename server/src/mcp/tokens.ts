@@ -1,4 +1,4 @@
-// Who is calling the agent tools. Each in-app conversation gets its own key; outside agents share one.
+// Who is calling the agent tools. Each agent session the app runs gets its own key; outside agents share one.
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 
 import type { Actor } from '@studio/shared/protocol';

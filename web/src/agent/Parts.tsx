@@ -1,4 +1,4 @@
-// The things a conversation is made of besides words: steps, questions, estimates, problems.
+// What an agent's work is made of besides words: steps, questions, estimates, problems.
 import { useState } from 'react';
 
 import type { Data } from '@studio/shared/domain';
@@ -28,13 +28,16 @@ export function stepText(tool: Tool): { label: string; detail: string } {
   return { label: t || tool.name, detail: '' };
 }
 
-export function Steps({ tools }: { tools: Tool[] }) {
+export function Steps({ tools, done }: { tools: Tool[]; done: boolean }) {
   const [open, setOpen] = useState(false);
-  const folded = tools.length > 3 && !open;
-  const shown = folded ? tools.slice(-2) : tools;
+  // While it works, the last two steps show. Once finished, a long list folds to one line.
+  const long = tools.length > (done ? 2 : 3);
+  const shown = !long || open ? tools : done ? [] : tools.slice(-2);
+  const failed = tools.filter((t) => t.state === 'failed').length;
+  const summary = done ? `${tools.length} steps${failed ? `, ${failed} didn’t work` : ''}` : `${tools.length - 2} earlier steps`;
   return (
     <div className="steps2">
-      {tools.length > 3 && <button type="button" className="lk more" onClick={() => setOpen(!open)}>{open ? 'Show fewer steps' : `${tools.length - 2} earlier steps`}</button>}
+      {long && <button type="button" className="lk more" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Show fewer steps' : summary}</button>}
       {shown.map((tool) => {
         const { label, detail } = stepText(tool);
         return (
@@ -54,7 +57,7 @@ export function Ask({ part }: { part: Extract<Part, { type: 'ask' }> }) {
   const [sending, setSending] = useState(false);
   const answer = (allow: boolean) => {
     setSending(true);
-    op('conversation_answer', { askId: part.askId, allow }).catch((e) => { failed(e); setSending(false); });
+    op('agent_answer', { askId: part.askId, allow }).catch((e) => { failed(e); setSending(false); });
   };
   if (part.state !== 'waiting') {
     return <p className="answered">{part.title}: {part.state === 'allowed' ? 'you allowed it' : part.state === 'denied' ? 'you said no' : 'not answered'}</p>;
@@ -76,7 +79,7 @@ export function Estimate({ id }: { id: string }) {
   const [sending, setSending] = useState(false);
   if (!estimate) return null;
   const e = estimate.data;
-  const amount = (n: number | null) => (n === null ? 'price unknown' : `${n.toLocaleString()} ${e.unit}`);
+  const amount = (n: number | null) => (n === null ? 'not priced' : `${n.toLocaleString()} ${e.unit}`);
   const decide = (approve: boolean) => {
     setSending(true);
     op('estimate_decide', { estimateId: id, approve }, estimate.workspaceId).catch(failed).finally(() => setSending(false));
@@ -89,9 +92,10 @@ export function Estimate({ id }: { id: string }) {
         {e.retries > 0 && <li className="sub"><span>Up to {e.retries} {e.retries === 1 ? 'retry' : 'retries'}</span><em>in the total</em></li>}
       </ul>
       <div className="spend-t"><span>Most it can spend</span><b>{amount(e.ceiling)}</b></div>
+      {e.status === 'waiting' && <p className="spend-s">Counts every call at the highest price.{e.quoted === false ? ' These prices are the agent’s own worst case; the service sets the real charge.' : ''}</p>}
       {e.status === 'waiting' ? (
         <div className="r2">
-          <button type="button" className="btn sm pri" disabled={sending} onClick={() => decide(true)}>{e.ceiling === null ? 'Approve without a price' : `Approve up to ${amount(e.ceiling)}`}</button>
+          {e.ceiling !== null && <button type="button" className="btn sm pri" disabled={sending} onClick={() => decide(true)}>Approve up to {amount(e.ceiling)}</button>}
           <button type="button" className="btn sm" disabled={sending} onClick={() => decide(false)}>Decline</button>
         </div>
       ) : (
@@ -106,7 +110,7 @@ export function Problem({ part, agent }: { part: Extract<Part, { type: 'error' }
   return (
     <div className="agbox problem">
       <b>{title}</b>
-      <span>{part.kind === 'limit' ? 'Switch to another agent below and carry on. It gets the conversation so far.' : part.text.split('\n')[0]!.slice(0, 300)}</span>
+      <span>{part.kind === 'limit' ? 'Switch to another agent below and carry on. It picks up where this one stopped.' : part.text.split('\n')[0]!.slice(0, 300)}</span>
       {part.text.length > 0 && <details><summary>What it said</summary><pre>{part.text}</pre></details>}
       {part.kind === 'sign_in' && <div className="r2"><button type="button" className="btn sm" onClick={() => go('agents')}>Open Agents</button></div>}
     </div>

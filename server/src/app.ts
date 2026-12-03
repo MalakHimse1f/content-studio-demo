@@ -1,4 +1,4 @@
-// Puts the studio together: storage, actions, tools for agents, conversations and the web server.
+// Puts the studio together: storage, actions, tools for agents, the agents themselves and the web server.
 import type { Snapshot } from '@studio/shared/protocol';
 
 import { antigravityDriver } from './agents/acp.ts';

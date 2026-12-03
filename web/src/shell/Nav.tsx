@@ -6,16 +6,17 @@ import { go, goToPlace, type Route } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { chooseWorkspace, useWorkspace } from '../lib/workspace.ts';
 import { useWaiting } from '../lib/waiting.ts';
+import { useBusyPlaces } from '../lib/ask.ts';
 import { initials } from '../lib/format.ts';
 import { formatIcon, IC, Icon } from '../ui/icons.tsx';
 import { NewWorkspace } from '../pages/NewWorkspace.tsx';
 
 function Item({ icon, label, on, count, quiet, busy, onClick }: { icon: string; label: string; on?: boolean; count?: number; quiet?: boolean; busy?: boolean; onClick: () => void }) {
   return (
-    <button className={`nav-i${on ? ' on' : ''}${busy ? ' busy' : ''}`} onClick={onClick} title={label}>
+    <button className={`nav-i${on ? ' on' : ''}${busy ? ' busy' : ''}`} onClick={onClick} data-tip={label} aria-label={busy ? `${label}, an agent is working here` : undefined}>
       <Icon svg={icon} />
       <span className="lb2">{label}</span>
-      {busy && <i className="dot" />}
+      {busy && <i className="dot" aria-hidden="true" />}
       <em className={`cnt${quiet ? ' q' : ''}`}>{count || ''}</em>
     </button>
   );
@@ -58,7 +59,7 @@ export function Nav({ workspace, route, onLearning }: { workspace: Doc<'workspac
   const concepts = useDocs('concept', workspace.id);
   const notes = useDocs('note', workspace.id);
   const providers = useStudio((s) => s.providers);
-  const working = useStudio((s) => s.activity.size > 0);
+  const busy = useBusyPlaces(workspace.id);
   const waiting = useWaiting();
   const inStudio = projects.filter((p) => ['board', 'draft', 'media'].includes(p.data.stage)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 6);
   const undecided = concepts.filter((c) => c.data.status === 'new').length;
@@ -67,20 +68,20 @@ export function Nav({ workspace, route, onLearning }: { workspace: Doc<'workspac
     <nav className="nav" aria-label="Navigation">
       <Switcher workspace={workspace} />
       <div className="nav-b">
-        <Item icon={IC.bl} label="Backlog" on={route.page === 'backlog'} count={undecided} onClick={() => go('backlog')} />
-        <Item icon={IC.brand} label="Brand" on={route.page === 'brand'} onClick={() => go('brand')} />
+        <Item icon={IC.bl} label="Backlog" on={route.page === 'backlog'} count={undecided} busy={busy.has('backlog')} onClick={() => go('backlog')} />
+        <Item icon={IC.brand} label="Brand" on={route.page === 'brand'} busy={busy.has('brand')} onClick={() => go('brand')} />
         <div className="nav-sep" />
         <div className="nav-g"><span>In studio</span><span>{inStudio.length || ''}</span></div>
         {inStudio.length ? inStudio.map((p) => (
           <button key={p.id} className={`nav-p${route.page === 'project' && route.id === p.id ? ' on' : ''}`} onClick={() => go('project', p.id)} title={p.data.title}>
-            <span className="fi"><Icon svg={formatIcon(p.data.format)} /></span><b>{p.data.title}</b><small>{STAGE_LABEL[p.data.stage]}</small>
+            <span className={`fi${busy.has(`project:${p.id}`) ? ' working' : ''}`}><Icon svg={formatIcon(p.data.format)} /></span><b>{p.data.title}</b><small>{STAGE_LABEL[p.data.stage]}</small>
           </button>
         )) : <p className="nav-e">Pieces you are building show here.</p>}
       </div>
       <div className="nav-f">
         {waiting.length > 0 && <Item icon={IC.chat} label="Waiting for you" count={waiting.length} onClick={() => { const w = waiting[0]!; if (w.workspaceId) chooseWorkspace(w.workspaceId); goToPlace(w.place); }} />}
         <Item icon={IC.learn} label="What agents know" count={notes.filter((n) => n.data.active).length} quiet onClick={onLearning} />
-        <Item icon={IC.agents} label="Agents" on={route.page === 'agents'} busy={working} count={trouble ? 1 : 0} onClick={() => go('agents')} />
+        <Item icon={IC.agents} label="Agents" on={route.page === 'agents'} count={trouble ? 1 : 0} onClick={() => go('agents')} />
       </div>
     </nav>
   );

@@ -42,6 +42,21 @@
 >
 > Begin!
 
+## 1b. Lane's later feedback on the build, verbatim (newer wins)
+
+**B1 (2026-12-03, on the first slice of the real app):**
+
+> Note: We should not have a concept of 'conversations'. The user should not be juggling conversations. This is a crafted UX, designed to take the user through specific workflows. While the user may send a 'message' to the agent and the agent should be able to respond, it should always be in the context of the thing they're viewing at that moment.
+>
+> Does that make sense? Crafted UXs, not a global 'chat' panel.
+
+What it means for the build:
+
+- No threads, thread titles, "new" or "earlier" conversations, or chat panel that exists for its own sake. The word "conversation" does not appear in the interface.
+- Every screen is a crafted step in a workflow with its own information and next action. Buttons do the work; they do not just fill a message box.
+- A person can still tell the agent something. It is always about the thing on screen, and the progress, reply, questions and changes show with that thing. The agent's session per thing is kept out of sight.
+- This replaces judge decision D13. The prototype's pattern is the model: a right pane that describes the current thing and its next step, comments answered in place beside the item they are about.
+
 ## 2. The prototype this grows from (read-only)
 
 - Spec (every earlier comment from Lane, verbatim, and the requirement IDs): `C:\Users\Lane\.t3\scratch\2026-12-03-lane-wants-a-prototype-html-6aff1457\SPEC.md`

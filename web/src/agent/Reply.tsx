@@ -1,29 +1,18 @@
+// What an agent did and said for one request.
 import { memo, type ReactNode } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
-import { clock } from '../lib/format.ts';
 import { IC, Icon } from '../ui/icons.tsx';
 import { Dots } from './Activity.tsx';
 import { Markdown } from './Markdown.tsx';
 import { Ask, Estimate, Problem, Steps, type Tool } from './Parts.tsx';
 
-export const Message = memo(function Message({ message, writing }: { message: Doc<'message'>; writing: boolean }) {
-  const { role, parts, by, queued } = message.data;
-  if (role === 'event') return <p className="event">{parts.map((p) => (p.type === 'text' ? p.text : '')).join(' ')}</p>;
-  if (role === 'user') {
-    const pictures = parts.flatMap((p) => (p.type === 'image' ? [p.media] : []));
-    return (
-      <div className={`mine${queued ? ' queued' : ''}`}>
-        {pictures.length > 0 && <div className="pics">{pictures.map((m) => <a key={m} href={`/media/${m}`} target="_blank" rel="noreferrer"><img src={`/media/${m}`} alt="Attached file" /></a>)}</div>}
-        {parts.map((p, i) => p.type === 'text' && <p key={i}>{p.text}</p>)}
-        {queued && <small>Queued. Read when the current turn ends.</small>}
-      </div>
-    );
-  }
+export const Reply = memo(function Reply({ message, live, writing }: { message: Doc<'message'>; live: boolean; writing: boolean }) {
+  const { parts, by } = message.data;
   const body: ReactNode[] = [];
   let tools: Tool[] = [];
   const flush = (key: number) => {
-    if (tools.length) body.push(<Steps key={`s${key}`} tools={tools} />);
+    if (tools.length) body.push(<Steps key={`s${key}`} tools={tools} done={!live} />);
     tools = [];
   };
   parts.forEach((part, i) => {
@@ -38,7 +27,7 @@ export const Message = memo(function Message({ message, writing }: { message: Do
   flush(parts.length);
   return (
     <article className="reply">
-      <header><i className="av ai"><Icon svg={IC.ai} /></i><b>{by || 'Agent'}</b><time>{clock(message.createdAt)}</time></header>
+      <header><i className="av ai"><Icon svg={IC.ai} /></i><b>{by || 'Agent'}</b></header>
       <div className="reply-b">
         {body}
         {writing && <span className="pen"><Dots /></span>}

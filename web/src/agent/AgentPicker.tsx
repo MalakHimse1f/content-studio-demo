@@ -6,13 +6,19 @@ import { go } from '../lib/route.ts';
 import { useStudio } from '../lib/store.ts';
 import { IC, Icon } from '../ui/icons.tsx';
 
+const FIRST = 5;
+
 export function AgentPicker({ choice, onChange }: { choice: Choice; onChange: (c: Choice) => void }) {
   const providers = useStudio((s) => s.providers);
   const prefs = useStudio((s) => s.prefs);
   const [open, setOpen] = useState(false);
+  const [every, setEvery] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const current = providers.find((p) => p.id === choice.provider);
   const model = current?.models.find((m) => m.id === choice.model);
+  // Agents list many older models; the first few are the current ones.
+  const models = current ? current.models.filter((m, i) => every || i < FIRST || m.id === choice.model) : [];
+  const more = (current?.models.length ?? 0) - models.length;
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
@@ -24,12 +30,14 @@ export function AgentPicker({ choice, onChange }: { choice: Choice; onChange: (c
       removeEventListener('keydown', key);
     };
   }, [open]);
+  const label = [current?.label, current && modelName(current, choice.model), choice.effort && effortName(choice.effort)].filter(Boolean).join(', ');
   return (
     <div className="picker" ref={ref}>
-      <button type="button" className="pick-btn" onClick={() => setOpen(!open)} aria-expanded={open} title="Choose the agent, model and effort">
+      <button type="button" className="pick-btn" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Agent, model and effort: ${label || 'none chosen'}`} title={label || 'Choose the agent, model and effort'}>
         <i className={`st ${current?.state ?? 'missing'}`} />
         <b>{current?.label ?? 'Choose an agent'}</b>
-        {current && <span>{[modelName(current, choice.model), choice.effort && effortName(choice.effort)].filter(Boolean).join(' · ')}</span>}
+        {current && <span className="pm">{modelName(current, choice.model)}</span>}
+        {current && choice.effort && <span className="pe">{effortName(choice.effort)}</span>}
         <Icon svg={IC.chev} />
       </button>
       <div className={`pick-pop${open ? ' on' : ''}`} role="dialog" aria-label="Agent, model and effort" inert={!open}>
@@ -41,12 +49,13 @@ export function AgentPicker({ choice, onChange }: { choice: Choice; onChange: (c
           ))}
         </div>
         {current && current.models.length > 0 && (
-          <label className="pick-row">
+          <div className="pick-row">
             <span>Model</span>
-            <select value={choice.model} onChange={(e) => onChange(choiceFor(current, { model: e.target.value, effort: choice.effort }))}>
-              {current.models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-            </select>
-          </label>
+            <div className="efforts" role="radiogroup" aria-label="Model">
+              {models.map((m) => <button type="button" role="radio" aria-checked={m.id === choice.model} key={m.id} className={`chip${m.id === choice.model ? ' on' : ''}`} onClick={() => onChange(choiceFor(current, { model: m.id, effort: choice.effort }))}>{m.label}</button>)}
+              {more > 0 && <button type="button" className="lk" onClick={() => setEvery(true)}>{more} more</button>}
+            </div>
+          </div>
         )}
         {model && model.efforts.length > 0 && (
           <div className="pick-row">

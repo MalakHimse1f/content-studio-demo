@@ -4,12 +4,12 @@ import { op } from '../lib/api.ts';
 import { ago } from '../lib/format.ts';
 import { useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
-import { AgentCards, CheckAgain, Command } from './AgentCards.tsx';
+import { AgentCards, CheckAgain, Command, copy } from './AgentCards.tsx';
 
 const OUTSIDE = [
-  { id: 'claude', label: 'Claude Code', how: 'Run this once in a terminal.' },
-  { id: 'codex', label: 'Codex', how: 'Run this once in a terminal.' },
-  { id: 'antigravity', label: 'Antigravity', how: 'Add this to Antigravity’s MCP settings.' },
+  { id: 'claude', label: 'Claude Code', how: 'Copy the command and run it once in a terminal.', what: 'Copy command' },
+  { id: 'codex', label: 'Codex', how: 'Copy the command and run it once in a terminal.', what: 'Copy command' },
+  { id: 'antigravity', label: 'Antigravity', how: 'Copy the settings and add them to Antigravity’s MCP settings.', what: 'Copy settings' },
 ] as const;
 
 export function Agents() {
@@ -34,8 +34,18 @@ export function Agents() {
           {OUTSIDE.map((o) => <button key={o.id} className={tab === o.id ? 'on' : ''} onClick={() => setTab(o.id)}>{o.label}</button>)}
         </div>
         <p>{current.how}</p>
-        {info ? <Command text={info[tab]} /> : <i className="bar-load" />}
-        {outside && <p className="seen"><i className="st ready" />{outside.name} was here {ago(outside.at)}</p>}
+        {info ? (
+          <>
+            <div className="form-f">
+              <button className="btn sm pri" onClick={() => copy(info[tab])}>{current.what}</button>
+              <span className="seen">
+                <i className={`st ${outside ? 'ready' : 'missing'}`} />
+                {outside ? `${outside.name} was here ${ago(outside.at)}` : 'Nothing has connected from outside yet'}
+              </span>
+            </div>
+            <details className="conns" key={tab}><summary>Show it</summary><Command text={info[tab]} /></details>
+          </>
+        ) : <i className="bar-load" />}
       </section>
     </div>
   );

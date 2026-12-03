@@ -12,7 +12,7 @@ export type Services = { config: Config; store: Store; media: Media; agents: Age
 
 export type OpContext<S extends Services = Services> = S & {
   actor: Actor;
-  /** The workspace the caller is looking at; agents in a conversation get its workspace. */
+  /** The workspace the caller is looking at; agents the app runs get the one they were asked in. */
   workspaceId: string | null;
   threadId: string | null;
 };
@@ -36,6 +36,24 @@ export type WithImages = { images: string[]; [key: string]: unknown };
 
 export function defineOp<I extends z.ZodObject>(op: Omit<Op, 'input' | 'run'> & { input: I; run: (ctx: OpContext, input: z.infer<I>) => unknown }): Op {
   return op as Op;
+}
+
+/** A field without its default: a change that leaves it out must leave the stored value alone. */
+export function bare<T extends z.ZodType>(field: T): T {
+  return (field instanceof z.ZodDefault ? bare(field.unwrap() as z.ZodType) : field) as T;
+}
+
+/**
+ * The same fields, each optional and with no default, so a change touches only what it names.
+ * (`schema.partial()` is not enough: Zod still fills defaults in, which would reset everything else.)
+ * An object field is replaced whole, so all of its own fields are required.
+ */
+export function patchOf<S extends z.ZodRawShape>(schema: z.ZodObject<S>): ReturnType<z.ZodObject<S>['partial']> {
+  const whole = (field: z.ZodType): z.ZodType => {
+    const inner = bare(field);
+    return inner instanceof z.ZodObject ? z.object(Object.fromEntries(Object.entries(inner.shape).map(([k, v]) => [k, bare(v as z.ZodType)]))) : inner;
+  };
+  return z.object(Object.fromEntries(Object.entries(schema.shape).map(([k, v]) => [k, whole(v as z.ZodType).optional()]))) as never;
 }
 
 export class Registry {

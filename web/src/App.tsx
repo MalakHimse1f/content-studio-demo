@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { Conversation } from './conversation/Conversation.tsx';
+import { ContextPane } from './agent/ContextPane.tsx';
 import { useStudio, useDocs } from './lib/store.ts';
 import { placeOf, useRoute } from './lib/route.ts';
 import { useWorkspace } from './lib/workspace.ts';
@@ -28,13 +28,14 @@ export function App() {
     if (ready && workspaces.length === 0) setWelcomed(false);
   }, [ready, workspaces.length]);
 
-  if (!ready) return <div className="app boot">{problem ? <p>{problem}</p> : <span className="dots" aria-label="Opening the studio"><i /><i /><i /></span>}</div>;
+  if (!ready) return <div className="app boot">{problem ? <p>{problem}</p> : <i className="bar-load" role="status" aria-label="Opening the studio" />}</div>;
   if (!current || !welcomed) return <Welcome onDone={() => setWelcomed(true)} />;
 
-  const page = route.page === 'agents' ? <Agents /> : route.page === 'brand' ? <Brand workspace={current} /> : <Backlog workspace={current} />;
+  const page = route.page === 'agents' ? <Agents /> : route.page === 'brand' ? <Brand workspace={current} /> : <Backlog workspace={current} onLearning={() => setLearning(true)} />;
+  const place = placeOf(route);
   return (
     <div className="app">
-      <div className="shell live">
+      <div className={`shell live${route.page === 'agents' ? ' solo' : ''}`}>
         <Nav workspace={current} route={route} onLearning={() => setLearning(true)} />
         <main className="mainc">
           <Header workspace={current} route={route} />
@@ -43,9 +44,11 @@ export function App() {
             <Toasts />
           </div>
         </main>
-        <aside className="right chatpane" aria-label="Agent">
-          <Conversation key={`${current.id}/${placeOf(route)}`} workspace={current} place={route.page === 'agents' ? 'backlog' : placeOf(route)} />
-        </aside>
+        {route.page !== 'agents' && (
+          <aside className="right ctxpane" aria-label="About this">
+            <ContextPane key={`${current.id}/${place}`} workspace={current} place={place} />
+          </aside>
+        )}
       </div>
       <Learning workspace={current} open={learning} onClose={() => setLearning(false)} />
       {!connected && <div className="offline" role="status">Reconnecting to the studio…</div>}

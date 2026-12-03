@@ -16,7 +16,7 @@ import type { ProviderModel } from '@studio/shared/protocol';
 import { resolveCommand } from '../util/proc.js';
 import { redact } from '../util/redact.js';
 import { commandVersion } from './util.ts';
-import { isPaidTool } from './paid.ts';
+import { toolCost, unclearAsk } from './paid.ts';
 import { failureKind, type AgentDriver, type AgentEvent, type AgentSession, type Attachment, type ProbeResult, type SessionSpec, type TurnResult } from './types.ts';
 
 const REMOVED_ENV = ['OPENAI_API_KEY', 'CODEX_API_KEY'];
@@ -169,11 +169,11 @@ class CodexSession implements AgentSession {
       if (p.serverName === 'studio') return { action: 'accept', content: {} };
       if (p.mode === 'url') return { action: 'cancel' };
       const call = [...this.#calls.values()].reverse().find((c) => c.server === p.serverName);
-      if (call && isPaidTool(call.tool)) {
-        const paid = this.#spec.allowPaidTool(p.serverName, call.tool);
-        return paid.ok ? { action: 'accept', content: {} } : { action: 'decline' };
+      if (call) {
+        const cost = toolCost(call.tool);
+        const allowed = cost === 'free' || (cost === 'paid' ? this.#spec.allowPaidTool(p.serverName, call.tool).ok : await this.#spec.ask(unclearAsk(p.serverName, call.tool)));
+        return allowed ? { action: 'accept', content: {} } : { action: 'decline' };
       }
-      if (call) return { action: 'accept', content: {} };
       return { action: (await this.#spec.ask({ title: `${p.serverName} is asking`, detail: String(p.message ?? '') })) ? 'accept' : 'decline', content: {} };
     });
   }

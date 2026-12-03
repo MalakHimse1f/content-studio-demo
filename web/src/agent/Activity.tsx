@@ -27,6 +27,7 @@ export function LiveStatus({ activity, agent }: { activity: Activity; agent: str
         <i className="av ai"><Icon svg={IC.ai} /></i>
         <span className="bubble" aria-label={`${agent} is thinking`}><Dots /></span>
         {lasted > 15_000 && <small>Thinking · {span(lasted)}</small>}
+        {quiet > 90_000 && <small>Nothing heard for {span(quiet)}. You can wait, or stop and try again.</small>}
       </div>
     );
   }

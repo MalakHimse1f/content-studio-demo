@@ -1,5 +1,5 @@
 // Everything agents have been told to remember, in the person's hands.
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
 import { op } from '../lib/api.ts';
@@ -8,34 +8,33 @@ import { useDocs } from '../lib/store.ts';
 import { IC, Icon } from '../ui/icons.tsx';
 import { failed } from './Toasts.tsx';
 
-export function NoteRow({ note, workspaceId }: { note: Doc<'note'>; workspaceId: string }) {
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(note.data.text);
+export function NoteRow({ note, workspace }: { note: Doc<'note'>; workspace: Doc<'workspace'> }) {
+  const [editing, setEditing] = useState<{ text: string; rev: number } | null>(null);
   const everyone = note.data.scope === 'everyone';
-  const save = (e: FormEvent) => {
-    e.preventDefault();
-    op('note_save', { id: note.id, text }, workspaceId).then(() => setEditing(false)).catch(failed);
-  };
+  const save = () => op('note_save', { id: note.id, text: editing!.text }, workspace.id).then(() => setEditing(null)).catch(failed);
+  // Not a form: these rows also sit inside the Brand page's form, and must never submit it.
   if (editing) {
+    const moved = note.rev !== editing.rev && note.data.text !== editing.text;
     return (
-      <form className="note-row edit" onSubmit={save}>
-        <textarea className="nin area" value={text} onChange={(e) => setText(e.target.value)} autoFocus rows={3} />
+      <div className="note-row edit">
+        <textarea className="nin area" value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })} autoFocus rows={3} aria-label="Note" />
+        {moved && <p className="note-moved">{note.updatedBy} changed this while you were editing: “{note.data.text}” <button type="button" className="lk" onClick={() => setEditing({ text: note.data.text, rev: note.rev })}>Use theirs</button></p>}
         <div className="note-acts">
-          <button className="btn sm pri" disabled={text.trim().length < 3}>Save</button>
-          <button type="button" className="lk" onClick={() => { setText(note.data.text); setEditing(false); }}>Cancel</button>
+          <button type="button" className="btn sm pri" disabled={editing.text.trim().length < 3} onClick={save}>{moved ? 'Save mine' : 'Save'}</button>
+          <button type="button" className="lk" onClick={() => setEditing(null)}>Cancel</button>
         </div>
-      </form>
+      </div>
     );
   }
   return (
     <div className="note-row">
       <p>{note.data.text}</p>
       <div className="note-meta">
-        <span>{everyone ? 'Every client' : 'This one'} · {note.createdBy === 'you' ? 'you' : note.createdBy} · {ago(note.createdAt)}</span>
+        <span>{everyone ? 'Everyone' : workspace.data.name} · {note.createdBy === 'you' ? 'you' : note.createdBy} · {ago(note.createdAt)}</span>
         <span className="note-acts">
-          <button className="lk" onClick={() => setEditing(true)}>Edit</button>
-          <button className="lk" onClick={() => op('note_save', { id: note.id, scope: everyone ? 'workspace' : 'everyone', workspaceId }, workspaceId).catch(failed)}>{everyone ? 'Only this one' : 'Apply to all'}</button>
-          <button className="lk" onClick={() => op('note_remove', { id: note.id }, workspaceId).catch(failed)}>Remove</button>
+          <button type="button" className="lk" onClick={() => setEditing({ text: note.data.text, rev: note.rev })}>Edit</button>
+          <button type="button" className="lk" onClick={() => op('note_save', { id: note.id, scope: everyone ? 'workspace' : 'everyone', workspaceId: workspace.id }, workspace.id).catch(failed)}>{everyone ? `Only ${workspace.data.name}` : 'Apply to all'}</button>
+          <button type="button" className="lk" onClick={() => op('note_remove', { id: note.id }, workspace.id).catch(failed)}>Remove</button>
         </span>
       </div>
     </div>
@@ -43,6 +42,10 @@ export function NoteRow({ note, workspaceId }: { note: Doc<'note'>; workspaceId:
 }
 
 export function Learning({ workspace, open, onClose }: { workspace: Doc<'workspace'>; open: boolean; onClose: () => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (open) setTimeout(() => input.current?.focus(), 80);
+  }, [open]);
   const notes = useDocs('note', workspace.id).filter((n) => n.data.active).slice().reverse();
   const [text, setText] = useState('');
   useEffect(() => {
@@ -60,14 +63,14 @@ export function Learning({ workspace, open, onClose }: { workspace: Doc<'workspa
       <div className={`scrim${open ? ' on' : ''}`} onClick={onClose} />
       <aside className={`drawer${open ? ' on' : ''}`} aria-label="What agents know" aria-hidden={!open}>
         <div className="dr-h">
-          <div><h2>What agents know</h2><p>Every agent reads this before it works. Tell one something in a conversation and it lands here.</p></div>
+          <div><h2>What agents know</h2><p>Every agent reads this before it works. Tell one something anywhere in the studio and it lands here.</p></div>
           <button className="icon-btn" onClick={onClose} aria-label="Close"><Icon svg={IC.x} /></button>
         </div>
         <div className="dr-b">
-          {notes.length ? notes.map((n) => <NoteRow key={n.id} note={n} workspaceId={workspace.id} />) : <p className="empty">Nothing yet. For example: “Never use stock-photo smiles” or “Our founder writes in short sentences”.</p>}
+          {notes.length ? notes.map((n) => <NoteRow key={n.id} note={n} workspace={workspace} />) : <p className="empty">Nothing yet. For example: “Never use stock-photo smiles” or “Our founder writes in short sentences”.</p>}
         </div>
         <form className="dr-f row" onSubmit={add}>
-          <input className="nin" value={text} onChange={(e) => setText(e.target.value)} placeholder="Add something to remember" aria-label="Add something to remember" />
+          <input ref={input} className="nin" value={text} onChange={(e) => setText(e.target.value)} placeholder="Add something to remember" aria-label="Add something to remember" />
           <button className="btn sm pri" disabled={text.trim().length < 3}>Add</button>
         </form>
       </aside>

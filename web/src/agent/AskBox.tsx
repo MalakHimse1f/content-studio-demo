@@ -1,3 +1,4 @@
+// Tell an agent something about the thing on screen, with whichever agent and effort suit it.
 import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react';
 
 import type { MediaInfo } from '@studio/shared/domain';
@@ -5,16 +6,17 @@ import { op, upload } from '../lib/api.ts';
 import type { Choice } from '../lib/agents.ts';
 import { go } from '../lib/route.ts';
 import { taken, useSeed } from '../lib/seed.ts';
-import { useStudio } from '../lib/store.ts';
+import { getState, useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 import { AgentPicker } from './AgentPicker.tsx';
 
-/** Half-written messages stay with the place they were written in. */
+/** Half-written words stay with the thing they were written about. */
 const drafts = new Map<string, string>();
 
 type Props = {
   draftKey: string;
+  placeholder: string;
   choice: Choice;
   onChoice: (c: Choice) => void;
   working: boolean;
@@ -24,7 +26,10 @@ type Props = {
   onSend: (text: string, attachments: string[]) => Promise<void>;
 };
 
-export function Composer({ draftKey, choice, onChoice, working, threadId, files, onFiles, onSend }: Props) {
+const joined = (...texts: string[]) => texts.map((t) => t.trimEnd()).filter(Boolean).join('\n\n');
+const merged = (a: MediaInfo[], b: MediaInfo[]) => [...a, ...b.filter((m) => !a.some((x) => x.id === m.id))];
+
+export function AskBox({ draftKey, placeholder, choice, onChoice, working, threadId, files, onFiles, onSend }: Props) {
   const seed = useSeed();
   const [text, setText] = useState(() => drafts.get(draftKey) ?? '');
   const [attached, setAttached] = useState<MediaInfo[]>([]);
@@ -34,10 +39,18 @@ export function Composer({ draftKey, choice, onChoice, working, threadId, files,
   const field = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
 
-  useEffect(() => void drafts.set(draftKey, text), [draftKey, text]);
+  // The box is reused as the person moves around, so the words are swapped with the place.
+  const [key, setKey] = useState(draftKey);
+  if (key !== draftKey) {
+    setKey(draftKey);
+    setText(drafts.get(draftKey) ?? '');
+    setAttached([]);
+  }
+  useEffect(() => void drafts.set(key, text), [key, text]);
   useEffect(() => {
     if (!seed) return;
-    setText(seed.text);
+    // Offered words join what is already written; they never replace it.
+    setText((now) => (now.includes(seed.text) ? now : now.trim() ? joined(now, seed.text) : seed.text));
     field.current?.focus();
     taken();
   }, [seed]);
@@ -50,7 +63,7 @@ export function Composer({ draftKey, choice, onChoice, working, threadId, files,
   const add = (list: Iterable<File>) => {
     for (const file of list) {
       setBusy((n) => n + 1);
-      upload(file).then((m) => setAttached((a) => (a.some((x) => x.id === m.id) ? a : [...a, m]))).catch(failed).finally(() => setBusy((n) => n - 1));
+      upload(file).then((m) => setAttached((a) => merged(a, [m]))).catch(failed).finally(() => setBusy((n) => n - 1));
     }
   };
   useEffect(() => {
@@ -67,7 +80,7 @@ export function Composer({ draftKey, choice, onChoice, working, threadId, files,
     setSending(true);
     onSend(text, attached.map((a) => a.id)).then(() => { setText(''); setAttached([]); }).catch(failed).finally(() => setSending(false));
   };
-  const key = (e: KeyboardEvent) => {
+  const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e);
   };
   const paste = (e: ClipboardEvent) => {
@@ -76,7 +89,11 @@ export function Composer({ draftKey, choice, onChoice, working, threadId, files,
     e.preventDefault();
     add(pasted);
   };
-  const stop = () => op<{ unsent: string }>('conversation_stop', { threadId }).then((r) => r.unsent && setText((t) => [r.unsent, t].filter(Boolean).join('\n\n'))).catch(failed);
+  const stop = () => op<{ unsent: string; attachments: string[] }>('agent_stop', { threadId }).then((r) => {
+    if (r.unsent) setText((now) => joined(r.unsent, now));
+    const files = r.attachments.map((id) => getState().media.get(id)).filter((m) => m !== undefined);
+    setAttached((a) => merged(a, files));
+  }).catch(failed);
 
   return (
     <form className="composer" onSubmit={submit}>
@@ -93,14 +110,14 @@ export function Composer({ draftKey, choice, onChoice, working, threadId, files,
             {busy > 0 && <span className="file loading" aria-label="Adding a file" />}
           </div>
         )}
-        <textarea ref={field} rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={key} onPaste={paste} placeholder={working ? 'Add something. It’s read next.' : 'Ask, or say what to change'} aria-label="Message" />
+        <textarea ref={field} rows={2} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} onPaste={paste} placeholder={working ? 'Add something. It’s done next.' : placeholder} aria-label={placeholder} />
         <div className="box-f">
           <button type="button" className="tool-btn" onClick={() => picker.current?.click()} aria-label="Attach a picture or file" title="Attach a picture or file"><Icon svg={IC.clip} /></button>
           <input ref={picker} type="file" multiple hidden onChange={(e) => { add(e.target.files ?? []); e.target.value = ''; }} />
           <AgentPicker choice={choice} onChange={onChoice} />
           <span className="grow" />
           {working && <button type="button" className="send stop" onClick={stop} aria-label="Stop" title="Stop"><Icon svg={IC.stop} /></button>}
-          {(!working || canSend) && <button className="send" disabled={!canSend} aria-label={working ? 'Queue message' : 'Send'} title={working ? 'Queue message' : 'Send'}><Icon svg={IC.send} /></button>}
+          {(!working || canSend) && <button className="send" disabled={!canSend} aria-label={working ? 'Add to the line' : 'Send'} title={working ? 'Do this next' : 'Send'}><Icon svg={IC.send} /></button>}
         </div>
       </div>
     </form>

@@ -126,7 +126,7 @@ export function createHttpServer(deps: HttpDeps) {
       const body = await readJson(request);
       const server = buildMcpServer(registry, services, () => {
         const caller = tokens.resolve(bearer, name, workspaceId);
-        if (!caller) throw new Error('This conversation has ended.');
+        if (!caller) throw new Error('This agent session has ended.');
         return caller;
       }, (tool, caller) => {
         if (caller.actor.type === 'outside') hub.publish({ type: 'outside', name: caller.actor.name, at: Date.now(), tool });

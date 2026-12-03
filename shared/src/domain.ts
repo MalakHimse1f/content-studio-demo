@@ -312,6 +312,10 @@ export const estimate = z.object({
   retries: z.number().int().min(0).max(20).default(0),
   ceiling: z.number().min(0).nullable(),
   tool: text(120).default(''),
+  /** The tool calls this covers, by name. */
+  uses: z.array(text(120)).default([]),
+  /** False when the prices are the agent's own worst case, not the service's quote. */
+  quoted: z.boolean().default(true),
   status: z.enum(['waiting', 'approved', 'declined', 'finished']).default('waiting'),
   spent: z.number().min(0).default(0),
   /** Paid tool calls let through so far; never more than the items plus the retry allowance. */
@@ -349,6 +353,8 @@ export const note = z.object({
   source: text(300).default(''),
   /** The conversation it came out of, so it can be shown and undone there. */
   threadId: id.nullable().default(null),
+  /** When it was saved or changed from that conversation. */
+  threadAt: iso.default(''),
   active: z.boolean().default(true),
 });
 
@@ -435,6 +441,12 @@ export const message = z.object({
   by: text(160).default(''),
   /** Sent while the agent was still working; it is read when that turn ends. */
   queued: z.boolean().default(false),
+  /** When a queued message was finally read, which is where it belongs in the conversation. */
+  readAt: iso.default(''),
+  /** Who the person chose to answer this message. */
+  use: z.object({ provider: text(40), model: text(80), effort: text(30) }).nullable().default(null),
+  /** What the agent is told, when the person is shown something shorter (an approval, for one). */
+  prompt: text(4000).default(''),
 });
 
 export const KINDS = {

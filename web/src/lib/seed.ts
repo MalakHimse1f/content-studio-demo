@@ -1,4 +1,4 @@
-// Lets any screen put words in the message box, ready to read and send.
+// Lets any screen offer words to the ask box, to be finished and sent.
 import { useSyncExternalStore } from 'react';
 
 let pending: { text: string } | null = null;

@@ -1,4 +1,4 @@
-// Conversations with a scripted stand-in for an agent, which reaches the studio's tools the way a real one does.
+// Asking a scripted stand-in for an agent, which reaches the studio's tools the way a real one does.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -53,7 +53,8 @@ const op = async (name: string, input: unknown, workspaceId?: string) => {
   const response = await fetch(`${base}/api/op/${name}`, { method: 'POST', headers: { cookie: cookie(), 'x-studio': '1', 'content-type': 'application/json' }, body: JSON.stringify({ input, workspaceId }) });
   return await response.json() as { ok: boolean; result?: any; error?: string };
 };
-const send = async (text: string, extra: Record<string, unknown> = {}) => (await op('conversation_send', { text, place: 'backlog', ...extra }, ws)).result as { threadId: string; messageId: string };
+const send = async (text: string, extra: Record<string, unknown> = {}) => (await op('agent_ask', { text, place: 'backlog', ...extra }, ws)).result as { threadId: string; messageId: string };
+const texts = (threadId: string) => messages(threadId).flatMap((m) => m.data.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])));
 const messages = (threadId: string) => studio.store.list('message').filter((m) => m.data.threadId === threadId);
 const until = async (check: () => boolean, what: string) => {
   for (let i = 0; i < 200 && !check(); i++) await new Promise((r) => setTimeout(r, 20));
@@ -114,10 +115,10 @@ test('a permission question waits for the person, and agents cannot answer it', 
   const outside = new Client({ name: 'x', version: '1' });
   await outside.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { authorization: `Bearer ${studio.config.agentToken}` } } }));
   const names = (await outside.listTools()).tools.map((t) => t.name);
-  for (const hidden of ['conversation_answer', 'conversation_send', 'estimate_decide', 'agents_prefs']) assert.ok(!names.includes(hidden), hidden);
+  for (const hidden of ['agent_answer', 'agent_ask', 'estimate_decide', 'agents_prefs']) assert.ok(!names.includes(hidden), hidden);
   await outside.close();
   assert.equal(allowed, null);
-  assert.ok((await op('conversation_answer', { askId: ask.askId, allow: true })).ok);
+  assert.ok((await op('agent_answer', { askId: ask.askId, allow: true })).ok);
   await studio.agents.settled(threadId);
   assert.equal(allowed, true);
   assert.equal(studio.store.get('thread', threadId).data.status, 'idle');
@@ -128,50 +129,119 @@ test('messages sent while it works wait their turn, and stop hands the unread on
     await stopped;
     return { reason: 'stopped' };
   };
-  const { threadId } = await send('First');
+  const picture = await studio.media.add(Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex'), 'mug.png');
+  const { threadId } = await send('First', { place: 'queue' });
   await until(() => studio.hub.activity().length > 0, 'work to start');
-  await send('Second', { threadId });
+  await send('Second', { place: 'queue', attachments: [picture.id] });
   assert.equal(messages(threadId).at(-1)!.data.queued, true);
-  const stopped = await op('conversation_stop', { threadId });
-  assert.equal(stopped.result.unsent, 'Second');
+  const stopped = await op('agent_stop', { threadId });
+  assert.deepEqual(stopped.result, { unsent: 'Second', attachments: [picture.id] });
   await studio.agents.settled(threadId);
   assert.deepEqual(messages(threadId).map((m) => m.data.role), ['user', 'event']);
   assert.equal(studio.hub.activity().length, 0);
 });
 
-test('changing agents mid-conversation hands the history across', async () => {
-  script = async ({ emit }) => emit({ type: 'text', block: 'a', delta: 'The teal one.' });
-  const { threadId } = await send('Which mug?');
+test('each queued request keeps the agent and effort chosen for it', async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const asked: string[] = [];
+  script = async ({ text, spec }) => {
+    asked.push(`${text.split('\n').at(-1)}:${spec.effort}`);
+    if (text.endsWith('One')) await held;
+  };
+  const first = opened.length;
+  const { threadId } = await send('One', { place: 'choices', effort: 'low' });
+  await until(() => asked.length === 1, 'work to start');
+  await send('Two', { place: 'choices', provider: 'codex', effort: 'high' });
+  await send('Three', { place: 'choices', provider: 'claude', effort: 'medium' });
+  assert.equal(studio.store.get('thread', threadId).data.provider, 'claude');
+  release();
   await studio.agents.settled(threadId);
-  await send('And why?', { threadId, provider: 'codex' });
+  assert.deepEqual(asked, ['One:low', 'Two:high', 'Three:medium']);
+  assert.equal(opened.length - first, 3);
+  assert.equal(opened.at(-2)!.resume, '');
+});
+
+test('changing agents hands the history across', async () => {
+  script = async ({ emit }) => emit({ type: 'text', block: 'a', delta: 'The teal one.' });
+  const { threadId } = await send('Which mug?', { place: 'mugs' });
+  await studio.agents.settled(threadId);
+  const second = await send('And why?', { place: 'mugs', provider: 'codex' });
+  assert.equal(second.threadId, threadId, 'one thread stays behind each thing on screen');
   await studio.agents.settled(threadId);
   assert.match(prompts.at(-1)!, /Which mug\?/);
   assert.match(prompts.at(-1)!, /Claude: The teal one\./);
   assert.equal(opened.at(-1)!.resume, '');
-  assert.ok(messages(threadId).some((m) => m.data.role === 'event'));
 });
 
 test('paid tools only run against an estimate the person approved, and only as often as it says', async () => {
   const gate: boolean[] = [];
   let estimateId = '';
+  const others: boolean[] = [];
   script = async ({ text, spec }) => {
     if (text.includes('Approved:')) {
+      others.push(spec.allowPaidTool('claude.ai Paid Art', 'generate_video').ok, spec.allowPaidTool('claude.ai Paid Art', 'generate_batch').ok, spec.allowPaidTool('Other', 'generate_image').ok);
       for (let i = 0; i < 4; i++) gate.push(spec.allowPaidTool('claude.ai Paid Art', 'generate_image').ok);
       return;
     }
     gate.push(spec.allowPaidTool('claude.ai Paid Art', 'generate_image').ok);
     const client = await mcp(spec);
-    const result: any = await client.callTool({ name: 'estimate_propose', arguments: { title: 'Two stills', tool: 'Paid Art', items: [{ label: 'Still', count: 2, unitCost: 40 }], retries: 1 } });
+    const result: any = await client.callTool({ name: 'estimate_propose', arguments: { title: 'Two stills', tool: 'Paid Art', uses: ['generate_image'], items: [{ label: 'Still', count: 2, unitCost: 40 }], retries: 1 } });
     estimateId = JSON.parse(result.content[0].text).estimateId;
     const forbidden: any = await client.callTool({ name: 'workspace_update', arguments: { id: ws, patch: { budget: { monthlyLimit: 0, unit: 'credits' } } } });
     assert.ok(forbidden.isError);
     await client.close();
   };
-  const { threadId } = await send('Make two stills');
+  const { threadId } = await send('Make two stills', { place: 'stills' });
   await studio.agents.settled(threadId);
   assert.equal(studio.store.get('estimate', estimateId).data.ceiling, 120);
   assert.ok(messages(threadId).flatMap((m) => m.data.parts).some((p) => p.type === 'estimate'));
   assert.ok((await op('estimate_decide', { estimateId, approve: true })).ok);
   await studio.agents.settled(threadId);
   assert.deepEqual(gate, [false, true, true, true, false]);
+  assert.deepEqual(others, [false, false, false]);
+  const approval = messages(threadId).find((m) => m.data.role === 'event' && m.data.prompt)!;
+  assert.deepEqual(approval.data.parts, [{ type: 'text', text: 'You approved up to 120 credits for “Two stills”.' }]);
+  assert.ok(!texts(threadId).some((t) => t.includes('estimate_report')), 'the instruction to the agent is not shown');
+});
+
+test('a monthly limit refuses what it cannot count or fit', async () => {
+  const client = (await op('workspace_create', { name: 'Capped', kind: 'client' })).result.id;
+  assert.ok((await op('workspace_update', { id: client, patch: { budget: { monthlyLimit: 100, unit: 'credits' } } })).ok);
+  const proposals: any[] = [];
+  script = async ({ spec }) => {
+    const tools = await mcp(spec);
+    const propose = (extra: Record<string, unknown>) => tools.callTool({ name: 'estimate_propose', arguments: { title: 'Stills', tool: 'Paid Art', uses: ['generate_image'], items: [{ label: 'Still', count: 3, unitCost: 40 }], ...extra } });
+    proposals.push(await propose({ unit: 'USD' }), await propose({ items: [{ label: 'Still', count: 1, unitCost: null }] }), await propose({}));
+    await tools.close();
+  };
+  const sent = (await op('agent_ask', { text: 'Make stills', place: 'backlog' }, client)).result;
+  await studio.agents.settled(sent.threadId);
+  assert.deepEqual(proposals.map((p) => Boolean(p.isError)), [true, true, false]);
+  const refused = await op('estimate_decide', { estimateId: JSON.parse(proposals[2].content[0].text).estimateId, approve: true });
+  assert.match(refused.error!, /month's limit of 100 credits/);
+});
+
+test('a note that is taken back is withdrawn from an agent already working on this', async () => {
+  script = async () => {};
+  const note = (await op('note_save', { text: 'Always say howdy.' }, ws)).result;
+  const { threadId } = await send('Hello', { place: 'notes' });
+  await studio.agents.settled(threadId);
+  await op('note_remove', { id: note.id }, ws);
+  await send('Again', { place: 'notes' });
+  await studio.agents.settled(threadId);
+  assert.match(prompts.at(-1)!, /withdrawn[^]*Always say howdy/);
+});
+
+test('typing stops being claimed when the words stop', async () => {
+  script = async ({ emit }) => {
+    emit({ type: 'text', block: 'a', delta: 'Done.' });
+    emit({ type: 'text-end', block: 'a', text: 'Done.' });
+    emit({ type: 'thinking' });
+  };
+  events.length = 0;
+  const { threadId } = await send('Quick one', { place: 'typing' });
+  await studio.agents.settled(threadId);
+  const states = events.filter((e) => e.type === 'activity' && e.activity.threadId === threadId).map((e) => e.activity.state);
+  assert.deepEqual(states.slice(-4), ['writing', 'working', 'thinking', 'idle']);
 });

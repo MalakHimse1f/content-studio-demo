@@ -109,7 +109,8 @@ export function connect(): void {
       else apply(event);
     };
     socket.onclose = () => {
-      set({ connected: false });
+      // Nothing can be claimed about an agent while nothing is being heard from the studio.
+      set({ connected: false, activity: new Map() });
       // The studio may have restarted with a new key; loading the page again picks it up.
       if (state.ready) void fetch('/api/snapshot').then((r) => r.status === 401 && location.reload()).catch(() => {});
       else void load().catch((error: Error) => set({ problem: error.message }));

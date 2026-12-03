@@ -11,7 +11,7 @@ import { inside } from '../util/paths.ts';
 import { redact } from '../util/redact.js';
 import { commandVersion, Queue } from './util.ts';
 import { failureKind, type AgentDriver, type AgentEvent, type AgentSession, type Attachment, type ProbeResult, type SessionSpec, type TurnResult } from './types.ts';
-import { isPaidTool } from './paid.ts';
+import { toolCost, unclearAsk } from './paid.ts';
 
 // API keys would bill an account instead of the subscription; the rest belongs to a Claude Code
 // session the studio may itself have been started from.
@@ -58,14 +58,20 @@ export function permission(spec: SessionSpec, signal: () => AbortSignal | undefi
       const [, server, name] = mcp as unknown as [string, string, string];
       if (server === 'studio') return allow(input);
       if (!spec.connectors.some((c) => slug(c) === server)) return deny(`The ${server.replace(/^claude_ai_/, '')} tools are switched off for the studio. The user can switch them on under Agents.`);
-      if (!isPaidTool(name)) return allow(input);
+      const cost = toolCost(name);
+      if (cost === 'free') return allow(input);
+      if (cost === 'unclear') {
+        const question = unclearAsk(server, name);
+        return asked(input, question.title, question.detail);
+      }
       const paid = spec.allowPaidTool(server, name);
       return paid.ok ? allow(input) : deny(paid.reason);
     }
     if (tool === 'WebSearch' || tool === 'WebFetch' || tool === 'ToolSearch' || tool === 'TodoWrite') return allow(input);
     const target = typeof input.file_path === 'string' ? input.file_path : typeof input.path === 'string' ? input.path : null;
     const within = target !== null && (path.resolve(spec.cwd, target) === path.resolve(spec.cwd) || inside(spec.cwd, path.resolve(spec.cwd, target)));
-    if (tool === 'Read' || tool === 'Glob' || tool === 'Grep') return within || target === null ? allow(input) : asked(input, 'Read a file outside its working folder', describe(tool, input));
+    const reads = within || (target !== null && spec.readable.some((root) => inside(root, path.resolve(spec.cwd, target))));
+    if (tool === 'Read' || tool === 'Glob' || tool === 'Grep') return reads || target === null ? allow(input) : asked(input, 'Read a file outside its working folder', describe(tool, input));
     if (tool === 'Edit' || tool === 'Write') return within ? allow(input) : asked(input, 'Change a file outside its working folder', describe(tool, input));
     if (tool === 'Bash') return asked(input, 'Run a command on this computer', describe(tool, input));
     return asked(input, `Use ${tool}`, describe(tool, input));
@@ -103,6 +109,8 @@ class ClaudeSession implements AgentSession {
   #abort: AbortController | null = null;
   #message = '';
   #streamed = new Set<string>();
+  /** Blocks of words still arriving, by position in the message. */
+  #wording = new Set<number>();
   #tools = new Map<string, { name: string; title: string }>();
   #stderr = '';
 
@@ -140,12 +148,16 @@ class ClaudeSession implements AgentSession {
       if (event.type === 'message_start') {
         // The model has the request and is producing its answer; what kind shows with the first block.
         this.#message = event.message.id;
+        this.#wording.clear();
         this.#emit?.({ type: 'thinking' });
       }
       else if (event.type === 'content_block_start') {
         const block = event.content_block;
         if (block.type === 'thinking') this.#emit?.({ type: 'thinking' });
         if (block.type === 'tool_use') this.#tool(block.id, block.name, {});
+        if (block.type === 'text') this.#wording.add(event.index);
+      } else if (event.type === 'content_block_stop') {
+        if (this.#wording.delete(event.index)) this.#emit?.({ type: 'text-end', block: `${this.#message}:${event.index}`, text: '' });
       } else if (event.type === 'content_block_delta') {
         if (event.delta.type === 'text_delta') {
           this.#streamed.add(this.#message);

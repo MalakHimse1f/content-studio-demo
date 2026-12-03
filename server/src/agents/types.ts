@@ -24,6 +24,8 @@ export type Attachment = { path: string; mime: string; name: string };
 
 export type SessionSpec = {
   cwd: string;
+  /** Other folders it may read without asking: the studio's own media. */
+  readable: string[];
   /** Added to the agent's instructions for the whole conversation. */
   instructions: string;
   model: string;

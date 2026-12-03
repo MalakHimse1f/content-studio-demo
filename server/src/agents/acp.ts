@@ -18,7 +18,7 @@ import type { ProviderModel } from '@studio/shared/protocol';
 import { inside } from '../util/paths.ts';
 import { redact } from '../util/redact.js';
 import { antigravityInstall } from './antigravity-install.js';
-import { isPaidTool } from './paid.ts';
+import { toolCost, unclearAsk } from './paid.ts';
 import { failureKind, type AgentDriver, type AgentEvent, type AgentSession, type Attachment, type ProbeResult, type SessionSpec, type TurnResult } from './types.ts';
 
 const BRIDGE = fileURLToPath(new URL('../mcp/bridge.ts', import.meta.url));
@@ -150,9 +150,12 @@ class AcpSession implements AgentSession {
     if (mcp?.[1] === 'studio') allow = true;
     else if (mcp) {
       if (!this.#spec.connectors.includes(mcp[1]!)) allow = false;
-      else if (isPaidTool(mcp[2]!)) allow = this.#spec.allowPaidTool(mcp[1]!, mcp[2]!).ok;
-      else allow = true;
-    } else if ((call.kind === 'read' || call.kind === 'search' || call.kind === 'edit') && within) allow = true;
+      else {
+        const cost = toolCost(mcp[2]!);
+        allow = cost === 'free' || (cost === 'paid' ? this.#spec.allowPaidTool(mcp[1]!, mcp[2]!).ok : await this.#spec.ask(unclearAsk(mcp[1]!, mcp[2]!)));
+      }
+    } else if (((call.kind === 'read' || call.kind === 'search' || call.kind === 'edit') && within)
+      || ((call.kind === 'read' || call.kind === 'search') && paths.length > 0 && paths.every((p) => this.#spec.readable.some((root) => inside(root, path.resolve(p)))))) allow = true;
     else if (call.kind === 'fetch' || call.kind === 'think' || name === 'WebSearch' || name === 'WebFetch' || name === 'image_generation') allow = true;
     else {
       const command = call.kind === 'execute' || name === 'Bash';
