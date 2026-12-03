@@ -78,7 +78,7 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
     return {
       eyebrow: `${PLATFORM_LABEL[piece.platform]} ${FORMAT_LABEL[piece.format].toLowerCase()}`,
       title: piece.title,
-      blurb: piece.stage === 'draft' ? 'Comment on anything, or say what to change.' : 'Add stickies and lines on the board, then send them.',
+      blurb: piece.stage === 'todo' || piece.stage === 'board' ? 'Add stickies and lines on the board, then send them.' : 'Comment on anything, or say what to change.',
       placeholder: 'Say what to change on this piece',
       actions: [run({ label: 'Check it against the brand', text: `Read project ${thing.id}, strategy_get, the team notes and library_list. Say, shortly, anything on its board or drafts that breaks the voice, the strategy or what is on a sheet, and add one sticky on each (board_add with about). Change nothing else.` })],
     };

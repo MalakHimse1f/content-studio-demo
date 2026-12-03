@@ -288,3 +288,19 @@ Gemini's review of this slice ("mostly meets", results/slice-6-gemini.md) and wh
   jumping to a second draft, an agent's restore of the person's items, and the narrow layout hiding the
   message box under the canvas and the deck.
 - Not taken yet: editing continuity, camera and hashtags in place.
+
+## Slice 7: media
+
+- Every run is a version (A1, A2) with the earlier ones kept; the person picks the final. A comment on a
+  picture opens a new version that remakes only that place. Their own files are never replaced by an agent.
+- Graphics and motion are drawn from the agent's HTML on this computer (the brief: don't generate motion
+  graphics with video models). The drawing browser is a throwaway with no sign-ins and no network.
+- Words over a photograph are set by the studio, so they stay editable and spelled right. Words drawn into
+  a graphic can't be: the slide says they changed and offers to make it again.
+- Checked with real Gemini Neon High runs in the made-up Corner Loaf workspace: an 8-second motion graphic
+  and a six-slide carousel, both drawn in code, every frame and slide looked at. No credits were spent.
+  Generated photographs and paid tools were not run for real; spending approval is tested with a stand-in.
+- Fixed from those runs: the preview video was invisible and the backdrop unblurred, the narrow preview
+  hid its buttons, a slide arrow was drawn as a switch, and tool names showed as code names.
+- Drawing rules added from the first video: phone-size type, safe areas, and the machine-made tells.
+- Not built: joining generated clips, a quality gate and scores, checking a paid call's real price.

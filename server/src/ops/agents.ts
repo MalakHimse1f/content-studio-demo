@@ -74,8 +74,10 @@ export const agentOps: Op[] = [
       const unit = input.unit ?? budget.unit;
       if (budget.monthlyLimit > 0 && unit.toLowerCase() !== budget.unit.toLowerCase()) throw new StoreError('invalid', `This workspace has a monthly limit counted in ${budget.unit}. Price the estimate in ${budget.unit}.`);
       const { total, ceiling } = worstCase(input.items, input.retries ?? 0);
+      // Asked while making a version: that version is what waits for the answer.
+      const waiting = ctx.threadId ? ctx.store.list('version', workspaceId).find((v) => v.data.making && v.data.threadId === ctx.threadId) : undefined;
       const doc = ctx.store.write(ctx.actor, `Asked to spend on ${input.title}`, (w) =>
-        w.create('estimate', { ...input, unit, projectId: input.projectId ?? null, threadId: ctx.threadId, ceiling, status: 'waiting', spent: 0, calls: 0 }, { workspaceId }));
+        w.create('estimate', { ...input, unit, projectId: input.projectId ?? waiting?.data.projectId ?? null, versionId: waiting?.id ?? null, threadId: ctx.threadId, ceiling, status: 'waiting', spent: 0, calls: 0 }, { workspaceId }));
       if (ctx.threadId) ctx.agents.attach(ctx.threadId, `estimate:${doc.id}`, { type: 'estimate', estimateId: doc.id });
       const next = ctx.threadId
         ? 'The user can see it now. End your turn; you will get a message when they answer. Do not call the paid tool before then.'
@@ -108,7 +110,9 @@ export const agentOps: Op[] = [
           ? `Approved: "${title}" (estimate ${current.id}, at most ${ceiling} ${unit}). Go ahead, stay within it, and report what it actually cost with estimate_report.`
           : `Declined: "${title}" (estimate ${current.id}). Don't spend on it. Tell me briefly what you could do instead.`;
         const shown = input.approve ? `You approved up to ${ceiling!.toLocaleString('en-US')} ${unit} for “${title}”.` : `You declined spending on “${title}”.`;
-        ctx.agents.send({ threadId, workspaceId: thread.workspaceId, place: thread.data.place, text, label: shown, decision: true, attachments: [] });
+        const sent = ctx.agents.send({ threadId, workspaceId: thread.workspaceId, place: thread.data.place, text, label: shown, decision: true, attachments: [] });
+        const waiting = current.data.versionId;
+        if (input.approve && waiting && ctx.store.find('version', waiting)) ctx.store.write(ctx.actor, 'Carrying on with the version', (w) => w.update('version', waiting, { making: true, messageId: sent.messageId }));
       }
       return doc.data;
     },

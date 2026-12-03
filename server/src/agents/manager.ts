@@ -15,6 +15,7 @@ import type { Tokens } from '../mcp/tokens.ts';
 import type { Media } from '../media/media.ts';
 import type { Registry } from '../ops/registry.ts';
 import { endRun } from '../ops/runs.ts';
+import { endMaking } from '../ops/versions.ts';
 import { newId, StoreError, type Store } from '../store/store.ts';
 import { redact } from '../util/redact.js';
 import { coversServer, isBatchTool, sameName } from './paid.ts';
@@ -143,6 +144,8 @@ type Live = {
   reply: Reply | null;
   /** The person's own words in the request being worked on. */
   said: string;
+  /** The message being worked on. */
+  at: string | null;
   /** Notes this session has been told, as they were then. */
   notes: Map<string, { rev: number; line: string }>;
   /** Playbooks as they stood when this session was last told. */
@@ -333,6 +336,7 @@ export class AgentManager {
             continue;
           }
           endRun(w, message.workspaceId, id, 'stopped');
+          endMaking(w, message.workspaceId, id);
           for (const part of message.data.parts) {
             // A button's request has nothing of the person's to hand back; the button is still there.
             if (part.type === 'text' && !message.data.prompt) unsent.push(part.text);
@@ -400,6 +404,11 @@ export class AgentManager {
     if (store.find('thread', threadId)?.data.readWeb === false) store.write(SYSTEM, 'Read the web', (w) => w.update('thread', threadId, { readWeb: true }));
   }
 
+  /** The message a thread is working on right now. */
+  current(threadId: string): string | null {
+    return this.#live.get(threadId)?.at ?? null;
+  }
+
   /** What the person themselves wrote or pressed in the request being worked on. */
   lastSaid(threadId: string): string {
     return this.#live.get(threadId)?.said ?? '';
@@ -437,7 +446,7 @@ export class AgentManager {
   #entry(threadId: string): Live {
     let live = this.#live.get(threadId);
     if (!live) {
-      live = { said: '', session: null, provider: null, revoke: () => {}, queue: [], running: null, stopping: false, asks: new Map(), reply: null, notes: new Map(), playbooks: new Map(), voices: '', turnedDown: new Set(), pause: null, idle: null, used: Date.now() };
+      live = { said: '', at: null, session: null, provider: null, revoke: () => {}, queue: [], running: null, stopping: false, asks: new Map(), reply: null, notes: new Map(), playbooks: new Map(), voices: '', turnedDown: new Set(), pause: null, idle: null, used: Date.now() };
       this.#live.set(threadId, live);
     }
     return live;
@@ -483,6 +492,7 @@ export class AgentManager {
     });
     const reply = new Reply(store, hub, thread, newId('turn'), actor);
     live.reply = reply;
+    live.at = messageId;
     live.said = message.data.role === 'user' ? message.data.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n') : '';
     const running = new Map<string, string>();
     let result: TurnResult = { reason: 'stopped' };
@@ -525,7 +535,9 @@ export class AgentManager {
       w.update('thread', threadId, { status: result.reason === 'failed' ? 'error' : 'idle', error: result.reason === 'failed' ? result.error.slice(0, 1500) : '' });
       const last = reply.parts.findLast((p) => p.type === 'text');
       endRun(w, thread.workspaceId, messageId, result.reason === 'failed' ? 'failed' : result.reason === 'stopped' ? 'stopped' : 'done', last?.type === 'text' ? last.text : '');
+      endMaking(w, thread.workspaceId, messageId);
     });
+    live.at = null;
     this.#setActivity(threadId, 'idle', '');
   }
 

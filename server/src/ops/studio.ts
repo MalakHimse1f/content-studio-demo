@@ -7,6 +7,7 @@ import { boardItem, comment, draft, id, type Data, type Doc } from '@studio/shar
 import { placeInDraft } from '@studio/shared/draftLayout';
 import { FORMAT_LABEL, isVideoFormat, PLATFORM_LABEL } from '@studio/shared/labels';
 import { now, StoreError, type Writer } from '../store/store.ts';
+import { followDraft, MAKING_RULES, versionsOf } from './versions.ts';
 import { defineOp, patchOf, type Op, type OpContext } from './registry.ts';
 
 type Item = Data<'boardItem'>;
@@ -148,7 +149,7 @@ const shotInput = z.object({
   startFrame: z.string().max(500).default(''), endFrame: z.string().max(500).default(''), chain: z.boolean().default(false), refIds: z.array(id).max(8).default([]),
 });
 const video = draft.shape.video.unwrap().unwrap();
-const draftFields = patchOf(draft.omit({ projectId: true, label: true, frames: true, video: true })).extend({
+const draftFields = patchOf(draft.omit({ projectId: true, label: true, showing: true, frames: true, video: true })).extend({
   frames: z.array(frameInput).max(30).optional(),
   video: z.object({
     aspect: z.enum(['9:16', '1:1', '4:5', '16:9']).default('9:16'),
@@ -241,6 +242,7 @@ export const studioOps: Op[] = [
         board: inProject(ctx, 'boardItem', project).map(({ id, data: d }) => ({ id, kind: d.kind, author: d.author, space: d.space, title: d.title, text: d.text, refId: d.refId, media: d.media, url: d.url, changedByThem: d.edited, unsent: !d.sent })),
         connectors: inProject(ctx, 'connector', project).map(({ id, data: d }) => ({ id, from: d.from, to: d.to, author: d.author })),
         drafts: inProject(ctx, 'draft', project).map(brief),
+        versions: versionsOf(ctx, project).map((v) => ({ ...brief(v), final: v.id === project.data.finalVersionId })),
         comments: inProject(ctx, 'comment', project).map(brief),
       };
     },
@@ -370,7 +372,8 @@ export const studioOps: Op[] = [
       const next = parsed.data;
       checkDraft(ctx, project, next);
       if (isAgent(ctx) && (given.frames || given.video)) tooMuch(next, current?.data);
-      return ctx.store.write(ctx.actor, current ? `Changed draft ${next.label}` : `Wrote draft ${next.label} of “${project.data.title}”`, (w) => {
+      let relettered: string | null = null;
+      const saved = ctx.store.write(ctx.actor, current ? `Changed draft ${next.label}` : `Wrote draft ${next.label} of “${project.data.title}”`, (w) => {
         const doc = current ? w.update('draft', current.id, next, { rev: input.rev }) : w.create('draft', next, { workspaceId: project.workspaceId });
         if (current) {
           const kept = new Set([...doc.data.frames.map((f) => f.id), ...(doc.data.video?.shots.map((s) => s.id) ?? [])]);
@@ -378,8 +381,12 @@ export const studioOps: Op[] = [
         }
         if (project.data.stage === 'todo' || project.data.stage === 'board') w.update('project', project.id, { stage: 'draft' });
         else w.update('project', project.id, {});
+        // Pictures already on the canvas take the new words.
+        relettered = followDraft(w, project, doc);
         return brief(doc);
       });
+      if (relettered) ctx.making.letterSoon(relettered);
+      return saved;
     },
   }),
   defineOp({
@@ -389,7 +396,10 @@ export const studioOps: Op[] = [
       const current = ctx.store.get('draft', input.id);
       const project = ctx.store.get('project', current.data.projectId);
       const left = inProject(ctx, 'draft', project).length - 1;
+      const made = versionsOf(ctx, project).filter((v) => v.data.draftId === current.id);
+      if (made.some((v) => v.id === project.data.finalVersionId)) throw new StoreError('conflict', 'The final version was made from this draft. Reopen the piece first.');
       return ctx.store.write(ctx.actor, `Removed draft ${current.data.label}`, (w) => {
+        for (const v of made) w.remove(v.id);
         dropEnds(w, project, new Set([current.id, ...current.data.frames.map((f) => f.id), ...(current.data.video?.shots.map((s) => s.id) ?? [])]));
         // What stood on the draft: the person's own moves to the board, the agent's goes with it.
         const stood = w.list('boardItem', project.workspaceId).filter((i) => i.data.projectId === project.id && i.data.space === current.id);
@@ -405,7 +415,7 @@ export const studioOps: Op[] = [
           w.update('boardItem', item.id, { space: 'board', x: box.x, y: box.y });
         }
         w.remove(current.id);
-        if (!left && project.data.stage === 'draft') w.update('project', project.id, { stage: 'board' });
+        if (!left && (project.data.stage === 'draft' || project.data.stage === 'media')) w.update('project', project.id, { stage: 'board' });
         return { removed: current.id };
       });
     },
@@ -427,8 +437,12 @@ export const studioOps: Op[] = [
       const card = ctx.store.find('boardItem', anchor.targetId);
       if (card && !card.data.sent) ctx.store.write(ctx.actor, 'Sent a card with a comment', (w) => w.update('boardItem', card.id, { sent: true }));
       const on = [anchor.kind, anchor.targetId, anchor.t === null ? '' : `at ${anchor.t}s`, anchor.x === null || anchor.y === null ? '' : `at ${Math.round(anchor.x * 100)}% across, ${Math.round(anchor.y * 100)}% down`].filter(Boolean).join(' ');
+      const seen = anchor.versionId ? ctx.store.find('version', anchor.versionId) : null;
+      const media = seen
+        ? ` They said it looking at version ${seen.data.label} (${seen.id}). If only words the studio set over a picture need changing, draft_save does it and the studio sets them again; words drawn into a graphic mean drawing that place again. If a picture or clip has to change, open a new version (version_start with draftId ${seen.data.draftId}, from ${seen.id} and remake naming that place), make only that, and finish with version_finish.\n${MAKING_RULES}`
+        : ' Make no pictures or video.';
       ask(ctx, project, input.about ? `On ${input.about}: ${message.text}` : message.text,
-        `A comment (${doc.id}) on ${on} in ${projectName(project)}: "${message.text}"\nRead project_get. Make the change it asks for (draft_save, board_change or board_add), then answer with comment_reply on ${doc.id} in a sentence or two saying what changed. If it asks for something the team notes or locked strategy rule out, don't do it: say which and offer what would work. Make no pictures or video.`, input);
+        `A comment (${doc.id}) on ${on} in ${projectName(project)}: "${message.text}"\nRead project_get. Make the change it asks for (draft_save, board_change or board_add), then answer with comment_reply on ${doc.id} in a sentence or two saying what changed. If it asks for something the team notes or locked strategy rule out, don't do it: say which and offer what would work.${media}`, input);
       return brief(doc);
     },
   }),
@@ -488,7 +502,7 @@ export const studioOps: Op[] = [
       // A connector from something new is part of that one change.
       const count = said.length;
       ask(ctx, project, count === 1 ? 'Sent 1 change on the board' : `Sent ${count} changes on the board`,
-        `Their changes to ${projectName(project)} since they last sent:\n${said.join('\n')}\nRead project_get. A sticky or note connected to something is about that thing. Change what each one points at (draft_save, board_change on your own cards, board_add), answer each of their stickies with a short sticky of yours with \`about\` set to it, and finish with a short list of what you did. If something needs new pictures or video, say so; make none now.`, input);
+        `Their changes to ${projectName(project)} since they last sent:\n${said.join('\n')}\nRead project_get. A sticky or note connected to something is about that thing. Change what each one points at (draft_save, board_change on your own cards, board_add), answer each of their stickies with a short sticky of yours with \`about\` set to it, and finish with a short list of what you did. ${versionsOf(ctx, project).length ? `Where a change needs a new picture on a draft that already has versions, open one (version_start with from set to the version on that draft's canvas, \`showing\`), make only what changed, and finish with version_finish.\n${MAKING_RULES}` : 'If something needs new pictures or video, say so; make none now.'}`, input);
       ctx.store.write(ctx.actor, 'Sent board changes', (w) => {
         for (const i of fresh) w.update('boardItem', i.id, { sent: true });
         for (const c of lines) w.update('connector', c.id, { sent: true });

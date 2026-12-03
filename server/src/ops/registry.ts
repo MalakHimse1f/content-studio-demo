@@ -5,12 +5,13 @@ import { z } from 'zod';
 import type { Actor } from '@studio/shared/protocol';
 import type { AgentManager } from '../agents/manager.ts';
 import type { Config } from '../config.ts';
+import type { Making } from '../media/making.ts';
 import type { Media } from '../media/media.ts';
 import type { Research } from '../research/capture.ts';
 import { Store, StoreError } from '../store/store.ts';
 import { suggest } from './suggest.ts';
 
-export type Services = { config: Config; store: Store; media: Media; agents: AgentManager; research: Research };
+export type Services = { config: Config; store: Store; media: Media; agents: AgentManager; research: Research; making: Making };
 
 export type OpContext<S extends Services = Services> = S & {
   actor: Actor;

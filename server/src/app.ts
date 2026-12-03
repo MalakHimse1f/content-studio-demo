@@ -10,7 +10,9 @@ import { loadConfig, type Config } from './config.ts';
 import { Hub } from './http/hub.ts';
 import { createHttpServer } from './http/server.ts';
 import { Tokens } from './mcp/tokens.ts';
+import { Making } from './media/making.ts';
 import { Media } from './media/media.ts';
+import type { Renderer } from './media/render.ts';
 import type { Browsing } from './research/browser.ts';
 import { Research } from './research/capture.ts';
 import { agentOps } from './ops/agents.ts';
@@ -24,18 +26,19 @@ import { researchOps } from './ops/research.ts';
 import { runOps } from './ops/runs.ts';
 import { studioOps } from './ops/studio.ts';
 import { suggestionOps } from './ops/suggest.ts';
+import { versionOps } from './ops/versions.ts';
 import { Registry, type Services } from './ops/registry.ts';
 import { Store } from './store/store.ts';
 
 export type Studio = Awaited<ReturnType<typeof createStudio>>;
 
-export async function createStudio(overrides: { home?: string; port?: number; drivers?: AgentDriver[]; browsing?: Browsing } = {}) {
+export async function createStudio(overrides: { home?: string; port?: number; drivers?: AgentDriver[]; browsing?: Browsing; renderer?: Renderer } = {}) {
   const config: Config = loadConfig(overrides);
   const store = new Store(config.database);
   const media = new Media(store, config.mediaDir);
   const hub = new Hub();
   const tokens = new Tokens(config.agentToken);
-  const registry = new Registry().add(...coreOps, ...agentOps, ...researchOps, ...ideaOps, ...formatOps, ...libraryOps, ...playbookOps, ...brandOps, ...runOps, ...studioOps);
+  const registry = new Registry().add(...coreOps, ...agentOps, ...researchOps, ...ideaOps, ...formatOps, ...libraryOps, ...playbookOps, ...brandOps, ...runOps, ...studioOps, ...versionOps);
   registry.add(...suggestionOps(registry));
   let port = () => config.port;
   const agents = new AgentManager({
@@ -44,7 +47,8 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
     url: () => `http://127.0.0.1:${port()}`,
   });
   const research = new Research({ config, store, media, browsing: overrides.browsing });
-  const services: Services = { config, store, media, agents, research };
+  const making = new Making({ config, store, media, renderer: overrides.renderer });
+  const services: Services = { config, store, media, agents, research, making };
 
   store.onCommit(({ seq, actor, changes, summary }) => hub.publish({ type: 'changes', seq, actor, changes, summary }));
   media.onAdd((info) => hub.publish({ type: 'media', media: info }));
@@ -66,6 +70,7 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
     async close() {
       await agents.close();
       await research.close();
+      await making.close();
       await web.close();
       store.close();
     },

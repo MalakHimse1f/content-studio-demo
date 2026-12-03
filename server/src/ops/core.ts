@@ -257,7 +257,7 @@ export const coreOps: Op[] = [
 
   defineOp({
     name: 'media_import', title: 'Add a file', agentOnly: true,
-    description: 'Bring a picture, video or sound into the studio: pass `url` (for example a download link from a generation tool) or `path` (a file you created in your working folder). Returns a media id to attach to a version, library item or board.',
+    description: 'Bring a picture, video, sound or font file into the studio: pass `url` (for example a download link from a generation tool) or `path` (a file you created in your working folder). Returns a media id to attach to a version, library item or board.',
     input: z.object({ url: z.string().url().optional(), path: z.string().max(1000).optional(), name: z.string().max(200).optional() }),
     run: async (ctx, input) => {
       if (input.url) {

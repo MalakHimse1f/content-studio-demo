@@ -36,8 +36,22 @@ pictures, links and Library sheets, draw lines to what they're about, then **Sen
 across shots) or written pieces. Comment on any spot and the agent answers there. Anything it couldn't
 confirm is left in [brackets] and listed beside the piece under **To fill in**.
 
-Drafts are words only: the studio doesn't make pictures or video yet. Keys: V select, S sticky,
-T note, L connect, C comment, A add, 0 show everything, + and − zoom.
+Keys: V select, S sticky, T note, L connect, C comment, A add, 0 show everything, + and − zoom.
+
+## Media
+
+**Make pictures** (or **Make the video**) asks your agent to fill the draft. Slides and shots fill in
+on the canvas as they arrive, and every run is kept as a version (A1, A2). Open one to see it as the
+post it will be, comment on a picture or a moment, drop in your own file, download it, and **pick the
+final**.
+
+- Graphics, charts, lettering and motion graphics are drawn in code and rendered on your computer,
+  free. Brand font files can be added and used.
+- Photographs come from your agent's own image tool (Codex, Antigravity) on your subscription (not
+  yet tried end to end). Anything that costs credits shows you the price first.
+- Not yet: joining generated clips into one video.
+
+Drawing uses Chrome or Edge, with no way out to the network, and ffmpeg for video.
 
 ## Research
 

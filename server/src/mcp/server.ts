@@ -33,7 +33,8 @@ export function buildMcpServer(registry: Registry, services: Services, caller: (
           return { content };
         } catch (error) {
           const expected = error instanceof StoreError;
-          if (!expected) console.error(`[tool ${op.name}]`, error);
+          if (expected) console.log(`[tool ${op.name}] refused: ${(error as Error).message.slice(0, 300)}`);
+          else console.error(`[tool ${op.name}]`, error);
           return { content: [{ type: 'text' as const, text: expected ? (error as Error).message : `${op.name} failed: ${(error as Error).message}` }], isError: true };
         }
       },

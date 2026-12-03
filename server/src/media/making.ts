@@ -1,0 +1,182 @@
+// The studio's own making: lettering set on pictures, graphics drawn from code, and the long jobs
+// that turn them into video. Nothing here costs anything or leaves this computer.
+import fs from 'node:fs';
+import path from 'node:path';
+
+import type { Doc } from '@studio/shared/domain';
+import { aspectOf, PIXELS, slideBase, slideHtml } from '@studio/shared/media';
+import type { Actor } from '@studio/shared/protocol';
+import type { Config } from '../config.ts';
+import { now, StoreError, type Store } from '../store/store.ts';
+import { redact } from '../util/redact.js';
+import type { Media } from './media.ts';
+import { ChromeRenderer, type Renderer, type Size } from './render.ts';
+
+const SYSTEM: Actor = { type: 'system' };
+const MOST_HTML = 2_000_000;
+const MOST_INLINE = 80 * 1024 * 1024;
+export const MOST_SECONDS = 90;
+
+export type MotionAsk = Size & {
+  projectId: string | null; label: string; targets: string[]; html: string; seconds: number; fps: number; audio: string | null; look: number[];
+  /** Puts the finished video where it was asked for. */
+  then?: (media: string) => Promise<void> | void;
+};
+
+type Running = { abort: AbortController; done: Promise<void> };
+
+export class Making {
+  #config: Config;
+  #store: Store;
+  #media: Media;
+  readonly renderer: Renderer;
+  #jobs = new Map<string, Running>();
+  #line: Promise<unknown> = Promise.resolve();
+  #settling = new Set<Promise<unknown>>();
+  #closed = false;
+
+  constructor(deps: { config: Config; store: Store; media: Media; renderer?: Renderer }) {
+    this.#config = deps.config;
+    this.#store = deps.store;
+    this.#media = deps.media;
+    this.renderer = deps.renderer ?? new ChromeRenderer();
+    this.#recover();
+  }
+
+  /** Anything half made when the studio last closed is marked so, with a way to ask again. */
+  #recover(): void {
+    const jobs = this.#store.list('job').filter((j) => j.data.status === 'running');
+    const versions = this.#store.list('version').filter((v) => v.data.making);
+    if (!jobs.length && !versions.length) return;
+    this.#store.write(SYSTEM, 'Marked interrupted making', (w) => {
+      for (const job of jobs) w.update('job', job.id, { status: 'failed', error: 'The studio closed while this was being made.' });
+      for (const version of versions) w.update('version', version.id, { making: false });
+    });
+  }
+
+  /** A graphic as it can be drawn: files it names as media:ID are put inside it, since it can reach nothing. */
+  inline(html: string): string {
+    if (html.length > MOST_HTML) throw new StoreError('invalid', 'The graphic is over 2 MB of code. Put pictures in with media:ID instead of pasting them.');
+    let size = 0;
+    return html.replace(/media:(m_[0-9a-f]{24})/g, (_, id: string) => {
+      const info = this.#media.get(id);
+      if (/html|svg\+xml|^video\//.test(info.mime) && info.mime !== 'image/svg+xml') throw new StoreError('invalid', `${info.name}: a graphic can use pictures, fonts and drawings, not video or web pages.`);
+      size += info.bytes;
+      if (size > MOST_INLINE) throw new StoreError('invalid', 'The pictures in this graphic come to more than 80 MB.');
+      return `data:${info.mime};base64,${fs.readFileSync(this.#media.file(id)).toString('base64')}`;
+    });
+  }
+
+  async still(html: string, size: Size, name: string): Promise<string> {
+    return (await this.#media.add(await this.renderer.still(this.inline(html), size), name)).id;
+  }
+
+  /**
+   * Sets the words on every slide of a version that wants them and doesn't have them yet.
+   * What changed while it was being drawn is left for the next pass.
+   */
+  async letter(versionId: string): Promise<void> {
+    const version = this.#store.find('version', versionId);
+    if (!version) return;
+    const project = this.#store.find('project', version.data.projectId);
+    const draft = version.data.draftId ? this.#store.find('draft', version.data.draftId) : null;
+    if (!project || !draft || draft.data.video) return;
+    const size = PIXELS[aspectOf(project.data, draft.data)];
+    for (const item of version.data.items) {
+      if (!item.typeset || !item.media || item.composed || !this.#media.find(item.media)?.mime.startsWith('image/')) continue;
+      const first = draft.data.frames[0]?.id === item.frameId;
+      const info = this.#media.get(item.media);
+      const picture = `data:${info.mime};base64,${(await fs.promises.readFile(this.#media.file(item.media))).toString('base64')}`;
+      const html = slideHtml({ picture, headline: item.headline, sub: item.sub, first, width: size.w, height: size.h, base: slideBase(draft.data.frames.length) });
+      const composed = (await this.#media.add(await this.renderer.still(html, { width: size.w, height: size.h }), `${draft.data.label}-slide.png`)).id;
+      if (this.#closed) return;
+      this.#store.write(SYSTEM, 'Set the words on a slide', (w) => {
+        const current = this.#store.find('version', versionId);
+        if (!current) return;
+        const items = current.data.items.map((i) => (i.frameId === item.frameId && i.media === item.media && i.headline === item.headline && i.sub === item.sub ? { ...i, composed } : i));
+        w.update('version', versionId, { items });
+      });
+    }
+  }
+
+  /** The same, without anyone waiting for it. A computer that can't draw leaves the picture and the words apart. */
+  letterSoon(versionId: string): void {
+    const work = this.#line.then(() => this.letter(versionId)).catch((error) => {
+      if (!this.#closed) console.error('[making]', redact((error as Error).message));
+    });
+    this.#line = work;
+    this.#settling.add(work);
+    void work.finally(() => this.#settling.delete(work));
+  }
+
+  /** Starts a video drawn from code. One is drawn at a time. */
+  motion(actor: Actor, workspaceId: string, asked: MotionAsk): Doc<'job'> {
+    const { width, height, seconds, fps } = asked;
+    if (width % 2 || height % 2) throw new StoreError('invalid', 'Give an even width and height.');
+    const html = this.inline(asked.html);
+    const audio = asked.audio ? this.#media.file(asked.audio) : null;
+    if (asked.audio && !this.#media.get(asked.audio).mime.startsWith('audio/')) throw new StoreError('invalid', 'The sound has to be a sound file.');
+    const job = this.#store.write(actor, `Started drawing “${asked.label}”`, (w) => w.create('job', {
+      projectId: asked.projectId, kind: 'render', label: asked.label, targets: asked.targets, status: 'running', progress: 0, startedAt: now(),
+    }, { workspaceId }));
+    const abort = new AbortController();
+    const set = (patch: Record<string, unknown>) => {
+      if (this.#closed || !this.#store.find('job', job.id)) return abort.abort();
+      this.#store.write(SYSTEM, 'Drawing a video', (w) => w.update('job', job.id, patch as never));
+    };
+    const dir = path.join(this.#config.workDir, `draw-${job.id}`);
+    const run = async () => {
+      try {
+        abort.signal.throwIfAborted();
+        fs.mkdirSync(dir, { recursive: true });
+        const out = path.join(dir, 'video.mp4');
+        const looked = await this.renderer.motion(html, {
+          width, height, seconds, fps, audio, out, signal: abort.signal, look: asked.look,
+          onProgress: (done) => set({ progress: Math.round(done * 100) / 100 }),
+        });
+        abort.signal.throwIfAborted();
+        const result = (await this.#media.addFile(out, `${asked.label.replace(/[^\w -]+/g, '') || 'motion'}.mp4`)).id;
+        const looks: string[] = [];
+        for (const [i, picture] of looked.entries()) looks.push((await this.#media.add(picture, `look-${i + 1}.jpg`)).id);
+        await asked.then?.(result);
+        set({ status: 'done', progress: 1, result, looks });
+      } catch (error) {
+        const problem = abort.signal.aborted ? 'Drawing was stopped.' : redact((error as Error).message).slice(0, 600);
+        set({ status: 'failed', error: problem });
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+        this.#jobs.delete(job.id);
+      }
+    };
+    const done = this.#line.then(run);
+    this.#line = done.catch(() => {});
+    this.#jobs.set(job.id, { abort, done });
+    return job;
+  }
+
+  async wait(id: string, ms: number): Promise<Doc<'job'>> {
+    const running = this.#jobs.get(id);
+    if (running) {
+      let timer: NodeJS.Timeout | undefined;
+      await Promise.race([running.done, new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))]);
+      clearTimeout(timer);
+    }
+    return this.#store.get('job', id);
+  }
+
+  stop(id: string): void {
+    this.#jobs.get(id)?.abort.abort();
+  }
+
+  /** Resolves when the lettering asked for so far is done. */
+  async settled(): Promise<void> {
+    await Promise.all(this.#settling);
+  }
+
+  async close(): Promise<void> {
+    this.#closed = true;
+    for (const job of this.#jobs.values()) job.abort.abort();
+    await this.#line.catch(() => {});
+    await this.renderer.close();
+  }
+}

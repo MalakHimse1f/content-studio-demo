@@ -2,11 +2,14 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
+import { placesOf } from '@studio/shared/media';
 import { useChoice, useTask } from '../lib/ask.ts';
 import { go } from '../lib/route.ts';
+import { useStudio } from '../lib/store.ts';
 import { IC, Icon } from '../ui/icons.tsx';
 import { goTo, usePiece, useView, wanted } from './piece.ts';
 import { makeDrafts, sendBoard } from './send.ts';
+import { makeMedia, makingWords, pickFinal, preview, useVersions } from './versions.ts';
 
 export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace'>; projectId: string }) {
   const piece = usePiece(workspace.id, projectId);
@@ -14,7 +17,10 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
   const [choice] = useChoice(workspace.id, place);
   const busy = useTask(workspace.id, place).busy;
   const view = useView(projectId);
-  const [menu, setMenu] = useState<'' | 'where' | 'new'>('');
+  const [menu, setMenu] = useState<'' | 'where' | 'new' | 'make'>('');
+  const [wanting, setWanting] = useState('');
+  const versions = useVersions(workspace.id, projectId);
+  const provider = useStudio((s) => s.providers.find((p) => p.id === choice.provider));
   const [instruction, setInstruction] = useState('');
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -26,11 +32,25 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
   const { project, drafts, board, unsent } = piece;
   if (!project) return <div className="crumb2"><button onClick={() => go('backlog')}>Backlog</button></div>;
 
-  const stage = drafts.length ? 1 : 0;
+  const final = versions.find((v) => v.id === project.data.finalVersionId);
+  const stage = final ? 3 : versions.length ? 2 : drafts.length ? 1 : 0;
   const here = view.ws || drafts[0]?.id || 'board';
   const spot = drafts.find((d) => d.id === here);
   const jump = (ws: string) => { setMenu(''); goTo(projectId, ws); };
   const ready = Boolean(choice.provider) && !busy;
+  // The next step is about the draft being looked at, or the first one.
+  const target = spot ?? drafts[0];
+  const shown = versions.find((v) => v.id === target?.data.showing);
+  const pictured = target ? placesOf(target.data).length > 0 : false;
+  const moving = Boolean(target?.data.video);
+  const underway = versions.some((v) => v.data.draftId === target?.id && v.data.making);
+  const make = () => {
+    if (!target) return;
+    setMenu('');
+    void makeMedia(target, choice, { instruction: wanting.trim(), ...(shown ? { from: shown.id } : {}) });
+    setWanting('');
+  };
+  const seeMedia = () => { const draft = drafts.find((d) => d.data.showing === (final?.id ?? versions.at(-1)?.id)) ?? target; if (draft) jump(draft.id); };
   const another = () => { setMenu(''); wanted.add(projectId); void makeDrafts(workspace.id, projectId, choice, 1, instruction.trim()); setInstruction(''); };
   return (
     <div className="studio-head" ref={root}>
@@ -38,8 +58,8 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
       <div className="hmid">
         <div className="stg" aria-label="Stage">
           <button type="button" className={stage > 0 ? 'done' : 'on'} onClick={() => jump('board')}><span className="n">{stage > 0 ? <Icon svg={IC.ok} /> : 1}</span><span className="t">Board</span></button>
-          <button type="button" className={stage === 1 ? 'on' : ''} disabled={!drafts.length} onClick={() => jump(drafts[0]!.id)}><span className="n">2</span><span className="t">Drafts</span></button>
-          <button type="button" disabled title="Making pictures and video isn’t in the studio yet"><span className="n">3</span><span className="t">Media</span></button>
+          <button type="button" className={stage > 1 ? 'done' : stage === 1 ? 'on' : ''} disabled={!drafts.length} onClick={() => jump(drafts[0]!.id)}><span className="n">{stage > 1 ? <Icon svg={IC.ok} /> : 2}</span><span className="t">Drafts</span></button>
+          <button type="button" className={stage > 2 ? 'done' : stage === 2 ? 'on' : ''} disabled={!versions.length} title={versions.length ? 'The versions made so far' : 'Make pictures from a draft first'} onClick={seeMedia}><span className="n">{stage > 2 ? <Icon svg={IC.ok} /> : 3}</span><span className="t">Media</span></button>
         </div>
         {drafts.length > 0 && (
           <div className="wsw">
@@ -57,7 +77,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
         </button>
         {drafts.length === 0
           ? <button type="button" className="btn sm pri" disabled={!ready || board.length === 0} onClick={() => void makeDrafts(workspace.id, projectId, choice, 2)}><Icon svg={IC.spark} /><span>{busy && board.length > 0 ? 'Working' : 'Make drafts'}</span></button>
-          : (
+          : (<>
             <div className="wsw end">
               <button type="button" className="btn sm" disabled={!ready} onClick={() => setMenu(menu === 'new' ? '' : 'new')} aria-expanded={menu === 'new'}><Icon svg={IC.plus} /><span className="t">New draft</span></button>
               <div className={`wsm wide${menu === 'new' ? ' on' : ''}`}>
@@ -67,7 +87,24 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
                 </form>
               </div>
             </div>
-          )}
+            {final ? <button type="button" className="btn sm pri" onClick={() => preview(projectId, final.id)}><Icon svg={IC.okb} /><span>See the final</span></button>
+              : target && !pictured ? <button type="button" className="btn sm pri" onClick={() => void pickFinal(project, { draftId: target.id })} title="Finishes the piece with these words"><span>Mark draft {target.data.label} final</span></button>
+              : target && (<>
+                <div className="wsw end">
+                  <button type="button" className={`btn sm${shown ? '' : ' pri'}`} disabled={!choice.provider || underway} onClick={() => setMenu(menu === 'make' ? '' : 'make')} aria-expanded={menu === 'make'}>
+                    <Icon svg={IC.spark} /><span className={shown ? 't' : ''}>{underway ? 'Being made' : shown ? 'Make again' : moving ? 'Make the video' : 'Make pictures'}</span>
+                  </button>
+                  <div className={`wsm wide make${menu === 'make' ? ' on' : ''}`}>
+                    <p><b>Draft {target.data.label}</b> {makingWords(provider, target.data.video?.style === 'motion')}</p>
+                    <form onSubmit={(e) => { e.preventDefault(); make(); }}>
+                      <input className="nin" value={wanting} onChange={(e) => setWanting(e.target.value)} maxLength={600} placeholder={shown ? `What should change from ${shown.data.label}? (optional)` : 'Anything to aim for? (optional)'} aria-label="What the pictures should do" />
+                      <button className="btn sm pri">Make</button>
+                    </form>
+                  </div>
+                </div>
+                {shown && <button type="button" className="btn sm pri" onClick={() => preview(projectId, shown.id)}><span>Preview {shown.data.label}</span></button>}
+              </>)}
+          </>)}
       </div>
     </div>
   );

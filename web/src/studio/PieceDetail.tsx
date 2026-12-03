@@ -11,6 +11,7 @@ import { figures } from '../idea/figures.ts';
 import { nameOf, Thumb } from '../research/Thumb.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { goTo, usePiece } from './piece.ts';
+import { preview, showVersion, stateOf, stateWords, useVersions, useWaiting } from './versions.ts';
 
 /** The [bracketed gaps] left in the drafts, with the drafts each one is in. */
 function gaps(drafts: Doc<'draft'>[]) {
@@ -31,13 +32,34 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
   const open = comments.filter((c) => !c.data.resolved);
   const missing = gaps(drafts);
   const where = (target: string) => drafts.find((d) => d.id === target || d.data.frames.some((f) => f.id === target) || d.data.video?.shots.some((s) => s.id === target));
+  const versions = useVersions(project.workspaceId!, project.id);
+  const waiting = useWaiting(project.workspaceId!);
+  const latest = versions.find((v) => v.id === project.data.finalVersionId) ?? versions.at(-1);
   const remove = (draft: Doc<'draft'>) => op('draft_remove', { id: draft.id }, draft.workspaceId)
     .then(() => { setLeaving(''); goTo(project.id, 'board'); toast(`Removed draft ${draft.data.label}`); }).catch(failed);
   return (
     <div className="idea-d">
+      {versions.length > 0 && (
+        <section className="in-sec">
+          <h4>Versions<span>{versions.length}</span></h4>
+          {latest?.data.disclosure && <p className="lb-warn" role="note"><b>Before you post {latest.data.label}</b>{latest.data.disclosure}</p>}
+          <ul className="parts">
+            {[...versions].reverse().map((v) => {
+              const draft = drafts.find((d) => d.id === v.data.draftId);
+              return (
+                <li key={v.id}>
+                  <button type="button" onClick={() => { if (draft) { void showVersion(v); goTo(project.id, draft.id); } preview(project.id, v.id); }}>
+                    <b>{v.data.label}</b><small>{stateWords(stateOf(v, draft, project, waiting.has(v.id)), v, draft)}{v.data.note ? ` · ${v.data.note}` : ''}</small>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       {drafts.length > 0 && (
         <section className="in-sec">
-          <h4>Drafts<span>text only</span></h4>
+          <h4>Drafts<span>{drafts.length}</span></h4>
           <ul className="parts">
             {drafts.map((d) => (
               <li key={d.id} className="part-w">

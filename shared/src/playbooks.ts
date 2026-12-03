@@ -127,9 +127,17 @@ export const BUILTIN: Builtin[] = [
 - Hold text long enough to read it twice. Cut on the beat of the voice or music.
 - Design for the first frame: it is the thumbnail.
 
+## Set it for a phone
+- On a frame 1080 wide: headlines 90px or more, anything meant to be read 40px or more, nothing under 32px.
+- On vertical video keep words out of the top 14% and the bottom 22%, where the app puts its own buttons and captions. Fill the space between; don't leave it crowded at the top.
+
+## Machine-made tells
+- A coloured stripe down one side of every card, stacks of identical rounded cards, emoji or stock icons standing in for pictures.
+- Everything fading up the same way, gradients with no reason, every line centered.
+- Type left at the default. Pick a face that sounds like the brand.
+
 ## Check
-- Watch it at phone size. Look at frames from the start, middle and end of every transition.
-- Safe margins clear of each platform's buttons and captions.`,
+- Watch it at phone size. Look at frames from the start, middle and end of every transition.`,
   },
   {
     key: 'carousels',

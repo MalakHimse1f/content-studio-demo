@@ -307,6 +307,8 @@ export const shot = z.object({
 export const draft = z.object({
   projectId: id,
   label: text(8),
+  /** The version whose pictures stand on this draft's canvas. */
+  showing: id.nullable().default(null),
   note: text(400).default(''),
   caption: text(5000).default(''),
   hashtags: z.array(text(80)).default([]),
@@ -335,20 +337,45 @@ export const draft = z.object({
   }).nullable().default(null),
 });
 
+/** One place a picture or clip goes in a version: a slide, a shot, or the finished video ("cut"). */
+export const versionPlace = z.object({
+  frameId: text(80),
+  media: id.nullable().default(null),
+  /** The picture with the studio's words set on it, ready to post. */
+  composed: id.nullable().default(null),
+  /** The studio sets the words over this picture. False when the picture carries its own. */
+  typeset: z.boolean().default(false),
+  headline: text(300).default(''),
+  sub: text(500).default(''),
+  /** What it was made from, or a prompt to paste into another tool when nothing here can make it. */
+  prompt: text(8000).default(''),
+  tool: text(120).default(''),
+  note: text(300).default(''),
+  refIds: z.array(id).max(20).default([]),
+  /** The person's own file; an agent doesn't replace it unasked. */
+  own: z.boolean().default(false),
+  /** What filled this place before, newest last, so it can be put back. */
+  earlier: z.array(id).max(30).default([]),
+});
+
 export const version = z.object({
   projectId: id,
   draftId: id.nullable().default(null),
   label: text(24),
-  items: z.array(z.object({ frameId: text(80).default(''), media: id, note: text(300).default('') })).default([]),
-  cut: id.nullable().default(null),
+  items: z.array(versionPlace).default([]),
   caption: text(5000).default(''),
+  hashtags: z.array(text(80)).default([]),
   madeWith: z.array(text(200)).default([]),
-  prompts: z.array(z.object({ target: text(80), tool: text(120).default(''), prompt: text(8000) })).default([]),
   playbooks: z.array(z.object({ key: text(80), rev: z.number() })).default([]),
   cost: z.number().min(0).nullable().default(null),
-  disclosure: text(200).default(''),
+  disclosure: text(300).default(''),
   record: z.enum(RECORD_STATUSES).default('not_sent'),
   note: text(600).default(''),
+  /** An agent is working on this one now; places still empty are on their way. */
+  making: z.boolean().default(false),
+  threadId: id.nullable().default(null),
+  /** The request being worked on, so "making" ends when that turn does. */
+  messageId: id.nullable().default(null),
 });
 
 export const comment = z.object({
@@ -359,6 +386,8 @@ export const comment = z.object({
     x: z.number().min(0).max(1).nullable().default(null),
     y: z.number().min(0).max(1).nullable().default(null),
     t: z.number().min(0).nullable().default(null),
+    /** The version being looked at when it was said. */
+    versionId: id.nullable().default(null),
   }),
   messages: z.array(z.object({ by: z.enum(['user', 'agent']), at: iso, text: text(4000) })),
   sent: z.boolean().default(false),
@@ -383,6 +412,8 @@ export const estimate = z.object({
   decidedAt: iso.default(''),
   /** Paid tool calls let through so far; never more than the items plus the retry allowance. */
   calls: z.number().int().min(0).default(0),
+  /** The version waiting on this, when the spending is for one. */
+  versionId: id.nullable().default(null),
 });
 
 export const job = z.object({
@@ -394,6 +425,9 @@ export const job = z.object({
   progress: z.number().min(0).max(1).nullable().default(null),
   error: text(600).default(''),
   startedAt: iso,
+  /** The file it made, and frames from it for whoever has to check it. */
+  result: id.nullable().default(null),
+  looks: z.array(id).max(8).default([]),
 });
 
 export const libraryItem = z.object({

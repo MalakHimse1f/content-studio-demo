@@ -15,6 +15,7 @@ const TYPES: Record<string, string> = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml',
   '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime',
   '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg',
+  '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf',
   '.txt': 'text/plain', '.md': 'text/markdown', '.json': 'application/json', '.pdf': 'application/pdf', '.vtt': 'text/vtt', '.html': 'text/html',
 };
 const EXTENSION = new Map(Object.entries(TYPES).reverse().map(([ext, mime]) => [mime, ext]));
@@ -33,6 +34,10 @@ export function sniff(head: Buffer): string | null {
   if (ascii.startsWith('ID3') || (head[0] === 0xff && (head[1]! & 0xe0) === 0xe0)) return 'audio/mpeg';
   if (ascii.startsWith('OggS')) return 'audio/ogg';
   if (ascii.startsWith('%PDF')) return 'application/pdf';
+  if (ascii.startsWith('wOF2')) return 'font/woff2';
+  if (ascii.startsWith('wOFF')) return 'font/woff';
+  if (ascii.startsWith('OTTO')) return 'font/otf';
+  if (head.length > 12 && head.readUInt32BE(0) === 0x00010000) return 'font/ttf';
   return null;
 }
 
@@ -91,6 +96,14 @@ export class Media {
     return path.join(this.dir, m.id + (EXTENSION.get(m.mime) ?? ''));
   }
 
+  /** The words of a web page or text file the studio holds. */
+  text(id: string): string {
+    const m = this.get(id);
+    if (!m.mime.startsWith('text/')) throw new StoreError('invalid', `${m.name} is not a text file.`);
+    if (m.bytes > 2_000_000) throw new StoreError('invalid', `${m.name} is over 2 MB.`);
+    return fs.readFileSync(this.file(id), 'utf8');
+  }
+
   async add(bytes: Buffer, name: string): Promise<MediaInfo> {
     if (!bytes.length) throw new StoreError('invalid', 'The file is empty.');
     if (bytes.length > MAX_MEDIA_BYTES) throw new StoreError('invalid', 'The file is larger than 600 MB.');
@@ -98,7 +111,7 @@ export class Media {
     const sniffed = sniff(bytes.subarray(0, 32));
     const textual = byName && /^(text\/|application\/json|image\/svg)/.test(byName);
     const mime = sniffed ?? (textual ? byName : null);
-    if (!mime) throw new StoreError('invalid', `${name}: only images, video, audio, PDF and text files can be added.`);
+    if (!mime) throw new StoreError('invalid', `${name}: only images, video, audio, fonts, PDF and text files can be added.`);
     const id = `m_${createHash('sha256').update(bytes).digest('hex').slice(0, 24)}`;
     const existing = this.find(id);
     if (existing) return existing;
