@@ -21,6 +21,8 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
   const thread = useThread(workspace.id, place);
   const allMessages = useDocs('message', workspace.id);
   const notes = useDocs('note', workspace.id);
+  const concepts = useDocs('concept', workspace.id);
+  const recipes = useDocs('recipe', workspace.id);
   const estimates = useDocs('estimate', workspace.id);
   const activity = useStudio((s) => (thread ? s.activity.get(thread.id) : undefined));
   const thing = useStudio((s) => s.docs.get(place.split(':')[1] ?? '') ?? null);
@@ -35,13 +37,18 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
 
   const all = useMemo(() => {
     if (!thread) return [];
-    return requests(allMessages.filter((m) => m.data.threadId === thread.id), notes.filter((n) => n.data.threadId === thread.id && n.data.active));
-  }, [allMessages, notes, thread?.id]);
+    const here = (d: { id: string; data: { threadId: string | null } }) => d.data.threadId === thread.id && d.id !== thing?.id;
+    return requests(allMessages.filter((m) => m.data.threadId === thread.id), [
+      ...notes.filter((n) => here(n) && (n.data.active || n.data.proposed)),
+      ...concepts.filter(here), ...recipes.filter(here),
+    ]);
+  }, [allMessages, notes, concepts, recipes, thread?.id, thing?.id]);
 
   // What is shown open: work under way or not yet seen, anything still waiting on the person, and what is next in line.
   const read = all.filter((r) => !r.queued);
   const latest = read.at(-1);
-  const unanswered = (r: Request) => r.results.some((m) => m.kind === 'message' && (m as Doc<'message'>).data.parts.some((p) => p.type === 'estimate' && estimates.some((e) => e.id === p.estimateId && e.data.status === 'waiting')));
+  const unanswered = (r: Request) => r.results.some((m) => (m.kind === 'note' && (m as Doc<'note'>).data.proposed)
+    || (m.kind === 'message' && (m as Doc<'message'>).data.parts.some((p) => p.type === 'estimate' && estimates.some((e) => e.id === p.estimateId && e.data.status === 'waiting'))));
   const current = latest && (activity || unanswered(latest) || latest.latest > (thread?.data.clearedAt ?? '')) ? latest : undefined;
   const held = read.filter((r) => r !== current && unanswered(r));
   const earlier = read.filter((r) => r !== current && !unanswered(r));

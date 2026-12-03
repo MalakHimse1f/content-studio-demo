@@ -1,16 +1,21 @@
 // The whole of one idea, beside the backlog: what opens it, how it unfolds, and what it learned from.
 import type { Doc } from '@studio/shared/domain';
 import { timesUsual } from '@studio/shared/research';
+import { op } from '../lib/api.ts';
 import { go } from '../lib/route.ts';
 import { useStudio } from '../lib/store.ts';
 import { nameOf, Thumb } from '../research/Thumb.tsx';
+import { failed } from '../shell/Toasts.tsx';
 import { Decide } from './Decide.tsx';
+import { Questions } from './Questions.tsx';
 import { Unfolds } from './Sketch.tsx';
 import { STRENGTH } from './strength.ts';
 
 export function IdeaDetail({ idea }: { idea: Doc<'concept'> }) {
   const c = idea.data;
   const docs = useStudio((s) => s.docs);
+  const format = c.recipeId ? (docs.get(c.recipeId) as Doc<'recipe'> | undefined) : undefined;
+  const use = (hook: string) => op('concept_save', { id: idea.id, idea: { hook, altHooks: [c.hook, ...c.altHooks.filter((h) => h !== hook)].slice(0, 4) } }, idea.workspaceId).catch(failed);
   return (
     <div className="idea-d" key={idea.id}>
       <section className="in-sec">
@@ -19,10 +24,7 @@ export function IdeaDetail({ idea }: { idea: Doc<'concept'> }) {
         <p>{c.angle}</p>
         <Decide idea={idea} />
       </section>
-      <section className="in-sec">
-        <h4>How it unfolds</h4>
-        <Unfolds sketch={c.sketch} />
-      </section>
+      {c.questions.length > 0 && <Questions key={c.questions.join('|')} idea={idea} />}
       <section className="in-sec">
         <h4>Learned from<span>{STRENGTH[c.strength]}</span></h4>
         {c.inspiredBy.length ? (
@@ -46,12 +48,26 @@ export function IdeaDetail({ idea }: { idea: Doc<'concept'> }) {
             })}
           </ul>
         ) : <p>No sources yet, so treat it as a guess until one is read.</p>}
+        {format && <button type="button" className="lk" onClick={() => go('research', format.id)}>Made in the format “{format.data.name}”</button>}
       </section>
-      {(c.originality || c.whyNow.length > 0 || c.risks.length > 0) && (
+      <section className="in-sec">
+        <h4>How it unfolds</h4>
+        <Unfolds sketch={c.sketch} />
+      </section>
+      {c.altHooks.length > 0 && (
+        <section className="in-sec">
+          <h4>Other ways to open it</h4>
+          <ul className="alts">
+            {c.altHooks.map((hook) => <li key={hook}><p>{hook}</p><button type="button" className="lk" onClick={() => use(hook)}>Use this one</button></li>)}
+          </ul>
+        </section>
+      )}
+      {(c.originality || c.whyNow.length > 0 || c.risks.length > 0 || c.distinctFrom) && (
         <section className="in-sec">
           {c.originality && <><h4>What makes it yours</h4><p>{c.originality}</p></>}
           {c.whyNow.length > 0 && <><h4>Why now</h4><ul className="plain">{c.whyNow.map((w) => <li key={w}>{w}</li>)}</ul></>}
           {c.risks.length > 0 && <><h4>What could go wrong</h4><ul className="plain">{c.risks.map((w) => <li key={w}>{w}</li>)}</ul></>}
+          {c.distinctFrom && <><h4>How it differs from earlier ideas</h4><p>{c.distinctFrom}</p></>}
         </section>
       )}
     </div>

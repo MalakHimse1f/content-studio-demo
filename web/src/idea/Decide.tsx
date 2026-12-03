@@ -23,7 +23,7 @@ export function Decide({ idea }: { idea: Doc<'concept'> }) {
   if (status !== 'new') {
     return (
       <div className="decided">
-        <span>{status === 'accepted' ? 'Kept' : rejectReason ? `Turned down: ${rejectReason}` : 'Turned down'}</span>
+        <span>{status === 'accepted' ? 'Kept. Boards and drafts aren’t in the studio yet.' : rejectReason ? `Turned down: ${rejectReason}` : 'Turned down'}</span>
         <button type="button" className="lk" disabled={sending} onClick={() => decide('reopen')}>{status === 'accepted' ? 'Undo' : 'Bring back'}</button>
       </div>
     );
@@ -47,7 +47,7 @@ export function Decide({ idea }: { idea: Doc<'concept'> }) {
           <button type="button" key={r} className={`chip${reason.startsWith(r) ? ' on' : ''}`} onClick={() => setReason(r)}>{r}</button>
         ))}
       </div>
-      <input className="nin" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={600} placeholder="Why? Agents learn from this" aria-label="Why it isn’t for us" autoFocus />
+      <input className="nin" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={600} placeholder="Why? Agents read this before pitching" aria-label="Why it isn’t for us" autoFocus />
       <div className="decide">
         <button className="btn sm pri" disabled={sending}>{reason.trim() ? 'Turn down' : 'Turn down without a reason'}</button>
         <button type="button" className="lk" onClick={() => setSaying(false)}>Cancel</button>

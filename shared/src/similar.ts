@@ -16,7 +16,14 @@ export function likeness(a: string, b: string): number {
   return shared / (x.size + y.size - shared);
 }
 
-type Idea = { title: string; hook?: string; angle?: string };
+type Idea = { title: string; topic?: string; hook?: string; angle?: string };
 const whole = (i: Idea) => `${i.title} ${i.hook ?? ''} ${i.angle ?? ''}`;
 
-export const tooClose = (a: Idea, b: Idea) => likeness(a.title, b.title) >= 0.6 || likeness(whole(a), whole(b)) >= 0.45;
+const words = (text = '') => [...stems(text)].sort().join(' ');
+const equal = (a?: string, b?: string) => words(a) !== '' && words(a) === words(b);
+
+/** The same title or the same opening, whatever the order of the words. */
+export const sameIdea = (a: Idea, b: Idea) => equal(a.title, b.title) || equal(a.hook, b.hook);
+
+export const tooClose = (a: Idea, b: Idea) => sameIdea(a, b) || likeness(a.title, b.title) >= 0.6 || likeness(whole(a), whole(b)) >= 0.45
+  || likeness(a.topic ?? '', b.topic ?? '') >= 0.6;

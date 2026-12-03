@@ -12,7 +12,8 @@ import { findSources } from '../lib/tasks.ts';
 import { count } from '../research/format.ts';
 import { nameOf, Thumb } from '../research/Thumb.tsx';
 import { useTools } from '../research/useTools.ts';
-import { failed } from '../shell/Toasts.tsx';
+import { failed, toast } from '../shell/Toasts.tsx';
+import { formatIcon, Icon } from '../ui/icons.tsx';
 import { Command } from './AgentCards.tsx';
 
 export const where = (source: Doc<'capture'>) => (source.data.platform === 'web' ? 'Web' : PLATFORM_LABEL[source.data.platform]);
@@ -56,7 +57,11 @@ function Setup() {
 }
 
 export function Research({ workspace }: { workspace: Doc<'workspace'> }) {
-  const sources = useDocs('capture', workspace.id).slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const all = useDocs('capture', workspace.id).slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const sources = all.filter((s) => s.data.status !== 'blocked');
+  const unread = all.filter((s) => s.data.status === 'blocked');
+  const formats = useDocs('recipe', workspace.id).slice().reverse();
+  const [showUnread, setShowUnread] = useState(false);
   const [url, setUrl] = useState('');
   const [sending, setSending] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -67,7 +72,15 @@ export function Research({ workspace }: { workspace: Doc<'workspace'> }) {
   const read = (e: FormEvent) => {
     e.preventDefault();
     setSending(true);
-    op('capture_url', { url: url.trim() }, workspace.id).then(() => setUrl('')).catch(failed).finally(() => setSending(false));
+    op<{ id: string; existing?: boolean }>('capture_url', { url: url.trim() }, workspace.id)
+      .then((found) => {
+        setUrl('');
+        if (found.existing) {
+          toast('Already read. Here it is.');
+          go('research', found.id);
+        }
+      })
+      .catch(failed).finally(() => setSending(false));
   };
   const add = (file: File) => {
     setAdding(true);
@@ -84,13 +97,30 @@ export function Research({ workspace }: { workspace: Doc<'workspace'> }) {
         <input ref={picker} type="file" hidden accept="video/*,image/*,audio/*,.pdf" onChange={(e) => { const file = e.target.files?.[0]; if (file) add(file); e.target.value = ''; }} />
       </form>
       <Setup />
-      {sources.length ? (
-        <div className="sgrid">{sources.map((s, i) => <Card key={s.id} source={s} index={Math.min(i, 12)} />)}</div>
-      ) : (
+      {formats.length > 0 && (
+        <section className="bl-g">
+          <h2 className="bl-gh"><b>Formats</b>{formats.length}</h2>
+          {formats.map((f) => (
+            <button type="button" key={f.id} className="irow" onClick={() => go('research', f.id)}>
+              <span className="fi"><Icon svg={formatIcon(f.data.format)} /></span>
+              <span><b>{f.data.name}</b><small>{f.data.summary}</small></span>
+              <i className="tag">{f.data.captureIds.length} examples</i>
+            </button>
+          ))}
+        </section>
+      )}
+      {all.length === 0 && (
         <div className="nextup">
           <div><b>Nothing read yet</b><span>Paste a link above, or have an agent go looking.</span></div>
           <button type="button" className="btn pri" disabled={!task.ready || task.busy} onClick={() => task.run(find.label, find.text)}>{find.label}</button>
         </div>
+      )}
+      {sources.length > 0 && <div className="sgrid">{sources.map((s, i) => <Card key={s.id} source={s} index={Math.min(i, 12)} />)}</div>}
+      {unread.length > 0 && (
+        <section className="bl-g">
+          <h2 className="bl-gh"><b>Couldn’t read</b>{unread.length}<button type="button" onClick={() => setShowUnread(!showUnread)} aria-expanded={showUnread}>{showUnread ? 'Hide' : 'Show'}</button></h2>
+          {showUnread && <div className="sgrid">{unread.map((s) => <Card key={s.id} source={s} index={0} />)}</div>}
+        </section>
       )}
     </div>
   );

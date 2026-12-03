@@ -9,10 +9,13 @@ import { test } from 'node:test';
 import { createStudio } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { Browsing, wallProblem } from '../src/research/browser.ts';
-import { canonical } from '../src/research/capture.ts';
+import { canonical, samePost } from '../src/research/capture.ts';
 import { browserPath } from '../src/research/tools.ts';
 import { parseVtt } from '../src/research/transcribe.ts';
 import { frameTimes, MAX_FRAMES } from '../src/research/video.ts';
+import { looksLikeVideo } from '../src/research/ytdlp.ts';
+import { Egress, resolvePublic } from '../src/util/egress.ts';
+import { fetchRemote } from '../src/util/fetch.ts';
 
 test('one post has one address, whatever was pasted', () => {
   const watch = 'https://www.youtube.com/watch?v=abc123';
@@ -21,6 +24,7 @@ test('one post has one address, whatever was pasted', () => {
   }
   assert.equal(canonical('https://www.tiktok.com/@a/video/9/?is_from_webapp=1&_t=8').href, 'https://www.tiktok.com/@a/video/9');
   assert.equal(canonical('example.com/post?id=4').href, 'https://example.com/post?id=4');
+  assert.ok(samePost('https://www.youtube.com/shorts/abc123', new URL(watch)));
 });
 
 test('scrolling captions are kept once each', () => {
@@ -28,13 +32,60 @@ test('scrolling captions are kept once each', () => {
   assert.deepEqual(parseVtt(vtt), [{ t: 0, text: 'first line' }, { t: 2, text: 'second line' }, { t: 4, text: 'third & last' }]);
 });
 
-test('the opening is looked at closely and the rest is spread, within the limit', () => {
-  const times = frameTimes(60, [4, 9, 15, 22, 27, 33, 39, 44, 48, 52, 55, 57, 58]);
+const widestGap = (times: number[]) => Math.max(...times.slice(1).map((t, i) => t - times[i]!));
+
+test('the opening is looked at closely, every shot is seen, and no long stretch is skipped', () => {
+  const cuts = [4, 9, 15, 22, 27, 33, 39, 44, 48, 52, 55, 57, 58];
+  const times = frameTimes(60, cuts);
   assert.ok(times.length <= MAX_FRAMES);
-  assert.deepEqual(times.slice(0, 3), [0, 1, 2.5]);
+  assert.deepEqual(times.slice(0, 5), [0, 0.5, 1, 2, 3]);
   assert.ok(times.at(-1)! > 55 && times.at(-1)! < 60);
   assert.deepEqual([...times].sort((a, b) => a - b), times);
+  for (const cut of cuts) assert.ok(times.some((t) => t > cut && t < cut + 0.6), `shot at ${cut}`);
+  const oneTake = frameTimes(60, []);
+  assert.ok(widestGap(oneTake) <= 7, `one take leaves a gap of ${widestGap(oneTake)}s`);
+  const long = frameTimes(600, Array.from({ length: 200 }, (_, i) => 3 * i + 4));
+  assert.equal(long.length, MAX_FRAMES);
+  assert.ok(widestGap(long) <= 60);
   assert.ok(frameTimes(2, []).every((t) => t >= 0 && t < 2));
+});
+
+test('only real video hosts count as video sites', () => {
+  assert.ok(looksLikeVideo(new URL('https://vimeo.com/123')));
+  assert.ok(looksLikeVideo(new URL('https://player.vimeo.com/123')));
+  assert.ok(!looksLikeVideo(new URL('https://notvimeo.com/123')));
+});
+
+test('the filter refuses this computer, however it is asked, and passes on what it is allowed to', async () => {
+  const site = http.createServer((_request, response) => response.end('inside'));
+  await new Promise<void>((resolve) => site.listen(0, '127.0.0.1', resolve));
+  const port = (site.address() as { port: number }).port;
+  const through = async (egress: Egress, host: string) => {
+    const proxy = new URL(await egress.url());
+    return new Promise<number>((done) => http.get({ host: proxy.hostname, port: proxy.port, path: `http://${host}:${port}/`, headers: { host: `${host}:${port}` } }, (r) => (r.resume(), done(r.statusCode!))));
+  };
+  const tunnel = async (egress: Egress, host: string) => {
+    const proxy = new URL(await egress.url());
+    return new Promise<number>((done) => http.request({ host: proxy.hostname, port: proxy.port, method: 'CONNECT', path: `${host}:${port}` })
+      .on('connect', (r, socket) => (socket.destroy(), done(r.statusCode!))).end());
+  };
+  const strict = new Egress();
+  // A name that is checked and connected to in one step: whatever it answers later no longer matters.
+  const allowed = new Egress(async (host) => (host === 'site.test' ? '127.0.0.1' : resolvePublic(host)));
+  try {
+    for (const host of ['127.0.0.1', 'localhost', '[::1]']) {
+      assert.equal(await through(strict, host), 403, host);
+      assert.equal(await tunnel(strict, host), 403, host);
+    }
+    assert.equal(await through(allowed, 'site.test'), 200);
+    assert.equal(await tunnel(allowed, 'site.test'), 200);
+    assert.equal(await through(allowed, 'localhost'), 403);
+    await assert.rejects(fetchRemote(`http://localhost:${port}/`), /your local network/);
+  } finally {
+    await strict.close();
+    await allowed.close();
+    site.close();
+  }
 });
 
 test('a wall is called a wall, and a real page is not', () => {
@@ -71,7 +122,7 @@ test('a page is read for real, and a missing one is reported as missing', { skip
   const address = `http://127.0.0.1:${(site.address() as { port: number }).port}`;
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-test-'));
   // The real studio refuses this computer's own addresses; only this test lets its browser through.
-  const browsing = new Browsing(loadConfig({ home }), async () => {});
+  const browsing = new Browsing(loadConfig({ home }), async () => {}, new Egress(async (host) => (host === '127.0.0.1' ? host : resolvePublic(host))));
   const studio = await createStudio({ home, port: 0, drivers: [], browsing });
   try {
     const space = studio.store.write({ type: 'user' }, 'Made a workspace', (w) => w.create('workspace', { name: 'Fernway' } as never, { workspaceId: null }));

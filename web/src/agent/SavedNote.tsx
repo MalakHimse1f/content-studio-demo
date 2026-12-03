@@ -1,9 +1,38 @@
 // A quiet receipt when an agent remembers something, with the ways to take it back or widen it.
+import { useState } from 'react';
+
 import type { Doc } from '@studio/shared/domain';
 import { op } from '../lib/api.ts';
+import { useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
 
+/** Something an agent read on the web and wants every agent to follow. Nothing happens until the person says. */
+export function Offered({ note, workspace }: { note: Doc<'note'>; workspace: Doc<'workspace'> }) {
+  const old = useStudio((s) => (note.data.replaces ? s.docs.get(note.data.replaces) : undefined)) as Doc<'note'> | undefined;
+  const [sending, setSending] = useState(false);
+  const decide = (keep: boolean) => {
+    setSending(true);
+    op('note_decide', { id: note.id, keep }, workspace.id).catch(failed).finally(() => setSending(false));
+  };
+  return (
+    <div className="saved offered">
+      <b>Remember this {note.data.scope === 'everyone' ? 'for everyone' : `for ${workspace.data.name}`}?</b>
+      <p>{note.data.text}</p>
+      {old && <span>Instead of: {old.data.text}</span>}
+      <span>Written after reading the web, so check it.</span>
+      <div>
+        <button type="button" className="btn sm pri" disabled={sending} onClick={() => decide(true)}>Keep</button>
+        <button type="button" className="btn sm" disabled={sending} onClick={() => decide(false)}>Discard</button>
+      </div>
+    </div>
+  );
+}
+
 export function SavedNote({ note, workspace }: { note: Doc<'note'>; workspace: Doc<'workspace'> }) {
+  return note.data.proposed ? <Offered note={note} workspace={workspace} /> : <Receipt note={note} workspace={workspace} />;
+}
+
+function Receipt({ note, workspace }: { note: Doc<'note'>; workspace: Doc<'workspace'> }) {
   const { receipt, text, scope } = note.data;
   const everyone = scope === 'everyone';
   const before = receipt?.before ?? null;

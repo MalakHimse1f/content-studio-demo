@@ -52,9 +52,13 @@ export function useTask(workspaceId: string, place: string) {
   const [choice] = useChoice(workspaceId, place);
   const thread = useThread(workspaceId, place);
   const busy = useStudio((s) => Boolean(thread && s.activity.get(thread.id)));
+  const messages = useDocs('message', workspaceId);
+  const last = thread ? messages.filter((m) => m.data.threadId === thread.id && m.data.role === 'user' && !m.data.queued).at(-1) : undefined;
   return {
     ready: Boolean(choice.provider),
     busy,
+    /** Whether the request being worked on is this button's, not something typed or another button. */
+    doing: (label: string) => busy && Boolean(last?.data.parts.some((p) => p.type === 'text' && p.text === label)),
     run: (label: string, text: string) => send(workspaceId, place, choice, { label, text }).catch(failed),
   };
 }

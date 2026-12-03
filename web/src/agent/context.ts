@@ -1,7 +1,7 @@
 // What the right pane says about the thing on screen, and what can be done about it.
 import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
-import { breakDown, findIdeas, findSources } from '../lib/tasks.ts';
+import { breakDown, findIdeas, findSources, learnFormat } from '../lib/tasks.ts';
 
 /** `run` asks an agent straight away; `learning` opens what agents know. */
 export type Action = { label: string } & ({ kind: 'run'; text: string } | { kind: 'learning' });
@@ -26,6 +26,19 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
       ],
     };
   }
+  if (thing?.kind === 'recipe') {
+    const format = (thing as Doc<'recipe'>).data;
+    return {
+      eyebrow: `Format · ${PLATFORM_LABEL[format.platform]} ${FORMAT_LABEL[format.format].toLowerCase()}`,
+      title: format.name,
+      blurb: 'Say what to change, or make something in it.',
+      placeholder: 'Say what to change about this format',
+      actions: [
+        run({ label: 'Pitch an idea in this format', text: `Read format ${thing.id}, the team notes and concepts_list, then pitch one idea for ${name} made in this format. Save it with concept_save with recipeId ${thing.id}, citing the examples you borrow from.` }),
+        run({ label: 'Test it against more posts', text: `Read format ${thing.id}. Find two more posts that use it, one that did well and one that did not, read and break them down, and correct the format with recipe_save to match.` }),
+      ],
+    };
+  }
   if (thing?.kind === 'capture') {
     const source = thing as Doc<'capture'>;
     return {
@@ -45,7 +58,7 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
       title: name,
       blurb: 'Posts and pages worth learning from.',
       placeholder: 'Say what to look into',
-      actions: [run(findSources(workspace))],
+      actions: [run(findSources(workspace)), run(learnFormat(workspace))],
     };
   }
   if (place === 'brand') {

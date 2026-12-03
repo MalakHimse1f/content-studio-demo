@@ -10,6 +10,7 @@ import { frameAt } from '../research/video.ts';
 import { median, search } from '../research/ytdlp.ts';
 import { StoreError, now } from '../store/store.ts';
 import { assertPublic } from '../util/fetch.ts';
+import { weaken } from './evidence.ts';
 import { defineOp, workspaceOf, type Op, type OpContext } from './registry.ts';
 
 const maybeWorkspace = { workspaceId: id.optional().describe('Defaults to the workspace the person is in.') };
@@ -47,12 +48,13 @@ const reading = (ctx: OpContext, captureId: string) => {
     comments: c.comments.slice(0, 40),
     cuts: c.cuts.slice(0, 80), shots: c.cuts.length ? c.cuts.length + 1 : null,
     frames: c.frames.length, analysis: c.analysis,
+    ...(c.video ? { limits: 'You get sampled frames, cut times and the words. Music, sound effects and movement between frames are not analyzed: never describe them as seen or heard. Look at more moments with capture_frames `at`.' } : {}),
   };
 };
 
 export const researchOps: Op[] = [
   defineOp({
-    name: 'capture_url', title: 'Read a source',
+    name: 'capture_url', title: 'Read a source', web: true,
     description: 'Read a post, video or page for real and save it to the research library: numbers, caption, transcript, comments, frames and cuts for video, the text and a screenshot for pages. Use it on anything you want to cite or learn from. What could not be read is listed in `missing`; never fill it in yourself. An address read before is returned as it is unless you pass again: true.',
     input: z.object({ ...maybeWorkspace, url: z.string().min(4).max(1000), again: z.boolean().optional() }),
     run: async (ctx, input) => {
@@ -61,13 +63,13 @@ export const researchOps: Op[] = [
       const workspaceId = workspaceOf(ctx, input.workspaceId);
       const before = ctx.research.existing(workspaceId, url);
       const doc = before && input.again ? ctx.research.again(ctx.actor, before.id) : ctx.research.start(ctx.actor, workspaceId, url);
-      if (ctx.actor.type === 'user') return summary(doc);
+      if (ctx.actor.type === 'user') return { ...summary(doc), existing: Boolean(before) && !input.again };
       await ctx.research.wait(doc.id, PATIENCE);
       return reading(ctx, doc.id);
     },
   }),
   defineOp({
-    name: 'capture_get', title: 'Open a source', readOnly: true,
+    name: 'capture_get', title: 'Open a source', web: true, readOnly: true,
     description: 'Everything the studio read from one source. Pass wait: true while it is still being read.',
     input: z.object({ id, wait: z.boolean().optional() }),
     run: async (ctx, input) => {
@@ -77,7 +79,7 @@ export const researchOps: Op[] = [
     },
   }),
   defineOp({
-    name: 'captures_list', title: 'List sources', readOnly: true,
+    name: 'captures_list', title: 'List sources', web: true, readOnly: true,
     description: 'The research library of a workspace, newest first. Check it before reading something again.',
     input: z.object({ ...maybeWorkspace, search: z.string().max(200).optional() }),
     run: (ctx, input) => {
@@ -88,7 +90,7 @@ export const researchOps: Op[] = [
     },
   }),
   defineOp({
-    name: 'capture_frames', title: 'Look at a source', readOnly: true,
+    name: 'capture_frames', title: 'Look at a source', web: true, readOnly: true,
     description: 'The pictures of a source, so you can see it. Without `at`: the contact sheet (frames in order, left to right, top to bottom, at the listed times) and the opening frame. With `at` (seconds, up to 6): those exact moments from the video.',
     input: z.object({ id, at: z.array(z.number().min(0)).min(1).max(6).optional() }),
     run: async (ctx, input) => {
@@ -141,21 +143,26 @@ export const researchOps: Op[] = [
     run: (ctx, input) => summary(ctx.research.importFile(ctx.actor, workspaceOf(ctx, input.workspaceId), input.media, { title: input.title, url: input.url ? address(input.url).href : undefined })),
   }),
   defineOp({
-    name: 'capture_remove', title: 'Remove a source', description: 'Removes a source from the research library.',
+    name: 'capture_remove', title: 'Remove a source', guarded: true, description: 'Removes a source from the research library. Ideas that leaned on it are marked as weaker.',
     input: z.object({ id }),
     run: (ctx, input) => {
       ctx.research.cancel(input.id);
-      return ctx.store.write(ctx.actor, 'Removed a source', (w) => (w.get('capture', input.id), w.remove(input.id), { removed: input.id }));
+      return ctx.store.write(ctx.actor, 'Removed a source', (w) => {
+        const source = w.get('capture', input.id);
+        w.remove(input.id);
+        weaken(w, source.workspaceId!, input.id);
+        return { removed: input.id };
+      });
     },
   }),
   defineOp({
-    name: 'videos_search', title: 'Search videos', readOnly: true,
+    name: 'videos_search', title: 'Search videos', web: true, readOnly: true,
     description: 'Searches YouTube and returns titles, accounts and view counts. For other platforms, find links with your own web search and read them with capture_url.',
     input: z.object({ query: z.string().min(2).max(200), limit: z.number().int().min(3).max(30).optional() }),
-    run: async (ctx, input) => ({ note: FROM_THE_WEB, results: await search(input.query, input.limit ?? 12, { cwd: ctx.config.workDir, signal: AbortSignal.timeout(PATIENCE) }) }),
+    run: async (ctx, input) => ({ note: FROM_THE_WEB, results: await search(input.query, input.limit ?? 12, await ctx.research.reader(ctx.config.workDir, AbortSignal.timeout(PATIENCE))) }),
   }),
   defineOp({
-    name: 'account_scan', title: 'Scan an account', readOnly: true,
+    name: 'account_scan', title: 'Scan an account', web: true, readOnly: true,
     description: 'The recent posts of a YouTube or TikTok account with their views, strongest first, and how each compares with what is usual for that account. The best way to find what is really working: read the outliers with capture_url.',
     input: z.object({ url: z.string().min(4).max(500), limit: z.number().int().min(6).max(60).optional() }),
     run: async (ctx, input) => {

@@ -1,13 +1,15 @@
 // Sorts what is stored about one thing into requests and what came of each.
 import type { Doc } from '@studio/shared/domain';
 
-export type Result = Doc<'message'> | Doc<'note'>;
+/** Things a request left behind, each shown where it was asked. */
+export type Saved = Doc<'note'> | Doc<'concept'> | Doc<'recipe'>;
+export type Result = Doc<'message'> | Saved;
 export type Request = { id: string; asked: Doc<'message'> | null; results: Result[]; queued: boolean; at: string; latest: string };
 
 const when = (m: Doc<'message'>) => m.data.readAt || m.createdAt;
-const stamp = (r: Result) => (r.kind === 'note' ? (r as Doc<'note'>).data.threadAt || r.createdAt : when(r as Doc<'message'>));
+const stamp = (r: Result) => (r.kind === 'message' ? when(r as Doc<'message'>) : (r as Saved).data.threadAt || r.createdAt);
 
-export function requests(messages: Doc<'message'>[], notes: Doc<'note'>[]): Request[] {
+export function requests(messages: Doc<'message'>[], saved: Saved[]): Request[] {
   const read = messages.filter((m) => !m.data.queued).sort((a, b) => when(a).localeCompare(when(b)));
   const list: Request[] = [];
   const open = (m: Doc<'message'>, asked: boolean) => list.push({ id: m.id, asked: asked ? m : null, results: asked ? [] : [m], queued: false, at: when(m), latest: when(m) });
@@ -17,10 +19,10 @@ export function requests(messages: Doc<'message'>[], notes: Doc<'note'>[]): Requ
     else if (list.length) list.at(-1)!.results.push(m);
     else open(m, false);
   }
-  for (const note of notes) {
-    const at = note.data.threadAt || note.createdAt;
+  for (const doc of saved) {
+    const at = stamp(doc);
     const owner = [...list].reverse().find((r) => r.at <= at) ?? list[0];
-    owner?.results.push(note);
+    owner?.results.push(doc);
   }
   for (const request of list) {
     request.results.sort((a, b) => stamp(a).localeCompare(stamp(b)));
@@ -34,8 +36,11 @@ export const words = (m: Doc<'message'> | null) => m?.data.parts.flatMap((p) => 
 
 /** What came of a request, in a line, so two presses of the same button can be told apart. */
 export function outcome(request: Request): string {
+  const made = request.results.find((r) => r.kind === 'concept' || r.kind === 'recipe') as Doc<'concept'> | Doc<'recipe'> | undefined;
+  if (made?.kind === 'concept') return `${made.createdAt >= request.at ? 'Pitched' : 'Revised'}: ${(made as Doc<'concept'>).data.title}`;
+  if (made) return `Format: ${(made as Doc<'recipe'>).data.name}`;
   const note = request.results.find((r) => r.kind === 'note') as Doc<'note'> | undefined;
-  if (note) return `Saved: ${note.data.text}`;
+  if (note) return `${note.data.proposed ? 'Waiting for your OK' : 'Saved'}: ${note.data.text}`;
   const said = request.results.flatMap((r) => (r.kind === 'message' && (r as Doc<'message'>).data.role === 'agent' ? [words(r as Doc<'message'>)] : []))
     .join(' ').replace(/[*_#>`]+/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').trim();
   return /^.{12,}?[.!?](?=\s|$)/.exec(said)?.[0] ?? (said.slice(0, 120) || words(request.asked) || 'Earlier work');

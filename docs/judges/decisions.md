@@ -1,7 +1,7 @@
 # Decisions taken from the judge panel
 
 Round 1 (`round-1.md`; verdicts in `results/`). Claude Sonnet and GPT Sol 6.2 agreed on these;
-Gemini's verdict had not arrived when they were acted on.
+Gemini's verdict arrived after they were acted on (see "Gemini on round 1" below).
 
 | # | Decision |
 |---|----------|
@@ -25,6 +25,16 @@ Gaps the judges raised that still need their own slice or rule: a quality gate a
 output, honest scoring, an app-enforced definition of "duplicate", long jobs without double
 charging, concurrent edits, backup and export, disclosure and rights, video editing scope,
 packaging for public release, and trust limits on content read from the web.
+
+## Gemini on round 1
+
+It arrived late (`results/round-1-gemini.md`) and agrees on the direction of every decision.
+D13 is moot after BRIEF B1. What it adds, to take up in the slice that owns it:
+
+- Media: render motion graphics from HTML locally with no spend gate; it suggests HyperFrames over
+  Remotion for licensing (its claim, to be checked before choosing). Build single assets before multi-shot video.
+- First run: an optional sample workspace that can be deleted in one click, never forced.
+- Disclosure: flag drafts that use an AI-made presenter.
 
 ## Slice 2 review
 
@@ -66,4 +76,42 @@ the total holds only if no call costs more than quoted, and stops at the approve
 - "Duplicate" is enforced in the app (word overlap on title and on the whole pitch); a near repeat needs a stated difference.
 - "Strong" needs two read sources. No numeric score until there is something honest to base it on.
 - Web content reaches agents labelled as information, never instructions; private network addresses are refused.
+
+## Slice 3 review
+
+Sonnet: "revise before building the board on top of this". Sol 6.2: "revise before sign-off"
+(`results/slice-3-*.md`). Gemini could not judge: Antigravity reported that its managed runtime
+changed on disk and needs reinstalling from Antigravity setup.
+
+Acted on:
+
+- Web reading goes through a local filter that resolves each name and connects only to the address
+  it checked (browser, sign-in window, video reader); direct downloads pin the checked address.
+- After reading the web in a request, an agent's notes wait for Keep, and changes to the workspace,
+  accounts, records, decisions and removals are refused. Fact notes also wait in any thread that has
+  ever read the web.
+- A video must be broken down with timed beats before an idea can cite it. No sources means
+  "thin"; "strong" needs two broken-down sources from different accounts; removing a source lowers
+  what rested on it.
+- Repeats are checked on revision too; an exact repeat of a title or opening is refused whatever the
+  stated difference. Ideas carry a short topic that is compared as well.
+- Frames: more of them for longer or busier videos, every new shot, and the widest gaps filled.
+  Agents are told music, effects and motion between frames are not analyzed.
+- Formats are learned from at least three broken-down examples across two accounts, with a contrast
+  against ordinary posts, and have their own page.
+- Handoff: what was pitched or learned shows as a receipt with Open; the agent's questions sit on
+  the idea; a source lists the ideas made from it; other openings can be swapped in.
+- First ideas ask what they sell, who buys and who can be on camera.
+- Smaller: lookalike video hosts, re-reading an imported file, pasting a link already read,
+  records saved before a field existed, a left-edge quote bar.
+
+Known limits, not yet addressed:
+
+- The web hold applies to agents the studio runs. An agent connected from outside is not tracked.
+- A request is "reading the web" through the studio's research tools, the agent's web tools or any
+  connected service; files and terminal commands are not counted.
+- The usual-views comparison is a median of recent posts, not matched by age or format.
+- TikTok and Instagram discovery, deeper comment reading and pasting comments or analytics by hand
+  are not built.
+- The one-at-a-time review deck comes with the research-runs slice.
 

@@ -2,30 +2,56 @@
 import { z } from 'zod';
 
 import { concept, id, type Doc } from '@studio/shared/domain';
-import { tooClose } from '@studio/shared/similar';
+import { sameIdea, tooClose } from '@studio/shared/similar';
 import { now, StoreError, type Writer } from '../store/store.ts';
+import { capped, citable, strongestFor, type Strength } from './evidence.ts';
 import { defineOp, patchOf, workspaceOf, type Op, type OpContext } from './registry.ts';
 
 const maybeWorkspace = { workspaceId: id.optional().describe('Defaults to the workspace the person is in.') };
 
-const fields = patchOf(concept.omit({ status: true, rejectReason: true, decidedAt: true, runId: true, score: true, scoreNotes: true }));
+const fields = patchOf(concept.omit({ status: true, rejectReason: true, decidedAt: true, runId: true, score: true, scoreNotes: true, threadId: true, threadAt: true }));
 
 /** Everything already pitched or being made in a workspace. */
 const catalog = (ctx: OpContext, workspaceId: string) => [
-  ...ctx.store.list('concept', workspaceId).filter((c) => c.workspaceId === workspaceId).map((c) => ({ id: c.id, title: c.data.title, hook: c.data.hook, angle: c.data.angle, status: c.data.status, reason: c.data.rejectReason })),
-  ...ctx.store.list('project', workspaceId).filter((p) => p.workspaceId === workspaceId && !p.data.conceptId).map((p) => ({ id: p.id, title: p.data.title, hook: '', angle: '', status: p.data.stage as string, reason: '' })),
+  ...ctx.store.list('concept', workspaceId).filter((c) => c.workspaceId === workspaceId).map((c) => ({ id: c.id, title: c.data.title, topic: c.data.topic, hook: c.data.hook, angle: c.data.angle, status: c.data.status, reason: c.data.rejectReason })),
+  ...ctx.store.list('project', workspaceId).filter((p) => p.workspaceId === workspaceId && !p.data.conceptId).map((p) => ({ id: p.id, title: p.data.title, topic: '', hook: '', angle: '', status: p.data.stage as string, reason: '' })),
 ];
 
-function checkSources(ctx: OpContext, workspaceId: string, idea: Doc<'concept'>['data']) {
-  for (const used of idea.inspiredBy) {
-    const source = ctx.store.get('capture', used.captureId);
-    if (source.workspaceId !== workspaceId) throw new StoreError('invalid', `${used.captureId} belongs to another workspace.`);
-    if (source.data.status === 'blocked' || source.data.status === 'reading') throw new StoreError('invalid', `Nothing has been read from ${used.captureId}, so it can't be what this borrows from.`);
-  }
-  if (idea.strength === 'strong' && new Set(idea.inspiredBy.map((i) => i.captureId)).size < 2) {
-    throw new StoreError('invalid', 'Call an idea strong only when at least two real sources you read show the same thing working. Otherwise use "promising" or "thin".');
+/** Checks what is newly leaned on. Citations already on an idea stay, even if their source has since gone. */
+function checkSources(ctx: OpContext, workspaceId: string, idea: Idea, before?: Idea) {
+  const known = new Set(before?.inspiredBy.map((i) => i.captureId));
+  for (const used of idea.inspiredBy) if (!known.has(used.captureId)) citable(ctx, workspaceId, used.captureId);
+  if (idea.recipeId && idea.recipeId !== before?.recipeId && ctx.store.get('recipe', idea.recipeId).workspaceId !== workspaceId) {
+    throw new StoreError('invalid', 'That format belongs to another workspace.');
   }
 }
+
+/** How strong the idea may be called. Claiming more than the sources carry is refused when it was asked for. */
+function strengthOf(ctx: OpContext, idea: Idea, claimed: Strength | undefined): Strength {
+  const limit = strongestFor(idea.inspiredBy.map((i) => ctx.store.find('capture', i.captureId)));
+  if (claimed === 'strong' && limit !== 'strong') {
+    throw new StoreError('invalid', 'Call an idea strong only when at least two real sources from different accounts, each broken down with capture_analyze, show the same thing working. Otherwise use "promising" or "thin".');
+  }
+  return capped(idea.strength, limit);
+}
+
+/**
+ * Never the same idea twice. An exact repeat of a title or opening is refused; a near one needs a
+ * concrete difference. A revision answers only for what it newly resembles.
+ */
+function checkRepeat(ctx: OpContext, workspaceId: string, idea: Idea, difference: string, self?: { id: string; before: Idea }) {
+  const others = catalog(ctx, workspaceId).filter((o) => o.id !== self?.id);
+  const fresh = (test: typeof tooClose) => others.filter((o) => test(idea, o) && !(self && test(self.before, o)));
+  const named = (list: typeof others) => list.slice(0, 4).map((c) => `“${c.title}” (${c.status === 'rejected' ? `turned down${c.reason ? `: ${c.reason}` : ''}` : c.status})`).join('; ');
+  const same = fresh(sameIdea);
+  if (same.length) throw new StoreError('conflict', `That repeats what has already been pitched: ${named(same)}. Pitch something else.`);
+  const close = fresh(tooClose);
+  if (close.length && difference.trim().length < 20) {
+    throw new StoreError('conflict', `This is too close to what has already been pitched: ${named(close)}. Pitch something else, or say concretely in distinctFrom what makes this a different piece.`);
+  }
+}
+
+type Idea = Doc<'concept'>['data'];
 
 const projectFor = (w: Writer, workspaceId: string, conceptId: string) => w.list('project', workspaceId).find((p) => p.data.conceptId === conceptId);
 
@@ -38,13 +64,19 @@ export const ideaOps: Op[] = [
   }),
   defineOp({
     name: 'concept_save', title: 'Save an idea',
-    description: 'Put an idea on the backlog, or revise one (pass id; only what you pass changes). It needs a specific title, the angle, the hook in the words or picture that open it, and a sketch of how it unfolds. `inspiredBy` cites sources you read with capture_url and what exactly you borrow from each. Say in `originality` what makes it theirs. `whyNow` and `risks` are short and honest. If it resembles something already pitched, say in `distinctFrom` how it differs, or pitch something else.',
+    description: 'Put an idea on the backlog, or revise one (pass id; only what you pass changes). It needs a specific title, `topic` (the subject or claim in a few words), the angle, the hook in the words or picture that open it, two or three other ways to open it in `altHooks`, and a sketch of how it unfolds, ending on the payoff. `inspiredBy` cites sources you read with capture_url (videos need a saved breakdown) and what exactly you borrow from each; `recipeId` names the learned format it is made in. Say in `originality` what makes it theirs. `whyNow` and `risks` are short and honest. Anything only the person can answer goes in `questions`, at most three. If it resembles something already pitched, say in `distinctFrom` how it differs, or pitch something else.',
     input: z.object({ ...maybeWorkspace, id: id.optional(), idea: fields }),
     run: (ctx, input) => {
+      const agent = ctx.actor.type !== 'user';
+      const asked = input.idea as Partial<Idea>;
+      const from = ctx.threadId ? { threadId: ctx.threadId, threadAt: now() } : {};
       if (input.id) {
         const current = ctx.store.get('concept', input.id);
-        const next = concept.parse({ ...current.data, ...input.idea });
-        checkSources(ctx, current.workspaceId!, next);
+        const next = concept.parse({ ...current.data, ...asked, ...from });
+        checkSources(ctx, current.workspaceId!, next, current.data);
+        next.strength = strengthOf(ctx, next, asked.strength);
+        // The person may word their own idea however they like.
+        if (agent) checkRepeat(ctx, current.workspaceId!, next, asked.distinctFrom ?? '', { id: current.id, before: current.data });
         return ctx.store.write(ctx.actor, 'Revised an idea', (w) => {
           const doc = w.update('concept', current.id, next);
           const project = projectFor(w, current.workspaceId!, current.id);
@@ -53,16 +85,13 @@ export const ideaOps: Op[] = [
         });
       }
       const workspaceId = workspaceOf(ctx, input.workspaceId);
-      const parsed = concept.safeParse(input.idea);
+      const parsed = concept.safeParse({ ...asked, ...from });
       if (!parsed.success) throw new StoreError('invalid', parsed.error.issues.slice(0, 6).map((i) => `idea.${i.path.join('.')}: ${i.message}`).join('; '));
       const idea = parsed.data;
       if (idea.title.trim().length < 3 || idea.hook.trim().length < 3) throw new StoreError('invalid', 'An idea needs a title and a hook.');
       checkSources(ctx, workspaceId, idea);
-      const close = catalog(ctx, workspaceId).filter((other) => tooClose(idea, other));
-      if (close.length && !idea.distinctFrom.trim()) {
-        const list = close.slice(0, 4).map((c) => `“${c.title}” (${c.status === 'rejected' ? `turned down${c.reason ? `: ${c.reason}` : ''}` : c.status})`).join('; ');
-        throw new StoreError('conflict', `This is too close to what has already been pitched: ${list}. Pitch something else, or say in distinctFrom what makes this a different piece.`);
-      }
+      idea.strength = strengthOf(ctx, idea, asked.strength);
+      checkRepeat(ctx, workspaceId, idea, idea.distinctFrom);
       return ctx.store.write(ctx.actor, `Pitched “${idea.title}”`, (w) => {
         const doc = w.create('concept', idea, { workspaceId });
         return { id: doc.id, ...doc.data };
@@ -70,7 +99,7 @@ export const ideaOps: Op[] = [
     },
   }),
   defineOp({
-    name: 'concept_decide', title: 'Keep or turn down an idea',
+    name: 'concept_decide', title: 'Keep or turn down an idea', guarded: true,
     description: 'Records the user’s decision on an idea. Only use it when they told you their decision. When turning one down, keep their reason in their own words: every agent learns from it.',
     input: z.object({ id, decision: z.enum(['keep', 'reject', 'reopen']), reason: z.string().max(600).optional() }),
     run: (ctx, input) => ctx.store.write(ctx.actor, input.decision === 'keep' ? 'Kept an idea' : input.decision === 'reject' ? 'Turned down an idea' : 'Reopened an idea', (w) => {
@@ -89,7 +118,7 @@ export const ideaOps: Op[] = [
     }),
   }),
   defineOp({
-    name: 'concept_remove', title: 'Remove an idea', description: 'Deletes an idea saved by mistake. To turn one down, use concept_decide so the reason is kept.',
+    name: 'concept_remove', title: 'Remove an idea', guarded: true, description: 'Deletes an idea saved by mistake. To turn one down, use concept_decide so the reason is kept.',
     input: z.object({ id }),
     run: (ctx, input) => ctx.store.write(ctx.actor, 'Removed an idea', (w) => (w.get('concept', input.id), w.remove(input.id), { removed: input.id })),
   }),

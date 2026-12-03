@@ -39,6 +39,16 @@ export const newId = (kind: string) => `${PREFIX[kind as Kind] ?? kind.toLowerCa
 
 export const now = () => new Date().toISOString();
 
+/** A record saved before a field existed reads as if it had been given the field's default. */
+function filled<K extends Kind>(kind: K, data: Record<string, unknown>): Data<K> {
+  for (const [key, field] of Object.entries((KINDS[kind]?.shape ?? {}) as Record<string, { safeParse: (v: unknown) => { success: boolean; data?: unknown } }>)) {
+    if (key in data) continue;
+    const start = field.safeParse(undefined);
+    if (start.success && start.data !== undefined) data[key] = start.data;
+  }
+  return data as Data<K>;
+}
+
 const toDoc = <K extends Kind>(row: Row): Doc<K> => ({
   id: row.id,
   kind: row.kind as K,
@@ -48,7 +58,7 @@ const toDoc = <K extends Kind>(row: Row): Doc<K> => ({
   updatedAt: row.updated_at,
   createdBy: row.created_by,
   updatedBy: row.updated_by,
-  data: JSON.parse(row.data),
+  data: filled(row.kind as K, JSON.parse(row.data)),
 });
 
 function validate<K extends Kind>(kind: K, data: unknown): Data<K> {

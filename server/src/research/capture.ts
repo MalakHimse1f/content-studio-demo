@@ -7,7 +7,7 @@ import type { Data, Doc } from '@studio/shared/domain';
 import type { Actor } from '@studio/shared/protocol';
 import type { Config } from '../config.ts';
 import type { Media } from '../media/media.ts';
-import { now, type Store } from '../store/store.ts';
+import { now, StoreError, type Store } from '../store/store.ts';
 import { fetchRemote } from '../util/fetch.ts';
 import { redact } from '../util/redact.js';
 import { Browsing } from './browser.ts';
@@ -35,6 +35,14 @@ export function canonical(address: string): URL {
   }
   if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/+$/, '');
   return url;
+}
+
+export function samePost(address: string, url: URL): boolean {
+  try {
+    return canonical(address).href === url.href;
+  } catch {
+    return false;
+  }
 }
 
 type Patch = Partial<Data<'capture'>>;
@@ -77,6 +85,11 @@ export class Research {
     });
   }
 
+  /** What every call to the video reader needs. */
+  async reader(cwd: string, signal: AbortSignal) {
+    return { cwd, signal, proxy: await this.browsing.egress.url() };
+  }
+
   /** The record of an address already read or being read in this workspace. */
   existing(workspaceId: string, url: URL): Doc<'capture'> | null {
     return this.#store.list('capture', workspaceId).find((c) => c.workspaceId === workspaceId && c.data.url === url.href) ?? null;
@@ -98,8 +111,10 @@ export class Research {
   again(actor: Actor, id: string): Doc<'capture'> {
     const doc = this.#store.get('capture', id);
     if (this.#jobs.has(id)) return doc;
+    const brought = doc.data.method === 'user-upload';
+    const file = brought ? (doc.data.file ?? doc.data.video ?? doc.data.sheet ?? doc.data.thumb) : null;
+    if (brought && !file) throw new StoreError('invalid', 'The original file wasn’t kept for this source. Add it again.');
     const next = this.#store.write(actor, 'Reading it again', (w) => w.update('capture', id, { status: 'reading', step: 'Waiting its turn', problem: '', missing: [], needsSignIn: false }));
-    const file = doc.data.method === 'user-upload' ? (doc.data.video ?? doc.data.sheet ?? doc.data.thumb) : null;
     this.#queue(actor, id, (job) => (file ? this.#fromFile(job, file) : this.#fromAddress(job, new URL(doc.data.url))));
     return next;
   }
@@ -111,7 +126,7 @@ export class Research {
     const kind = info.mime.startsWith('video/') ? 'video' : info.mime.startsWith('image/') ? 'screenshot' : 'file';
     const doc = this.#store.write(actor, 'Added a source', (w) => w.create('capture', {
       url: url?.href ?? '', kind, platform: url ? platformOf(url) : 'web', method: 'user-upload',
-      status: 'reading', step: 'Waiting its turn', capturedAt: now(), title: about.title || info.name,
+      status: 'reading', step: 'Waiting its turn', capturedAt: now(), title: about.title || info.name, file: mediaId,
       ...(kind === 'video' ? { video: mediaId } : { thumb: info.mime.startsWith('image/') ? mediaId : null }),
     }, { workspaceId }));
     this.#queue(actor, doc.id, (job) => this.#fromFile(job, mediaId));
@@ -120,7 +135,7 @@ export class Research {
 
   /** The recent posts of an account. TikTok often won't say who a handle is until one of its videos has been read. */
   async accountPosts(url: URL, limit: number, signal: AbortSignal) {
-    const options = { cwd: this.#config.workDir, signal, cookies: this.browsing.cookies() };
+    const options = { ...(await this.reader(this.#config.workDir, signal)), cookies: this.browsing.cookies() };
     try {
       return await recent(url, limit, options);
     } catch (error) {
@@ -207,17 +222,18 @@ export class Research {
     if (!looksLikeVideo(url)) return this.#fromPage(job, url);
 
     job.step('Reading the post');
+    const reader = await this.reader(job.dir, job.signal);
     let cookies: string | null = null;
     let video: Video;
     try {
-      video = await readVideo(url, { signal: job.signal, cwd: job.dir });
+      video = await readVideo(url, reader);
     } catch (error) {
       job.signal.throwIfAborted();
       if (!(error instanceof ReadError)) throw error;
       const signedIn = this.browsing.cookies();
       try {
         if (!error.needsSignIn || !signedIn) throw error;
-        video = await readVideo(url, { signal: job.signal, cwd: job.dir, cookies: signedIn });
+        video = await readVideo(url, { ...reader, cookies: signedIn });
         cookies = signedIn;
       } catch (again) {
         job.signal.throwIfAborted();
@@ -254,7 +270,7 @@ export class Research {
         job.step('Downloading the video');
         let shown = 0;
         const file = await download(url, job.dir, {
-          signal: job.signal, cwd: job.dir, cookies,
+          ...reader, cookies,
           onProgress: (percent) => {
             if (percent - shown >= 20) job.step(`Downloading the video · ${Math.round((shown = percent))}%`);
           },
@@ -275,7 +291,7 @@ export class Research {
       job.step('Reading the comments');
       let comments = video.comments;
       if (!comments.length) {
-        comments = await readComments(url, { signal: job.signal, cwd: job.dir, cookies }).catch(() => []);
+        comments = await readComments(url, { ...reader, cookies }).catch(() => []);
         job.signal.throwIfAborted();
       }
       if (comments.length) job.set({ comments });
@@ -287,8 +303,9 @@ export class Research {
       try {
         const account = new URL(video.accountUrl);
         if (platformOf(url) === 'youtube' && url.href.includes('watch') && (video.durationSec ?? 0) > 180) account.pathname = `${account.pathname.replace(/\/$/, '')}/videos`;
-        const { posts, audience } = await recent(account, 21, { signal: job.signal, cwd: job.dir, cookies });
-        const views = posts.filter((p) => p.url !== url.href && p.views !== null).map((p) => p.views!);
+        const { posts, audience } = await recent(account, 21, { ...reader, cookies });
+        // The post itself is not part of what is usual, however the listing writes its address.
+        const views = posts.filter((p) => !samePost(p.url, url) && p.views !== null).map((p) => p.views!);
         const usual = views.length >= 5 ? median(views) : null;
         job.set({ ...(usual ? { baseline: { medianViews: usual, sample: views.length } } : {}), ...(video.audience === null && audience !== null ? { audience } : {}) });
         if (!usual) job.missing.push('What is usual for this account: too few recent posts showed view counts.');

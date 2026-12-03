@@ -133,6 +133,8 @@ type Live = {
   stopping: boolean;
   asks: Map<string, (state: 'allowed' | 'denied' | 'expired') => void>;
   reply: Reply | null;
+  /** This request has read something from the web. */
+  web: boolean;
   /** Notes this session has been told, as they were then. */
   notes: Map<string, { rev: number; line: string }>;
   /** Ideas the agent has been told were turned down. */
@@ -364,6 +366,18 @@ export class AgentManager {
     };
   }
 
+  /** Whether the request being worked on has read anything from the web. */
+  readingWeb(threadId: string): boolean {
+    return this.#live.get(threadId)?.web ?? false;
+  }
+
+  sawWeb(threadId: string): void {
+    const live = this.#live.get(threadId);
+    if (live) live.web = true;
+    const { store } = this.#deps;
+    if (store.find('thread', threadId)?.data.readWeb === false) store.write(SYSTEM, 'Read the web', (w) => w.update('thread', threadId, { readWeb: true }));
+  }
+
   /** Shows something in the conversation the agent is in, such as an estimate to approve. */
   attach(threadId: string, key: string, part: Part): void {
     this.#live.get(threadId)?.reply?.upsert(key, part);
@@ -396,7 +410,7 @@ export class AgentManager {
   #entry(threadId: string): Live {
     let live = this.#live.get(threadId);
     if (!live) {
-      live = { session: null, provider: null, revoke: () => {}, queue: [], running: null, stopping: false, asks: new Map(), reply: null, notes: new Map(), turnedDown: new Set(), pause: null, idle: null, used: Date.now() };
+      live = { web: false, session: null, provider: null, revoke: () => {}, queue: [], running: null, stopping: false, asks: new Map(), reply: null, notes: new Map(), turnedDown: new Set(), pause: null, idle: null, used: Date.now() };
       this.#live.set(threadId, live);
     }
     return live;
@@ -442,6 +456,7 @@ export class AgentManager {
     });
     const reply = new Reply(store, hub, thread, newId('turn'), actor);
     live.reply = reply;
+    live.web = false;
     const running = new Map<string, string>();
     let result: TurnResult = { reason: 'stopped' };
 
@@ -491,6 +506,8 @@ export class AgentManager {
       if (store.get('thread', threadId).data.resume !== event.token) store.write(SYSTEM, 'Linked the agent session', (w) => w.update('thread', threadId, { resume: event.token.slice(0, 200) }));
       return;
     }
+    // The agent's own web tools and connected services bring in strangers' words too.
+    if (event.type === 'tool' && (event.name === 'WebSearch' || event.name === 'WebFetch' || /^mcp__(?!studio__)/.test(event.name))) this.sawWeb(threadId);
     if (live.asks.size) return this.#collect(reply, event);
     this.#settle(live);
     if (event.type === 'thinking') return this.#setActivity(threadId, 'thinking', 'Thinking');
@@ -703,6 +720,7 @@ export class AgentManager {
         const p = (doc as Doc<'project'>).data;
         return `The user has the project "${p.title}" open (id ${doc.id}, ${p.format} for ${p.platform}, stage: ${p.stage}).`;
       }
+      if (doc?.kind === 'recipe') return `The user has the format "${(doc as Doc<'recipe'>).data.name}" open (id ${doc.id}). Read it with read before changing it.`;
       if (doc?.kind === 'concept') return `The user has the idea "${(doc as Doc<'concept'>).data.title}" open (id ${doc.id}). Read it with read before changing it.`;
       if (doc?.kind === 'capture') {
         const c = (doc as Doc<'capture'>).data;

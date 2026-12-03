@@ -10,6 +10,7 @@ import { NoteRow } from '../shell/Learning.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { Voice } from './Voice.tsx';
 import { Kind } from './WorkspaceForm.tsx';
+import { Offered } from '../agent/SavedNote.tsx';
 
 const GROUPS: Array<[Data<'note'>['topic'], string]> = [
   ['facts', 'Facts to get right'], ['taste', 'Taste'], ['visual', 'Look'], ['video', 'Video'], ['process', 'How you work'], ['other', 'Everything else'],
@@ -19,7 +20,16 @@ export function Brand({ workspace }: { workspace: Doc<'workspace'> }) {
   const data = workspace.data;
   const [edits, setEdits] = useState<Partial<Data<'workspace'>>>({});
   const [saving, setSaving] = useState(false);
-  const notes = useDocs('note', workspace.id).filter((n) => n.data.active).slice().reverse();
+  const every = useDocs('note', workspace.id);
+  const notes = every.filter((n) => n.data.active).slice().reverse();
+  const offered = every.filter((n) => n.data.proposed);
+  const keepAll = async () => {
+    try {
+      for (const n of offered) await op('note_decide', { id: n.id, keep: true }, workspace.id);
+    } catch (error) {
+      failed(error as Error);
+    }
+  };
   const now = { ...data, ...edits };
   const dirty = Object.entries(edits).some(([k, v]) => JSON.stringify(v) !== JSON.stringify(data[k as keyof typeof data]));
   const edit = (patch: Partial<Data<'workspace'>>) => setEdits((e) => ({ ...e, ...patch }));
@@ -37,6 +47,13 @@ export function Brand({ workspace }: { workspace: Doc<'workspace'> }) {
   return (
     <div className="doc-in">
       <div className="pg-h"><div><h1>{data.name}</h1><p className="doc-l">What every agent knows before it writes a word.</p></div></div>
+      {offered.length > 0 && (
+        <section className="sec">
+          <h2>Waiting for your OK <i className="tag">{offered.length}</i></h2>
+          <div className="offers">{offered.map((n) => <Offered key={n.id} note={n} workspace={workspace} />)}</div>
+          {offered.length > 1 && <button type="button" className="btn sm task" onClick={() => void keepAll()}>Keep all {offered.length}</button>}
+        </section>
+      )}
       <form className="sec" onSubmit={save}>
         <h2>Basics</h2>
         <label className="field"><span>Name</span><input className="nin" value={now.name} onChange={(e) => edit({ name: e.target.value })} maxLength={120} required /></label>

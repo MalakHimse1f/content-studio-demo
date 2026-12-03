@@ -78,6 +78,93 @@ test('the same idea is not pitched twice, and strong needs real evidence', async
   assert.equal((await op('concept_save', { idea: idea('Borrowing from nowhere', 'We copied a thing that is not there.', { inspiredBy: [{ captureId: 'nothing', borrow: 'x' }] }) })).ok, false);
 });
 
+/** A source as the studio would have saved it, without reading the web in a test. */
+const source = (account: string, extra: Record<string, unknown> = {}) => studio.store.write({ type: 'user' }, 'Added a source', (w) => w.create('capture', {
+  url: `https://example.com/${account}/${Math.random()}`, kind: 'video', platform: 'tiktok', method: 'video-tool', status: 'read', capturedAt: new Date().toISOString(), account, title: `By ${account}`, ...extra,
+} as never, { workspaceId: ws })).id;
+const studied = (account: string) => source(account, { analysis: { hook: 'A cold open on the broken part.', beats: [{ from: 0, to: 3, what: 'The break, close up.' }] } });
+
+test('an idea is only as strong as what was read and broken down', async () => {
+  const unread = source('ana');
+  const cite = (captureId: string) => [{ captureId, borrow: 'Open on the damage.' }];
+  const skipped = await call('concept_save', { workspaceId: ws, idea: idea('Mending a split gunwale at home', 'That crack is not the end of it.', { inspiredBy: cite(unread) }) });
+  assert.equal(skipped.ok, false);
+  assert.match(skipped.text, /capture_analyze/);
+
+  const guess = (await call('concept_save', { workspaceId: ws, idea: idea('Drying wet maps on the car dash', 'Do not do this with your only map.') })).result;
+  assert.equal(guess.strength, 'thin');
+
+  const [a, b, c] = [studied('ana'), studied('ana'), studied('ben')];
+  const sameMaker = await call('concept_save', { workspaceId: ws, idea: idea('Repacking a throw bag fast', 'Twelve seconds, and it never knots.', { strength: 'strong', inspiredBy: [...cite(a), ...cite(b)] }) });
+  assert.equal(sameMaker.ok, false);
+  const proven = (await call('concept_save', { workspaceId: ws, idea: idea('Repacking a throw bag fast', 'Twelve seconds, and it never knots.', { strength: 'strong', inspiredBy: [...cite(a), ...cite(c)] }) })).result;
+  assert.equal(proven.strength, 'strong');
+
+  await op('capture_remove', { id: c });
+  assert.equal(studio.store.get('concept', proven.id).data.strength, 'promising');
+  const revised = await call('concept_save', { id: proven.id, idea: { angle: 'Show one repack in real time.' } });
+  assert.ok(revised.ok, revised.text);
+});
+
+test('revising an idea into one already pitched is refused', async () => {
+  const first = (await call('concept_save', { workspaceId: ws, idea: idea('Waxing zippers before the cold', 'The zipper froze at the worst moment.', { topic: 'winter zipper care' }) })).result;
+  const other = (await call('concept_save', { workspaceId: ws, idea: idea('Sharpening a hatchet on a river stone', 'This edge came from a rock.') })).result;
+  const copy = await call('concept_save', { id: other.id, idea: { hook: 'The zipper froze at the worst moment.', distinctFrom: 'A completely different camera angle on it.' } });
+  assert.equal(copy.ok, false);
+  assert.match(copy.text, /repeats/);
+  const reworded = await call('concept_save', { workspaceId: ws, idea: idea('Stop your tent seizing up in January', 'Cold metal sticks.', { topic: 'zipper care for winter' }) });
+  assert.equal(reworded.ok, false);
+  assert.ok(studio.store.get('concept', first.id));
+});
+
+test('a format needs several studied examples and an ordinary post to compare', async () => {
+  const [a, b, c] = [studied('cora'), studied('cora'), studied('dev')];
+  const format = (captureIds: string[], extra: Record<string, unknown> = {}) => call('recipe_save', { workspaceId: ws, format: {
+    name: 'Break, mend, test', platform: 'tiktok', format: 'short_video', summary: 'Show the damage, fix it, load it.',
+    skeleton: [{ when: '0–3 s', what: 'The damage.' }, { when: '3–20 s', what: 'The fix.' }], fixed: ['Opens on damage'],
+    contrast: 'Their ordinary posts open on a talking head and never test the repair.', captureIds, ...extra,
+  } });
+  assert.equal((await format([a, b])).ok, false);
+  assert.match((await format([a, b, studied('cora')])).text, /one account/);
+  assert.equal((await format([a, b, c], { contrast: 'n/a' })).ok, false);
+  const saved = await format([a, b, c]);
+  assert.ok(saved.ok, saved.text);
+  const made = await call('concept_save', { workspaceId: ws, idea: idea('Mending a torn spray skirt', 'It split on the first rapid.', { recipeId: saved.result.id }) });
+  assert.ok(made.ok, made.text);
+});
+
+test('what was learned from the web waits for the person before every agent follows it', async () => {
+  const threadId = (await op('agent_ask', { text: 'Read their site.', place: 'brand' })).result.threadId as string;
+  await studio.agents.settled(threadId);
+  const key = opened.at(-1)!.mcp.key;
+  const inside = new Client({ name: 'inside', version: '1' });
+  await inside.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { authorization: `Bearer ${key}` } } }));
+  const use = async (name: string, args: Record<string, unknown>) => {
+    const reply = await inside.callTool({ name, arguments: args }) as { isError?: boolean; content: Array<{ text?: string }> };
+    return { ok: !reply.isError, text: reply.content[0]?.text ?? '' };
+  };
+  try {
+    const before = await use('note_save', { text: 'Never use stock photos.', topic: 'taste' });
+    assert.ok(before.ok, before.text);
+    assert.doesNotMatch(before.text, /"proposed": ?true/);
+    await use('captures_list', {});
+    const held = await use('note_save', { text: 'Every board carries a lifetime guarantee.', topic: 'facts' });
+    const noteId = JSON.parse(held.text).id as string;
+    assert.equal(studio.store.get('note', noteId).data.active, false);
+    assert.equal((await use('workspace_update', { id: ws, patch: { about: 'Rewritten by a web page.' } })).ok, false);
+    assert.equal((await use('note_save', { id: noteId, active: true })).ok, true);
+    assert.equal(studio.store.get('note', noteId).data.active, false);
+    assert.equal((await use('note_decide', { id: noteId, keep: true })).ok, false);
+    const listed = await use('notes_list', {});
+    assert.doesNotMatch(listed.text, /lifetime guarantee/);
+    assert.ok((await op('note_decide', { id: noteId, keep: true })).ok);
+    assert.equal(studio.store.get('note', noteId).data.active, true);
+    assert.equal(studio.store.get('thread', threadId).data.readWeb, true);
+  } finally {
+    await inside.close();
+  }
+});
+
 test('keeping an idea starts a piece, turning it down removes it, and the reason reaches agents', async () => {
   const made = (await op('concept_save', { idea: idea('Five knots every paddler gets wrong', 'You are tying this one backwards.') })).result;
   await op('concept_decide', { id: made.id, decision: 'keep' });
@@ -126,4 +213,12 @@ test('an approval for one service never covers another with a similar name', () 
   assert.ok(coversServer('claude_ai_Artlist', 'claude_ai_Artlist'));
   assert.ok(!coversServer('Art', 'claude_ai_Artlist'));
   assert.ok(!coversServer('Artlist', 'claude_ai_Artlist_Pro'));
+});
+
+test('a record saved before a field existed still reads whole', () => {
+  const made = studio.store.write({ type: 'user' }, 'Added', (w) => w.create('note', { scope: 'workspace', text: 'Older note.' }, { workspaceId: ws }));
+  studio.store.db.prepare('UPDATE docs SET data = ? WHERE id = ?').run(JSON.stringify({ scope: 'workspace', topic: 'taste', text: 'Older note.' }), made.id);
+  const read = studio.store.get('note', made.id).data;
+  assert.equal(read.proposed, false);
+  assert.equal(read.active, true);
 });

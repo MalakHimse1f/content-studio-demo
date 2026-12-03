@@ -6,11 +6,12 @@ import { timesUsual } from '@studio/shared/research';
 import { useTask } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
 import { go } from '../lib/route.ts';
-import { useDoc } from '../lib/store.ts';
+import { useDoc, useDocs } from '../lib/store.ts';
 import { breakDown } from '../lib/tasks.ts';
 import { count, stamp } from '../research/format.ts';
 import { nameOf, pictureOf } from '../research/Thumb.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
+import { formatIcon, Icon } from '../ui/icons.tsx';
 import { where } from './Research.tsx';
 
 const host = (url: string) => {
@@ -44,8 +45,8 @@ function Breakdown({ source, seek }: { source: Doc<'capture'>; seek?: (t: number
     const ask = breakDown(source);
     return (
       <div className="nextup lead">
-        <div><b>{task.busy ? 'Being broken down' : 'Not broken down yet'}</b><span>{task.busy ? 'It appears here as soon as it is saved.' : 'The hook, the beats and why it works.'}</span></div>
-        {task.busy ? <i className="bar-load wide" role="status" aria-label="Working" /> : <button type="button" className="btn pri" disabled={!task.ready} onClick={() => task.run(ask.label, ask.text)}>{ask.label}</button>}
+        <div><b>{task.doing(ask.label) ? 'Being broken down' : 'Not broken down yet'}</b><span>{task.doing(ask.label) ? 'It appears here as soon as it is saved.' : 'The hook, the beats and why it works.'}</span></div>
+        {task.doing(ask.label) ? <i className="bar-load wide" role="status" aria-label="Working" /> : <button type="button" className="btn pri" disabled={!task.ready || task.busy} onClick={() => task.run(ask.label, ask.text)}>{ask.label}</button>}
       </div>
     );
   }
@@ -56,17 +57,39 @@ function Breakdown({ source, seek }: { source: Doc<'capture'>; seek?: (t: number
       <p className="hookline">{a.hook}</p>
       {a.beats.length > 0 && (
         <ol className="beats">
-          {a.beats.map((b, i) => (
-            <li key={i}>
-              <button type="button" disabled={!seek} onClick={() => seek?.(b.from)}>{stamp(b.from)}–{stamp(b.to)}</button>
-              <p>{b.what}</p>
-            </li>
-          ))}
+          {a.beats.map((b, i) => {
+            const shot = source.data.frames.find((f) => f.t >= b.from && f.t < Math.max(b.to, b.from + 0.5));
+            return (
+              <li key={i} className={shot ? 'pic' : ''}>
+                <button type="button" disabled={!seek} onClick={() => seek?.(b.from)}>
+                  {shot && <img src={`/media/${shot.media}`} alt="" loading="lazy" />}
+                  <span>{stamp(b.from)}–{stamp(b.to)}</span>
+                </button>
+                <p>{b.what}</p>
+              </li>
+            );
+          })}
         </ol>
       )}
       {rows.length > 0 && <dl className="facts2">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
       {a.whyItWorks && <><h3>Why it works</h3><p className="body">{a.whyItWorks}</p></>}
       {a.commentThemes.length > 0 && <><h3>What viewers keep saying</h3><ul className="plain">{a.commentThemes.map((t) => <li key={t}>{t}</li>)}</ul></>}
+      {source.data.video && <p className="limit">Read from sampled frames and the words. Music, sound effects and movement weren’t analyzed.</p>}
+    </section>
+  );
+}
+
+function Ideas({ source }: { source: Doc<'capture'> }) {
+  const ideas = useDocs('concept', source.workspaceId!).filter((c) => c.data.inspiredBy.some((i) => i.captureId === source.id));
+  return ideas.length > 0 && (
+    <section className="sec">
+      <h2>Ideas from this</h2>
+      {ideas.map((c) => (
+        <button type="button" key={c.id} className={`irow${c.data.status === 'rejected' ? ' quiet' : ''}`} onClick={() => go('backlog', c.id)}>
+          <span className="fi"><Icon svg={formatIcon(c.data.format)} /></span>
+          <span><b>{c.data.title}</b><small>{c.data.status === 'new' ? 'To decide' : c.data.status === 'accepted' ? 'Kept' : 'Turned down'}</small></span>
+        </button>
+      ))}
     </section>
   );
 }
@@ -131,6 +154,7 @@ export function Source({ workspace, id }: { workspace: Doc<'workspace'>; id: str
           <Breakdown source={source} seek={seek} />
         </div>
       </div>
+      <Ideas source={source} />
       {c.frames.length > 1 && (
         <section className="sec">
           <h2>Frames</h2>

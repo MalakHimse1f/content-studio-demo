@@ -29,6 +29,10 @@ export type Op = {
   readOnly?: boolean;
   /** Only agents call it; the web app has its own way. */
   agentOnly?: boolean;
+  /** What it returns was written by strangers on the web. */
+  web?: boolean;
+  /** Changes what every agent follows, or removes things. Held back in a request that has been reading the web. */
+  guarded?: boolean;
   run: (ctx: OpContext, input: any) => unknown;
 };
 
@@ -80,6 +84,10 @@ export class Registry {
     if (!parsed.success) {
       throw new StoreError('invalid', parsed.error.issues.slice(0, 6).map((i) => `${i.path.join('.') || name}: ${i.message}`).join('; '));
     }
+    if (ctx.threadId && op.guarded && ctx.agents.readingWeb(ctx.threadId)) {
+      throw new StoreError('invalid', `Held back: this request has been reading the web, so it can't ${op.title.toLowerCase()}. Tell the person what you suggest and let them do it in the app.`);
+    }
+    if (ctx.threadId && op.web) ctx.agents.sawWeb(ctx.threadId);
     return op.run(ctx, parsed.data);
   }
 }

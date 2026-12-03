@@ -7,7 +7,7 @@ const PAGES: Record<string, string> = { backlog: 'Backlog', research: 'Research'
 
 export function Header({ workspace, route }: { workspace: Doc<'workspace'>; route: Route }) {
   const thing = useStudio((s) => s.docs.get(route.id));
-  const inside = thing && 'title' in thing.data ? (thing.data.title as string) || 'Source' : null;
+  const inside = thing?.kind === 'recipe' ? (thing as Doc<'recipe'>).data.name : thing && 'title' in thing.data ? (thing.data.title as string) || 'Source' : null;
   const parent = route.page === 'project' ? 'backlog' : route.page;
   const note = route.page === 'brand' ? workspace.data.name : route.page === 'agents' ? 'who does the work' : route.page === 'backlog' ? today() : '';
   return (

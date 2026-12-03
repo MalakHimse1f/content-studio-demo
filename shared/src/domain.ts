@@ -117,6 +117,8 @@ export const capture = z.object({
   sheet: id.nullable().default(null),
   thumb: id.nullable().default(null),
   video: id.nullable().default(null),
+  /** The file as it was brought in by hand, so it can be read again. */
+  file: id.nullable().default(null),
   /** The agent's reading of the piece after looking at it. */
   analysis: z.object({
     hook: text(600),
@@ -131,17 +133,26 @@ export const capture = z.object({
   }).nullable().default(null),
 });
 
+/** A format learned from several real examples, written so it can be made again. */
 export const recipe = z.object({
   name: text(160),
   platform,
   format,
   summary: text(1000),
-  fixed: z.array(text(400)),
-  variable: z.array(text(400)).default([]),
+  /** The order it runs in. `when` is a time span for video ("0–3 s") or a place ("Slide 1"). */
+  skeleton: z.array(z.object({ when: text(40), what: text(400) })).min(2).max(14),
+  /** What stays the same every time, and what changes. */
+  fixed: z.array(text(400)).min(1).max(12),
+  variable: z.array(text(400)).max(12).default([]),
+  rules: z.object({ shots: text(800).default(''), captions: text(800).default(''), sound: text(800).default('') }).default({ shots: '', captions: '', sound: '' }),
   whyItWorks: text(1500).default(''),
-  avoid: z.array(text(400)).default([]),
-  needs: z.array(text(400)).default([]),
-  captureIds: z.array(id).min(1),
+  /** What the same accounts' ordinary posts do differently. Without it, a habit looks like a cause. */
+  contrast: text(800),
+  avoid: z.array(text(400)).max(12).default([]),
+  needs: z.array(text(400)).max(12).default([]),
+  captureIds: z.array(id).min(3).max(20),
+  threadId: id.nullable().default(null),
+  threadAt: iso.default(''),
 });
 
 export const run = z.object({
@@ -179,6 +190,14 @@ export const concept = z.object({
   hook: text(300),
   sketch,
   inspiredBy: z.array(z.object({ captureId: id, borrow: text(500) })).default([]),
+  /** The format it is made in, when one has been learned. */
+  recipeId: id.nullable().default(null),
+  /** The subject or claim in a few words, so the same point isn't pitched twice in other words. */
+  topic: text(200).default(''),
+  /** Other ways to open it. */
+  altHooks: z.array(text(300)).max(4).default([]),
+  /** What only the person can answer, asked on the idea itself. */
+  questions: z.array(text(300)).max(3).default([]),
   originality: text(800).default(''),
   whyNow: z.array(text(300)).max(4).default([]),
   risks: z.array(text(300)).max(4).default([]),
@@ -190,6 +209,9 @@ export const concept = z.object({
   rejectReason: text(600).default(''),
   decidedAt: iso.nullable().default(null),
   distinctFrom: text(600).default(''),
+  /** The request that pitched or last revised it, so the result shows where it was asked. */
+  threadId: id.nullable().default(null),
+  threadAt: iso.default(''),
 });
 
 export const STAGES = ['todo', 'board', 'draft', 'media', 'done'] as const;
@@ -366,6 +388,10 @@ export const note = z.object({
   /** What that agent saved, and what was there before (null for a new note), so undo takes back only that. */
   receipt: z.object({ text: text(1500), before: z.object({ text: text(1500), topic: text(20), active: z.boolean() }).nullable() }).nullable().default(null),
   active: z.boolean().default(true),
+  /** Saved by an agent that had just been reading the web: not followed until the person says so. */
+  proposed: z.boolean().default(false),
+  /** The note a proposal would change. */
+  replaces: id.nullable().default(null),
 });
 
 export const playbook = z.object({
@@ -427,6 +453,8 @@ export const thread = z.object({
   effort: text(30).default(''),
   resume: text(200).default(''),
   status: z.enum(['idle', 'working', 'waiting', 'error']).default('idle'),
+  /** The agent has read the web while working on this. */
+  readWeb: z.boolean().default(false),
   /** When the person last marked the work here as seen, which folds it away. */
   clearedAt: iso.default(''),
   error: text(1500).default(''),

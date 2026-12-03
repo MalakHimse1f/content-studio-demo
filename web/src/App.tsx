@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import type { Doc } from '@studio/shared/domain';
 import { ContextPane } from './agent/ContextPane.tsx';
 import { useStudio, useDocs } from './lib/store.ts';
 import { placeOf, useRoute } from './lib/route.ts';
@@ -7,6 +8,7 @@ import { useWorkspace } from './lib/workspace.ts';
 import { Agents } from './pages/Agents.tsx';
 import { Backlog } from './pages/Backlog.tsx';
 import { Brand } from './pages/Brand.tsx';
+import { Format } from './pages/Format.tsx';
 import { Research } from './pages/Research.tsx';
 import { Source } from './pages/Source.tsx';
 import { Welcome } from './pages/Welcome.tsx';
@@ -21,6 +23,7 @@ export function App() {
   const connected = useStudio((s) => s.connected);
   const route = useRoute();
   const { current } = useWorkspace();
+  const thing = useStudio((s) => s.docs.get(route.id));
   const workspaces = useDocs('workspace');
   const [learning, setLearning] = useState(false);
   const [welcomed, setWelcomed] = useState(true);
@@ -36,7 +39,10 @@ export function App() {
   const page =
     route.page === 'agents' ? <Agents />
     : route.page === 'brand' ? <Brand workspace={current} />
-    : route.page === 'research' ? (route.id ? <Source workspace={current} id={route.id} /> : <Research workspace={current} />)
+    : route.page === 'research' ? (
+      thing?.kind === 'recipe' && thing.workspaceId === current.id ? <Format workspace={current} format={thing as Doc<'recipe'>} />
+      : route.id ? <Source workspace={current} id={route.id} /> : <Research workspace={current} />
+    )
     : <Backlog workspace={current} selected={route.id} onLearning={() => setLearning(true)} />;
   const place = placeOf(route);
   // Opening an idea selects it on the backlog, so the list stays where it was.

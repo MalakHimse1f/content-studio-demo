@@ -31,7 +31,7 @@ export function looksLikeVideo(url: URL): boolean {
     case 'x': return /\/status\/\d+/.test(where);
     case 'facebook': return /\/(videos|reel|watch)\b/.test(where) || url.hostname.endsWith('fb.watch');
     case 'linkedin': return /\/(posts|feed\/update)\//.test(where);
-    default: return url.hostname.endsWith('vimeo.com') && /^\/\d+/.test(where);
+    default: return /(^|\.)vimeo\.com$/.test(url.hostname) && /^\/\d+/.test(where);
   }
 }
 
@@ -51,13 +51,14 @@ export function explain(stderr: string): ReadError {
   return new ReadError(line || 'The video site gave no answer.', SIGN_IN.test(stderr));
 }
 
-type Options = { signal: AbortSignal; cwd: string; cookies?: string | null };
+/** `proxy` is the studio's filter: the video reader may only reach the public web. */
+type Options = { signal: AbortSignal; cwd: string; proxy: string; cookies?: string | null };
 
 async function json(args: string[], url: string, options: Options): Promise<Record<string, any>> {
   let text = '';
   const result = await runProcess({
     command: need(ytdlp(), 'yt-dlp'),
-    args: ['--ignore-config', '--no-warnings', ...(options.cookies ? ['--cookies', options.cookies] : []), ...args, '-J', '--', url],
+    args: ['--ignore-config', '--no-warnings', '--proxy', options.proxy, ...(options.cookies ? ['--cookies', options.cookies] : []), ...args, '-J', '--', url],
     cwd: options.cwd,
     signal: options.signal,
     maxLineBytes: 64 * 1024 * 1024,
@@ -137,7 +138,7 @@ export async function download(url: URL, dir: string, options: Options & { onPro
   const result = await runProcess({
     command: need(ytdlp(), 'yt-dlp'),
     args: [
-      '--ignore-config', '--no-warnings', '--no-playlist', '--newline', '--progress-template', 'download:%(progress._percent_str)s',
+      '--ignore-config', '--no-warnings', '--proxy', options.proxy, '--no-playlist', '--newline', '--progress-template', 'download:%(progress._percent_str)s',
       ...(options.cookies ? ['--cookies', options.cookies] : []),
       '-f', 'bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/bv*[height<=720]+ba/b[height<=720]/b',
       '--max-filesize', '300M', '--merge-output-format', 'mp4', '-o', path.join(dir, 'video.%(ext)s'), '--', url.href,

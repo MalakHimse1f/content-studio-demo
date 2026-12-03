@@ -3,10 +3,12 @@ import { useState } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL, STAGE_LABEL } from '@studio/shared/labels';
+import { timesUsual } from '@studio/shared/research';
 import { Decide } from '../idea/Decide.tsx';
+import { FirstAsk } from '../idea/FirstAsk.tsx';
 import { Strip } from '../idea/Sketch.tsx';
 import { STRENGTH } from '../idea/strength.ts';
-import { useTask, useThread } from '../lib/ask.ts';
+import { useTask } from '../lib/ask.ts';
 import { go } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { findIdeas, readSite } from '../lib/tasks.ts';
@@ -19,6 +21,8 @@ const open = (id: string, selected: string) => go('backlog', id === selected ? '
 function Card({ idea, selected, index }: { idea: Doc<'concept'>; selected: string; index: number }) {
   const docs = useStudio((s) => s.docs);
   const sources = idea.data.inspiredBy.map((i) => docs.get(i.captureId)).filter((d): d is Doc<'capture'> => d?.kind === 'capture');
+  const best = Math.max(0, ...sources.map((s) => timesUsual(s.data) ?? 0));
+  const learned = sources.length ? `Learned from ${sources.length} ${sources.length === 1 ? 'source' : 'sources'}${best >= 1.5 ? ` · ${best}× usual` : ''}` : 'No source yet';
   return (
     <article className={`icard${selected === idea.id ? ' sel' : ''}`} style={{ ['--d' as string]: index }} onClick={() => open(idea.id, selected)}>
       <header>
@@ -32,7 +36,7 @@ function Card({ idea, selected, index }: { idea: Doc<'concept'>; selected: strin
       <footer onClick={(e) => e.stopPropagation()}>
         <span className="from">
           {sources.slice(0, 3).map((s) => <button type="button" key={s.id} onClick={() => go('research', s.id)} title={s.data.title || s.data.url}><Thumb source={s} /></button>)}
-          <small>{sources.length ? `Learned from ${sources.length} ${sources.length === 1 ? 'source' : 'sources'}` : 'No source yet'}</small>
+          <small>{learned}</small>
         </span>
         <Decide idea={idea} />
       </footer>
@@ -47,8 +51,6 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
   const concepts = useDocs('concept', workspace.id);
   const projects = useDocs('project', workspace.id);
   const reading = useDocs('capture', workspace.id).filter((c) => c.data.status === 'reading').length;
-  const messages = useDocs('message', workspace.id);
-  const thread = useThread(workspace.id, 'backlog');
   const task = useTask(workspace.id, 'backlog');
   const [turned, setTurned] = useState(false);
 
@@ -58,48 +60,33 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
   const undecided = concepts.filter((c) => c.data.status === 'new').sort(newest);
   const kept = concepts.filter((c) => c.data.status === 'accepted').sort(newest);
   const refused = concepts.filter((c) => c.data.status === 'rejected').sort(newest);
-  const asked = thread ? messages.filter((m) => m.data.threadId === thread.id && m.data.role === 'user' && !m.data.queued).at(-1) : undefined;
-  const looking = task.busy && asked?.data.parts.some((p) => p.type === 'text' && p.text === idea.label);
+  const looking = task.doing(idea.label);
   const empty = concepts.length === 0;
 
-  const steps = [
-    { title: 'Connect an agent', text: 'Claude, ChatGPT or Gemini, on your own subscription.', done: ready, act: 'Connect', run: () => go('agents') },
-    { title: `Describe ${name}`, text: 'What they sell, who buys it, and where to read more.', done: Boolean(workspace.data.about || workspace.data.website), act: 'Add details', run: () => go('brand') },
-    { title: 'Say how they sound', text: 'A voice, a dislike, a rule. Every agent remembers it.', done: notes.length > 0, act: 'Add it', run: () => go('brand') },
-  ];
-  const next = steps.findIndex((s) => !s.done);
-  // With a website and nothing written yet, reading it is the thing most worth doing.
+  // With a website and nothing written yet, reading it is worth offering beside the questions.
   const readFirst = site && !workspace.data.about && notes.length === 0 ? site : null;
-  const primary = readFirst ?? idea;
+  const briefed = notes.some((n) => n.data.topic === 'facts') || Boolean(workspace.data.about);
   const known = [workspace.data.about, ...notes.slice(-3).reverse().map((n) => n.data.text)].filter(Boolean);
+  const find = () => void task.run(idea.label, idea.text);
 
   return (
     <div className="doc-in bl">
       <div className="pg-h">
         <div><h1>Backlog</h1><p className="doc-l">Ideas for {name}, from first spark to posted.</p></div>
-        {!empty && ready && <button className="btn sm" disabled={!task.ready || task.busy} onClick={() => task.run(idea.label, idea.text)}>Find more ideas</button>}
       </div>
-      {empty && next >= 0 && (
-        <ol className="starts">
-          {steps.map((s, i) => (
-            <li key={s.title} className={s.done ? 'done' : i === next ? 'next' : ''} style={{ ['--d' as string]: i }}>
-              <i>{s.done ? <Icon svg={IC.ok} /> : i + 1}</i>
-              <div><b>{s.title}</b><span>{s.text}</span></div>
-              {!s.done && <button className={`btn sm${i === next && !readFirst ? ' pri' : ''}`} onClick={s.run}>{s.act}</button>}
-            </li>
-          ))}
-        </ol>
+      {empty && !ready && (
+        <div className="nextup lead">
+          <div><b>Connect an agent</b><span>Claude, ChatGPT or Gemini, on your own subscription. It does the research and the writing.</span></div>
+          <button type="button" className="btn pri" onClick={() => go('agents')}>Connect</button>
+        </div>
       )}
-      {empty && ready && !looking && (
-        <div className={`nextup${next < 0 || readFirst ? ' lead' : ''}`}>
-          <div>
-            <b>{readFirst ? `Let an agent read up on ${name}` : next < 0 ? 'Find your first ideas' : 'Or find ideas now'}</b>
-            <span>{readFirst ? 'The facts appear on Brand as they are found.' : 'An agent reads what is working right now, then pitches from it.'}</span>
-          </div>
-          <div className="nextup-a">
-            {readFirst && <button className="btn" disabled={!task.ready || task.busy} onClick={() => task.run(idea.label, idea.text)}>{idea.label}</button>}
-            <button className={`btn${next < 0 || readFirst ? ' pri' : ''}`} disabled={!task.ready || task.busy} onClick={() => task.run(primary.label, primary.text)}>{primary.label}</button>
-          </div>
+      {empty && ready && !looking && !briefed && (
+        <FirstAsk workspace={workspace} ready={task.ready && !task.busy} find={find} read={readFirst ? { label: readFirst.label, run: () => void task.run(readFirst.label, readFirst.text) } : null} />
+      )}
+      {empty && ready && !looking && briefed && (
+        <div className="nextup lead">
+          <div><b>Find your first ideas</b><span>An agent reads what is working right now, then pitches from it.</span></div>
+          <button type="button" className="btn pri" disabled={!task.ready || task.busy} onClick={find}>{idea.label}</button>
         </div>
       )}
       {looking && (
@@ -110,6 +97,12 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
           </header>
           <div className="icard ghost" aria-hidden="true"><i className="bar-load" /><i className="bar-load" /><i className="bar-load" /></div>
         </section>
+      )}
+      {!empty && ready && !looking && undecided.length === 0 && (
+        <div className="nextup">
+          <div><b>Nothing waiting on you</b><span>An agent reads what is working now, then pitches from it.</span></div>
+          <button type="button" className="btn pri" disabled={!task.ready || task.busy} onClick={find}>{idea.label}</button>
+        </div>
       )}
       {undecided.length > 0 && (
         <section className="bl-g">
@@ -148,7 +141,7 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
           <h2>Read before every idea</h2>
           <ul className="known">{known.map((k, i) => <li key={i}>{k}</li>)}</ul>
           <div className="form-f">
-            {site && !readFirst && <button className="btn sm" disabled={!task.ready || task.busy} onClick={() => task.run(site.label, site.text)}>{site.label}</button>}
+            {site && briefed && <button className="btn sm" disabled={!task.ready || task.busy} onClick={() => task.run(site.label, site.text)}>{site.label}</button>}
             <button className="lk" onClick={onLearning}>{notes.length > 3 ? `All ${notes.length} notes` : 'All notes'}</button>
           </div>
         </section>

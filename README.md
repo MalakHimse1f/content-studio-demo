@@ -29,6 +29,15 @@ Research page. That uses free programs already on your computer:
 
 What a site won't show is listed as missing. Some sites need you to sign in once in the studio's own window.
 
+The studio's browser and video reader reach the web through a small filter on your computer that
+refuses addresses on this machine or your home network.
+
+When several strong posts share a shape, agents can save it as a **format**: at least three broken-down
+examples from two accounts, plus what ordinary posts do differently.
+
+Anything an agent wants every future agent to remember, written after it read the web, waits for your
+**Keep**. In that same request it also can't change the workspace, accounts, client statuses or your decisions.
+
 ## Agents outside the app
 
 The Agents page shows the one command that connects an agent running in your own terminal.

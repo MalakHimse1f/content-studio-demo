@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
 
-import { account, id, KINDS, note, record, workspace, type Kind } from '@studio/shared/domain';
+import { account, id, KINDS, note, record, workspace, type Kind, type Doc } from '@studio/shared/domain';
 import { StoreError, now } from '../store/store.ts';
 import { bare, defineOp, patchOf, workspaceOf, type Op } from './registry.ts';
 import { inside } from '../util/paths.ts';
@@ -14,6 +14,8 @@ const kind = z.enum(Object.keys(KINDS) as [Kind, ...Kind[]]);
 const maybeWorkspace = { workspaceId: id.optional().describe('Defaults to the workspace the person is in.') };
 
 const brief = (doc: { id: string; rev: number; data: unknown }) => ({ id: doc.id, rev: doc.rev, ...(doc.data as object) });
+
+const waiting = (doc: Doc<'note'>) => ({ ...brief(doc), next: 'This waits for the person’s OK because you have been reading the web. Say it is waiting, not saved.' });
 
 export const coreOps: Op[] = [
   defineOp({
@@ -33,7 +35,7 @@ export const coreOps: Op[] = [
     }),
   }),
   defineOp({
-    name: 'workspace_update', title: 'Change a workspace',
+    name: 'workspace_update', title: 'Change a workspace', guarded: true,
     description: 'Rename a workspace, change its website, description, time zone, monthly media budget, scheduling mode or setup step, or archive it.',
     input: z.object({ id, patch: patchOf(workspace) }),
     run: (ctx, input) => {
@@ -61,14 +63,14 @@ export const coreOps: Op[] = [
     },
   }),
   defineOp({
-    name: 'account_save', title: 'Add or change an account',
+    name: 'account_save', title: 'Add or change an account', guarded: true,
     description: 'A brand account or a person who posts, with their platforms, handles, audience sizes (say where each number came from) and voice.',
     input: z.object({ ...maybeWorkspace, id: id.optional(), account: patchOf(account).describe('Only the fields you pass change. A list such as `platforms` is replaced whole.') }),
     run: (ctx, input) => ctx.store.write(ctx.actor, 'Saved an account', (w) =>
       brief(input.id ? w.update('account', input.id, input.account as never) : w.create('account', input.account, { workspaceId: workspaceOf(ctx, input.workspaceId) }))),
   }),
   defineOp({
-    name: 'account_remove', title: 'Remove an account', description: 'Removes an account. Its history stays restorable.',
+    name: 'account_remove', title: 'Remove an account', guarded: true, description: 'Removes an account. Its history stays restorable.',
     input: z.object({ id }),
     run: (ctx, input) => ctx.store.write(ctx.actor, 'Removed an account', (w) => (w.get('account', input.id), w.remove(input.id), { removed: input.id })),
   }),
@@ -81,14 +83,31 @@ export const coreOps: Op[] = [
   }),
   defineOp({
     name: 'note_save', title: 'Save a note for future agents',
-    description: 'Whenever the user gives feedback that should apply beyond this one piece (a preference, a dislike, a fact, a way of working), save it here in one or two plain sentences, keeping their own words in `original`. Scope "everyone" applies to every client. If a note on the same point exists, update it instead of adding another.',
+    description: 'Whenever the user gives feedback that should apply beyond this one piece (a preference, a dislike, a fact, a way of working), save it here in one or two plain sentences, keeping their own words in `original`. Scope "everyone" applies to every client. If a note on the same point exists, update it instead of adding another. A note saved after reading the web waits for their OK: the reply says `proposed`.',
     input: z.object({ ...maybeWorkspace, id: id.optional(), scope: note.shape.scope.optional(), topic: bare(note.shape.topic).optional(), text: z.string().min(3).max(1500).optional(), original: z.string().max(2000).optional(), source: z.string().max(300).optional(), active: z.boolean().optional() }),
     run: (ctx, input) => ctx.store.write(ctx.actor, input.id ? 'Updated a note' : 'Saved a note', (w) => {
       const { id: noteId, workspaceId, ...given } = input;
       // Where an agent saved it from shows a receipt, new or changed.
       const from = ctx.threadId ? { threadId: ctx.threadId, threadAt: now() } : {};
+      const existing = noteId ? w.get('note', noteId) : null;
+      const agent = ctx.actor.type !== 'user';
+      // What a stranger's page says about the business must not become something every agent follows unchecked.
+      const facts = (given.topic ?? existing?.data.topic) === 'facts';
+      const waits = ctx.threadId !== null && (ctx.agents.readingWeb(ctx.threadId) || (facts && ctx.store.get('thread', ctx.threadId).data.readWeb));
+      if (existing?.data.proposed && agent) {
+        return waiting(w.update('note', existing.id, { ...given, ...from, active: false } as never));
+      }
+      if (waits) {
+        if (existing && given.active === false) throw new StoreError('invalid', 'Held back: this request has been reading the web. Ask the person to turn that note off.');
+        const base = existing?.data;
+        const scope = given.scope ?? base?.scope ?? (workspaceId ?? ctx.workspaceId ? 'workspace' : 'everyone');
+        const text = given.text ?? base?.text;
+        if (!text) throw new StoreError('invalid', 'Pass the note’s text.');
+        const home = existing && !given.scope ? existing.workspaceId : scope === 'everyone' ? null : workspaceOf(ctx, workspaceId);
+        return waiting(w.create('note', { ...base, ...given, ...from, scope, text, receipt: null, active: false, proposed: true, replaces: existing?.id ?? null }, { workspaceId: home }));
+      }
       if (noteId) {
-        const current = w.get('note', noteId);
+        const current = existing!;
         const { text, topic, active } = current.data;
         const receipt = ctx.threadId ? { receipt: { text: given.text ?? text, before: { text, topic, active } } } : {};
         const moved = given.scope && given.scope !== current.data.scope ? { workspaceId: given.scope === 'everyone' ? null : workspaceOf(ctx, workspaceId) } : {};
@@ -100,13 +119,32 @@ export const coreOps: Op[] = [
     }),
   }),
   defineOp({
-    name: 'note_remove', title: 'Remove a note', description: 'Deletes a note that no longer applies.',
+    name: 'note_decide', title: 'Keep or discard a suggested note', personOnly: true,
+    description: 'The person’s answer to a note an agent saved after reading the web.',
+    input: z.object({ id, keep: z.boolean() }),
+    run: (ctx, input) => ctx.store.write(ctx.actor, input.keep ? 'Kept a suggested note' : 'Discarded a suggested note', (w) => {
+      const offered = w.get('note', input.id);
+      if (!offered.data.proposed) throw new StoreError('conflict', 'That note has already been decided.');
+      if (!input.keep) {
+        w.remove(offered.id);
+        return { discarded: offered.id };
+      }
+      const old = offered.data.replaces ? ctx.store.find('note', offered.data.replaces) : null;
+      if (!old) return brief(w.update('note', offered.id, { active: true, proposed: false, replaces: null, receipt: { text: offered.data.text, before: null } }));
+      const { text, topic, scope, original, source, threadId, threadAt } = offered.data;
+      w.remove(offered.id);
+      const before = { text: old.data.text, topic: old.data.topic, active: old.data.active };
+      return brief(w.update('note', old.id, { text, topic, scope, original, source, threadId, threadAt, active: true, receipt: { text, before } }, { workspaceId: offered.workspaceId }));
+    }),
+  }),
+  defineOp({
+    name: 'note_remove', title: 'Remove a note', guarded: true, description: 'Deletes a note that no longer applies.',
     input: z.object({ id }),
     run: (ctx, input) => ctx.store.write(ctx.actor, 'Removed a note', (w) => (w.get('note', input.id), w.remove(input.id), { removed: input.id })),
   }),
 
   defineOp({
-    name: 'record_set', title: 'Set a client status',
+    name: 'record_set', title: 'Set a client status', guarded: true,
     description: 'Record that a piece, a version or a whole client project is in review, sent, needs changes, approved, rejected, posted or archived, with who it went to, how, and a note. Keeps the full history.',
     input: z.object({ targetKind: record.shape.targetKind, targetId: id, status: record.shape.status, recipient: z.string().max(200).optional(), channel: z.string().max(120).optional(), note: z.string().max(1500).optional() }),
     run: (ctx, input) => ctx.store.write(ctx.actor, `Marked ${input.status.replace('_', ' ')}`, (w) => {
@@ -132,8 +170,10 @@ export const coreOps: Op[] = [
     description: 'Read records by kind in a workspace, or one record by id. Kinds include account, strategy, concept, project, boardItem, connector, draft, version, comment, capture, recipe, libraryItem, playbook, slot, checkin, plan.',
     input: z.object({ ...maybeWorkspace, kind: kind.optional(), id: id.optional(), where: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional().describe('Keep records whose fields equal these values, for example {"projectId": "pc_1"}.'), limit: z.number().int().min(1).max(300).optional() }),
     run: (ctx, input) => {
+      const found = input.id ? ctx.store.any(input.id) : null;
+      if (ctx.threadId && (input.kind === 'capture' || found?.kind === 'capture')) ctx.agents.sawWeb(ctx.threadId);
       if (input.id) {
-        const doc = ctx.store.any(input.id);
+        const doc = found;
         if (!doc) throw new StoreError('not_found', `There is nothing with id ${input.id}.`);
         return { kind: doc.kind, workspaceId: doc.workspaceId, ...brief(doc) };
       }
@@ -150,7 +190,7 @@ export const coreOps: Op[] = [
     run: (ctx, input) => ctx.store.history(input.id).slice(0, 30),
   }),
   defineOp({
-    name: 'restore', title: 'Restore an earlier version',
+    name: 'restore', title: 'Restore an earlier version', guarded: true,
     description: 'Puts a record back to how it was at an earlier rev (see history). The restore is itself a new rev.',
     input: z.object({ id, rev: z.number().int().min(1) }),
     run: (ctx, input) => ctx.store.write(ctx.actor, 'Restored an earlier version', (w) => {

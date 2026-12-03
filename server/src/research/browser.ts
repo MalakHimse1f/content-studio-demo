@@ -6,6 +6,7 @@ import puppeteer, { type Browser, type Page } from 'puppeteer-core';
 
 import type { Config } from '../config.ts';
 import { StoreError } from '../store/store.ts';
+import { Egress } from '../util/egress.ts';
 import { assertPublic } from '../util/fetch.ts';
 import { browserPath } from './tools.ts';
 
@@ -76,6 +77,8 @@ export function wallProblem(seen: { status: number; path: string; asked: string;
 }
 
 export class Browsing {
+  /** Everything this browser and the video reader load goes through here. */
+  readonly egress: Egress;
   readonly profile: string;
   readonly cookieFile: string;
   #check: (url: URL) => Promise<void>;
@@ -84,7 +87,8 @@ export class Browsing {
   #using = 0;
   #idle: NodeJS.Timeout | null = null;
 
-  constructor(config: Config, check: (url: URL) => Promise<void> = assertPublic) {
+  constructor(config: Config, check: (url: URL) => Promise<void> = assertPublic, egress = new Egress()) {
+    this.egress = egress;
     this.profile = path.join(config.home, 'browser');
     this.cookieFile = path.join(config.home, 'browser-cookies.txt');
     this.#check = check;
@@ -98,13 +102,18 @@ export class Browsing {
     return fs.existsSync(this.cookieFile) ? this.cookieFile : null;
   }
 
-  #launch(headless: boolean): Promise<Browser> {
+  async #launch(headless: boolean): Promise<Browser> {
+    const proxy = await this.egress.url();
     const executablePath = browserPath();
     if (!executablePath) throw new StoreError('invalid', 'No Chrome or Edge was found on this computer, so pages can’t be opened.');
     return puppeteer.launch({
       executablePath, headless, userDataDir: this.profile, defaultViewport: headless ? { width: WIDTH, height: HEIGHT } : null,
       ignoreDefaultArgs: ['--enable-automation'],
-      args: ['--no-first-run', '--no-default-browser-check', '--disable-blink-features=AutomationControlled', '--mute-audio'],
+      args: [
+        '--no-first-run', '--no-default-browser-check', '--disable-blink-features=AutomationControlled', '--mute-audio',
+        // Nothing may go around the filter: not this computer's own addresses, not QUIC, not peer connections.
+        `--proxy-server=${proxy}`, '--proxy-bypass-list=<-loopback>', '--disable-quic', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+      ],
     });
   }
 
@@ -219,5 +228,6 @@ export class Browsing {
   async close(): Promise<void> {
     await this.#window?.close().catch(() => {});
     await this.#shut();
+    await this.egress.close();
   }
 }
