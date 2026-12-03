@@ -6,7 +6,7 @@ import { op } from '../lib/api.ts';
 import { ago } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
 import { useDocs } from '../lib/store.ts';
-import { NoteRow } from '../shell/Learning.tsx';
+import { NoteRow } from '../shell/NoteRow.tsx';
 import { failed } from '../shell/Toasts.tsx';
 
 type Kind = Data<'note'>['voiceKind'];
@@ -110,6 +110,7 @@ export function Voice({ workspace, notes }: { workspace: Doc<'workspace'>; notes
           </div>
         ))}
       </div>
+      <p className="vmore"><button type="button" className="lk" onClick={() => go('knowledge', 'voice')}>View voice notes</button></p>
       <form className="reqline" onSubmit={another}>
         <select className="nin" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} aria-label="What kind">{KINDS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select>
         {accounts.some((a) => a.data.type === 'person') && <select className="nin" value={who} onChange={(e) => setWho(e.target.value)} aria-label="Who it is for"><option value="">Everyone here</option>{accounts.filter((a) => a.data.type === 'person').map((a) => <option key={a.id} value={a.id}>{a.data.name}</option>)}</select>}

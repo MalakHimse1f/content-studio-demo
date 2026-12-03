@@ -1,8 +1,9 @@
 // A quiet receipt when an agent remembers something, with the ways to take it back or widen it.
 import { useState } from 'react';
 
-import type { Doc } from '@studio/shared/domain';
+import { noteRev, type Doc } from '@studio/shared/domain';
 import { op } from '../lib/api.ts';
+import { go } from '../lib/route.ts';
 import { useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
 
@@ -12,7 +13,7 @@ export function Offered({ note, workspace }: { note: Doc<'note'>; workspace: Doc
   const [sending, setSending] = useState(false);
   const decide = (keep: boolean) => {
     setSending(true);
-    op('note_decide', { id: note.id, rev: note.rev, keep }, workspace.id).catch(failed).finally(() => setSending(false));
+    op('note_decide', { id: note.id, rev: noteRev(note), keep }, workspace.id).catch(failed).finally(() => setSending(false));
   };
   return (
     <div className="saved offered">
@@ -21,6 +22,7 @@ export function Offered({ note, workspace }: { note: Doc<'note'>; workspace: Doc
       {old && <span>Instead of: {old.data.text}</span>}
       <span>Suggested after reading the web, so check it.</span>
       <div className="acts">
+        <button type="button" className="lk" onClick={() => go('knowledge', note.id)}>View note</button>
         <button type="button" className="btn sm" disabled={sending} onClick={() => decide(false)}>Discard</button>
         <button type="button" className="btn sm pri" disabled={sending} onClick={() => decide(true)}>Keep</button>
       </div>
@@ -45,6 +47,7 @@ function Receipt({ note, workspace }: { note: Doc<'note'>; workspace: Doc<'works
       <b>{undone ? 'Put back in' : before ? 'Updated' : 'Saved to'} {everyone ? 'notes for everyone' : `${workspace.data.name} notes`}</b>
       <p>{text}</p>
       <div className="acts">
+        <button className="lk" onClick={() => go('knowledge', note.id)}>View note</button>
         {untouched && <button className="lk" onClick={undo}>Undo</button>}
         {!untouched && !undone && receipt && <span>Edited since</span>}
         <button className="lk" onClick={() => op('note_save', { id: note.id, scope: everyone ? 'workspace' : 'everyone', workspaceId: workspace.id }, workspace.id).catch(failed)}>{everyone ? `Only ${workspace.data.name}` : 'Apply to all'}</button>

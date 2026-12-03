@@ -4,13 +4,15 @@ import type { Doc } from '@studio/shared/domain';
 import { playbooksFor } from '@studio/shared/playbooks';
 import { ContextPane } from './agent/ContextPane.tsx';
 import { useStudio, useDocs } from './lib/store.ts';
-import { placeOf, swap, useRoute } from './lib/route.ts';
+import { go, placeOf, swap, useRoute } from './lib/route.ts';
 import { useWorkspace } from './lib/workspace.ts';
 import { Agents } from './pages/Agents.tsx';
 import { Backlog } from './pages/Backlog.tsx';
 import { Brand } from './pages/Brand.tsx';
 import { Deck } from './pages/Deck.tsx';
 import { Format } from './pages/Format.tsx';
+import { Knowledge } from './pages/Knowledge.tsx';
+import { Reader } from './knowledge/Reader.tsx';
 import { Library } from './pages/Library.tsx';
 import { Playbook } from './pages/Playbook.tsx';
 import { Records } from './pages/Records.tsx';
@@ -22,7 +24,6 @@ import { Studio } from './studio/Studio.tsx';
 import { Welcome } from './pages/Welcome.tsx';
 import { Watch } from './research/Watch.tsx';
 import { Header } from './shell/Header.tsx';
-import { Learning } from './shell/Learning.tsx';
 import { Nav } from './shell/Nav.tsx';
 import { useSidebar } from './shell/sidebar.ts';
 import { Toasts, useOutsideChanges } from './shell/Toasts.tsx';
@@ -36,7 +37,6 @@ export function App() {
   const thing = useStudio((s) => s.docs.get(route.id));
   const workspaces = useDocs('workspace');
   const playbooks = useDocs('playbook');
-  const [learning, setLearning] = useState(false);
   const [welcomed, setWelcomed] = useState(true);
   const sidebar = useSidebar(route);
   useOutsideChanges();
@@ -65,20 +65,24 @@ export function App() {
     : route.page === 'brand' ? <Brand workspace={current} selected={route.id} />
     : route.page === 'schedule' ? <Schedule workspace={current} selected={route.id} />
     : route.page === 'records' ? <Records />
+    : route.page === 'knowledge' ? <Knowledge workspace={current} selected={route.id} />
     : route.page === 'deck' ? <Deck workspace={current} selected={route.id} />
     : route.page === 'project' ? <Studio workspace={current} projectId={route.id} />
     : route.page === 'research' ? (
       thing?.kind === 'recipe' && thing.workspaceId === current.id ? <Format workspace={current} format={thing as Doc<'recipe'>} />
       : route.id ? <Source workspace={current} id={route.id} /> : <Research workspace={current} />
     )
-    : <Backlog workspace={current} selected={route.id} onLearning={() => setLearning(true)} />;
+    : <Backlog workspace={current} selected={route.id} onLearning={() => go('knowledge')} />;
   const place = placeOf(route);
   // Opening an idea selects it on the backlog, so the list stays where it was. The schedule does the same.
-  const screen = ['backlog', 'brand', 'deck', 'schedule'].includes(route.page) ? route.page : `${route.page}/${route.id}`;
+  const screen = ['backlog', 'brand', 'deck', 'knowledge', 'schedule'].includes(route.page) ? route.page : `${route.page}/${route.id}`;
+  // What agents know has no pane to ask from: the right side is the note being read, or nothing.
+  const note = route.page === 'knowledge' && thing?.kind === 'note' ? thing as Doc<'note'> : null;
+  const alone = route.page === 'agents' || (route.page === 'knowledge' && !note);
   return (
     <div className="app">
-      <div className={`shell live${route.page === 'agents' ? ' solo' : ''}${route.page === 'deck' ? ' deciding' : ''}${route.page === 'project' ? ' making' : ''}${sidebar.folded ? ' navc' : ''}${sidebar.over ? ' navo' : ''}`}>
-        <Nav workspace={current} route={route} folded={sidebar.folded} onFold={sidebar.toggle} onLearning={() => setLearning(true)} />
+      <div className={`shell live${alone ? ' solo' : ''}${note ? ' reading' : ''}${route.page === 'deck' ? ' deciding' : ''}${route.page === 'project' ? ' making' : ''}${sidebar.folded ? ' navc' : ''}${sidebar.over ? ' navo' : ''}`}>
+        <Nav workspace={current} route={route} folded={sidebar.folded} onFold={sidebar.toggle} />
         {sidebar.over && <div className="nav-veil" aria-hidden="true" />}
         <main className="mainc">
           <Header workspace={current} route={route} />
@@ -87,13 +91,13 @@ export function App() {
             <Toasts />
           </div>
         </main>
-        {route.page !== 'agents' && (
+        {note && <Reader note={note} workspace={current} />}
+        {route.page !== 'agents' && route.page !== 'knowledge' && (
           <aside className="right ctxpane" aria-label="About this">
-            <ContextPane key={`${current.id}/${place}`} workspace={current} place={place} onLearning={() => setLearning(true)} />
+            <ContextPane key={`${current.id}/${place}`} workspace={current} place={place} onLearning={() => go('knowledge', 'add-taste')} />
           </aside>
         )}
       </div>
-      <Learning workspace={current} open={learning} onClose={() => setLearning(false)} />
       <Watch />
       {!connected && <div className="offline" role="status">Reconnecting to the studio…</div>}
     </div>

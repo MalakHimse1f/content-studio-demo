@@ -49,6 +49,8 @@ export type SessionSpec = {
   connectors: string[];
   /** The session is there to look: where the provider can enforce it, nothing on disk changes. */
   lookOnly?: boolean;
+  /** Words in, words out: no studio tools, none of its own, nothing from the web. `mcp` is empty. */
+  bare?: boolean;
   /** Asks the user. Resolves false if they refuse or the turn is stopped. */
   ask: (ask: Ask) => Promise<boolean>;
   /** Whether a paid generation tool may run now, and why not. It may have to ask the person first. */

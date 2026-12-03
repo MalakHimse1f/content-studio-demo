@@ -175,7 +175,7 @@ class AcpSession implements AgentSession {
       args: [BRIDGE],
       env: [{ name: 'STUDIO_MCP_URL', value: this.#spec.mcp.url }, { name: 'STUDIO_MCP_KEY', value: this.#spec.mcp.key }],
     };
-    const request = { cwd: this.#spec.cwd, mcpServers: [server], ...(this.#appends ? { _meta: { antigravity: { systemPrompt: { append: this.#spec.instructions } } } } : {}) };
+    const request = { cwd: this.#spec.cwd, mcpServers: this.#spec.bare ? [] : [server], ...(this.#appends ? { _meta: { antigravity: { systemPrompt: { append: this.#spec.instructions } } } } : {}) };
     let opened: any = null;
     if (this.#spec.resume) {
       opened = await run(withDeadline(client.agent.resumeSession({ sessionId: this.#spec.resume, ...request } as never), 'resume')).catch(() => null);

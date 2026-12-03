@@ -14,7 +14,7 @@ export function useWaiting() {
   const slots = useDocs('slot');
   return useMemo(() => {
     const open = estimates.filter((e) => e.data.status === 'waiting');
-    const offered = [...notes.filter((n) => n.data.proposed), ...suggestions.filter((s) => s.data.status === 'open')];
+    const offered = suggestions.filter((s) => s.data.status === 'open');
     const spend = new Set([...open.map((e) => e.data.threadId), ...offered.map((o) => o.data.threadId)]);
     return [
       ...threads.filter((t) => t.data.status === 'waiting' || spend.has(t.id)).map((t) => ({ key: t.id, place: t.data.place, workspaceId: t.workspaceId })),
@@ -22,6 +22,8 @@ export function useWaiting() {
       ...open.filter((e) => !e.data.threadId).map((e) => ({ key: e.id, place: 'backlog', workspaceId: e.workspaceId })),
       // Without a client it applies to all of them, and shows on whichever Brand page is open.
       ...offered.filter((o) => !o.data.threadId).map((o) => ({ key: o.id, place: 'brand', workspaceId: o.workspaceId })),
+      // A note to keep or discard is answered on its own page.
+      ...notes.filter((n) => n.data.proposed).map((n) => ({ key: n.id, place: `knowledge:${n.id}`, workspaceId: n.workspaceId })),
       // A drafted strategy to lock, or a change to answer.
       ...strategies.filter((d) => !d.data.locked).map((d) => ({ key: d.id, place: 'brand:strategy', workspaceId: d.workspaceId })),
       // A time to approve, numbers read from a screenshot to check, or a check-in that has come due.

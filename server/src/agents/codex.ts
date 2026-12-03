@@ -72,8 +72,8 @@ async function ownServers(codex: Running, cwd: string): Promise<string[]> {
 
 function threadConfig(spec: SessionSpec, own: string[]): Record<string, any> {
   const config: Record<string, any> = {
-    'mcp_servers.studio': { url: spec.mcp.url, http_headers: { Authorization: `Bearer ${spec.mcp.key}` }, default_tools_approval_mode: 'approve', tool_timeout_sec: 1200 },
-    web_search: 'live',
+    ...(spec.bare ? {} : { 'mcp_servers.studio': { url: spec.mcp.url, http_headers: { Authorization: `Bearer ${spec.mcp.key}` }, default_tools_approval_mode: 'approve', tool_timeout_sec: 1200 } }),
+    web_search: spec.bare ? 'disabled' : 'live',
     ...(process.platform === 'win32' ? { 'windows.sandbox': 'unelevated' } : {}),
   };
   for (const name of own) {

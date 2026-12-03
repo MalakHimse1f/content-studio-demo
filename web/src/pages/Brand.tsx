@@ -2,7 +2,7 @@
 // Fields the person is not editing follow along when an agent changes them.
 import { useEffect, useState, type FormEvent } from 'react';
 
-import type { Data, Doc } from '@studio/shared/domain';
+import { noteRev, type Data, type Doc } from '@studio/shared/domain';
 import { Offered } from '../agent/SavedNote.tsx';
 import { Suggested } from '../agent/Suggested.tsx';
 import { Accounts } from '../brand/Accounts.tsx';
@@ -12,7 +12,7 @@ import { useTask } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
 import { useDocs } from '../lib/store.ts';
 import { readSite } from '../lib/tasks.ts';
-import { NoteRow } from '../shell/Learning.tsx';
+import { NoteRow } from '../shell/NoteRow.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { Voice } from './Voice.tsx';
 import { Kind } from './WorkspaceForm.tsx';
@@ -35,7 +35,7 @@ export function Brand({ workspace, selected }: { workspace: Doc<'workspace'>; se
   const asked = useDocs('suggestion', workspace.id).filter((s) => s.data.status === 'open');
   const keepAll = async () => {
     try {
-      for (const n of offered) await op('note_decide', { id: n.id, rev: n.rev, keep: true }, workspace.id);
+      for (const n of offered) await op('note_decide', { id: n.id, rev: noteRev(n), keep: true }, workspace.id);
     } catch (error) {
       failed(error as Error);
     }

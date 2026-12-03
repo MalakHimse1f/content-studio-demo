@@ -540,6 +540,13 @@ export const libraryItem = z.object({
 /** What the team has told agents. Read by every agent before it works. */
 export const note = z.object({
   scope: z.enum(['everyone', 'workspace']),
+  /** The takeaway in a few words. Empty until an agent or the person names it. */
+  title: text(80).default(''),
+  titleOrigin: z.enum(['', 'agent', 'person']).default(''),
+  /** Where a title being written for it stands. */
+  titling: z.enum(['', 'queued', 'writing', 'failed']).default(''),
+  /** Set when only the title was written behind the scenes: the version its words are still at. */
+  contentRev: z.number().int().nullable().default(null),
   topic: z.enum(['taste', 'voice', 'visual', 'video', 'process', 'facts', 'other']).default('other'),
   text: text(1500),
   original: text(2000).default(''),
@@ -561,6 +568,9 @@ export const note = z.object({
   replaces: id.nullable().default(null),
   replacesRev: z.number().int().default(0),
 });
+
+/** The version of a note's words, which naming it in the background leaves alone. */
+export const noteRev = (n: { rev: number; data: { contentRev: number | null } }) => n.data.contentRev ?? n.rev;
 
 /** Something an agent that has been reading the web wants done. It happens only if the person says so. */
 export const suggestion = z.object({

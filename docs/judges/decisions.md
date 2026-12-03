@@ -433,3 +433,14 @@ Review of the idea cards (Opus, read only) and what changed:
 - A video that can't be played hands its turn on like a picture.
 - The watch popover keeps the focus, gives it back to what was pressed, opens at its final shape, carries on from where the card's video was, and takes the arrow keys for pictures.
 - Folded sidebar icons show their name at once again; opened over a narrow window, the sidebar dims the page behind it.
+
+## Feedback B3, "What agents know"
+
+- It is a page of cards, not a drawer. Designed by Sol 6.2 on Extra High (`docs/design/knowledge/`), as asked.
+- Each card has a short title. An agent that saves a note names it; for older or typed notes the person can ask an agent to write them, and is told it uses their subscription. Nothing is named without asking, and a title the person typed is never replaced.
+- Writing titles runs in an empty folder with no tools and no studio access: a note's words may have come from a web page.
+- Search, topic and "applies to" filters; Edit and Delete under "...". Delete asks first and says what it means.
+- Notes waiting for an OK have their own tab. One that would change a saved note is read side by side before it is kept.
+- A note opens beside the grid (over it in a narrow window).
+- Simpler than the design in one place: a title run's progress is kept on the note itself.
+- Not checked: titles written by a real agent. Only stand-ins were used.

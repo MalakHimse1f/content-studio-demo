@@ -64,7 +64,7 @@ function Switcher({ workspace }: { workspace: Doc<'workspace'> }) {
   );
 }
 
-export function Nav({ workspace, route, folded, onFold, onLearning }: { workspace: Doc<'workspace'>; route: Route; folded: boolean; onFold: () => void; onLearning: () => void }) {
+export function Nav({ workspace, route, folded, onFold }: { workspace: Doc<'workspace'>; route: Route; folded: boolean; onFold: () => void }) {
   const projects = useDocs('project', workspace.id);
   const concepts = useDocs('concept', workspace.id);
   const captures = useDocs('capture', workspace.id);
@@ -101,7 +101,7 @@ export function Nav({ workspace, route, folded, onFold, onLearning }: { workspac
       <div className="nav-f">
         {waiting.length > 0 && <Item folded={folded} icon={IC.wait} label="Waiting for you" count={waiting.length} onClick={() => { const w = waiting[0]!; if (w.workspaceId) chooseWorkspace(w.workspaceId); goToPlace(w.place); }} />}
         <Item folded={folded} icon={IC.paste} label="Records" on={route.page === 'records'} busy={working('records')} onClick={() => go('records')} />
-        <Item folded={folded} icon={IC.learn} label="What agents know" count={notes.filter((n) => n.data.active).length} quiet onClick={onLearning} />
+        <Item folded={folded} icon={IC.learn} label="What agents know" on={route.page === 'knowledge'} count={notes.filter((n) => n.data.proposed).length} quiet onClick={() => go('knowledge')} />
         <Item folded={folded} icon={IC.agents} label="Agents" on={route.page === 'agents'} count={trouble ? 1 : 0} onClick={() => go('agents')} />
         <Item folded={folded} icon={IC.side} label={folded ? 'Open sidebar' : 'Close sidebar'} onClick={onFold} />
       </div>

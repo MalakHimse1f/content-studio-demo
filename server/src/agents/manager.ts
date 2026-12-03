@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import type { Data, Doc } from '@studio/shared/domain';
+import { noteRev, type Data, type Doc } from '@studio/shared/domain';
 import { playbooksFor, versionOf } from '@studio/shared/playbooks';
 import type { Activity, Actor, AgentPrefs, ProviderInfo } from '@studio/shared/protocol';
 import type { Config } from '../config.ts';
@@ -19,6 +19,7 @@ import { endRun } from '../ops/runs.ts';
 import { endMaking } from '../ops/versions.ts';
 import { newId, StoreError, type Store } from '../store/store.ts';
 import { redact } from '../util/redact.js';
+import { Titles } from './titles.ts';
 import { answered, askedKey, inWords, repeatQuestion, repeatRefusal, sentBefore, turnEnded, unused, unusedNote } from './charges.ts';
 import { coversServer, isBatchTool, sameName } from './paid.ts';
 import { approvedThisMonth, monthCommitted, roomForOneMore } from '@studio/shared/spending';
@@ -184,12 +185,14 @@ export class AgentManager {
   #live = new Map<string, Live>();
   #activity = new Map<string, Activity>();
   #closed = false;
+  #titles: Titles;
   /** When each outside agent last read the web. It has no thread to remember that for it. */
   #outsideRead = new Map<string, number>();
 
   constructor(deps: ManagerDeps) {
     this.#deps = deps;
     this.#drivers = new Map(deps.drivers.map((d) => [d.id, d]));
+    this.#titles = new Titles(deps.store, deps.config.workDir, () => this.#titleWriter());
     this.#recover();
   }
 
@@ -258,6 +261,21 @@ export class AgentManager {
 
   #announce(): void {
     this.#deps.hub.publish({ type: 'providers', providers: this.providers(), prefs: this.prefs() });
+  }
+
+  // Naming notes -------------------------------------------------------------------------------
+
+  writeTitles(ids: string[]): number {
+    return this.#titles.write(ids);
+  }
+
+  /** The person's agent if it is ready, else the first that is, at their model and the lightest effort. */
+  #titleWriter(): { driver: AgentDriver; model: string; effort: string } | null {
+    const id = [this.prefs().provider as ProviderId, ...this.#drivers.keys()].find((p) => this.#probes.get(p)?.state === 'ready');
+    if (!id) return null;
+    const chosen = this.#choice(id);
+    const light = this.#probes.get(id)!.models.find((m) => m.id === chosen.model)?.efforts.includes('low');
+    return { driver: this.#drivers.get(id)!, model: chosen.model, effort: light ? 'low' : chosen.effort };
   }
 
   /** A model and effort the provider really offers, preferring what was asked for. */
@@ -460,6 +478,7 @@ export class AgentManager {
 
   async close(): Promise<void> {
     this.#closed = true;
+    await this.#titles.close();
     await Promise.all([...this.#live].map(async ([threadId, live]) => {
       if (live.running) await this.stop(threadId);
       await Promise.race([live.running, new Promise((resolve) => setTimeout(resolve, 5000).unref())]);
@@ -762,7 +781,7 @@ export class AgentManager {
   }
 
   #notes(workspaceId: string | null): Doc<'note'>[] {
-    return this.#deps.store.list('note', workspaceId).filter((n) => n.data.active);
+    return this.#deps.store.list('note', workspaceId).filter((n) => n.data.active && !n.data.proposed);
   }
 
   #turnedDown(workspaceId: string | null): Doc<'concept'>[] {
@@ -789,7 +808,8 @@ export class AgentManager {
     const { store, media } = this.#deps;
     const context: string[] = [this.#where(thread)];
     const current = this.#notes(thread.workspaceId);
-    const unseen = current.filter((n) => live.notes.get(n.id)?.rev !== n.rev);
+    // By what it says: naming a note changes nothing an agent follows.
+    const unseen = current.filter((n) => live.notes.get(n.id)?.line !== this.#told(n).line);
     if (unseen.length) context.push(`Team notes added or changed since you last looked (new wording replaces old):\n${unseen.map((n) => `- ${this.#told(n).line}`).join('\n')}`);
     const gone = [...live.notes].filter(([id]) => !current.some((n) => n.id === id));
     if (gone.length) context.push(`Team notes withdrawn since you last looked. Stop following them:\n${gone.map(([, note]) => `- ${note.line}`).join('\n')}`);
@@ -886,7 +906,8 @@ export class AgentManager {
     const runs = store.list('run').filter((r) => r.data.status === 'running');
     const looks = store.list('review').filter((r) => r.data.status === 'looking');
     const sent = store.list('charge').filter((c) => c.data.status === 'sent');
-    if (!stuck.length && !queued.length && !runs.length && !looks.length && !sent.length) return;
+    const naming = store.list('note').filter((n) => n.data.titling === 'queued' || n.data.titling === 'writing');
+    if (!stuck.length && !queued.length && !runs.length && !looks.length && !sent.length && !naming.length) return;
     store.write(SYSTEM, 'Tidied up after a restart', (w) => {
       for (const message of store.list('message')) {
         const open = message.data.parts.some((p) => (p.type === 'tool' && p.state === 'running') || (p.type === 'ask' && p.state === 'waiting'));
@@ -896,6 +917,7 @@ export class AgentManager {
           parts: message.data.parts.map((p) => (p.type === 'tool' && p.state === 'running' ? { ...p, state: 'failed' as const } : p.type === 'ask' && p.state === 'waiting' ? { ...p, state: 'expired' as const } : p)),
         });
       }
+      for (const n of naming) w.update('note', n.id, { titling: '', contentRev: noteRev(n) });
       for (const run of runs) endRun(w, run.workspaceId, run.data.messageId!, 'stopped');
       for (const look of looks) endReview(w, look.workspaceId, look.data.messageId ?? '', 'stopped');
       for (const c of sent) w.update('charge', c.id, { status: 'unknown' });
