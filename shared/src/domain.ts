@@ -475,6 +475,31 @@ export const estimate = z.object({
   calls: z.number().int().min(0).default(0),
   /** The version waiting on this, when the spending is for one. */
   versionId: id.nullable().default(null),
+  /** Set when the service charged more than was quoted. Nothing more is spent under it. */
+  over: text(300).default(''),
+});
+
+/** One paid call the studio let through, so the same thing is not paid for twice without anyone noticing. */
+export const charge = z.object({
+  estimateId: id,
+  threadId: id,
+  messageId: text(80).default(''),
+  callId: text(200).default(''),
+  server: text(120),
+  tool: text(120),
+  /** A fingerprint of exactly what was asked for. */
+  asked: text(64).default(''),
+  /** The request in a few words: its prompt, for the most part. */
+  what: text(300).default(''),
+  status: z.enum(['sent', 'answered', 'failed', 'unknown']).default('sent'),
+  /** What the service answered, shortened: enough to look the result up. */
+  answer: text(1500).default(''),
+  /** What the service said it took, when it says. */
+  charged: z.number().min(0).nullable().default(null),
+  /** True once a turn that knew about it ran to its end. */
+  settled: z.boolean().default(false),
+  /** The person agreed to send the same thing again. */
+  repeated: z.boolean().default(false),
 });
 
 export const job = z.object({
@@ -646,6 +671,8 @@ export const message = z.object({
       askId: text(120),
       title: text(600),
       detail: text(3000).default(''),
+      /** The detail is a sentence for the person, not a command to show as code. */
+      plain: z.boolean().optional(),
       state: z.enum(['waiting', 'allowed', 'denied', 'expired']),
     }),
     z.object({ type: z.literal('estimate'), estimateId: id }),
@@ -666,7 +693,7 @@ export const message = z.object({
 
 export const KINDS = {
   workspace, account, strategy, proposal, peer, capture, recipe, run, trend, concept, project,
-  boardItem, connector, draft, version, comment, estimate, job, libraryItem, note, suggestion, playbook, slot, checkin,
+  boardItem, connector, draft, version, comment, estimate, charge, job, libraryItem, note, suggestion, playbook, slot, checkin,
   plan, record, review, thread, message,
 } as const;
 

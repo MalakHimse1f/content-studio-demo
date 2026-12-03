@@ -10,7 +10,7 @@ import { resolveCommand } from '../util/proc.js';
 import { inside } from '../util/paths.ts';
 import { redact } from '../util/redact.js';
 import { commandVersion, Queue } from './util.ts';
-import { failureKind, type AgentDriver, type AgentEvent, type AgentSession, type Attachment, type ProbeResult, type SessionSpec, type TurnResult } from './types.ts';
+import { failureKind, outputText, type AgentDriver, type AgentEvent, type AgentSession, type Attachment, type ProbeResult, type SessionSpec, type TurnResult } from './types.ts';
 import { toolCost, unclearAsk } from './paid.ts';
 
 // API keys would bill an account instead of the subscription; the rest belongs to a Claude Code
@@ -40,6 +40,7 @@ export function claudeExecutable(): string | null {
 
 /** A connector's tools are named mcp__<server with odd characters replaced>__<tool>. */
 export const connectorOf = (tool: string) => /^mcp__(.+?)__(.+)$/.exec(tool);
+const isConnector = (tool: string) => tool.startsWith('mcp__') && !tool.startsWith('mcp__studio__');
 const slug = (name: string) => name.replace(/[^A-Za-z0-9_-]/g, '_');
 
 function describe(tool: string, input: Record<string, unknown>): string {
@@ -52,7 +53,7 @@ export function permission(spec: SessionSpec, signal: () => AbortSignal | undefi
   const deny = (message: string) => ({ behavior: 'deny' as const, message });
   const asked = async (input: Record<string, unknown>, title: string, detail: string) =>
     (await spec.ask({ title, detail })) ? allow(input) : deny(signal()?.aborted ? 'The user stopped the turn.' : 'The user said no.');
-  return async (tool, input) => {
+  return async (tool, input, options) => {
     const mcp = connectorOf(tool);
     if (mcp) {
       const [, server, name] = mcp as unknown as [string, string, string];
@@ -64,7 +65,7 @@ export function permission(spec: SessionSpec, signal: () => AbortSignal | undefi
         const question = unclearAsk(server, name);
         return asked(input, question.title, question.detail);
       }
-      const paid = spec.allowPaidTool(server, name);
+      const paid = await spec.allowPaidTool(server, name, { id: options?.toolUseID ?? '', input });
       return paid.ok ? allow(input) : deny(paid.reason);
     }
     if (tool === 'WebSearch' || tool === 'WebFetch' || tool === 'ToolSearch' || tool === 'TodoWrite') return allow(input);
@@ -177,7 +178,7 @@ class ClaudeSession implements AgentSession {
       for (const block of message.message.content) {
         if (block.type !== 'tool_result') continue;
         const call = this.#tools.get(block.tool_use_id);
-        if (call) this.#emit?.({ type: 'tool', callId: block.tool_use_id, ...call, state: block.is_error ? 'failed' : 'done' });
+        if (call) this.#emit?.({ type: 'tool', callId: block.tool_use_id, ...call, state: block.is_error ? 'failed' : 'done', ...(isConnector(call.name) ? { output: outputText(block.content) } : {}) });
       }
       return;
     }

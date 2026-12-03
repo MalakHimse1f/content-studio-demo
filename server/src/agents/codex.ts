@@ -17,7 +17,7 @@ import { resolveCommand } from '../util/proc.js';
 import { redact } from '../util/redact.js';
 import { commandVersion } from './util.ts';
 import { toolCost, unclearAsk } from './paid.ts';
-import { failureKind, type AgentDriver, type AgentEvent, type AgentSession, type Attachment, type ProbeResult, type SessionSpec, type TurnResult } from './types.ts';
+import { failureKind, outputText, type AgentDriver, type AgentEvent, type AgentSession, type Attachment, type ProbeResult, type SessionSpec, type TurnResult } from './types.ts';
 
 const REMOVED_ENV = ['OPENAI_API_KEY', 'CODEX_API_KEY'];
 // Plugins and account apps are not part of the studio, and they add a long fixed prompt to every turn.
@@ -110,7 +110,7 @@ class CodexSession implements AgentSession {
   #finish: ((result: TurnResult) => void) | null = null;
   #stopping = false;
   #lastError = '';
-  #calls = new Map<string, { server: string; tool: string }>();
+  #calls = new Map<string, { id: string; server: string; tool: string; input: unknown }>();
 
   constructor(codex: Running, spec: SessionSpec) {
     this.#codex = codex;
@@ -136,7 +136,7 @@ class CodexSession implements AgentSession {
     await on('item/started', (p) => {
       if (!mine(p)) return;
       if (p.item.type === 'reasoning') return this.#emit?.({ type: 'thinking' });
-      if (p.item.type === 'mcpToolCall') this.#calls.set(p.item.id, { server: p.item.server, tool: p.item.tool });
+      if (p.item.type === 'mcpToolCall') this.#calls.set(p.item.id, { id: p.item.id, server: p.item.server, tool: p.item.tool, input: p.item.arguments });
       const tool = toolOf(p.item);
       if (tool) this.#emit?.({ type: 'tool', callId: p.item.id, ...tool, state: 'running' });
     });
@@ -145,7 +145,8 @@ class CodexSession implements AgentSession {
       if (p.item.type === 'agentMessage') return this.#emit?.({ type: 'text-end', block: p.item.id, text: p.item.text ?? '' });
       this.#calls.delete(p.item.id);
       const tool = toolOf(p.item);
-      if (tool) this.#emit?.({ type: 'tool', callId: p.item.id, ...tool, state: p.item.status === 'failed' || p.item.error ? 'failed' : 'done' });
+      const output = p.item.type === 'mcpToolCall' && p.item.server !== 'studio' ? { output: outputText(p.item.error ?? p.item.result?.content ?? p.item.result) } : {};
+      if (tool) this.#emit?.({ type: 'tool', callId: p.item.id, ...tool, state: p.item.status === 'failed' || p.item.error ? 'failed' : 'done', ...output });
     });
     await on('error', (p) => mine(p) && (this.#lastError = String(p.error?.message ?? p.message ?? '')));
     await on('turn/completed', (p) => {
@@ -174,7 +175,7 @@ class CodexSession implements AgentSession {
       const call = running.length === 1 ? running[0] : running.every((c) => toolCost(c.tool) === 'free') ? running[0] : undefined;
       if (call) {
         const cost = toolCost(call.tool);
-        const allowed = cost === 'free' || (cost === 'paid' ? this.#spec.allowPaidTool(p.serverName, call.tool).ok : await this.#spec.ask(unclearAsk(p.serverName, call.tool)));
+        const allowed = cost === 'free' || (cost === 'paid' ? (await this.#spec.allowPaidTool(p.serverName, call.tool, { id: call.id, input: call.input })).ok : await this.#spec.ask(unclearAsk(p.serverName, call.tool)));
         return allowed ? { action: 'accept', content: {} } : { action: 'decline' };
       }
       return { action: (await this.#spec.ask({ title: `${p.serverName} is asking`, detail: String(p.message ?? '') })) ? 'accept' : 'decline', content: {} };

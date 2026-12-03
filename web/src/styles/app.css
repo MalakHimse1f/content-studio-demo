@@ -231,6 +231,7 @@
 .spend-t b{font:600 14px var(--mono)}
 .spend .r2{display:flex;gap:6px;flex-wrap:wrap}
 .spend-s{color:var(--t2)}
+.spend-w{border:1px solid #000;border-radius:8px;padding:7px 9px}
 
 .saved{background:var(--f1);border-radius:11px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;animation:pin .5s var(--spring) backwards}
 .saved b{font:500 10.5px var(--mono);color:var(--t2)}

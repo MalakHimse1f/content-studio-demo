@@ -180,11 +180,11 @@ test('paid tools only run against an estimate the person approved, and only as o
   const others: boolean[] = [];
   script = async ({ text, spec }) => {
     if (text.includes('Approved:')) {
-      others.push(spec.allowPaidTool('claude.ai Paid Art', 'generate_video').ok, spec.allowPaidTool('claude.ai Paid Art', 'generate_batch').ok, spec.allowPaidTool('Other', 'generate_image').ok);
-      for (let i = 0; i < 4; i++) gate.push(spec.allowPaidTool('claude.ai Paid Art', 'generate_image').ok);
+      others.push((await spec.allowPaidTool('claude.ai Paid Art', 'generate_video')).ok, (await spec.allowPaidTool('claude.ai Paid Art', 'generate_batch')).ok, (await spec.allowPaidTool('Other', 'generate_image')).ok);
+      for (let i = 0; i < 4; i++) gate.push((await spec.allowPaidTool('claude.ai Paid Art', 'generate_image')).ok);
       return;
     }
-    gate.push(spec.allowPaidTool('claude.ai Paid Art', 'generate_image').ok);
+    gate.push((await spec.allowPaidTool('claude.ai Paid Art', 'generate_image')).ok);
     const client = await mcp(spec);
     const result: any = await client.callTool({ name: 'estimate_propose', arguments: { title: 'Two stills', tool: 'Paid Art', uses: ['generate_image'], items: [{ label: 'Still', count: 2, unitCost: 40 }], retries: 1 } });
     estimateId = JSON.parse(result.content[0].text).estimateId;

@@ -5,7 +5,7 @@ import type { Data } from '@studio/shared/domain';
 import { callsAllowed } from '@studio/shared/spending';
 import { op } from '../lib/api.ts';
 import { go } from '../lib/route.ts';
-import { useDoc } from '../lib/store.ts';
+import { useDoc, useDocs } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
 
 type Part = Data<'message'>['parts'][number];
@@ -76,7 +76,7 @@ export function Ask({ part }: { part: Extract<Part, { type: 'ask' }> }) {
   return (
     <div className="agbox ask">
       <b>{part.title}</b>
-      {part.detail && <pre>{part.detail}</pre>}
+      {part.detail && (part.plain ? <span>{part.detail}</span> : <pre>{part.detail}</pre>)}
       <div className="r2">
         <button type="button" className="btn sm pri" disabled={sending} onClick={() => answer(true)}>Allow once</button>
         <button type="button" className="btn sm" disabled={sending} onClick={() => answer(false)}>Don’t allow</button>
@@ -88,6 +88,7 @@ export function Ask({ part }: { part: Extract<Part, { type: 'ask' }> }) {
 export function Estimate({ id }: { id: string }) {
   const estimate = useDoc('estimate', id);
   const [sending, setSending] = useState(false);
+  const unanswered = useDocs('charge').filter((c) => c.data.estimateId === id && c.data.status === 'unknown').length;
   if (!estimate) return null;
   const e = estimate.data;
   const amount = (n: number | null) => (n === null ? 'not priced' : `${n.toLocaleString()} ${e.unit}`);
@@ -110,8 +111,10 @@ export function Estimate({ id }: { id: string }) {
           <button type="button" className="btn sm" disabled={sending} onClick={() => decide(false)}>Decline</button>
         </div>
       ) : (
-        <p className="spend-s">{e.status === 'approved' ? 'Approved' : e.status === 'declined' ? 'Declined' : 'Finished'}{e.status !== 'declined' && e.spent > 0 ? ` · ${amount(e.spent)} spent` : ''}</p>
+        <p className="spend-s">{e.status === 'approved' ? 'Approved' : e.status === 'declined' ? 'Declined' : 'Finished'}{e.calls > 0 ? ` · ${e.calls} of ${callsAllowed(e)} paid calls` : ''}{e.status !== 'declined' && e.spent > 0 ? ` · ${amount(e.spent)} spent` : ''}</p>
       )}
+      {e.over && <p className="spend-w">{e.over} Nothing more is spent under this approval.</p>}
+      {unanswered > 0 && <p className="spend-w">{unanswered === 1 ? '1 paid request got no answer. It may still have been charged.' : `${unanswered} paid requests got no answer. They may still have been charged.`}</p>}
     </div>
   );
 }

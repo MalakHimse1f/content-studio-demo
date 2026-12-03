@@ -12,15 +12,28 @@ export type AgentEvent =
   | { type: 'text'; block: string; delta: string }
   /** The final wording of a block, when the provider sends it whole. */
   | { type: 'text-end'; block: string; text: string }
-  | { type: 'tool'; callId: string; name: string; title: string; state: 'running' | 'done' | 'failed' }
+  /** `output` is what a connected service answered, once the call is over. */
+  | { type: 'tool'; callId: string; name: string; title: string; state: 'running' | 'done' | 'failed'; output?: string }
   /** The provider's id for this conversation, so it can be continued after a restart. */
   | { type: 'resume'; token: string };
 
 export type TurnResult = { reason: 'done' | 'stopped' } | { reason: 'failed'; error: string; kind: FailureKind };
 
-export type Ask = { title: string; detail: string };
+/** `plain` when the detail is a sentence for the person rather than a command or a path. */
+export type Ask = { title: string; detail: string; plain?: boolean };
 
 export type Attachment = { path: string; mime: string; name: string };
+
+/** The call about to be made: the provider's id for it, and exactly what it asks for. */
+export type PaidCall = { id: string; input: unknown };
+export type Gate = { ok: true } | { ok: false; reason: string };
+
+/** What a service answered, as text. */
+export const outputText = (value: unknown): string => {
+  const blocks = Array.isArray(value) ? value : null;
+  const words = blocks?.map((b) => (typeof b?.text === 'string' ? b.text : typeof b?.content?.text === 'string' ? b.content.text : '')).join('\n').trim();
+  return (words || (typeof value === 'string' ? value : value === undefined || value === null ? '' : JSON.stringify(value))).slice(0, 20_000);
+};
 
 export type SessionSpec = {
   cwd: string;
@@ -38,8 +51,8 @@ export type SessionSpec = {
   lookOnly?: boolean;
   /** Asks the user. Resolves false if they refuse or the turn is stopped. */
   ask: (ask: Ask) => Promise<boolean>;
-  /** Whether a paid generation tool may run now, and why not. */
-  allowPaidTool: (server: string, tool: string) => { ok: true } | { ok: false; reason: string };
+  /** Whether a paid generation tool may run now, and why not. It may have to ask the person first. */
+  allowPaidTool: (server: string, tool: string, call?: PaidCall) => Promise<Gate>;
 };
 
 export interface AgentSession {

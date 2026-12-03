@@ -150,7 +150,7 @@ test('a fresh agent that didn’t make a piece looks at it, changes nothing and 
     assert.equal(opened.lookOnly, true);
     assert.deepEqual(opened.connectors, []);
     assert.equal(await opened.ask({ title: 'Run a command', detail: 'ls' }), false, 'nothing that needs a yes, and nobody is asked');
-    assert.equal(opened.allowPaidTool('artlist', 'generate_image').ok, false);
+    assert.equal((await opened.allowPaidTool('artlist', 'generate_image')).ok, false);
     assert.ok((await use('review_report', { passes: false, summary: 'It could be anyone’s.', findings: [{ serious: false, seen: 'The close is flat.' }, { place: 'caption', serious: true, seen: 'Nothing only they would know.', fix: 'Say which thwart.' }] })).ok);
   };
   const started = await must('review_start', { draftId: draft }, ws);

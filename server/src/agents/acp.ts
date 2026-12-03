@@ -19,7 +19,7 @@ import { inside } from '../util/paths.ts';
 import { redact } from '../util/redact.js';
 import { antigravityInstall } from './antigravity-install.js';
 import { toolCost, unclearAsk } from './paid.ts';
-import { failureKind, type AgentDriver, type AgentEvent, type AgentSession, type Attachment, type ProbeResult, type SessionSpec, type TurnResult } from './types.ts';
+import { failureKind, outputText, type AgentDriver, type AgentEvent, type AgentSession, type Attachment, type ProbeResult, type SessionSpec, type TurnResult } from './types.ts';
 
 const BRIDGE = fileURLToPath(new URL('../mcp/bridge.ts', import.meta.url));
 const REQUEST_MS = 90_000;
@@ -136,7 +136,8 @@ class AcpSession implements AgentSession {
       this.#tools.set(update.toolCallId, { name, title });
       this.#sinceTool = true;
       const state = update.status === 'completed' ? 'done' : update.status === 'failed' ? 'failed' : 'running';
-      this.#emit({ type: 'tool', callId: update.toolCallId, name, title, state });
+      const output = state !== 'running' && /^mcp__(?!studio__)/.test(name) ? { output: outputText(update.rawOutput ?? update.content) } : {};
+      this.#emit({ type: 'tool', callId: update.toolCallId, name, title, state, ...output });
     }
   }
 
@@ -152,7 +153,7 @@ class AcpSession implements AgentSession {
       if (!this.#spec.connectors.includes(mcp[1]!)) allow = false;
       else {
         const cost = toolCost(mcp[2]!);
-        allow = cost === 'free' || (cost === 'paid' ? this.#spec.allowPaidTool(mcp[1]!, mcp[2]!).ok : await this.#spec.ask(unclearAsk(mcp[1]!, mcp[2]!)));
+        allow = cost === 'free' || (cost === 'paid' ? (await this.#spec.allowPaidTool(mcp[1]!, mcp[2]!, { id: call.toolCallId ?? '', input: call.rawInput })).ok : await this.#spec.ask(unclearAsk(mcp[1]!, mcp[2]!)));
       }
     } else if (((call.kind === 'read' || call.kind === 'search' || call.kind === 'edit') && within)
       || ((call.kind === 'read' || call.kind === 'search') && paths.length > 0 && paths.every((p) => this.#spec.readable.some((root) => inside(root, path.resolve(p)))))) allow = true;

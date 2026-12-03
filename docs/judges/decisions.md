@@ -384,3 +384,15 @@ needed, that should be the default behavior." Decided:
 - Pressing "Remake the rest" is the person's leave to replace that shot's clip in the new version, even
   when the clip is their own file. The earlier version keeps it.
 - Not yet proven with a paid video model: that needs a spending limit from Lane.
+
+## Paid calls: never pay twice without saying so
+
+The brief: video generation is expensive, and work must survive being interrupted. Decided:
+
+- The studio keeps its own note of every paid call it lets through, because the agent's memory is lost
+  or incomplete exactly when a turn is cut off.
+- An identical request whose money may already be gone waits for the person. A different request, or a
+  deliberate retake after a turn that finished, does not.
+- The next request about the same thing, by any agent, is told what was bought and not seen through.
+- A service that answers "confirm first" made nothing, so the call is given back to the approval.
+- A reported charge above the quoted price closes the approval and tells the person.

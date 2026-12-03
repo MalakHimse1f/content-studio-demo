@@ -72,6 +72,19 @@ rules are in the **video** playbook, “Use what you paid for”.
 The joining has been run with a real agent on test clips. It has not yet been run with a paid video
 model.
 
+## Not paying twice
+
+Every paid call the studio lets through is written down.
+
+- If a call is cut off (you stop the agent, it times out, or the studio closes), the next request
+  about that thing tells the agent to look for it before paying again.
+- Sending the identical request again asks you first.
+- When a service's answer says it charged more credits than were quoted, nothing more is spent under
+  that approval.
+
+This is covered by tests with a stand-in agent. It has not yet been run against a paid service, and a
+service that doesn't report what it charged can't be checked this way.
+
 ## Does it hold up
 
 Before you call something finished, the studio shows what would give it away.

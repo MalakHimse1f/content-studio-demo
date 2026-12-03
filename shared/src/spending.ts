@@ -5,7 +5,7 @@ type Estimate = Data<'estimate'>;
 type Item = { count: number; unitCost: number };
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
-const dearest = (items: Estimate['items']) => Math.max(0, ...items.map((i) => i.unitCost ?? 0));
+export const dearest = (items: Estimate['items']) => Math.max(0, ...items.map((i) => i.unitCost ?? 0));
 export const callsAllowed = (e: Estimate) => e.items.reduce((n, i) => n + i.count, 0) + e.retries;
 
 /** The expected total, and the most it could come to: every allowed call at the dearest price. */
@@ -16,7 +16,7 @@ export function worstCase(items: Item[], retries: number): { total: number; ceil
 
 /** Whether one more call fits: the price of every call let through is set aside before it is made. */
 export function roomForOneMore(e: Estimate): boolean {
-  if (e.ceiling === null || e.calls >= callsAllowed(e)) return false;
+  if (e.ceiling === null || e.over || e.calls >= callsAllowed(e)) return false;
   if (e.spent > 0 && e.spent >= e.ceiling) return false;
   const each = dearest(e.items);
   return round(Math.max(e.calls * each, e.spent) + each) <= e.ceiling;

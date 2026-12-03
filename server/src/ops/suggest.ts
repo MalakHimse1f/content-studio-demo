@@ -70,7 +70,7 @@ export function suggest(ctx: OpContext, op: { name: string; title: string }, inp
   const targetId: string | undefined = input.targetId ?? input.id;
   const target = targetId ? ctx.store.any(targetId) : null;
   if (targetId && !target) throw new StoreError('not_found', `There is nothing with id ${targetId}.`);
-  if (op.name === 'restore' && target && ['estimate', 'record', 'suggestion', 'strategy', 'proposal'].includes(target.kind)) throw new StoreError('invalid', 'Approvals, client records and the strategy can only be changed by the user.');
+  if (op.name === 'restore' && target && ['estimate', 'charge', 'record', 'suggestion', 'strategy', 'proposal'].includes(target.kind)) throw new StoreError('invalid', 'Approvals, client records and the strategy can only be changed by the user.');
   const home = target ? (target.kind === 'workspace' ? target.id : target.workspaceId) : (input.workspaceId as string | undefined);
   const workspaceId = (ctx.threadId ? ctx.workspaceId : home) ?? ctx.workspaceId;
   const same = JSON.stringify(input);

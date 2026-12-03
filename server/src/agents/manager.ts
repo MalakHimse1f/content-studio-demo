@@ -19,9 +19,10 @@ import { endRun } from '../ops/runs.ts';
 import { endMaking } from '../ops/versions.ts';
 import { newId, StoreError, type Store } from '../store/store.ts';
 import { redact } from '../util/redact.js';
+import { answered, askedKey, inWords, repeatQuestion, repeatRefusal, sentBefore, turnEnded, unused, unusedNote } from './charges.ts';
 import { coversServer, isBatchTool, sameName } from './paid.ts';
 import { approvedThisMonth, monthCommitted, roomForOneMore } from '@studio/shared/spending';
-import { failureKind, type AgentDriver, type AgentEvent, type AgentSession, type Ask, type Attachment, type ProbeResult, type ProviderId, type TurnResult } from './types.ts';
+import { failureKind, type AgentDriver, type AgentEvent, type AgentSession, type Ask, type Attachment, type Gate, type PaidCall, type ProbeResult, type ProviderId, type TurnResult } from './types.ts';
 
 type Part = Data<'message'>['parts'][number];
 
@@ -365,8 +366,33 @@ export class AgentManager {
     throw new StoreError('not_found', 'That question is no longer open.');
   }
 
-  /** Whether a tool that costs money may run: only against an estimate the user approved here that names it, and only while there is room. */
-  allowPaid(threadId: string, server: string, tool: string): { ok: true } | { ok: false; reason: string } {
+  /**
+   * Whether a tool that costs money may run: only against an estimate the user approved here that
+   * names it, only while there is room, and never silently a second time for a request whose first
+   * sending may already be paid for.
+   */
+  async allowPaid(threadId: string, server: string, tool: string, call?: PaidCall): Promise<Gate> {
+    const { store } = this.#deps;
+    const first = this.#room(threadId, server, tool);
+    if (!first.ok) return first;
+    const live = this.#live.get(threadId);
+    const messageId = live?.at ?? '';
+    const asked = call ? askedKey(server, tool, call.input) : '';
+    const before = asked ? sentBefore(store, store.get('thread', threadId).workspaceId, asked, messageId) : [];
+    if (before.length && !(live && await this.#ask(threadId, live, repeatQuestion(before.at(-1)!)))) return { ok: false, reason: repeatRefusal(before.at(-1)!) };
+    // The room may have gone while the person was deciding.
+    const room = before.length ? this.#room(threadId, server, tool) : first;
+    if (!room.ok) return room;
+    const open = store.get('estimate', room.estimateId);
+    store.write(SYSTEM, 'Used part of an approved estimate', (w) => {
+      w.update('estimate', open.id, { calls: open.data.calls + 1 });
+      for (const c of before) w.update('charge', c.id, { repeated: true });
+      w.create('charge', { estimateId: open.id, threadId, messageId, callId: (call?.id ?? '').slice(0, 200), server: server.slice(0, 120), tool: tool.slice(0, 120), asked, what: inWords(call?.input) }, { workspaceId: open.workspaceId });
+    });
+    return { ok: true };
+  }
+
+  #room(threadId: string, server: string, tool: string): { ok: true; estimateId: string } | { ok: false; reason: string } {
     const { store } = this.#deps;
     const thread = store.get('thread', threadId);
     if (thread.data.aside) return { ok: false, reason: 'You are only looking at this piece. Nothing is made or spent from here.' };
@@ -380,10 +406,9 @@ export class AgentManager {
     if (open && budget && budget.monthlyLimit > 0 && monthCommitted(all, thread.workspaceId!, open.data.unit) > budget.monthlyLimit) {
       return { ok: false, reason: `This month's limit of ${budget.monthlyLimit} ${budget.unit} no longer covers what was approved. Tell the user.` };
     }
-    if (open) {
-      store.write(SYSTEM, 'Used part of an approved estimate', (w) => w.update('estimate', open.id, { calls: open.data.calls + 1 }));
-      return { ok: true };
-    }
+    if (open) return { ok: true, estimateId: open.id };
+    const over = approved.find((e) => e.data.over);
+    if (over) return { ok: false, reason: `${over.data.over} Nothing more is spent under that approval: tell the user, and propose a new estimate at the real price.` };
     return {
       ok: false,
       reason: approved.length
@@ -543,6 +568,7 @@ export class AgentManager {
       const last = reply.parts.findLast((p) => p.type === 'text');
       endRun(w, thread.workspaceId, messageId, result.reason === 'failed' ? 'failed' : result.reason === 'stopped' ? 'stopped' : 'done', last?.type === 'text' ? last.text : '');
       endMaking(w, thread.workspaceId, messageId);
+      turnEnded(w, store, thread, messageId, result.reason === 'done');
       endReview(w, thread.workspaceId, messageId, result.reason === 'failed' ? 'failed' : result.reason === 'stopped' ? 'stopped' : 'done', result.reason === 'failed' ? result.error : '');
     });
     live.at = null;
@@ -557,6 +583,7 @@ export class AgentManager {
     }
     // The agent's own web tools and connected services bring in strangers' words too.
     if (event.type === 'tool' && (event.name === 'WebSearch' || event.name === 'WebFetch' || /^mcp__(?!studio__)/.test(event.name))) this.#markRead(threadId);
+    if (event.type === 'tool' && event.state !== 'running') this.#answered(threadId, live, reply, event);
     if (live.asks.size) return this.#collect(reply, event);
     this.#settle(live);
     if (event.type === 'thinking') return this.#setActivity(threadId, 'thinking', 'Thinking');
@@ -576,6 +603,18 @@ export class AgentManager {
     if (event.state === 'running' && !hidden) running.set(event.callId, this.#toolLabel(event.name));
     else running.delete(event.callId);
     this.#busy(threadId, running);
+  }
+
+  /** A call the studio let through is over: note what came back, and say so if it cost more than quoted. */
+  #answered(threadId: string, live: Live, reply: Reply, event: Extract<AgentEvent, { type: 'tool' }>): void {
+    const { store } = this.#deps;
+    const thread = store.get('thread', threadId);
+    const sent = store.list('charge', thread.workspaceId).find((c) => c.data.threadId === threadId && c.data.status === 'sent' && c.data.callId === event.callId.slice(0, 200));
+    if (!sent) return;
+    store.write(SYSTEM, 'Noted what a paid call answered', (w) => {
+      const warning = answered(w, store, sent, event.state === 'failed', event.output ?? '', live.stopping);
+      if (warning) w.create('message', { threadId, role: 'event', turn: reply.turn, parts: [{ type: 'text', text: warning }] }, { workspaceId: thread.workspaceId });
+    });
   }
 
   #busy(threadId: string, running: Map<string, string>): void {
@@ -634,7 +673,7 @@ export class AgentManager {
     // A fresh look only reads. Anything that needs a yes is beyond it, so the person isn't asked.
     if (!reply || live.stopping || store.get('thread', threadId).data.aside) return Promise.resolve(false);
     const askId = newId('ask');
-    const part = { type: 'ask' as const, askId, title: redact(ask.title).slice(0, 600), detail: redact(ask.detail).slice(0, 3000), state: 'waiting' as const };
+    const part = { type: 'ask' as const, askId, title: redact(ask.title).slice(0, 600), detail: redact(ask.detail).slice(0, 3000), ...(ask.plain ? { plain: true } : {}), state: 'waiting' as const };
     return new Promise((resolve) => {
       live.asks.set(askId, (state) => {
         live.asks.delete(askId);
@@ -681,7 +720,7 @@ export class AgentManager {
         connectors: thread.data.aside ? [] : this.#prefs().connectors[driver.id] ?? [],
         lookOnly: thread.data.aside,
         ask: (ask) => this.#ask(threadId, live, ask),
-        allowPaidTool: (server, tool) => this.allowPaid(threadId, server, tool),
+        allowPaidTool: (server, tool, call) => this.allowPaid(threadId, server, tool, call),
       });
       live.session = session;
       live.provider = driver.id;
@@ -770,6 +809,8 @@ export class AgentManager {
       const history = this.#history(thread.id, message.id);
       if (history) context.push(`Earlier requests about this (some may have been answered by a different agent):\n${history}`);
     }
+    const bought = thread.data.aside ? [] : unused(store, thread, message.id);
+    if (bought.length) context.push(unusedNote(bought));
     if (message.data.looking) context.push(message.data.looking);
     const words = message.data.prompt || message.data.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n\n');
     const attachments: Attachment[] = message.data.parts.flatMap((p) => {
@@ -844,7 +885,8 @@ export class AgentManager {
     const queued = store.list('message').filter((m) => m.data.queued);
     const runs = store.list('run').filter((r) => r.data.status === 'running');
     const looks = store.list('review').filter((r) => r.data.status === 'looking');
-    if (!stuck.length && !queued.length && !runs.length && !looks.length) return;
+    const sent = store.list('charge').filter((c) => c.data.status === 'sent');
+    if (!stuck.length && !queued.length && !runs.length && !looks.length && !sent.length) return;
     store.write(SYSTEM, 'Tidied up after a restart', (w) => {
       for (const message of store.list('message')) {
         const open = message.data.parts.some((p) => (p.type === 'tool' && p.state === 'running') || (p.type === 'ask' && p.state === 'waiting'));
@@ -856,9 +898,12 @@ export class AgentManager {
       }
       for (const run of runs) endRun(w, run.workspaceId, run.data.messageId!, 'stopped');
       for (const look of looks) endReview(w, look.workspaceId, look.data.messageId ?? '', 'stopped');
+      for (const c of sent) w.update('charge', c.id, { status: 'unknown' });
       for (const thread of stuck) {
         w.update('thread', thread.id, { status: 'idle' });
-        w.create('message', { threadId: thread.id, role: 'event', parts: [{ type: 'text', text: 'The studio closed before this finished. Ask again to carry on.' }] }, { workspaceId: thread.workspaceId });
+        const open = sent.filter((c) => c.data.threadId === thread.id).length;
+        const money = open ? ` ${open === 1 ? 'A paid request' : `${open} paid requests`} had no answer yet. The agent will be told to look for ${open === 1 ? 'it' : 'them'} before paying again.` : '';
+        w.create('message', { threadId: thread.id, role: 'event', parts: [{ type: 'text', text: `The studio closed before this finished. Ask again to carry on.${money}` }] }, { workspaceId: thread.workspaceId });
       }
     });
   }
