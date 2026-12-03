@@ -162,7 +162,8 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
   }, []);
 
   const grab = (e: Drag<HTMLElement>) => {
-    if (e.button !== 0 || (e.target as HTMLElement).closest('button:not(.reel-s), a')) return;
+    // The carousel has its own sideways drag: browsing what it learned from never decides.
+    if (e.button !== 0 || (e.target as HTMLElement).closest('.reel, button, a')) return;
     start.current = { x: e.clientX, y: e.clientY, at: e.timeStamp, lastX: e.clientX, lastAt: e.timeStamp, speed: 0 };
     setDrag(0);
   };
@@ -175,7 +176,7 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
     const across = e.clientX - s.x;
     // Mostly up or down is someone scrolling, not deciding.
     if (drag === 0 && (Math.abs(across) < 8 || Math.abs(across) < Math.abs(e.clientY - s.y))) return;
-    // Held only once it is a swipe, so a press on what is playing still opens it.
+    // Held only once it is a swipe, so a press on the card still works.
     if (!e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.setPointerCapture(e.pointerId);
     setDrag(across);
   };

@@ -34,7 +34,7 @@ export function useSidebar(route: Route) {
   useEffect(() => setOver(false), [route.page, route.id]);
   useEffect(() => {
     if (!over) return;
-    const away = (e: PointerEvent) => !(e.target as Element).closest?.('.nav, .scrim') && setOver(false);
+    const away = (e: PointerEvent) => !(e.target as Element).closest?.('.nav') && setOver(false);
     const key = (e: KeyboardEvent) => e.key === 'Escape' && setOver(false);
     addEventListener('pointerdown', away, true);
     addEventListener('keydown', key);

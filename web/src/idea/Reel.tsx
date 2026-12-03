@@ -33,12 +33,17 @@ export function Reel({ sources, live }: { sources: { source: Doc<'capture'>; bor
   const [ratios, setRatios] = useState<Record<string, number>>({});
   const [width, setWidth] = useState(380);
   const [height, setHeight] = useState(300);
+  // A video that won't play takes its turn as the picture of it.
+  const [stuck, setStuck] = useState<string[]>([]);
   const box = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
+  const swipe = useRef({ x: 0, y: 0, down: false, moved: false });
   const watched = useWatching();
   const now = Math.min(at, slides.length - 1);
   const front = slides[now]!;
   const running = live && !watched && !still();
+  const moving = (slide: Slide) => Boolean(slide.video) && !stuck.includes(slide.key);
+  const giveUp = (key: string) => setStuck((s) => (s.includes(key) ? s : [...s, key]));
 
   const go = (to: number) => { setDone(0); setAt((to + slides.length) % slides.length); };
 
@@ -54,16 +59,17 @@ export function Reel({ sources, live }: { sources: { source: Doc<'capture'>; bor
   useEffect(() => {
     const el = video.current;
     if (!el) return;
-    if (running) el.play().catch(() => { /* a browser may refuse to start it; the picture stays */ });
+    // Being interrupted is fine; refusing or not being able to is not.
+    if (running) el.play().catch((error: Error) => { if (error.name !== 'AbortError') giveUp(front.key); });
     else el.pause();
   }, [running, front.key]);
 
   // Pictures have no clock of their own.
   useEffect(() => {
-    if (!running || front.video || slides.length < 2) return;
+    if (!running || moving(front) || slides.length < 2) return;
     const wait = setTimeout(() => go(now + 1), PICTURE * 1000);
     return () => clearTimeout(wait);
-  }, [running, front.key, slides.length]);
+  }, [running, front.key, slides.length, stuck]);
 
   const played = (el: HTMLVideoElement) => {
     const length = Math.min(el.duration || VIDEO, VIDEO);
@@ -81,13 +87,34 @@ export function Reel({ sources, live }: { sources: { source: Doc<'capture'>; bor
     return by;
   };
 
+  /** Dragged sideways, it moves along. */
+  const let_go = (x: number) => {
+    const by = x - swipe.current.x;
+    if (swipe.current.down && swipe.current.moved && Math.abs(by) > 36 && slides.length > 1) go(now + (by < 0 ? 1 : -1));
+    swipe.current.down = false;
+  };
+
   const source = front.source.data;
   const times = timesUsual(source);
   const facts = [times ? `${times}× usual` : '', source.stats.views === null ? '' : `${compact(source.stats.views)} views`, source.stats.saves === null ? '' : `${compact(source.stats.saves)} saves`].filter(Boolean).slice(0, 2);
 
   return (
     <div className="reel" role="group" aria-roledescription="carousel" aria-label="Inspiration">
-      <div className="reel-v" ref={box}>
+      <div
+        className="reel-v"
+        ref={box}
+        onPointerDown={(e) => { if (e.button === 0) swipe.current = { x: e.clientX, y: e.clientY, down: true, moved: false }; }}
+        onPointerMove={(e) => {
+          const s = swipe.current;
+          if (!s.down || s.moved || Math.abs(e.clientX - s.x) < 8 || Math.abs(e.clientX - s.x) < Math.abs(e.clientY - s.y)) return;
+          s.moved = true;
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerUp={(e) => let_go(e.clientX)}
+        onPointerCancel={() => { swipe.current.down = false; }}
+        // The end of a drag is not a press.
+        onClickCapture={(e) => { if (swipe.current.moved && e.detail > 0) { e.stopPropagation(); swipe.current.moved = false; } }}
+      >
         {slides.map((slide, i) => {
           const by = shift(i);
           const on = by === 0;
@@ -105,7 +132,7 @@ export function Reel({ sources, live }: { sources: { source: Doc<'capture'>; bor
             >
               {slide.image ? <img src={`/media/${slide.image}`} alt="" draggable={false} onLoad={(e) => measured(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
                 : <span className="reel-w">{(slide.source.data.text || slide.source.data.caption || nameOf(slide.source)).slice(0, 160)}</span>}
-              {on && live && slide.video && !still() && <video ref={video} key={slide.key} src={`/media/${slide.video}`} muted playsInline preload="auto" onTimeUpdate={(e) => played(e.currentTarget)} onEnded={(e) => played(e.currentTarget)} />}
+              {on && live && moving(slide) && !still() && <video ref={video} key={slide.key} src={`/media/${slide.video}`} muted playsInline preload="auto" onTimeUpdate={(e) => played(e.currentTarget)} onEnded={(e) => played(e.currentTarget)} onError={() => giveUp(slide.key)} />}
               {on && <span className="reel-go"><Icon svg={IC.play} />{slide.video ? 'Watch' : 'Open'}</span>}
             </button>
           );
@@ -118,7 +145,7 @@ export function Reel({ sources, live }: { sources: { source: Doc<'capture'>; bor
           <span className="reel-d">
             {slides.map((slide, i) => (
               <button type="button" key={slide.key} className={i === now ? 'on' : ''} onClick={() => go(i)} aria-label={`Show ${i + 1} of ${slides.length}`} tabIndex={live ? 0 : -1}>
-                <i style={i === now ? (slide.video ? { transform: `scaleX(${done})` } : running ? { animation: `reelfill ${PICTURE}s linear forwards` } : { transform: 'scaleX(1)' }) : undefined} />
+                <i style={i === now ? (moving(slide) ? { transform: `scaleX(${done})` } : running ? { animation: `reelfill ${PICTURE}s linear forwards` } : { transform: 'scaleX(1)' }) : undefined} />
               </button>
             ))}
           </span>

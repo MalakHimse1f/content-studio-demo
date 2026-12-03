@@ -427,3 +427,9 @@ The brief: video generation is expensive, and work must survive being interrupte
 - Approved pieces can be marked posted without first being given a time. The studio creates the slot at the moment it is marked.
 - "Done" reads as **Approved** everywhere.
 - Checked on a copy of sample data with stand-in agents: approving asks no agent. Not checked against a real paid generation.
+
+Review of the idea cards (Opus, read only) and what changed:
+- A sideways drag on the carousel now browses it. Keep and turn down swipes start on the rest of the card.
+- A video that can't be played hands its turn on like a picture.
+- The watch popover keeps the focus, gives it back to what was pressed, opens at its final shape, carries on from where the card's video was, and takes the arrow keys for pictures.
+- Folded sidebar icons show their name at once again; opened over a narrow window, the sidebar dims the page behind it.

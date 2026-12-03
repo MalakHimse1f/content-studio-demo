@@ -32,6 +32,16 @@ function place(opener: HTMLElement | null, from: DOMRect | null, ratio: number) 
 function Pictures({ pictures }: { pictures: string[] }) {
   const [at, setAt] = useState(0);
   const turn = (by: number) => setAt((n) => (n + by + pictures.length) % pictures.length);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') turn(-1);
+      else if (e.key === 'ArrowRight') turn(1);
+      else return;
+      e.preventDefault();
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, [pictures.length]);
   return (
     <>
       <img src={`/media/${pictures[at]}`} alt={`What was on screen, ${at + 1} of ${pictures.length}`} />
@@ -50,8 +60,8 @@ function Popover({ asked, source }: { asked: Watched; source: Doc<'capture'> }) 
   const s = source.data;
   const pictures = picturesOf(source);
   const box = useRef<HTMLDivElement>(null);
-  const [ratio, setRatio] = useState(9 / 16);
-  const [spot, setSpot] = useState(() => place(asked.opener, asked.from, 9 / 16));
+  const [ratio, setRatio] = useState(asked.ratio ?? 9 / 16);
+  const [spot, setSpot] = useState(() => place(asked.opener, asked.from, asked.ratio ?? 9 / 16));
   const [top, setTop] = useState(0);
   const [broken, setBroken] = useState(false);
   const leaving = useRef(false);
@@ -72,7 +82,7 @@ function Popover({ asked, source }: { asked: Watched; source: Doc<'capture'> }) 
   const path = useCallback(() => {
     const el = box.current!;
     const to = el.getBoundingClientRect();
-    const from = asked.opener?.isConnected ? asked.opener.getBoundingClientRect() : asked.from;
+    const from = asked.origin?.isConnected ? asked.origin.getBoundingClientRect() : asked.from;
     if (!from || matchMedia(STILL).matches) return [{ opacity: 0 }, { opacity: 1, transform: 'none' }];
     const x = from.left + from.width / 2 - (to.left + to.width / 2);
     const y = from.top + from.height / 2 - (to.top + to.height / 2);
@@ -85,7 +95,8 @@ function Popover({ asked, source }: { asked: Watched; source: Doc<'capture'> }) 
     const frame = requestAnimationFrame(() => {
       box.current!.style.visibility = 'visible';
       box.current!.animate(path(), { duration: 380, easing: 'cubic-bezier(.2,.9,.25,1.08)' });
-      box.current!.focus({ preventScroll: true });
+      // On the video, so Space plays and pauses it.
+      (box.current!.querySelector('video') ?? box.current!).focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
   }, [path]);
@@ -101,6 +112,14 @@ function Popover({ asked, source }: { asked: Watched; source: Doc<'capture'> }) 
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') {
+        // The focus stays in here until it is closed.
+        const stops = [...box.current!.querySelectorAll<HTMLElement>('video, button, a[href]')];
+        const next = stops.indexOf(document.activeElement as HTMLElement) + (e.shiftKey ? -1 : 1);
+        e.preventDefault();
+        stops.at(next % stops.length)?.focus();
+        return;
+      }
       if (e.key !== 'Escape') return;
       e.preventDefault();
       e.stopPropagation();
@@ -118,6 +137,7 @@ function Popover({ asked, source }: { asked: Watched; source: Doc<'capture'> }) 
         ref={box}
         className="watch"
         role="dialog"
+        aria-modal="true"
         aria-label={nameOf(source)}
         tabIndex={-1}
         style={{ width: spot.width, top, visibility: 'hidden', ...(spot.beside === null ? { left: Math.round((innerWidth - spot.width) / 2) } : { left: Math.round(spot.beside - spot.width - GAP) }) }}
@@ -131,7 +151,12 @@ function Popover({ asked, source }: { asked: Watched; source: Doc<'capture'> }) 
               autoPlay
               playsInline
               onError={() => setBroken(true)}
-              onLoadedMetadata={(e) => { const v = e.currentTarget; if (v.videoWidth) setRatio(v.videoWidth / v.videoHeight); }}
+              onLoadedMetadata={(e) => {
+                const v = e.currentTarget;
+                if (v.videoWidth) setRatio(v.videoWidth / v.videoHeight);
+                // Carries on from where it had played to.
+                if (asked.at > 0.5 && asked.at < v.duration - 1) v.currentTime = asked.at;
+              }}
             />
           ) : pictures.length ? <Pictures pictures={pictures} /> : <p className="watch-words">{(s.text || s.caption).slice(0, 900) || 'Nothing to show for this one.'}</p>}
           <button type="button" className="watch-x" onClick={close} aria-label="Close"><Icon svg={IC.x} /></button>
@@ -159,6 +184,8 @@ export function Watch() {
   const route = useRoute();
   // Going somewhere else puts it away.
   useEffect(() => unwatch(), [route.page, route.id]);
+  const gone = Boolean(asked) && source?.kind !== 'capture';
+  useEffect(() => { if (gone) unwatch(); }, [gone]);
   if (!asked || source?.kind !== 'capture') return null;
   return <Popover key={asked.captureId} asked={asked} source={source as Doc<'capture'>} />;
 }

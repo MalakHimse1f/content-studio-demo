@@ -33,7 +33,7 @@ export function IdeaDetail({ idea }: { idea: Doc<'concept'> }) {
             if (!source) return <li key={used.captureId}><p>A source that has since been removed. {used.borrow}</p></li>;
             return (
               <li key={used.captureId}>
-                <button type="button" onClick={(e) => watch(source.id, e.currentTarget.querySelector('.thumb'), used.borrow)} aria-haspopup="dialog">
+                <button type="button" onClick={(e) => watch(source.id, e.currentTarget, used.borrow, e.currentTarget.querySelector('.thumb'))} aria-haspopup="dialog">
                   <Thumb source={source} />
                   <span>
                     <b>{nameOf(source)}</b>
@@ -61,7 +61,7 @@ export function IdeaDetail({ idea }: { idea: Doc<'concept'> }) {
               {proof.map((s) => {
                 const times = timesUsual(s.data);
                 return (
-                  <button type="button" key={s.id} onClick={(e) => watch(s.id, e.currentTarget.querySelector('.thumb'), c.inspiredBy.find((i) => i.captureId === s.id)?.borrow)} title={nameOf(s)} aria-haspopup="dialog">
+                  <button type="button" key={s.id} onClick={(e) => watch(s.id, e.currentTarget, c.inspiredBy.find((i) => i.captureId === s.id)?.borrow, e.currentTarget.querySelector('.thumb'))} title={nameOf(s)} aria-haspopup="dialog">
                     <Thumb source={s} />
                     <small>{times ? `${times}× usual` : s.data.account || 'Source'}</small>
                   </button>

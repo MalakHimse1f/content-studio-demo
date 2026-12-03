@@ -11,9 +11,19 @@ import { initials } from '../lib/format.ts';
 import { formatIcon, IC, Icon } from '../ui/icons.tsx';
 import { NewWorkspace } from '../pages/NewWorkspace.tsx';
 
+/** Where its name goes when it is only an icon. */
+const place = (el: HTMLElement) => { const box = el.getBoundingClientRect(); el.style.setProperty('--ty', `${box.top + box.height / 2}px`); };
+
 function Item({ icon, label, on, count, quiet, busy, folded, onClick }: { icon: string; label: string; on?: boolean; count?: number; quiet?: boolean; busy?: boolean; folded: boolean; onClick: () => void }) {
   return (
-    <button className={`nav-i${on ? ' on' : ''}${busy ? ' busy' : ''}`} onClick={onClick} title={folded ? label : undefined} aria-label={busy ? `${label}, an agent is working here` : label}>
+    <button
+      className={`nav-i${on ? ' on' : ''}${busy ? ' busy' : ''}`}
+      onClick={onClick}
+      data-tip={folded ? label : undefined}
+      onPointerEnter={(e) => place(e.currentTarget)}
+      onFocus={(e) => place(e.currentTarget)}
+      aria-label={busy ? `${label}, an agent is working here` : label}
+    >
       <Icon svg={icon} />
       <span className="lb2">{label}</span>
       {busy && <i className="dot" aria-hidden="true" />}

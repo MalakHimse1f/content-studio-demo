@@ -79,6 +79,7 @@ export function App() {
     <div className="app">
       <div className={`shell live${route.page === 'agents' ? ' solo' : ''}${route.page === 'deck' ? ' deciding' : ''}${route.page === 'project' ? ' making' : ''}${sidebar.folded ? ' navc' : ''}${sidebar.over ? ' navo' : ''}`}>
         <Nav workspace={current} route={route} folded={sidebar.folded} onFold={sidebar.toggle} onLearning={() => setLearning(true)} />
+        {sidebar.over && <div className="nav-veil" aria-hidden="true" />}
         <main className="mainc">
           <Header workspace={current} route={route} />
           <div className="center">
