@@ -156,6 +156,14 @@ test('competitors and creators hold only what was read, and picking one is the p
   assert.ok((await op('suggestion_decide', { id: pick.result.suggestionId, allow: true }, ws)).ok);
   assert.equal(studio.store.get('peer', made.id).data.inUse, true);
   assert.equal((await use('peer_remove', { id: made.id })).result.waiting, true);
+  assert.match((await save({ inUse: true }, { id: typed.id })).text, /Only a creator/);
+  // What waits for an OK reads as words, and an agent can't leave an audience number unsourced.
+  const bare = await use('account_save', { workspaceId: ws, account: { type: 'brand', name: 'Fernway', platforms: [{ platform: 'youtube', audience: 500 }] } });
+  assert.match(bare.text, /where this audience number comes from/);
+  const asked = await use('account_save', { workspaceId: ws, account: { type: 'brand', name: 'Fernway', platforms: [{ platform: 'youtube', handle: '@fernway', audience: 500, source: 'their channel page' }] } });
+  const card = studio.store.get('suggestion', asked.result.suggestionId).data.detail;
+  assert.match(card, /YouTube @fernway, 500 subscribers \(from their channel page\)/);
+  assert.ok(!card.includes('{'));
 });
 
 test('every tool can be read by every agent’s model', async () => {

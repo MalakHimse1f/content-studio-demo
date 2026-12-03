@@ -112,7 +112,7 @@ export function Voice({ workspace, notes }: { workspace: Doc<'workspace'>; notes
       </div>
       <form className="reqline" onSubmit={another}>
         <select className="nin" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} aria-label="What kind">{KINDS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select>
-        {accounts.length > 0 && <select className="nin" value={who} onChange={(e) => setWho(e.target.value)} aria-label="Who it is for"><option value="">Everyone here</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.data.name}</option>)}</select>}
+        {accounts.some((a) => a.data.type === 'person') && <select className="nin" value={who} onChange={(e) => setWho(e.target.value)} aria-label="Who it is for"><option value="">Everyone here</option>{accounts.filter((a) => a.data.type === 'person').map((a) => <option key={a.id} value={a.id}>{a.data.name}</option>)}</select>}
         <input className="nin" value={more} onChange={(e) => setMore(e.target.value)} placeholder={KINDS.find(([k]) => k === kind)![2]} aria-label="Add to the voice" maxLength={1500} />
         <button className="btn sm" disabled={saving || more.trim().length < 3}>Add</button>
       </form>

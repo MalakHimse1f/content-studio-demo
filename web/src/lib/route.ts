@@ -18,8 +18,16 @@ export const go = (page: string, id = '') => {
   location.hash = id ? `/${page}/${id}` : `/${page}`;
 };
 
-/** The name agents know the thing on screen by, and back again. */
-export const placeOf = (route: Route) => (route.id ? `${route.page}:${route.id}` : route.page);
+/** The same place, now showing something else: Back shouldn't walk through every card. */
+export const swap = (page: string, id = '') => location.replace(id ? `#/${page}/${id}` : `#/${page}`);
+
+/** The name agents know the thing on screen by, and back again. An idea is the same thing in the deck and on the backlog. */
+export const placeOf = (route: Route) => {
+  const page = route.page === 'deck' ? 'backlog' : route.page;
+  // These only say where on the Brand page to look.
+  if (page === 'brand' && (route.id === 'strategy' || route.id === 'proposal')) return page;
+  return route.id ? `${page}:${route.id}` : page;
+};
 export const goToPlace = (place: string) => {
   const [page = 'backlog', id = ''] = place.split(':');
   go(page, id);

@@ -3,6 +3,7 @@
 import { z } from 'zod';
 
 import { id, type Data } from '@studio/shared/domain';
+import { PLATFORM_LABEL, PLATFORM_UNIT } from '@studio/shared/labels';
 import { now, StoreError } from '../store/store.ts';
 import { defineOp, type Op, type OpContext, type Registry } from './registry.ts';
 
@@ -13,9 +14,25 @@ const quoted = (data: Input | undefined) => {
   return `\u201c${label.length > 90 ? `${label.slice(0, 89)}\u2026` : label}\u201d`;
 };
 
+const NAMES: Input = { voice: 'How they sound', type: 'Kind', worksForThem: 'What works', captureIds: 'Posts read', audienceFrom: 'Count from', perWeek: 'Posts a week', basis: 'Counted from', fit: 'Why them', platforms: 'Platforms' };
+const labelOf = (key: string) => NAMES[key] ?? key.replace(/([A-Z])/g, ' $1').toLowerCase().replace(/^./, (c) => c.toUpperCase());
+
+/** One value as a person would read it, never as code. */
+function plain(key: string, value: any): string {
+  if (key === 'captureIds') return String(value.length);
+  if (key === 'platform') return PLATFORM_LABEL[value as keyof typeof PLATFORM_LABEL] ?? String(value);
+  if (key === 'platforms') {
+    return value.map((p: Input) => `\n  ${plain('platform', p.platform)}${p.handle ? ` ${p.handle}` : ''}${typeof p.audience === 'number' ? `, ${p.audience.toLocaleString('en-US')} ${PLATFORM_UNIT[p.platform as keyof typeof PLATFORM_UNIT] ?? 'followers'} (from ${p.source})` : ''}`).join('');
+  }
+  if (Array.isArray(value)) return value.map((v) => plain('', v)).join('; ');
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (value && typeof value === 'object') return Object.entries(value).filter(([, v]) => v !== '' && v !== null).map(([k, v]) => `${labelOf(k).toLowerCase()} ${plain(k, v)}`).join(', ');
+  return String(value);
+}
+
 const listed = (given: Input = {}) => Object.entries(given)
-  .filter(([, v]) => v !== undefined && v !== '')
-  .map(([k, v]) => `${k.replace(/([A-Z])/g, ' $1').toLowerCase().replace(/^./, (c) => c.toUpperCase())}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)
+  .filter(([k, v]) => v !== undefined && v !== null && v !== '' && k !== 'inUse' && !(Array.isArray(v) && !v.length))
+  .map(([k, v]) => `${labelOf(k)}: ${plain(k, v)}`)
   .join('\n').slice(0, 1500);
 
 /** What is being asked, in the words the person reads above the button. */

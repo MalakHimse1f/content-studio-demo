@@ -8,6 +8,7 @@ import { formatGap } from '@studio/shared/research';
 import { monthCommitted } from '@studio/shared/spending';
 import { IdeaDetail } from '../idea/IdeaDetail.tsx';
 import { send, useChoice, useThread } from '../lib/ask.ts';
+import { useResearch } from '../lib/research.ts';
 import { op } from '../lib/api.ts';
 import { ago } from '../lib/format.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
@@ -86,9 +87,11 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
     if (hidden > 0) box.scrollTop += hidden;
   });
 
+  const research = useResearch(workspace.id);
   const act = (a: Action) => {
     if (a.kind === 'learning') return onLearning();
     following.current = true;
+    if (a.kind === 'research') return void research.start();
     send(workspace.id, place, choice, { label: a.label, text: a.text }).catch(failed);
   };
   const retry = current?.asked
@@ -116,7 +119,7 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
         <p>{context.blurb}</p>
         {context.actions.length > 0 && (
           <div className="tries">
-            {context.actions.map((a) => <button key={a.label} className="try" disabled={a.kind === 'run' && (!choice.provider || busy)} onClick={() => act(a)}>{a.label}</button>)}
+            {context.actions.map((a) => <button key={a.label} className="try" disabled={a.kind === 'run' ? !choice.provider || busy : a.kind === 'research' && (!research.ready || research.busy)} onClick={() => act(a)}>{a.label}</button>)}
           </div>
         )}
         {budget.monthlyLimit > 0 && (

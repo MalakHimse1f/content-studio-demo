@@ -18,6 +18,15 @@ Open http://127.0.0.1:4317.
 
 Data lives in `~/.content-studio` (set `STUDIO_HOME` to move it, `STUDIO_PORT` to change the port).
 
+## Backlog and the daily research
+
+**Start today's research** has your agent read competitors and creators, find what is working right
+now, save the patterns it sees and pitch ideas from them. You watch the counts climb, then decide the
+ideas one card at a time: **Keep** (→), **Not for us** (←) or **Undo** (Z), by button, key or swipe.
+Turning one down asks why, and every agent reads your reasons before pitching again. Ask for ideas
+about anything, or **More like this** on a card. There are no made-up scores: each idea shows the real
+posts it learned from and how far above usual they did.
+
 ## Research
 
 Agents read real posts, videos and pages for you, and you can paste a link yourself on the

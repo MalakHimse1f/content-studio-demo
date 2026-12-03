@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from 'react';
 
 import { PLATFORMS, type Doc } from '@studio/shared/domain';
-import { PLATFORM_LABEL } from '@studio/shared/labels';
+import { PLATFORM_LABEL, PLATFORM_UNIT } from '@studio/shared/labels';
 import { send, useBusyPlaces, useChoice, useTask } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
 import { compact } from '../lib/format.ts';
@@ -22,7 +22,7 @@ function Card({ peer, selected, captures, workspace }: { peer: Doc<'peer'>; sele
   const best = [...read].sort((a, b) => (b.data.stats.views ?? -1) - (a.data.stats.views ?? -1))[0];
   const posted = best?.data.postedAt ? new Date(best.data.postedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
   const seen = best ? [best.data.stats.views !== null ? `${compact(best.data.stats.views)} views` : '', posted].filter(Boolean).join(' · ') : '';
-  const who = [data.platform ? PLATFORM_LABEL[data.platform] : '', data.handle !== data.name ? data.handle : '', data.audience !== null ? `${compact(data.audience)} followers` : ''].filter(Boolean).join(' · ');
+  const who = [data.platform ? PLATFORM_LABEL[data.platform] : '', data.handle !== data.name ? data.handle : '', data.audience !== null ? `${compact(data.audience)} ${data.platform ? PLATFORM_UNIT[data.platform] : 'followers'}` : ''].filter(Boolean).join(' · ');
   const study = () => {
     const task = readPeer(peer);
     go('brand', peer.id);
@@ -34,7 +34,7 @@ function Card({ peer, selected, captures, workspace }: { peer: Doc<'peer'>; sele
         <b>{data.name}</b>
         {data.perWeek !== null && <span title={`Counted from ${data.basis}`}>{data.perWeek}× a week</span>}
       </button>
-      {who && <small className="cwho" title={data.audienceFrom ? `Followers from ${data.audienceFrom}` : undefined}>{who}</small>}
+      {who && <small className="cwho" title={data.audienceFrom ? `Count from ${data.audienceFrom}` : undefined}>{who}</small>}
       {best ? (
         <button type="button" className="seen" onClick={() => go('research', best.id)}>
           <Thumb source={best} />

@@ -5,6 +5,14 @@ export const PLATFORM_LABEL: Record<Data<'concept'>['platform'], string> = {
   instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', linkedin: 'LinkedIn', x: 'X', facebook: 'Facebook', blog: 'Blog', newsletter: 'Newsletter',
 };
 
+/** What an audience on each platform is counted in. */
+export const PLATFORM_UNIT: Record<Data<'concept'>['platform'], string> = {
+  instagram: 'followers', tiktok: 'followers', youtube: 'subscribers', linkedin: 'followers', x: 'followers', facebook: 'followers', blog: 'visits a month', newsletter: 'subscribers',
+};
+
+/** Names of the tools agents read with, which mean nothing to the person. */
+export const TOOL_NAMES = /\b(account_scan|capture_\w+|videos_search|web_?search|web_?fetch)\b/i;
+
 export const FORMAT_LABEL: Record<Data<'concept'>['format'], string> = {
   image_post: 'Image post', carousel: 'Carousel', meme: 'Meme', short_video: 'Short video', ugc_video: 'UGC video',
   brand_video: 'Brand video', motion_graphic: 'Motion graphic', long_video: 'Long video', text_post: 'Text post',

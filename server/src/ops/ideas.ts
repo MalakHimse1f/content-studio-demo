@@ -7,6 +7,7 @@ import { sameIdea, stems, tooClose } from '@studio/shared/similar';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { capped, citable, strongestFor, type Strength } from './evidence.ts';
 import { defineOp, patchOf, workspaceOf, type Op, type OpContext } from './registry.ts';
+import { runningRun } from './runs.ts';
 
 const maybeWorkspace = { workspaceId: id.optional().describe('Defaults to the workspace the person is in.') };
 
@@ -28,6 +29,10 @@ function checkSources(ctx: OpContext, workspaceId: string, idea: Idea, before?: 
     const gap = formatGap(format.data, (c) => ctx.store.find('capture', c)?.data);
     if (gap) throw new StoreError('invalid', `Don't rest a new idea on “${format.data.name}” yet: it ${gap}. Fix the format with recipe_save first, or leave recipeId out.`);
   }
+}
+
+function checkTrend(ctx: OpContext, workspaceId: string, trendId: string | null | undefined) {
+  if (trendId && ctx.store.get('trend', trendId).workspaceId !== workspaceId) throw new StoreError('invalid', 'That pattern belongs to another workspace.');
 }
 
 /** How strong the idea may be called. Claiming more than the sources carry is refused when it was asked for. */
@@ -60,6 +65,14 @@ function checkRepeat(ctx: OpContext, workspaceId: string, idea: Idea, difference
 
 type Idea = Doc<'concept'>['data'];
 
+/** Longest an agent's opening may run. Any more is an explanation, not a hook. */
+const HOOK = 160;
+function checkShape(asked: Partial<Idea>) {
+  const long = [asked.hook ?? '', ...(asked.altHooks ?? [])].find((h) => h.length > HOOK);
+  if (long) throw new StoreError('invalid', `A hook is what is said or shown first, in under ${HOOK} characters. Tighten “${long.slice(0, 60)}…” and keep the explanation in the angle.`);
+  if (/^\s*pillar[\s:-]/i.test(asked.angle ?? '')) throw new StoreError('invalid', 'Name the pillar in `pillar`, and start the angle with the idea itself.');
+}
+
 const projectFor = (w: Writer, workspaceId: string, conceptId: string) => w.list('project', workspaceId).find((p) => p.data.conceptId === conceptId);
 
 export const ideaOps: Op[] = [
@@ -71,16 +84,18 @@ export const ideaOps: Op[] = [
   }),
   defineOp({
     name: 'concept_save', title: 'Save an idea',
-    description: 'Put an idea on the backlog, or revise one (pass id; only what you pass changes). It needs a specific title, `topic` (the subject or claim in a few words), the angle, the hook in the words or picture that open it, two or three other ways to open it in `altHooks`, and a sketch of how it unfolds, ending on the payoff, each line about ten words (detail belongs in the angle). `inspiredBy` cites sources you read with capture_url (videos need a saved breakdown) and what exactly you borrow from each; `recipeId` names the learned format it is made in. Say in `originality` what makes it theirs. `whyNow` and `risks` are short and honest. Anything only the person can answer goes in `questions`, at most three. If it resembles something already pitched, say in `distinctFrom` how it differs, or pitch something else.',
+    description: 'Put an idea on the backlog, or revise one (pass id; only what you pass changes). It needs a specific title, `topic` (the subject or claim in a few words), the angle (two or three sentences), the strategy `pillar` it serves, the hook (under 160 characters) in the words or picture that open it, two or three other ways to open it in `altHooks`, and a sketch of how it unfolds, ending on the payoff, each line about ten words (detail belongs in the angle). `inspiredBy` cites sources you read with capture_url (videos need a saved breakdown) and what exactly you borrow from each; `recipeId` names the learned format it is made in. Say in `originality` what makes it theirs. `whyNow` and `risks` are short and honest. Anything only the person can answer goes in `questions`, at most three. If it resembles something already pitched, say in `distinctFrom` how it differs, or pitch something else.',
     input: z.object({ ...maybeWorkspace, id: id.optional(), idea: fields }),
     run: (ctx, input) => {
       const agent = ctx.actor.type !== 'user';
       const asked = input.idea as Partial<Idea>;
+      if (agent) checkShape(asked);
       const from = ctx.threadId ? { threadId: ctx.threadId, threadAt: now() } : {};
       if (input.id) {
         const current = ctx.store.get('concept', input.id);
         const next = concept.parse({ ...current.data, ...asked, ...from });
         checkSources(ctx, current.workspaceId!, next, current.data);
+        checkTrend(ctx, current.workspaceId!, asked.trendId);
         next.strength = strengthOf(ctx, next, asked.strength);
         // The person may word their own idea however they like.
         if (agent) next.nearIds = checkRepeat(ctx, current.workspaceId!, next, asked.distinctFrom ?? '', { id: current.id, before: current.data });
@@ -98,6 +113,8 @@ export const ideaOps: Op[] = [
       if (idea.title.trim().length < 3 || idea.hook.trim().length < 3) throw new StoreError('invalid', 'An idea needs a title and a hook.');
       if (agent && idea.topic.trim().length < 3) throw new StoreError('invalid', 'Say in `topic` what the idea is about, in a few words. It is how repeats are caught.');
       checkSources(ctx, workspaceId, idea);
+      checkTrend(ctx, workspaceId, idea.trendId);
+      idea.runId = runningRun(ctx, workspaceId)?.id ?? null;
       idea.strength = strengthOf(ctx, idea, asked.strength);
       idea.nearIds = checkRepeat(ctx, workspaceId, idea, idea.distinctFrom);
       return ctx.store.write(ctx.actor, `Pitched “${idea.title}”`, (w) => {

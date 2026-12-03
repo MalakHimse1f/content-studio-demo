@@ -50,17 +50,12 @@ export const readPeer = (peer: Doc<'peer'>) => ({
 
 export const learnVoice = (account: Doc<'account'>) => ({
   label: account.data.type === 'person' ? 'Learn their voice from their posts' : 'Learn the voice from its posts',
-  text: `Read several of ${account.data.name}'s own recent posts (account ${account.id}; use its handles with account_scan and capture_url). Write how it sounds in a few specific sentences into the account's voice with account_save, quoting only lines you read. Save any rule that should hold with note_save (voiceKind, accountId ${account.id}). If you can't read its posts, say so and change nothing.`,
+  text: `Read several of ${account.data.name}'s own recent posts (account ${account.id}; use its handles with account_scan and capture_url). Write how ${account.data.type === 'person' ? 'they sound' : 'it sounds'} in a few specific sentences into the account's voice with account_save, quoting only lines you read. Save any rule that should hold with note_save (voiceKind, accountId ${account.id}). If you can't read the posts, say so and change nothing.`,
 });
 
 export const checkNumbers = (account: Doc<'account'>) => ({
   label: 'Check follower counts',
   text: `Look up the current follower counts for ${account.data.name} (account ${account.id}) on each of its platforms and update them with account_save, saying in source where and when each was read. Leave any you can't read as they are and say which.`,
-});
-
-export const findIdeas = (workspace: Doc<'workspace'>) => ({
-  label: 'Find ideas',
-  text: `Find three content ideas for ${workspace.data.name} that are worth making. First read the strategy (strategy_get), the team notes, concepts_list, captures_list and any formats already learned (read kind recipe). Then research what is working right now for businesses and creators like this: scan at least three accounts, including a direct competitor, for posts far above their usual, read the best with capture_url, look at their frames and comments, and save a breakdown of each with capture_analyze. Where several share a shape, save it as a format with recipe_save. For each idea write several openings, drop any that another business could post just as well, keep the strongest as the hook and two or three others in altHooks. Save each with concept_save, citing what it borrows. Put anything only the person can answer in that idea's questions. Finish with two sentences on what you found, including anything you could not read.`,
 });
 
 export const learnFormat = (workspace: Doc<'workspace'>) => ({

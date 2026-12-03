@@ -1,0 +1,110 @@
+// The top of the backlog: where today's research stands, and the one thing to do about it.
+import { useEffect, useRef, useState } from 'react';
+
+import type { Doc } from '@studio/shared/domain';
+import { LiveStatus } from '../agent/Activity.tsx';
+import { useThread } from '../lib/ask.ts';
+import { isToday, narrowDeck, useResearch } from '../lib/research.ts';
+import { go } from '../lib/route.ts';
+import { useDocs, useStudio } from '../lib/store.ts';
+import { AskIdeas } from './AskIdeas.tsx';
+
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+function Patterns({ trends, ideas }: { trends: Doc<'trend'>[]; ideas: Doc<'concept'>[] }) {
+  if (!trends.length) return null;
+  return (
+    <div className="rc-tr">
+      {trends.map((t) => {
+        const from = ideas.filter((c) => c.data.trendId === t.id);
+        const open = from.filter((c) => c.data.status === 'new').length;
+        const body = <>{t.data.name}<small>{[t.data.direction === 'steady' ? '' : t.data.direction, from.length ? count(from.length, 'idea') : `${t.data.captureIds.length} posts`].filter(Boolean).join(' · ')}</small></>;
+        return open
+          ? <button type="button" key={t.id} title={t.data.note} onClick={() => { narrowDeck(t.id); go('deck'); }}>{body}</button>
+          : <span key={t.id} title={t.data.note}>{body}</span>;
+      })}
+    </div>
+  );
+}
+
+export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>; ideas: Doc<'concept'>[] }) {
+  const research = useResearch(workspace.id);
+  const captures = useDocs('capture', workspace.id);
+  const trends = useDocs('trend', workspace.id).filter((t) => t.workspaceId === workspace.id);
+  const thread = useThread(workspace.id, 'backlog');
+  const activity = useStudio((s) => (thread ? s.activity.get(thread.id) : undefined));
+  const agent = useStudio((s) => s.providers.find((p) => p.id === thread?.data.provider)?.label ?? 'The agent');
+  const [asking, setAsking] = useState(false);
+  const { running, runs } = research;
+  const today = runs.filter((r) => isToday(r.data.startedAt));
+  const ran = new Set(today.map((r) => r.id));
+  const undecided = ideas.filter((c) => c.data.status === 'new');
+
+  // Research watched to the end opens its ideas by itself, unless the person is in the middle of writing.
+  const watched = useRef('');
+  useEffect(() => {
+    if (running) return void (watched.current = running.id);
+    const ended = runs.find((r) => r.id === watched.current);
+    watched.current = '';
+    const writing = document.activeElement instanceof HTMLTextAreaElement && document.activeElement.value !== '';
+    if (ended?.data.status === 'done' && !writing && ideas.some((c) => c.data.runId === ended.id && c.data.status === 'new')) go('deck');
+  }, [running?.id]);
+
+  if (running) {
+    const since = running.data.startedAt;
+    const read = captures.filter((c) => c.data.status === 'read' && c.createdAt >= since).length;
+    const studied = captures.filter((c) => c.data.analysis && c.updatedAt >= since).length;
+    const found = trends.filter((t) => t.data.runId === running.id);
+    const pitched = ideas.filter((c) => c.data.runId === running.id);
+    return (
+      <section className="rcard live" aria-label="Research in progress">
+        <div className="rc-h">
+          <div className="rc-t" role="status"><h2>{running.data.prompt ? 'Finding ideas' : 'Researching'}</h2><p>{running.data.prompt || 'Reading what is working right now, then pitching from it.'}</p></div>
+          {undecided.length > 0 && <button type="button" className="btn sm" onClick={() => { narrowDeck(''); go('deck'); }}>Review {undecided.length} so far</button>}
+          <button type="button" className="lk" onClick={research.stop}>Stop</button>
+        </div>
+        <div className="rc-read">
+          <div><b>{read}</b><span>{read === 1 ? 'post read' : 'posts read'}</span></div>
+          <div><b>{studied}</b><span>broken down</span></div>
+          <div><b>{found.length}</b><span>{found.length === 1 ? 'pattern' : 'patterns'}</span></div>
+          <div><b>{pitched.length}</b><span>{pitched.length === 1 ? 'idea' : 'ideas'}</span></div>
+        </div>
+        <Patterns trends={found} ideas={pitched} />
+        {activity ? <LiveStatus activity={activity} agent={agent} /> : <i className="bar-load" />}
+      </section>
+    );
+  }
+
+  const todays = ideas.filter((c) => c.data.runId && ran.has(c.data.runId));
+  const finished = today.some((r) => r.data.status === 'done');
+  const broke = !finished && today.length > 0;
+  const daily = today.some((r) => !r.data.prompt && r.data.status === 'done');
+  const kept = todays.filter((c) => c.data.status === 'accepted').length;
+  const refused = todays.filter((c) => c.data.status === 'rejected').length;
+  const [title, line] = undecided.length
+    ? [`${count(undecided.length, 'idea')} to decide`, daily ? 'One at a time. Keep what is worth making.' : 'Today’s research hasn’t run yet.']
+    : finished && todays.length ? [`Today: ${count(todays.length, 'idea')} · ${kept} kept · ${refused} turned down`, 'Your reasons are read before the next run.']
+    : finished ? ['Research finished without new ideas', 'What it said is beside this page.']
+    : broke ? ['Research stopped early', 'What it saved is kept.']
+    : ['Today’s research hasn’t run', 'Reads competitors and creators, what is working now and why you turned ideas down. Takes a few minutes.'];
+  const start = () => void research.start();
+  const startLabel = broke ? 'Try again' : 'Start today’s research';
+  return (
+    <section className="rcard">
+      <div className="rc-h">
+        <div className="rc-t"><h2>{title}</h2><p>{line}</p></div>
+        {undecided.length > 0 && <button type="button" className="btn pri" onClick={() => { narrowDeck(''); go('deck'); }}>Review</button>}
+        {!daily && <button type="button" className={`btn${undecided.length ? '' : ' pri'}`} disabled={!research.ready || research.busy} onClick={start}>{startLabel}</button>}
+      </div>
+      <Patterns trends={trends.filter((t) => t.data.runId && ran.has(t.data.runId))} ideas={todays} />
+      {asking
+        ? <AskIdeas workspaceId={workspace.id} onDone={() => setAsking(false)} />
+        : (
+          <div className="rc-ft">
+            <button type="button" className="lk" disabled={!research.ready || research.busy} onClick={() => setAsking(true)}>Ask for ideas about something</button>
+            {!research.ready && <button type="button" className="lk" onClick={() => go('agents')}>Connect an agent first</button>}
+          </div>
+        )}
+    </section>
+  );
+}

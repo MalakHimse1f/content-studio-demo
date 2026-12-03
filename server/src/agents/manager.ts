@@ -14,6 +14,7 @@ import { INSTRUCTIONS } from '../mcp/instructions.ts';
 import type { Tokens } from '../mcp/tokens.ts';
 import type { Media } from '../media/media.ts';
 import type { Registry } from '../ops/registry.ts';
+import { endRun } from '../ops/runs.ts';
 import { newId, StoreError, type Store } from '../store/store.ts';
 import { redact } from '../util/redact.js';
 import { coversServer, isBatchTool, sameName } from './paid.ts';
@@ -146,6 +147,8 @@ type Live = {
   notes: Map<string, { rev: number; line: string }>;
   /** Playbooks as they stood when this session was last told. */
   playbooks: Map<string, string>;
+  /** How the accounts sound, as this session was last told. */
+  voices: string;
   /** Ideas the agent has been told were turned down. */
   turnedDown: Set<string>;
   pause: NodeJS.Timeout | null;
@@ -329,6 +332,7 @@ export class AgentManager {
             w.update('message', id, { queued: false, readAt: new Date().toISOString() });
             continue;
           }
+          endRun(w, message.workspaceId, id, 'stopped');
           for (const part of message.data.parts) {
             // A button's request has nothing of the person's to hand back; the button is still there.
             if (part.type === 'text' && !message.data.prompt) unsent.push(part.text);
@@ -433,7 +437,7 @@ export class AgentManager {
   #entry(threadId: string): Live {
     let live = this.#live.get(threadId);
     if (!live) {
-      live = { said: '', session: null, provider: null, revoke: () => {}, queue: [], running: null, stopping: false, asks: new Map(), reply: null, notes: new Map(), playbooks: new Map(), turnedDown: new Set(), pause: null, idle: null, used: Date.now() };
+      live = { said: '', session: null, provider: null, revoke: () => {}, queue: [], running: null, stopping: false, asks: new Map(), reply: null, notes: new Map(), playbooks: new Map(), voices: '', turnedDown: new Set(), pause: null, idle: null, used: Date.now() };
       this.#live.set(threadId, live);
     }
     return live;
@@ -519,6 +523,8 @@ export class AgentManager {
     store.write(SYSTEM, 'Finished', (w) => {
       if (result.reason === 'stopped') w.create('message', { threadId, role: 'event', turn: reply.turn, parts: [{ type: 'text', text: 'You stopped this.' }] }, { workspaceId: thread.workspaceId });
       w.update('thread', threadId, { status: result.reason === 'failed' ? 'error' : 'idle', error: result.reason === 'failed' ? result.error.slice(0, 1500) : '' });
+      const last = reply.parts.findLast((p) => p.type === 'text');
+      endRun(w, thread.workspaceId, messageId, result.reason === 'failed' ? 'failed' : result.reason === 'stopped' ? 'stopped' : 'done', last?.type === 'text' ? last.text : '');
     });
     this.#setActivity(threadId, 'idle', '');
   }
@@ -723,6 +729,10 @@ export class AgentManager {
     if (gone.length) context.push(`Team notes withdrawn since you last looked. Stop following them:\n${gone.map(([, note]) => `- ${note.line}`).join('\n')}`);
     for (const [id] of gone) live.notes.delete(id);
     for (const n of unseen) live.notes.set(n.id, this.#told(n));
+    const voices = !thread.workspaceId ? '' : store.list('account', thread.workspaceId)
+      .filter((a) => a.workspaceId === thread.workspaceId && a.data.voice.trim()).map((a) => `- ${a.data.name}: ${a.data.voice.trim()}`).join('\n');
+    if (voices !== live.voices) context.push(voices ? `How each account sounds (follow it for anything written for them):\n${voices}` : 'No account has a written voice any more.');
+    live.voices = voices;
     const refused = this.#turnedDown(thread.workspaceId).filter((c) => !live.turnedDown.has(c.id));
     if (refused.length) context.push(`Ideas turned down since you last looked:\n${refused.map(refusal).join('\n')}`);
     for (const c of refused) live.turnedDown.add(c.id);
@@ -797,7 +807,8 @@ export class AgentManager {
     const { store } = this.#deps;
     const stuck = store.list('thread').filter((t) => t.data.status === 'working' || t.data.status === 'waiting');
     const queued = store.list('message').filter((m) => m.data.queued);
-    if (!stuck.length && !queued.length) return;
+    const runs = store.list('run').filter((r) => r.data.status === 'running');
+    if (!stuck.length && !queued.length && !runs.length) return;
     store.write(SYSTEM, 'Tidied up after a restart', (w) => {
       for (const message of store.list('message')) {
         const open = message.data.parts.some((p) => (p.type === 'tool' && p.state === 'running') || (p.type === 'ask' && p.state === 'waiting'));
@@ -807,6 +818,7 @@ export class AgentManager {
           parts: message.data.parts.map((p) => (p.type === 'tool' && p.state === 'running' ? { ...p, state: 'failed' as const } : p.type === 'ask' && p.state === 'waiting' ? { ...p, state: 'expired' as const } : p)),
         });
       }
+      for (const run of runs) endRun(w, run.workspaceId, run.data.messageId!, 'stopped');
       for (const thread of stuck) {
         w.update('thread', thread.id, { status: 'idle' });
         w.create('message', { threadId: thread.id, role: 'event', parts: [{ type: 'text', text: 'The studio closed before this finished. Ask again to carry on.' }] }, { workspaceId: thread.workspaceId });

@@ -184,6 +184,8 @@ export const run = z.object({
   prompt: text(2000).default(''),
   status: z.enum(['running', 'done', 'failed', 'stopped']),
   threadId: id.nullable().default(null),
+  /** The request that started it; its turn ending is what ends the run. */
+  messageId: id.nullable().default(null),
   startedAt: iso,
   finishedAt: iso.nullable().default(null),
   steps: z.array(z.object({ at: iso, text: text(300) })).default([]),
@@ -218,6 +220,8 @@ export const concept = z.object({
   recipeId: id.nullable().default(null),
   /** The subject or claim in a few words, so the same point isn't pitched twice in other words. */
   topic: text(200).default(''),
+  /** The strategy pillar it serves, by name. */
+  pillar: text(60).default(''),
   /** Other ways to open it. */
   altHooks: z.array(text(300)).max(4).default([]),
   /** What only the person can answer, asked on the idea itself. */

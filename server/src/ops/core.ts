@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
 
+import { TOOL_NAMES } from '@studio/shared/labels';
 import { account, id, KINDS, note, record, VOICE_KINDS, workspace, type Kind, type Doc } from '@studio/shared/domain';
 import { draftStrategy, lockedStrategy, openProposal } from '@studio/shared/strategy';
 import { ownWords } from '@studio/shared/similar';
@@ -19,7 +20,7 @@ const maybeWorkspace = { workspaceId: id.optional().describe('Defaults to the wo
 const brief = (doc: { id: string; rev: number; data: unknown }) => ({ id: doc.id, rev: doc.rev, ...(doc.data as object) });
 
 /** Records an agent drafted from the web that nobody has agreed to, or that are about strangers' pages. */
-const fromStrangers = (doc: Doc) => doc.kind === 'capture' || doc.kind === 'peer'
+const fromStrangers = (doc: Doc) => doc.kind === 'capture' || doc.kind === 'peer' || doc.kind === 'trend'
   || (doc.kind === 'strategy' && (doc as Doc<'strategy'>).data.fromWeb)
   || (doc.kind === 'proposal' && (doc as Doc<'proposal'>).data.fromWeb);
 
@@ -75,7 +76,13 @@ export const coreOps: Op[] = [
   defineOp({
     name: 'account_save', title: 'Add or change an account', guarded: true,
     description: 'A brand account or a person who posts, with their platforms, handles, audience sizes (say where each number came from) and voice.',
-    input: z.object({ ...maybeWorkspace, id: id.optional(), account: patchOf(account).describe('Only the fields you pass change. A list such as `platforms` is replaced whole.') }),
+    // Checked here, before anything waits for an OK, so what the person is shown can really be done.
+    input: z.object({ ...maybeWorkspace, id: id.optional(), account: patchOf(account).superRefine((given, issues) => {
+      for (const [i, p] of (given.platforms ?? []).entries()) {
+        if (p.audience !== null && p.audience !== undefined && !p.source?.trim()) issues.addIssue({ code: 'custom', path: ['platforms', i, 'source'], message: 'Say where this audience number comes from, in words for the person.' });
+        if (TOOL_NAMES.test(p.source ?? '')) issues.addIssue({ code: 'custom', path: ['platforms', i, 'source'], message: 'Name where you saw it, such as "their profile page, Dec 3", not a tool.' });
+      }
+    }).describe('Only the fields you pass change. A list such as `platforms` is replaced whole.') }),
     run: (ctx, input) => ctx.store.write(ctx.actor, 'Saved an account', (w) =>
       brief(input.id ? w.update('account', input.id, input.account as never) : w.create('account', input.account, { workspaceId: workspaceOf(ctx, input.workspaceId) }))),
   }),

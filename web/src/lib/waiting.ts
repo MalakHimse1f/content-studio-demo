@@ -21,7 +21,8 @@ export function useWaiting() {
       // Without a client it applies to all of them, and shows on whichever Brand page is open.
       ...offered.filter((o) => !o.data.threadId).map((o) => ({ key: o.id, place: 'brand', workspaceId: o.workspaceId })),
       // A drafted strategy to lock, or a change to answer.
-      ...[...strategies.filter((d) => !d.data.locked), ...proposals.filter((p) => p.data.status === 'open')].map((d) => ({ key: d.id, place: 'brand', workspaceId: d.workspaceId })),
+      ...strategies.filter((d) => !d.data.locked).map((d) => ({ key: d.id, place: 'brand:strategy', workspaceId: d.workspaceId })),
+      ...proposals.filter((p) => p.data.status === 'open').map((p) => ({ key: p.id, place: p.data.origin === 'research' ? 'brand:strategy' : 'brand:proposal', workspaceId: p.workspaceId })),
     ];
   }, [threads, estimates, notes, suggestions, proposals, strategies]);
 }

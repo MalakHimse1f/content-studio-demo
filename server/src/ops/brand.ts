@@ -3,6 +3,7 @@
 import { z } from 'zod';
 
 import { id, peer, strategy, type Data, type Doc } from '@studio/shared/domain';
+import { TOOL_NAMES } from '@studio/shared/labels';
 import { wasRead } from '@studio/shared/research';
 import { draftStrategy, lockedStrategy, openProposal, planProblem, planText, type Plan } from '@studio/shared/strategy';
 import { now, StoreError } from '../store/store.ts';
@@ -42,8 +43,6 @@ const watched = peer.omit({ threadId: true, threadAt: true }).extend({
   style: line(240),
   fit: line(240),
 });
-/** Names of the tools agents read with, which mean nothing to the person. */
-const TOOL_NAMES = /\b(account_scan|capture_\w+|videos_search|web_?search|web_?fetch)\b/i;
 
 const whole = (given: z.infer<typeof plan>): Plan => ({ goal: given.goal, pillars: given.pillars, cadence: given.cadence ?? [], roles: given.roles ?? [] });
 
@@ -142,7 +141,11 @@ export const brandOps: Op[] = [
       for (const change of input.changes) for (const used of change.captureIds ?? []) citable(ctx, ws, used);
       const proposals = inWorkspace(ctx, 'proposal', ws);
       const open = openProposal(proposals);
-      if (input.unasked) {
+      // A change is asked for on the Brand page. One that turns up while doing something else is the agent's own idea, whatever it says.
+      const thread = ctx.threadId ? ctx.store.find('thread', ctx.threadId) : null;
+      const unasked = Boolean(input.unasked) || Boolean(thread && !thread.data.place.startsWith('brand'));
+      if (!thread && !unasked && open?.data.origin === 'asked' && readWeb(ctx)) throw new StoreError('conflict', 'A change the person asked for is already waiting. Leave it with them.');
+      if (unasked) {
         if (open) throw new StoreError('conflict', 'A change is already waiting for the person. Leave it with them.');
         const recent = proposals.find((p) => p.data.origin === 'research' && Date.now() - Date.parse(p.createdAt) < UNASKED_DAYS * DAY);
         if (recent) throw new StoreError('conflict', `Research already suggested a change in the last ${UNASKED_DAYS} days. Save what you found as a note instead.`);
@@ -151,7 +154,7 @@ export const brandOps: Op[] = [
         if (open) w.update('proposal', open.id, { status: 'discarded' });
         return brief(w.create('proposal', {
           summary: input.summary, changes: input.changes, next: { ...next, version: current.data.version + 1 }, base: current.data.version,
-          origin: input.unasked ? 'research' : 'asked', fromWeb: readWeb(ctx), ...from(ctx),
+          origin: unasked ? 'research' : 'asked', fromWeb: readWeb(ctx), ...from(ctx),
         }, { workspaceId: ws }));
       });
     },
@@ -199,6 +202,7 @@ export const brandOps: Op[] = [
       const parsed = peer.safeParse({ ...current?.data, ...given, ...from(ctx) });
       if (!parsed.success) throw new StoreError('invalid', parsed.error.issues.slice(0, 6).map((i) => `peer.${i.path.join('.')}: ${i.message}`).join('; '));
       const next = parsed.data;
+      if (next.inUse && next.kind !== 'creator') throw new StoreError('invalid', 'Only a creator can be used as inspiration.');
       if (agent && TOOL_NAMES.test(`${given.audienceFrom ?? ''} ${given.basis ?? ''}`)) throw new StoreError('invalid', 'Say where a number comes from in words the person knows, such as "their YouTube page, Dec 3", not a tool name.');
       for (const [value, why, name] of [['audience', 'audienceFrom', 'follower count'], ['perWeek', 'basis', 'posting rate']] as const) {
         if (next[value] === null || next[value] === current?.data[value]) continue;

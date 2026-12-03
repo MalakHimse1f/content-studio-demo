@@ -4,11 +4,12 @@ import type { Doc } from '@studio/shared/domain';
 import { playbooksFor } from '@studio/shared/playbooks';
 import { ContextPane } from './agent/ContextPane.tsx';
 import { useStudio, useDocs } from './lib/store.ts';
-import { placeOf, useRoute } from './lib/route.ts';
+import { placeOf, swap, useRoute } from './lib/route.ts';
 import { useWorkspace } from './lib/workspace.ts';
 import { Agents } from './pages/Agents.tsx';
 import { Backlog } from './pages/Backlog.tsx';
 import { Brand } from './pages/Brand.tsx';
+import { Deck } from './pages/Deck.tsx';
 import { Format } from './pages/Format.tsx';
 import { Library } from './pages/Library.tsx';
 import { Playbook } from './pages/Playbook.tsx';
@@ -38,6 +39,12 @@ export function App() {
     if (ready && workspaces.length === 0) setWelcomed(false);
   }, [ready, workspaces.length]);
 
+  // An idea still to be decided is looked at in the deck, wherever the link to it was.
+  const undecided = route.page === 'backlog' && thing?.kind === 'concept' && thing.workspaceId === current?.id && (thing as Doc<'concept'>).data.status === 'new';
+  useEffect(() => {
+    if (undecided) swap('deck', route.id);
+  }, [undecided, route.id]);
+
   if (!ready) return <div className="app boot">{problem ? <p>{problem}</p> : <i className="bar-load" role="status" aria-label="Opening the studio" />}</div>;
   if (!current || !welcomed) return <Welcome onDone={() => setWelcomed(true)} />;
 
@@ -50,6 +57,7 @@ export function App() {
       : <Library workspace={current} />
     )
     : route.page === 'brand' ? <Brand workspace={current} selected={route.id} />
+    : route.page === 'deck' ? <Deck workspace={current} selected={route.id} />
     : route.page === 'research' ? (
       thing?.kind === 'recipe' && thing.workspaceId === current.id ? <Format workspace={current} format={thing as Doc<'recipe'>} />
       : route.id ? <Source workspace={current} id={route.id} /> : <Research workspace={current} />
@@ -57,7 +65,7 @@ export function App() {
     : <Backlog workspace={current} selected={route.id} onLearning={() => setLearning(true)} />;
   const place = placeOf(route);
   // Opening an idea selects it on the backlog, so the list stays where it was.
-  const screen = route.page === 'backlog' || route.page === 'brand' ? route.page : `${route.page}/${route.id}`;
+  const screen = route.page === 'backlog' || route.page === 'brand' || route.page === 'deck' ? route.page : `${route.page}/${route.id}`;
   return (
     <div className="app">
       <div className={`shell live${route.page === 'agents' ? ' solo' : ''}`}>

@@ -1,0 +1,243 @@
+// Ideas to decide, one at a time. Keep or turn down by button, key or swipe; a no can say why.
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as Drag } from 'react';
+
+import type { Doc } from '@studio/shared/domain';
+import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
+import { timesUsual } from '@studio/shared/research';
+import { tooClose } from '@studio/shared/similar';
+import { AskIdeas } from '../backlog/AskIdeas.tsx';
+import { WhyNot } from '../idea/WhyNot.tsx';
+import { Strip } from '../idea/Sketch.tsx';
+import { STRENGTH } from '../idea/strength.ts';
+import { op } from '../lib/api.ts';
+import { ago } from '../lib/format.ts';
+import { deckTrend, narrowDeck, useResearch } from '../lib/research.ts';
+import { go, swap } from '../lib/route.ts';
+import { useDocs, useStudio } from '../lib/store.ts';
+import { nameOf, Thumb } from '../research/Thumb.tsx';
+import { failed } from '../shell/Toasts.tsx';
+import { formatIcon, IC, Icon } from '../ui/icons.tsx';
+
+type Gone = { id: string; kept: boolean };
+type Idea = Doc<'concept'>;
+
+const side = (kept: boolean, x = 0) => ({ '--x': `${x}px`, '--to': kept ? '640px' : '-640px', '--r': kept ? '8deg' : '-8deg' }) as CSSProperties;
+const clamp = (v: number, most: number) => Math.max(-most, Math.min(most, v));
+
+function Face({ idea, flags, onLike }: { idea: Idea; flags: string[]; onLike?: () => void }) {
+  const c = idea.data;
+  const docs = useStudio((s) => s.docs);
+  const trend = c.trendId ? (docs.get(c.trendId) as Doc<'trend'> | undefined) : undefined;
+  const account = c.accountId ? (docs.get(c.accountId) as Doc<'account'> | undefined) : undefined;
+  const sources = c.inspiredBy.map((i) => docs.get(i.captureId)).filter((d): d is Doc<'capture'> => d?.kind === 'capture');
+  const best = Math.max(0, ...sources.map((s) => timesUsual(s.data) ?? 0));
+  const parts = c.sketch.kind === 'slides' ? `${c.sketch.lines.length} slides` : c.sketch.kind === 'shots' ? `${c.sketch.lines.length} shots` : '';
+  return (
+    <>
+      <div className="cm dsk">
+        <span className="fb tag"><Icon svg={formatIcon(c.format)} /> {[FORMAT_LABEL[c.format], parts].filter(Boolean).join(' · ')}</span>
+        <Strip sketch={c.sketch} max={4} />
+        <small>No media yet. It’s made after you keep it.</small>
+      </div>
+      <div className="cb">
+        <div className="ck">
+          <span>{trend ? [trend.data.name, trend.data.direction === 'steady' ? '' : trend.data.direction].filter(Boolean).join(' · ') : PLATFORM_LABEL[c.platform]}</span>
+          <span>{[account?.data.name, trend ? PLATFORM_LABEL[c.platform] : ''].filter(Boolean).join(' · ')}</span>
+        </div>
+        <h3 className="ct">{c.title}</h3>
+        <p className="hookline">{c.hook}</p>
+        <p className="ca">{c.angle}</p>
+        <div className="cs dsrc">
+          {sources.slice(0, 3).map((s) => <button type="button" key={s.id} onClick={() => go('research', s.id)} title={nameOf(s)}><Thumb source={s} /></button>)}
+          <span><b>{STRENGTH[c.strength]}</b><small>{sources.length ? `Learned from ${sources.length} ${sources.length === 1 ? 'source' : 'sources'}${best >= 1.5 ? ` · best ${best}× usual` : ''}` : 'No source yet'}</small></span>
+        </div>
+        {c.whyNow.length > 0 && <div className="cwhy"><h5>Why now</h5><ul>{c.whyNow.slice(0, 3).map((w) => <li key={w}>{w}</li>)}</ul></div>}
+        {(flags.length > 0 || c.pillar) && <div className="cflags">{[c.pillar, ...flags].filter(Boolean).map((f) => <span className="tag" key={f}>{f}</span>)}</div>}
+        {onLike && <button type="button" className="lk like" onClick={onLike}>More like this</button>}
+      </div>
+    </>
+  );
+}
+
+export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; selected: string }) {
+  const concepts = useDocs('concept', workspace.id).filter((c) => c.workspaceId === workspace.id);
+  const trends = useDocs('trend', workspace.id);
+  const research = useResearch(workspace.id);
+  const [history, setHistory] = useState<Gone[]>([]);
+  const [leaving, setLeaving] = useState<(Gone & { idea: Idea; x: number }) | null>(null);
+  const [came, setCame] = useState<Gone | null>(null);
+  const [why, setWhy] = useState('');
+  const [only, setOnly] = useState(deckTrend);
+  const [asking, setAsking] = useState(false);
+  const [drag, setDrag] = useState<number | null>(null);
+  const start = useRef({ x: 0, at: 0, lastX: 0, lastAt: 0, speed: 0 });
+
+  const done = new Set(history.map((h) => h.id));
+  const narrowed = only ? trends.find((t) => t.id === only) : undefined;
+  const open = concepts
+    .filter((c) => c.data.status === 'new' && !done.has(c.id) && (!narrowed || c.data.trendId === narrowed.id))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const front = open.find((c) => c.id === selected) ?? open[0];
+  const stack = front ? [front, ...open.filter((c) => c.id !== front.id)].slice(0, 3) : [];
+  const total = history.length + open.length;
+  const refused = concepts.filter((c) => c.data.status === 'rejected');
+  const asked = why ? concepts.find((c) => c.id === why) : undefined;
+
+  // The pane beside the deck follows the card in front.
+  useEffect(() => {
+    if (front && front.id !== selected) swap('deck', front.id);
+  }, [front?.id, selected]);
+
+  // After the last one, back to the backlog, once any question about it is answered.
+  const empty = !front && !research.running;
+  useEffect(() => {
+    if (!empty || why) return;
+    const wait = setTimeout(() => go('backlog'), history.length ? 2200 : 0);
+    return () => clearTimeout(wait);
+  }, [empty, why]);
+
+  useEffect(() => {
+    if (!leaving) return;
+    const wait = setTimeout(() => setLeaving(null), 430);
+    return () => clearTimeout(wait);
+  }, [leaving]);
+
+  const decide = (kept: boolean, x = 0) => {
+    if (!front) return;
+    const idea = front;
+    setDrag(null);
+    setCame(null);
+    setLeaving({ id: idea.id, kept, idea, x });
+    setHistory((h) => [...h, { id: idea.id, kept }]);
+    setWhy(kept ? '' : idea.id);
+    op('concept_decide', { id: idea.id, decision: kept ? 'keep' : 'reject' }, workspace.id)
+      .catch((error) => {
+        setHistory((h) => h.filter((g) => g.id !== idea.id));
+        setWhy('');
+        failed(error);
+      });
+  };
+  const undo = () => {
+    const last = history.at(-1);
+    if (!last) return;
+    op('concept_decide', { id: last.id, decision: 'reopen' }, workspace.id)
+      .then(() => {
+        setHistory((h) => h.filter((g) => g.id !== last.id));
+        setWhy('');
+        setLeaving(null);
+        setCame(last);
+        swap('deck', last.id);
+      })
+      .catch(failed);
+  };
+
+  const keys = useRef({ decide, undo });
+  keys.current = { decide, undo };
+  useEffect(() => {
+    const press = (e: KeyboardEvent) => {
+      const on = e.target as HTMLElement;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || on.closest('input, textarea, select, [contenteditable]')) return;
+      const key = e.key.toLowerCase();
+      if (key === 'arrowright' || key === 'a') keys.current.decide(true);
+      else if (key === 'arrowleft' || key === 'x') keys.current.decide(false);
+      else if (key === 'z') keys.current.undo();
+      else return;
+      e.preventDefault();
+    };
+    addEventListener('keydown', press);
+    return () => removeEventListener('keydown', press);
+  }, []);
+
+  const grab = (e: Drag<HTMLElement>) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('button, a')) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    start.current = { x: e.clientX, at: e.timeStamp, lastX: e.clientX, lastAt: e.timeStamp, speed: 0 };
+    setDrag(0);
+  };
+  const move = (e: Drag<HTMLElement>) => {
+    if (drag === null) return;
+    const s = start.current;
+    if (e.timeStamp > s.lastAt) s.speed = (e.clientX - s.lastX) / (e.timeStamp - s.lastAt);
+    s.lastX = e.clientX;
+    s.lastAt = e.timeStamp;
+    setDrag(e.clientX - s.x);
+  };
+  const release = (e: Drag<HTMLElement>) => {
+    if (drag === null) return;
+    const width = e.currentTarget.offsetWidth;
+    // A flick counts only if it was still moving when it was let go.
+    const speed = e.timeStamp - start.current.lastAt < 80 ? start.current.speed : 0;
+    if (Math.abs(drag) > width * 0.3 || (Math.abs(speed) > 0.6 && Math.sign(speed) === Math.sign(drag))) decide(drag > 0, drag);
+    else setDrag(null);
+  };
+
+  const flagsFor = (idea: Idea) => {
+    const turned = refused.find((r) => idea.data.nearIds.includes(r.id) || tooClose(idea.data, r.data));
+    return [
+      turned ? 'Close to one you turned down' : idea.data.nearIds.length ? 'Close to one already pitched' : '',
+      idea.data.aiLook === 'intentionally_ai' ? 'Meant to look AI' : '',
+      idea.data.questions.length ? `${idea.data.questions.length === 1 ? 'A question' : `${idea.data.questions.length} questions`} for you` : '',
+    ].filter(Boolean);
+  };
+  const like = (idea: Idea) => void research.start(`Two or three more ideas like “${idea.data.title}” (idea ${idea.id}), each different enough to stand as its own piece`.slice(0, 600), 'ask');
+  const run = front?.data.runId ? research.runs.find((r) => r.id === front.data.runId) : undefined;
+  const kept = history.filter((h) => h.kept).length;
+
+  return (
+    <div className="doc-in dk">
+      <div className="dk-in">
+        <div className="dk-h">
+          <div>
+            <h2>{run && !run.data.prompt ? 'Today’s ideas' : 'Ideas to decide'}</h2>
+            <p>{front ? <><b>{history.length + 1} of {total}</b>{run ? ` · researched ${ago(run.data.startedAt)}` : ''}</> : `${history.length} decided`}</p>
+          </div>
+          {!asking && <button type="button" className="btn sm" disabled={!research.ready || research.busy} onClick={() => setAsking(true)}>Ask for ideas</button>}
+        </div>
+        <div className="dk-x">
+          {asking && <AskIdeas workspaceId={workspace.id} onDone={() => setAsking(false)} />}
+          {research.running && <div className="ask-run" role="status"><i />Researching. New ideas land at the back. <button type="button" className="lk" onClick={() => go('backlog')}>Watch</button></div>}
+          {narrowed && <span className="fchip">{narrowed.data.name}<button type="button" aria-label="Show every idea" onClick={() => { narrowDeck(''); setOnly(''); }}><Icon svg={IC.x} /></button></span>}
+        </div>
+        <div className="ticks" aria-hidden="true">
+          {history.map((h) => <i key={h.id} className={h.kept ? 'acc' : 'rej'} />)}
+          {stack.length > 0 && open.map((c) => <i key={c.id} className={c.id === front!.id ? 'cur' : ''} />)}
+        </div>
+        {front || leaving ? (
+          <div className="stack">
+            {stack.map((idea, at) => {
+              const x = at === 0 ? drag : null;
+              const back = at === 0 && came?.id === idea.id;
+              return (
+                <article
+                  key={idea.id}
+                  className={`ccard${x !== null ? ' drag' : ''}${back ? ' back' : ''}`}
+                  data-pos={at}
+                  aria-hidden={at > 0}
+                  style={{ ...(back ? side(came!.kept) : {}), ...(x !== null ? { transform: `translateX(${x}px) rotate(${clamp((x / 380) * 8, 6)}deg)` } : {}) }}
+                  {...(at === 0 ? { onPointerDown: grab, onPointerMove: move, onPointerUp: release, onPointerCancel: () => setDrag(null) } : {})}
+                >
+                  <i className="dlab r" style={{ opacity: x !== null && x > 40 ? 1 : 0 }}>Keep</i>
+                  <i className="dlab l" style={{ opacity: x !== null && x < -40 ? 1 : 0 }}>Not for us</i>
+                  <Face idea={idea} flags={flagsFor(idea)} onLike={at === 0 && research.ready && !research.busy ? () => like(idea) : undefined} />
+                </article>
+              );
+            })}
+            {leaving && <article key={`gone-${leaving.id}`} className="ccard gone" aria-hidden="true" style={side(leaving.kept, leaving.x)}><Face idea={leaving.idea} flags={[]} /></article>}
+          </div>
+        ) : research.running ? (
+          <div className="dk-end" role="status"><h3>More on the way</h3><i className="bar-load" /><p>Ideas appear here as they are saved.</p></div>
+        ) : history.length > 0 ? (
+          <div className="dk-end"><h3>That’s every idea</h3><p>{kept} kept · {history.length - kept} turned down</p></div>
+        ) : null}
+        <div className="dk-foot">
+        {asked?.data.status === 'rejected' && <WhyNot key={asked.id} idea={asked} onDone={() => setWhy('')} />}
+        <div className="dk-b">
+          <button type="button" className="btn" disabled={!front} onClick={() => decide(false)}><Icon svg={IC.x} /> Not for us <kbd>←</kbd></button>
+          <button type="button" className="btn" disabled={!history.length} onClick={undo}><Icon svg={IC.undo} /> Undo <kbd>Z</kbd></button>
+          <button type="button" className="btn pri" disabled={!front} onClick={() => decide(true)}><Icon svg={IC.ok} /> Keep <kbd>→</kbd></button>
+        </div>
+        </div>
+      </div>
+    </div>
+  );
+}

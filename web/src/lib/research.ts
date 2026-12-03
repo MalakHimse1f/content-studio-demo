@@ -1,0 +1,29 @@
+// Starting research and knowing where it stands, the same from every button.
+import type { Doc } from '@studio/shared/domain';
+import { useChoice, useTask } from './ask.ts';
+import { op } from './api.ts';
+import { useDocs } from './store.ts';
+import { failed } from '../shell/Toasts.tsx';
+
+export const isToday = (iso: string) => new Date(iso).toDateString() === new Date().toDateString();
+
+export function useResearch(workspaceId: string) {
+  const runs = useDocs('run', workspaceId).filter((r) => r.workspaceId === workspaceId).sort((a, b) => b.data.startedAt.localeCompare(a.data.startedAt));
+  const [choice] = useChoice(workspaceId, 'backlog');
+  const task = useTask(workspaceId, 'backlog');
+  const running: Doc<'run'> | null = runs.find((r) => r.data.status === 'running') ?? null;
+  return {
+    runs,
+    running,
+    ready: Boolean(choice.provider),
+    busy: task.busy || running !== null,
+    start: (prompt = '', trigger: 'button' | 'ask' | 'setup' = 'button') =>
+      op('research_start', { workspaceId, prompt, trigger, provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined }, workspaceId).catch(failed),
+    stop: () => running?.data.threadId && op('agent_stop', { threadId: running.data.threadId }, workspaceId).catch(failed),
+  };
+}
+
+/** The one pattern the deck is narrowed to, if the person picked one on the way in. */
+let narrowed = '';
+export const narrowDeck = (trendId: string) => void (narrowed = trendId);
+export const deckTrend = () => narrowed;

@@ -4,8 +4,7 @@ import { useState, type FormEvent } from 'react';
 import type { Doc } from '@studio/shared/domain';
 import { op } from '../lib/api.ts';
 import { failed } from '../shell/Toasts.tsx';
-
-const REASONS = ['Doesn’t sound like us', 'Seen it before', 'Too much work to make', 'Wrong audience', 'Looks like an ad'];
+import { REASONS } from './reasons.ts';
 
 export function Decide({ idea }: { idea: Doc<'concept'> }) {
   const [saying, setSaying] = useState(false);

@@ -3,10 +3,10 @@ import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, LIBRARY_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import type { Playbook } from '@studio/shared/playbooks';
 import { missingViews } from '@studio/shared/sheets';
-import { checkNumbers, learnVoice, readPeer, breakDown, checkSheet, describeSheet, findIdeas, findSources, learnFormat, makeViews, sheetsFromSite, tryPlaybook } from '../lib/tasks.ts';
+import { checkNumbers, learnVoice, readPeer, breakDown, checkSheet, describeSheet, findSources, learnFormat, makeViews, sheetsFromSite, tryPlaybook } from '../lib/tasks.ts';
 
 /** `run` asks an agent straight away; `learning` opens what agents know. */
-export type Action = { label: string } & ({ kind: 'run'; text: string } | { kind: 'learning' });
+export type Action = { label: string } & ({ kind: 'run'; text: string } | { kind: 'learning' } | { kind: 'research' });
 
 export type Context = { eyebrow: string; title: string; blurb: string; placeholder: string; actions: Action[] };
 
@@ -162,6 +162,6 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
     title: name,
     blurb: 'Ideas land on the page. Open one to change it.',
     placeholder: 'Say what you want ideas about',
-    actions: [run(findIdeas(workspace)), remember],
+    actions: [{ label: 'Find ideas', kind: 'research' }, remember],
   };
 }

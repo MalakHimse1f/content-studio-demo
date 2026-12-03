@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from 'react';
 
 import { PLATFORMS, type Data, type Doc } from '@studio/shared/domain';
-import { PLATFORM_LABEL } from '@studio/shared/labels';
+import { PLATFORM_LABEL, PLATFORM_UNIT } from '@studio/shared/labels';
 import { useTask } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
 import { compact, initials } from '../lib/format.ts';
@@ -49,7 +49,7 @@ function AccountForm({ workspace, account, onDone }: { workspace: Doc<'workspace
         <div className="plat-row" key={i}>
           <select className="nin" value={p.platform} onChange={(e) => row(i, { platform: e.target.value as Platform['platform'] })} aria-label="Platform">{PLATFORMS.map((x) => <option key={x} value={x}>{PLATFORM_LABEL[x]}</option>)}</select>
           <input className="nin" value={p.handle} onChange={(e) => row(i, { handle: e.target.value })} placeholder="@handle" aria-label="Handle" maxLength={120} />
-          <input className="nin" type="number" min={0} value={p.audience ?? ''} onChange={(e) => row(i, { audience: e.target.value === '' ? null : Math.max(0, Number(e.target.value)), source: '' })} placeholder="Followers" aria-label="Followers" />
+          <input className="nin" type="number" min={0} value={p.audience ?? ''} onChange={(e) => row(i, { audience: e.target.value === '' ? null : Math.max(0, Number(e.target.value)), source: '' })} placeholder={PLATFORM_UNIT[p.platform].replace(/^./, (c) => c.toUpperCase())} aria-label={PLATFORM_UNIT[p.platform]} />
           <button type="button" className="lk" onClick={() => set({ platforms: now.platforms.filter((_, j) => j !== i) })}>Remove</button>
         </div>
       ))}
@@ -64,6 +64,11 @@ function AccountForm({ workspace, account, onDone }: { workspace: Doc<'workspace
 }
 
 export function Accounts({ workspace, selected }: { workspace: Doc<'workspace'>; selected: string }) {
+  const rules = useDocs('note', workspace.id).filter((n) => n.data.active && n.data.accountId);
+  const voiceOf = (a: Doc<'account'>) => {
+    const n = rules.filter((r) => r.data.accountId === a.id).length;
+    return a.data.voice ? 'Voice written' : n ? `${n} voice ${n === 1 ? 'rule' : 'rules'}` : 'No voice yet';
+  };
   const accounts = useDocs('account', workspace.id).filter((a) => a.workspaceId === workspace.id)
     .sort((a, b) => Number(b.data.type === 'brand') - Number(a.data.type === 'brand'));
   const [editing, setEditing] = useState('');
@@ -82,10 +87,10 @@ export function Accounts({ workspace, selected }: { workspace: Doc<'workspace'>;
             <button type="button" key={a.id} id={`b-${a.id}`} className={`acard${a.id === selected ? ' sel' : ''}`} aria-pressed={a.id === selected} onClick={() => { setEditing(''); setRemoving(''); go('brand', a.id === selected ? '' : a.id); }}>
               <span className="acard-h"><i className={`av${a.data.type === 'brand' ? ' f' : ''}`}>{initials(a.data.name)}</i><span><b>{a.data.name}</b><small>{a.data.role || (a.data.type === 'brand' ? 'Brand account' : 'Person')}</small></span></span>
               <span className="plats">
-                {a.data.platforms.map((p, i) => <span key={i}><span>{PLATFORM_LABEL[p.platform]}{p.handle && ` · ${p.handle}`}</span>{p.audience !== null && <b title={`${p.unit}, from ${p.source || 'an unknown source'}`}>{compact(p.audience)}</b>}</span>)}
+                {a.data.platforms.map((p, i) => <span key={i}><span>{PLATFORM_LABEL[p.platform]}{p.handle && ` · ${p.handle}`}</span>{p.audience !== null && <b title={`${p.unit === 'followers' ? PLATFORM_UNIT[p.platform] : p.unit}, from ${p.source || 'an unknown source'}`}>{compact(p.audience)}</b>}</span>)}
                 {!a.data.platforms.length && <span><span>No platforms yet</span></span>}
               </span>
-              <span className="tag vtag">{a.data.voice ? 'Voice written' : 'No voice yet'}</span>
+              <span className="tag vtag">{voiceOf(a)}</span>
             </button>
           ))}
         </div>
@@ -93,7 +98,7 @@ export function Accounts({ workspace, selected }: { workspace: Doc<'workspace'>;
       {picked && editing !== picked.id && (
         <div className="acct-open">
           {picked.data.voice && <p>{picked.data.voice}</p>}
-          {picked.data.platforms.some((p) => p.audience !== null) && <small>Follower counts: {picked.data.platforms.filter((p) => p.audience !== null).map((p) => `${PLATFORM_LABEL[p.platform]} from ${p.source || 'an unknown source'}`).join('; ')}</small>}
+          {picked.data.platforms.some((p) => p.audience !== null) && <small>Audience: {picked.data.platforms.filter((p) => p.audience !== null).map((p) => `${PLATFORM_LABEL[p.platform]} from ${p.source || 'an unknown source'}`).join('; ')}</small>}
           <div>
             <button type="button" className="btn sm" onClick={() => setEditing(picked.id)}>Edit {picked.data.name}</button>
             {removing === picked.id

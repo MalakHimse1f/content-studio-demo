@@ -225,3 +225,26 @@ Not re-reviewed: this last round of fixes goes to the panel with the next slice.
 - A real Gemini Neon High draft wrote paragraphs into the cards. Pillar notes, reasons and competitor findings now have length limits in the tools; the evidence sits in `why` behind "Why these". A second real run kept to them.
 
 Reviewers from here on: Gemini Neon High only, at the user's instruction (2026-12-03), until lifted.
+
+Gemini's review of this slice ("mostly meets", results/slice-4b-gemini.md) and what was done:
+- Written account voices now reach agents with each request; account cards count voice rules.
+- A strategy change that comes up outside the Brand page is treated as the agent's own suggestion,
+  whatever it claims, so the monthly limit holds.
+- Only creators can be borrowed from. Agent-written audience numbers need a source, and what waits for
+  an OK reads as words, not code.
+- Voice "who it is for" lists people only; YouTube and newsletters count subscribers; strategy links
+  land on the strategy.
+
+## Slice 5: the daily research and the deck
+
+- The Backlog's research card and one-card deck follow the prototype (SPEC §8). A run is a record of
+  one request: what it read, its patterns and ideas, closed however the turn ends.
+- No invented scores, percentiles or reach: a card shows the sources it learned from and how far above
+  usual they did, with the existing strength rule.
+- Research runs only when the person starts it. Rejection asks why with one-tap reasons and no timer,
+  so a reason is never guessed for them.
+- A real Gemini Neon High run (about 9 minutes) produced 4 patterns, 2 formats and 6 sourced ideas.
+  Its hooks ran long and its angles began with the pillar name, so hooks are now capped at 160
+  characters and the pillar has its own field.
+- Not built yet: re-scoring after a rejection (cards flag ones close to a rejected idea instead),
+  scheduled or automatic runs.

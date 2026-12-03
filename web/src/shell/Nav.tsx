@@ -71,7 +71,7 @@ export function Nav({ workspace, route, onLearning }: { workspace: Doc<'workspac
     <nav className="nav" aria-label="Navigation">
       <Switcher workspace={workspace} />
       <div className="nav-b">
-        <Item icon={IC.bl} label="Backlog" on={route.page === 'backlog'} count={undecided} busy={working('backlog')} onClick={() => go('backlog')} />
+        <Item icon={IC.bl} label="Backlog" on={route.page === 'backlog' || route.page === 'deck'} count={undecided} busy={working('backlog')} onClick={() => go('backlog')} />
         <Item icon={IC.research} label="Research" on={route.page === 'research'} count={captures.length} quiet busy={reading || working('research')} onClick={() => go('research')} />
         <Item icon={IC.lib} label="Library" on={route.page === 'library'} busy={working('library')} onClick={() => go('library')} />
         <Item icon={IC.brand} label="Brand" on={route.page === 'brand'} busy={working('brand')} onClick={() => go('brand')} />

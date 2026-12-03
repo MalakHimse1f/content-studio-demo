@@ -9,8 +9,9 @@ import { useTask, useThread } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
 import { ago } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
+import { useResearch } from '../lib/research.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
-import { changePlan, draftPlan, findIdeas, recheckIdeas } from '../lib/tasks.ts';
+import { changePlan, draftPlan, recheckIdeas } from '../lib/tasks.ts';
 import { nameOf } from '../research/Thumb.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { Changes } from '../ui/Changes.tsx';
@@ -113,7 +114,7 @@ export function Strategy({ workspace }: { workspace: Doc<'workspace'> }) {
   const proposal = openProposal(proposals);
   const names = (id: string) => accounts.find((a) => a.id === id)?.data.name ?? 'A removed account';
   const task = useTask(workspace.id, 'brand');
-  const backlog = useTask(workspace.id, 'backlog');
+  const ideasRun = useResearch(workspace.id);
   const thread = useThread(workspace.id, 'brand');
   const activity = useStudio((s) => (thread ? s.activity.get(thread.id) : undefined));
   const agent = useStudio((s) => s.providers.find((p) => p.id === thread?.data.provider)?.label ?? 'The agent');
@@ -222,10 +223,10 @@ export function Strategy({ workspace }: { workspace: Doc<'workspace'> }) {
         </div>
       )}
       {current && proposal && (!research || looking) && <Proposal key={proposal.id} proposal={proposal} current={current} names={names} sending={sending} onApply={() => decide(true)} onDiscard={() => decide(false)} />}
-      {current?.data.version === 1 && ideas.length === 0 && !backlog.busy && (
+      {current?.data.version === 1 && ideas.length === 0 && !ideasRun.busy && (
         <div className="nextup">
           <div><b>Now find the first ideas</b><span>Pitched inside this strategy, from what is working right now.</span></div>
-          <button type="button" className="btn pri" disabled={!backlog.ready} onClick={() => { const next = findIdeas(workspace); go('backlog'); void backlog.run(next.label, next.text); }}>Find ideas</button>
+          <button type="button" className="btn pri" disabled={!ideasRun.ready} onClick={() => { go('backlog'); void ideasRun.start('', 'setup'); }}>Find ideas</button>
         </div>
       )}
     </>
