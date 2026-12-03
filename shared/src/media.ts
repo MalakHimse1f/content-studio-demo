@@ -56,6 +56,15 @@ export function behindWords(draft: Pick<Draft, 'frames'>, version: Pick<Version,
   });
 }
 
+const PHOTOGRAPHIC = /\b(photo\w*|close[- ]up|camera|window light|lens|shot on)\b/i;
+
+/** Slides the draft planned as photographs that were drawn instead, by their number. */
+export function drawnForPhoto(draft: Pick<Draft, 'frames'>, version: Pick<Version, 'items'>): Array<{ frameId: string; number: number }> {
+  return draft.frames.flatMap((frame, i) => (slotOf(version, frame.id)?.media && slotOf(version, frame.id)!.tool === 'Drawn in code' && PHOTOGRAPHIC.test(frame.picture)
+    ? [{ frameId: frame.id, number: i + 1 }]
+    : []));
+}
+
 /** How wide a slide is drawn on the canvas, which the studio's lettering is sized against. */
 export const slideBase = (frames: number) => (frames > 1 ? 270 : 300);
 

@@ -4,13 +4,14 @@ import { useEffect, useState } from 'react';
 import type { Doc } from '@studio/shared/domain';
 import { goTo } from './piece.ts';
 import { Arriving } from './Place.tsx';
-import { preview, shownFiles, showVersion, stateOf, stateWords, useWaiting } from './versions.ts';
+import { preview, shownFiles, showVersion, stateOf, stateWords, useDrawing, useWaiting } from './versions.ts';
 
 type Props = { project: Doc<'project'>; drafts: Doc<'draft'>[]; versions: Doc<'version'>[] };
 
 function Card({ project, draft, version }: { project: Doc<'project'>; draft: Doc<'draft'> | undefined; version: Doc<'version'> }) {
   const waiting = useWaiting(project.workspaceId!);
-  const state = stateOf(version, draft, project, waiting.has(version.id));
+  const drawing = useDrawing(project.workspaceId!);
+  const state = stateOf(version, draft, project, waiting.has(version.id), drawing.has(version.id));
   const files = draft ? shownFiles(version, draft) : [];
   const [at, setAt] = useState(0);
   const [over, setOver] = useState(false);

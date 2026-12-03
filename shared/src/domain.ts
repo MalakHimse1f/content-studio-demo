@@ -338,6 +338,11 @@ export const draft = z.object({
 });
 
 /** One place a picture or clip goes in a version: a slide, a shot, or the finished video ("cut"). */
+/** How a file stood in a place, so putting it back brings all of it back. */
+const placeMemory = z.object({
+  own: z.boolean(), typeset: z.boolean(), headline: text(300), sub: text(500), prompt: text(8000), tool: text(120), note: text(300), refIds: z.array(id).max(20),
+});
+
 export const versionPlace = z.object({
   frameId: text(80),
   media: id.nullable().default(null),
@@ -356,6 +361,7 @@ export const versionPlace = z.object({
   own: z.boolean().default(false),
   /** What filled this place before, newest last, so it can be put back. */
   earlier: z.array(id).max(30).default([]),
+  kept: z.record(z.string(), placeMemory).default({}),
 });
 
 export const version = z.object({
@@ -428,6 +434,8 @@ export const job = z.object({
   /** The file it made, and frames from it for whoever has to check it. */
   result: id.nullable().default(null),
   looks: z.array(id).max(8).default([]),
+  /** What the studio noticed in the drawing that its maker should fix. */
+  issues: z.array(text(400)).max(8).default([]),
 });
 
 export const libraryItem = z.object({

@@ -304,3 +304,7 @@ Gemini's review of this slice ("mostly meets", results/slice-6-gemini.md) and wh
   hid its buttons, a slide arrow was drawn as a switch, and tool names showed as code names.
 - Drawing rules added from the first video: phone-size type, safe areas, and the machine-made tells.
 - Not built: joining generated clips, a quality gate and scores, checking a paid call's real price.
+
+Opus's review of this slice ("mostly meets", results/slice-7-opus.md). Reviews and live runs moved from
+Gemini to Opus on Medium here. What was done is listed in that file; the sample video was remade by Opus
+in the studio under the new drawing rules and its frames checked.

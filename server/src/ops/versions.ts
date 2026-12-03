@@ -54,10 +54,24 @@ function wordsFor(draft: Data<'draft'>, place: string): Pick<Slot, 'typeset' | '
   return { typeset: false, headline: shot?.onScreen ?? '', sub: '' };
 }
 
-const empty = (draft: Data<'draft'>, place: string, earlier: string[] = []): Slot =>
-  ({ frameId: place, media: null, composed: null, ...wordsFor(draft, place), prompt: '', tool: '', note: '', refIds: [], own: false, earlier });
+const empty = (draft: Data<'draft'>, place: string, earlier: string[] = [], kept: Slot['kept'] = {}): Slot =>
+  ({ frameId: place, media: null, composed: null, ...wordsFor(draft, place), prompt: '', tool: '', note: '', refIds: [], own: false, earlier, kept });
 
-const emptied = (draft: Data<'draft'>, item: Slot) => empty(draft, item.frameId, item.media ? [...item.earlier, item.media].slice(-30) : item.earlier);
+/** The history of a place once what is in it now leaves for `next`. */
+function retired(item: Slot, next: string | null): Pick<Slot, 'earlier' | 'kept'> {
+  const others = item.earlier.filter((m) => m !== next && m !== item.media);
+  const leaving = item.media && item.media !== next ? [item.media] : [];
+  // Going back to an older file puts this one at the far end, so going back again reaches the one before that.
+  const earlier = (next && item.earlier.includes(next) ? [...leaving, ...others] : [...others, ...leaving]).slice(-30);
+  const { own, typeset, headline, sub, prompt, tool, note, refIds } = item;
+  const all = { ...item.kept, ...(item.media ? { [item.media]: { own, typeset, headline, sub, prompt, tool, note, refIds } } : {}) };
+  return { earlier, kept: Object.fromEntries(Object.entries(all).filter(([m]) => earlier.includes(m))) };
+}
+
+const emptied = (draft: Data<'draft'>, item: Slot) => { const past = retired(item, null); return empty(draft, item.frameId, past.earlier, past.kept); };
+
+/** A video still being drawn for a version, even after the agent that asked has gone on. */
+const drawing = (ctx: OpContext, version: Doc<'version'>) => ctx.store.list('job', version.workspaceId).some((j) => j.data.status === 'running' && j.data.targets[0] === version.id);
 
 /** A new version of a draft: empty, or carrying over another one with the places to be made again cleared. */
 export function createVersion(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, { from, remake, making, threadId, messageId }: {
@@ -110,10 +124,12 @@ const describe = (version: Doc<'version'>, places: Place[]) => places.map((p) =>
   return `- ${p.id} · ${p.label}${item?.media ? ` (has ${item.media}${item.own ? ', their own file: leave it' : ''})` : ' (empty)'}`;
 }).join('\n');
 
+const SHOPTALK = /\b\d{3,4}\s?[x×]\s?\d{3,4}\b|\b(html|css|svg|fps)\b|\b(graphic|motion)_render\b/i;
+
 /** What a person would call the tools used: the studio's own actions are one thing to them, or nothing. */
 export const madeWithWords = (named: string[]) => [...new Set(named.flatMap((name) => {
   const tool = name.replace(/^mcp__studio__/, '').trim();
-  if (/^(graphic_render|motion_render)$/.test(tool)) return ['Drawn in code'];
+  if (/^(graphic_render|motion_render)$|^drawn in code/i.test(tool)) return ['Drawn in code'];
   return /^(media|version|project|library|playbook|job|fonts)_[a-z_]+$/.test(tool) ? [] : [tool];
 }))];
 
@@ -121,6 +137,8 @@ export const madeWithWords = (named: string[]) => [...new Set(named.flatMap((nam
 export const MAKING_RULES = `How each place gets made:
 - A photograph: your own built-in image tool, if you have one; their asking covers it. Anything that charges credits or money: estimate_propose first, then end your turn and wait. If you have neither, version_put with only \`prompt\` (a complete prompt they can paste into another tool) and say so.
 - Graphics, charts, lettering and motion: write them in HTML and have the studio draw them, free, with graphic_render or motion_render. Never use a video generator for motion graphics.
+- Where the draft describes a photograph, make a photograph. A drawing is no stand-in: if you can't make one, leave the place for their own file with only \`prompt\`, and say what to shoot. Draw it only if they ask for drawings, and then take any claim that it was photographed out of the words.
+- No words may say something was photographed, filmed or tested unless it was.
 - Words over a photograph stay out of the picture: put it with typeset true and the studio sets the headline and the line under it.
 - Everything that repeats comes from the Library: library_get each sheet in the draft's refIds, attach its pictures as references, and list the sheets you used in refIds.
 Look at every result with media_view before you put it with version_put, and remake anything that looks machine-made, drifts from its sheet or spells anything wrong.`;
@@ -138,7 +156,7 @@ The places to fill:
 ${describe(version, places)}${instruction ? `\nWhat they asked for: ${instruction}` : ''}
 Read project_get (the draft, their stickies and comments), the team notes, library_list and the playbooks that apply (playbook_get: ${video ? 'video, multi-shot, motion, ugc as they fit' : 'images, carousels, motion as they fit'}).
 ${MAKING_RULES}
-When everything is in, call version_finish, with a disclosure line if anything made by AI could pass as real. Finish with two sentences: what you made, and what they should check.`;
+When everything is in, call version_finish, with a disclosure line if anything made by AI could pass as real. Finish with two sentences in plain words: what you made, and what they should check.`;
 }
 
 const placeNames = (places: Place[], draft: Data<'draft'>) => (places.length === 1 ? places[0]!.label.toLowerCase() : draft.video ? 'the video' : 'the pictures');
@@ -187,18 +205,19 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>) 
   const { versionId: _, place, media, ...said } = input;
   if (said.tool !== undefined) said.tool = madeWithWords([said.tool])[0] ?? '';
   const now = wordsFor(draft.data, place);
+  const before = swapping && media ? current.kept?.[media] : undefined;
   const next: Slot = {
     ...current,
-    // What arrives now was made for the words as they are now.
-    ...(swapping ? { headline: now.headline, sub: now.sub } : {}),
-    // A new file leaves the old one's story behind.
-    ...(swapping ? { prompt: '', tool: '', note: '', refIds: [], composed: null, own: !isAgent(ctx) && Boolean(media) } : {}),
-    ...(swapping && !isAgent(ctx) ? { typeset: Boolean(current.headline || current.sub) && !draft.data.video } : {}),
+    // What arrives now was made for the words as they are now. A new file leaves the old one's story behind.
+    ...(swapping ? { headline: now.headline, sub: now.sub, prompt: '', tool: '', note: '', refIds: [], composed: null, own: !isAgent(ctx) && Boolean(media) } : {}),
+    ...(swapping && !isAgent(ctx) ? { typeset: Boolean(now.headline || now.sub) && !draft.data.video } : {}),
+    // A file put back returns as it was; words the studio sets are today's.
+    ...(before ? { ...before, ...(before.typeset ? { headline: now.headline, sub: now.sub } : {}) } : {}),
     ...Object.fromEntries(Object.entries(said).filter(([, v]) => v !== undefined)),
+    ...(swapping ? retired(current, media ?? null) : {}),
     frameId: place,
     media: media === undefined ? current.media : media,
   };
-  if (swapping) next.earlier = [...current.earlier, ...(current.media ? [current.media] : [])].filter((m) => m !== media).slice(-30);
   if (next.typeset !== current.typeset || next.headline !== current.headline || next.sub !== current.sub) next.composed = null;
   ctx.store.write(ctx.actor, `${swapping ? 'Filled' : 'Changed'} ${known.label.toLowerCase()} in ${version.data.label}`, (w) => {
     const held = w.list('version', project.workspaceId).find((v) => v.id === version.id)!.data.items;
@@ -220,7 +239,8 @@ function jobReply(job: Doc<'job'>) {
   const { status, progress, error, result, looks } = job.data;
   if (status === 'running') return { jobId: job.id, status, progress, next: 'Still drawing. Call job_wait with this id.' };
   if (status === 'failed') return { jobId: job.id, status, error };
-  return { jobId: job.id, status, media: result, images: looks, next: 'The pictures are frames from the start, middle and end. Check them; look closer with media_view if needed.' };
+  const { issues } = job.data;
+  return { jobId: job.id, status, media: result, images: looks, ...(issues?.length ? { fix: issues } : {}), next: `${issues?.length ? 'Fix what is listed and draw it again. ' : ''}The pictures are frames from the video. Check them; look closer with media_view if needed.` };
 }
 
 export const versionOps: Op[] = [
@@ -233,7 +253,7 @@ export const versionOps: Op[] = [
       const places = placesOf(draft.data);
       if (!places.length) throw new StoreError('invalid', 'This draft is words only. Mark it final when it reads right.');
       const mine = versionsOf(ctx, project).filter((v) => v.data.draftId === draft.id);
-      if (mine.some((v) => v.data.making)) throw new StoreError('conflict', 'Something is already being made for this draft. Wait for it, or stop it.');
+      if (mine.some((v) => v.data.making || drawing(ctx, v))) throw new StoreError('conflict', 'Something is already being made for this draft. Wait for it, or stop it.');
       const filling = input.versionId ? ctx.store.get('version', input.versionId) : null;
       const from = input.from ? ctx.store.get('version', input.from) : null;
       for (const v of [filling, from]) if (v && v.data.draftId !== draft.id) throw new StoreError('invalid', 'That version belongs to another draft.');
@@ -292,10 +312,11 @@ export const versionOps: Op[] = [
   defineOp({
     name: 'version_finish', title: 'Finish a version', agentOnly: true,
     description: 'Say you are done with a version. `note` is one short sentence in plain words on what this version is or what changed; no sizes, formats or code. `madeWith` names tools and models as a person would. `disclosure` is the line the person needs before posting, for example when a picture made by AI passes as a photograph.',
-    input: z.object({ versionId: id, note: z.string().max(600).optional(), disclosure: z.string().max(300).optional(), madeWith: z.array(z.string().max(200)).max(20).optional(), cost: z.number().min(0).optional() }),
+    input: z.object({ versionId: id, note: z.string().max(240).optional(), disclosure: z.string().max(300).optional(), madeWith: z.array(z.string().max(200)).max(20).optional(), cost: z.number().min(0).optional() }),
     run: (ctx, input) => {
       const { version, project, draft } = versionFor(ctx, input.versionId);
       const { versionId, ...said } = input;
+      if (said.note && SHOPTALK.test(said.note)) throw new StoreError('invalid', 'The note is for the person: one plain sentence, with no sizes, formats, code or tool names.');
       if (said.madeWith) said.madeWith = madeWithWords(said.madeWith);
       const missing = stillMissing(draft.data, version.data);
       ctx.store.write(ctx.actor, `Finished ${version.data.label}`, (w) => {
@@ -341,7 +362,7 @@ export const versionOps: Op[] = [
       const draft = ctx.store.get('draft', version.data.draftId ?? '');
       const missing = stillMissing(draft.data, version.data);
       if (missing.length) throw new StoreError('invalid', `${version.data.label} isn’t complete: ${missing.map((p) => p.label.toLowerCase()).join(', ')} ${missing.length === 1 ? 'is' : 'are'} still empty.`);
-      if (version.data.making) throw new StoreError('conflict', `${version.data.label} is still being made.`);
+      if (version.data.making || drawing(ctx, version)) throw new StoreError('conflict', `${version.data.label} is still being made.`);
       // What gets posted has its words on it.
       await ctx.making.letter(version.id).catch(() => {});
       const picked = version;
@@ -378,11 +399,11 @@ export const versionOps: Op[] = [
     description: `Draws a still picture from HTML and CSS you write: sharp, correctly spelled lettering, charts, cards and layouts, free, on this computer. ${CONTRACT} Returns the media id and shows it to you; pass versionId and place to put it straight into a version.`,
     input: z.object({ html, htmlMedia, width: z.number().int().min(200).max(2400), height: z.number().int().min(200).max(2400), name: z.string().max(120).default('graphic'), versionId: id.optional(), place: id.optional(), refIds: z.array(id).max(20).optional() }),
     run: async (ctx, input) => {
-      const media = await ctx.making.still(pageOf(ctx, input), { width: input.width, height: input.height }, `${input.name}.png`);
+      const { media, issues } = await ctx.making.still(pageOf(ctx, input), { width: input.width, height: input.height }, `${input.name}.png`);
       const put = input.versionId && input.place
         ? await putPlace(ctx, { versionId: input.versionId, place: input.place, media, typeset: false, tool: 'Drawn in code', refIds: input.refIds })
         : null;
-      return { media, images: [media], ...(put ? { put: put.place, stillEmpty: put.stillEmpty } : {}) };
+      return { media, images: [media], ...(issues.length ? { fix: issues, next: 'Fix what is listed and draw it again.' } : {}), ...(put ? { put: put.place, stillEmpty: put.stillEmpty } : {}) };
     },
   }),
   defineOp({
@@ -390,7 +411,7 @@ export const versionOps: Op[] = [
     description: `Turns an animated page into an MP4, free, on this computer: the way to make motion graphics (never a video generator). Animate with CSS animations, the Web Animations API or SVG animation, which the studio steps through exactly; anything driven by script must be drawn by a function window.seek(seconds) (timers and requestAnimationFrame loops are not stepped). ${CONTRACT} Up to ${MOST_SECONDS} seconds. Pass versionId and place "${CUT}" (or a shot id) to put it in a version when it is done; \`audio\` is a sound file's media id to lay under it. If it is still drawing when this returns, call job_wait.`,
     input: z.object({
       html, htmlMedia, width: z.number().int().min(200).max(1920), height: z.number().int().min(200).max(1920), seconds: z.number().min(0.5).max(MOST_SECONDS), fps: z.number().int().min(12).max(30).default(30),
-      audio: id.optional(), label: z.string().min(1).max(120).default('Motion graphic'), versionId: id.optional(), place: id.optional(), look: z.array(z.number().min(0)).max(5).optional(),
+      audio: id.optional(), label: z.string().min(1).max(120).default('Motion graphic'), versionId: id.optional(), place: id.optional(), look: z.array(z.number().min(0)).max(8).optional().describe('Up to 8 moments, in seconds, to get back as pictures.'),
     }),
     run: async (ctx, input) => {
       const page = pageOf(ctx, input);

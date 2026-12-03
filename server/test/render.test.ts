@@ -63,3 +63,16 @@ test('font files are known by their bytes', () => {
   assert.equal(sniff(head('OTTO')), 'font/otf');
   assert.equal(sniff(Buffer.concat([Buffer.from([0, 1, 0, 0]), Buffer.alloc(28)])), 'font/ttf');
 });
+
+test('small type, side stripes and covered words are pointed out, and a good page is left alone', { skip: !able, timeout: 60_000 }, async () => {
+  const found: string[][] = [];
+  const page = (body: string) => `<!doctype html><body style="margin:0;width:1080px;height:1920px;font:48px Arial;position:relative">${body}`;
+  await renderer.still(page(`<p style="position:absolute;top:20px;left:80px;margin:0;font-size:16px">Tiny header</p>
+<div style="position:absolute;top:600px;left:80px;width:800px;height:160px;border-left:12px solid #c60">Monday</div>
+<style>.b{position:absolute;top:900px;left:80px;width:800px;height:160px}.b::before{content:"";position:absolute;left:0;top:0;width:10px;height:100%;background:#c60}</style><div class="b">Tuesday</div>`), { width: 1080, height: 1920 }, (issues) => found.push(issues));
+  await renderer.still(page(`<div style="position:absolute;top:600px;left:80px;width:800px;height:160px;border:4px solid #000">Big and clear</div>`), { width: 1080, height: 1920 }, (issues) => found.push(issues));
+  assert.match(found[0]!.join(' '), /Type too small.*Tiny header/);
+  assert.match(found[0]!.join(' '), /stripe runs down one side of 2 boxes/);
+  assert.match(found[0]!.join(' '), /app puts its own.*Tiny header/);
+  assert.deepEqual(found[1], []);
+});

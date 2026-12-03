@@ -7,7 +7,7 @@ import { after, before, test } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
-import { behindWords, slideHtml, stillMissing } from '@studio/shared/media';
+import { behindWords, drawnForPhoto, slideHtml, stillMissing } from '@studio/shared/media';
 import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
 import type { Renderer } from '../src/media/render.ts';
@@ -304,7 +304,7 @@ test('a slide with its words drawn in keeps them, so a later change shows; tools
   during = async (use) => {
     versionId = /version A1 \((\w+)\)/.exec(asked)![1]!;
     await use('graphic_render', { html: '<!doctype html><body>the crack, drawn</body>', width: 1080, height: 1350, versionId, place: p.frames[0] });
-    await use('version_finish', { versionId, madeWith: ['mcp__studio__graphic_render', 'graphic_render', 'media_import', 'Imagen'] });
+    await use('version_finish', { versionId, madeWith: ['mcp__studio__graphic_render', 'Drawn in code (HTML and CSS) by the studio', 'media_import', 'Imagen'] });
   };
   await must('media_make', { draftId: p.draft }, p.ws);
   await idle(p.project);
@@ -316,6 +316,35 @@ test('a slide with its words drawn in keeps them, so a later change shows; tools
   assert.deepEqual(behindWords(studio.store.get('draft', p.draft).data, version(versionId).data).map((b) => b.number), [1]);
   const next = await must('version_start', { draftId: p.draft, from: versionId }, p.ws);
   assert.equal(version(next.id).data.items[0]!.headline, 'The crack');
+  // A slide planned as a photograph and drawn instead is known as such.
+  assert.deepEqual(drawnForPhoto({ frames: frames.map((f, i) => ({ ...f, picture: i ? '' : 'Phone photo of the crack, window light' })) }, version(versionId).data).map((s) => s.number), [1]);
+});
+
+test('going back through a place walks its whole history and brings each file back as it was', async () => {
+  const p = await piece('History');
+  let versionId = '';
+  let refused = '';
+  during = async (use) => {
+    versionId = /version A1 \((\w+)\)/.exec(asked)![1]!;
+    for (const html of ['first drawing of it', 'second drawing of it']) await use('graphic_render', { html: `<!doctype html><body>${html}</body>`, width: 1080, height: 1350, versionId, place: p.frames[0] });
+    refused = (await use('version_finish', { versionId, note: 'Drawn at 1080x1350 in HTML.' })).text;
+  };
+  await must('media_make', { draftId: p.draft }, p.ws);
+  await idle(p.project);
+  assert.match(refused, /plain sentence/);
+  const slot = () => version(versionId).data.items[0]!;
+  const [a, b] = [slot().earlier[0]!, slot().media!];
+  const c = await upload(picture(), 'theirs.png');
+  await must('version_put', { versionId, place: p.frames[0], media: c }, p.ws);
+  assert.deepEqual([slot().own, slot().typeset], [true, true]);
+  const seen: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    await must('version_put', { versionId, place: p.frames[0], media: slot().earlier.at(-1) }, p.ws);
+    seen.push(slot().media!);
+    if (slot().media !== c) assert.deepEqual([slot().own, slot().typeset, slot().tool], [false, false, 'Drawn in code']);
+    else assert.deepEqual([slot().own, slot().typeset], [true, true]);
+  }
+  assert.deepEqual(seen, [b, a, c]);
 });
 
 test('lettering is escaped and sized to the picture', () => {

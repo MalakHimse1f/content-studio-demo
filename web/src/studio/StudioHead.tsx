@@ -9,7 +9,7 @@ import { useStudio } from '../lib/store.ts';
 import { IC, Icon } from '../ui/icons.tsx';
 import { goTo, usePiece, useView, wanted } from './piece.ts';
 import { makeDrafts, sendBoard } from './send.ts';
-import { makeMedia, makingWords, pickFinal, preview, useVersions } from './versions.ts';
+import { makeMedia, makingWords, pickFinal, preview, useDrawing, useVersions } from './versions.ts';
 
 export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace'>; projectId: string }) {
   const piece = usePiece(workspace.id, projectId);
@@ -20,6 +20,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
   const [menu, setMenu] = useState<'' | 'where' | 'new' | 'make'>('');
   const [wanting, setWanting] = useState('');
   const versions = useVersions(workspace.id, projectId);
+  const drawing = useDrawing(workspace.id);
   const provider = useStudio((s) => s.providers.find((p) => p.id === choice.provider));
   const [instruction, setInstruction] = useState('');
   const root = useRef<HTMLDivElement>(null);
@@ -43,7 +44,11 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
   const shown = versions.find((v) => v.id === target?.data.showing);
   const pictured = target ? placesOf(target.data).length > 0 : false;
   const moving = Boolean(target?.data.video);
-  const underway = versions.some((v) => v.data.draftId === target?.id && v.data.making);
+  const underway = versions.some((v) => v.data.draftId === target?.id && (v.data.making || drawing.has(v.id)));
+  // What pressing Make will do, said before it is pressed.
+  const nextLabel = target ? `${target.data.label}${Math.max(0, ...versions.filter((v) => v.data.draftId === target.id).map((v) => Number(v.data.label.slice(target.data.label.length)) || 0)) + 1}` : '';
+  const all = target?.data.video ? 'the video' : target && target.data.frames.length > 1 ? `all ${target.data.frames.length} slides` : 'the picture';
+  const will = !shown ? '' : `${wanting.trim() ? `Makes ${nextLabel} with your change` : `Makes ${all} again as ${nextLabel}`}. ${shown.data.label} stays, and so do your own files.`;
   const make = () => {
     if (!target) return;
     setMenu('');
@@ -67,18 +72,19 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
             <div className={`wsm${menu === 'where' ? ' on' : ''}`}>
               <button type="button" className={here === 'board' ? 'on' : ''} onClick={() => jump('board')}><i /><span>Board</span><small>ideas and inputs</small></button>
               {drafts.map((d) => <button type="button" key={d.id} className={here === d.id ? 'on' : ''} onClick={() => jump(d.id)}><i /><span>Draft {d.data.label}</span><small>{d.data.note.slice(0, 30)}</small></button>)}
+              <button type="button" className="narrow-only" disabled={!ready} onClick={another}><i /><span>New draft</span><small>another take</small></button>
             </div>
           </div>
         )}
       </div>
       <div className="hact">
-        <button type="button" className="btn sm" disabled={!unsent || !choice.provider} onClick={() => void sendBoard(workspace.id, projectId, choice)} title="Send your changes on the board to the agent (Ctrl+S)">
+        <button type="button" className="btn sm tosend" disabled={!unsent || !choice.provider} onClick={() => void sendBoard(workspace.id, projectId, choice)} title="Send your changes on the board to the agent (Ctrl+S)">
           <Icon svg={IC.send} /><span className="t">Send to agent</span><i className="cn">{unsent || ''}</i>
         </button>
         {drafts.length === 0
           ? <button type="button" className="btn sm pri" disabled={!ready || board.length === 0} onClick={() => void makeDrafts(workspace.id, projectId, choice, 2)}><Icon svg={IC.spark} /><span>{busy && board.length > 0 ? 'Working' : 'Make drafts'}</span></button>
           : (<>
-            <div className="wsw end">
+            <div className="wsw end newd">
               <button type="button" className="btn sm" disabled={!ready} onClick={() => setMenu(menu === 'new' ? '' : 'new')} aria-expanded={menu === 'new'}><Icon svg={IC.plus} /><span className="t">New draft</span></button>
               <div className={`wsm wide${menu === 'new' ? ' on' : ''}`}>
                 <form onSubmit={(e) => { e.preventDefault(); another(); }}>
@@ -92,12 +98,12 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
               : target && (<>
                 <div className="wsw end">
                   <button type="button" className={`btn sm${shown ? '' : ' pri'}`} disabled={!choice.provider || underway} onClick={() => setMenu(menu === 'make' ? '' : 'make')} aria-expanded={menu === 'make'}>
-                    <Icon svg={IC.spark} /><span className={shown ? 't' : ''}>{underway ? 'Being made' : shown ? 'Make again' : moving ? 'Make the video' : 'Make pictures'}</span>
+                    <Icon svg={IC.spark} /><span>{underway ? 'Being made' : shown ? 'Make again' : moving ? 'Make the video' : 'Make pictures'}</span>
                   </button>
                   <div className={`wsm wide make${menu === 'make' ? ' on' : ''}`}>
-                    <p><b>Draft {target.data.label}</b> {makingWords(provider, target.data.video?.style === 'motion')}</p>
+                    <p><b>{will || `Draft ${target.data.label}`}</b> {makingWords(provider, target.data.video?.style === 'motion')}</p>
                     <form onSubmit={(e) => { e.preventDefault(); make(); }}>
-                      <input className="nin" value={wanting} onChange={(e) => setWanting(e.target.value)} maxLength={600} placeholder={shown ? `What should change from ${shown.data.label}? (optional)` : 'Anything to aim for? (optional)'} aria-label="What the pictures should do" />
+                      <input className="nin" value={wanting} onChange={(e) => setWanting(e.target.value)} maxLength={600} placeholder={shown ? 'What should change? (optional)' : 'Anything to aim for? (optional)'} aria-label="What the pictures should do" />
                       <button className="btn sm pri">Make</button>
                     </form>
                   </div>

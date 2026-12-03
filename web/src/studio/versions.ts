@@ -22,12 +22,18 @@ export function useWaiting(workspaceId: string): ReadonlyMap<string, Doc<'estima
   return useMemo(() => new Map(estimates.filter((e) => e.data.status === 'waiting' && e.data.versionId).map((e) => [e.data.versionId!, e])), [estimates]);
 }
 
+/** Versions with a video still being drawn, which can outlast the agent's turn. */
+export function useDrawing(workspaceId: string): ReadonlySet<string> {
+  const jobs = useDocs('job', workspaceId);
+  return useMemo(() => new Set(jobs.filter((j) => j.data.status === 'running').flatMap((j) => j.data.targets.slice(0, 1))), [jobs]);
+}
+
 export type State = 'making' | 'waiting' | 'incomplete' | 'ready' | 'final';
 
-export function stateOf(version: Version, draft: Doc<'draft'> | undefined, project: Doc<'project'>, waiting: boolean): State {
+export function stateOf(version: Version, draft: Doc<'draft'> | undefined, project: Doc<'project'>, waiting: boolean, drawing: boolean): State {
   if (project.data.finalVersionId === version.id) return 'final';
   if (waiting) return 'waiting';
-  if (version.data.making) return 'making';
+  if (version.data.making || drawing) return 'making';
   return draft && stillMissing(draft.data, version.data).length ? 'incomplete' : 'ready';
 }
 

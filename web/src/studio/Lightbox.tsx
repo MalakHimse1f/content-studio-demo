@@ -5,14 +5,14 @@ import { createPortal } from 'react-dom';
 
 import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
-import { aspectOf, behindWords, CUT, PIXELS, placesOf, slotOf, stillMissing } from '@studio/shared/media';
+import { aspectOf, behindWords, CUT, drawnForPhoto, PIXELS, placesOf, slotOf, stillMissing } from '@studio/shared/media';
 import { useChoice } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
 import { useStudio } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 import { goTo } from './piece.ts';
-import { copy, download, pickFinal, preview, shownFiles, showVersion, stateOf, stateWords, usePreview, useWaiting } from './versions.ts';
+import { copy, download, makeMedia, pickFinal, preview, shownFiles, showVersion, stateOf, stateWords, useDrawing, usePreview, useWaiting } from './versions.ts';
 
 type Project = Doc<'project'>;
 type Draft = Doc<'draft'>;
@@ -157,7 +157,8 @@ function Post({ workspace, project, draft, version, slide, setSlide, onTime }: {
 
 function Open({ workspace, project, drafts, versions, version, draft }: Props & { version: Version; draft: Draft }) {
   const waiting = useWaiting(workspace.id);
-  const state = stateOf(version, draft, project, waiting.has(version.id));
+  const drawing = useDrawing(workspace.id);
+  const state = stateOf(version, draft, project, waiting.has(version.id), drawing.has(version.id));
   const docs = useStudio((s) => s.docs);
   const media = useStudio((s) => s.media);
   const [choice] = useChoice(workspace.id, `project:${project.id}`);
@@ -165,6 +166,7 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
   const [touched, setTouched] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [remark, setRemark] = useState('');
+  const [anyway, setAnyway] = useState(false);
   const moment = useRef({ t: 0, place: CUT });
   const [shownAt, setShownAt] = useState(0);
   const stage = useRef<HTMLDivElement>(null);
@@ -174,7 +176,7 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
   const slides = draft.data.video ? 0 : draft.data.frames.length;
   const close = () => preview(project.id, null);
 
-  useEffect(() => { setSlide(0); setTouched(false); setLeaving(false); setRemark(''); }, [version.id]);
+  useEffect(() => { setSlide(0); setTouched(false); setLeaving(false); setRemark(''); setAnyway(false); }, [version.id]);
   // Slides turn by themselves until the person takes over.
   useEffect(() => {
     if (slides < 2 || touched) return;
@@ -212,7 +214,14 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
 
   const missing = stillMissing(draft.data, version.data);
   const files = shownFiles(version, draft);
-  const behind = state === 'final' ? [] : behindWords(draft.data, version.data).map((b) => b.number);
+  const behind = state === 'final' ? [] : behindWords(draft.data, version.data);
+  const drawn = drawnForPhoto(draft.data, version.data);
+  const numbered = (of: Array<{ number: number }>) => (of.length === 1 ? `Slide ${of[0]!.number}` : of.length === slides ? 'Every slide' : `Slides ${of.map((s) => s.number).join(', ')}`);
+  /** A new version with just these places made again. */
+  const remake = (of: Array<{ frameId: string }>, instruction: string) => { void makeMedia(draft, choice, { from: version.id, places: of.map((s) => s.frameId), instruction }); close(); };
+  const pictures = draft.data.video ? [] : placesOf(draft.data).filter((p) => p.kind === 'picture');
+  const onSlide = pictures[Math.min(slide, pictures.length - 1)];
+  const remarking = draft.data.video ? `at ${shownAt.toFixed(1)}s` : pictures.length > 1 ? `on slide ${Math.min(slide, pictures.length - 1) + 1}` : 'on the picture';
   const items = version.data.items.filter((i) => i.media);
   const sheets = [...new Set(items.flatMap((i) => i.refIds))].flatMap((id) => (docs.get(id) as Doc<'libraryItem'> | undefined)?.data.name ?? []);
   const tools = [...new Set([...items.map((i) => (i.own ? 'Your own files' : i.tool)), ...version.data.madeWith].filter(Boolean))];
@@ -223,10 +232,12 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
     e.preventDefault();
     if (!remark.trim()) return;
     const { t, place } = moment.current;
-    const whole = place === CUT;
+    const anchor = draft.data.video
+      ? { kind: 'time', targetId: place === CUT ? draft.id : place, x: null, y: null, t, versionId: version.id }
+      : { kind: 'frame', targetId: onSlide!.id, x: null, y: null, t: null, versionId: version.id };
     op('comment_ask', {
-      projectId: project.id, anchor: { kind: 'time', targetId: whole ? draft.id : place, x: null, y: null, t, versionId: version.id },
-      about: `${version.data.label} at ${t}s`, text: remark.trim(),
+      projectId: project.id, anchor,
+      about: `${version.data.label} ${draft.data.video ? `at ${t}s` : remarking}`, text: remark.trim(),
       provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined,
     }, workspace.id).then(() => { setRemark(''); toast('Sent. The answer lands on the canvas.'); }).catch(failed);
   };
@@ -265,13 +276,22 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
           </div>
         ), true)}
         {version.data.disclosure && <p className="lb-warn" role="note"><b>Before you post</b>{version.data.disclosure}</p>}
-        {behind.length > 0 && <p className="lb-warn" role="note"><b>Old words in the picture</b>{behind.length === 1 ? `Slide ${behind[0]} was` : `Slides ${behind.join(', ')} were`} drawn before the words changed.</p>}
+        {behind.length > 0 && (
+          <div className="lb-warn" role="note"><b>Old words in the picture</b>{numbered(behind)} {behind.length === 1 ? 'was' : 'were'} drawn before the words changed.
+            <button type="button" className="btn sm" disabled={!choice.provider || state === 'making'} onClick={() => remake(behind, 'The words changed. Make these again with the draft’s words and change nothing else.')}>Make {behind.length === 1 ? `slide ${behind[0]!.number}` : 'them'} again</button>
+          </div>
+        )}
+        {drawn.length > 0 && state !== 'final' && (
+          <div className="lb-warn" role="note"><b>Drawn, not photographed</b>{numbered(drawn)} {drawn.length === 1 ? 'was' : 'were'} planned as {drawn.length === 1 ? 'a photograph' : 'photographs'}. Check the words don’t say otherwise.
+            <button type="button" className="btn sm" disabled={!choice.provider || state === 'making'} onClick={() => remake(drawn, 'Make these as photographs, as their picture notes describe.')}>Make {drawn.length === 1 ? 'it' : 'them'} as {drawn.length === 1 ? 'a photograph' : 'photographs'}</button>
+          </div>
+        )}
         {(sheets.length > 0 || tools.length > 0) && section('Made with', (
           <ul className="lb-made">{sheets.map((s) => <li key={s}>{s}</li>)}{tools.map((t) => <li key={t}>{t}</li>)}</ul>
         ), true)}
-        {draft.data.video && section(`Say what should change at ${shownAt.toFixed(1)}s`, (
+        {(draft.data.video || onSlide) && section(`Say what should change ${remarking}`, (
           <form className="gen-f" onSubmit={say}>
-            <input className="nin" value={remark} onChange={(e) => setRemark(e.target.value)} maxLength={1000} placeholder="Pause where you mean, then say it" aria-label="What should change at this moment" />
+            <input className="nin" value={remark} onChange={(e) => setRemark(e.target.value)} onFocus={() => setTouched(true)} maxLength={1000} placeholder={draft.data.video ? 'Pause where you mean, then say it' : 'Turn to the slide, then say it'} aria-label={`What should change ${remarking}`} />
             <button className="btn sm" disabled={!choice.provider || !remark.trim()}>Send</button>
           </form>
         ))}
@@ -279,12 +299,12 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
           {state === 'final' ? (
             <div className="fin"><Icon svg={IC.okb} /><span><b>This is the final.</b> The piece is done. Download it and copy the caption to post it.</span></div>
           ) : (
-            <p>{missing.length ? 'It can be picked once nothing is empty.' : 'Picking it finishes the piece.'}</p>
+            <p role={anyway ? 'alert' : undefined}>{missing.length ? 'It can be picked once nothing is empty.' : anyway && behind.length ? `${numbered(behind)} still ${behind.length === 1 ? 'shows' : 'show'} the old words. Press again to pick it anyway.` : 'Picking it finishes the piece.'}</p>
           )}
           <div className="in-act">
             {state === 'final'
               ? <button type="button" className="btn wide" onClick={() => void pickFinal(project, { versionId: null })}>Reopen the piece</button>
-              : <button type="button" className="btn pri wide" disabled={missing.length > 0 || version.data.making} onClick={() => void pickFinal(project, { versionId: version.id })}>Pick {version.data.label} as final</button>}
+              : <button type="button" className="btn pri wide" disabled={missing.length > 0 || state === 'making'} onClick={() => (behind.length && !anyway ? setAnyway(true) : void pickFinal(project, { versionId: version.id }))}>{anyway && behind.length ? `Pick ${version.data.label} with the old words` : `Pick ${version.data.label} as final`}</button>}
             {files.length > 0 && <button type="button" className="btn wide" onClick={() => download(files, name, (id) => media.get(id)?.mime ?? '')}><Icon svg={IC.dl} />{files.length > 1 ? `Download ${files.length} files` : 'Download'}</button>}
             {text && <button type="button" className="btn wide" onClick={() => void copy(text, 'Copied the caption')}><Icon svg={IC.copy} />Copy caption</button>}
             <button type="button" className="btn wide" onClick={edit}>Edit on canvas</button>

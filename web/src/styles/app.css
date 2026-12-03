@@ -938,3 +938,10 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .lb-side .in-sec>.in-act .btn{flex:1;min-width:130px}
 .canvas.has-dock .tools{bottom:122px}
 }
+
+.lb-warn>.btn{display:flex;margin-top:9px}
+/* Narrow: what doesn't fit the header moves into the draft menu. */
+@container app (min-width:761px){.wsm button.narrow-only{display:none}}
+@container app (max-width:760px){.hact>.wsw.newd,.hact>.btn.tosend:disabled{display:none}}
+.wsw .wsm button>span{white-space:nowrap}
+.wsw .wsm button>small{min-width:0;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

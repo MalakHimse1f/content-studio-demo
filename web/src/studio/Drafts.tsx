@@ -11,7 +11,7 @@ import { failed } from '../shell/Toasts.tsx';
 import { Editable } from './Editable.tsx';
 import { jitter } from './hand.ts';
 import { PlaceArt } from './Place.tsx';
-import { preview, stateOf, useWaiting } from './versions.ts';
+import { preview, stateOf, useDrawing, useWaiting } from './versions.ts';
 import { track } from './send.ts';
 
 type Draft = Doc<'draft'>;
@@ -51,7 +51,8 @@ export function DraftView({ draft, project, x, selected }: { draft: Draft; proje
   const waiting = useWaiting(draft.workspaceId!);
   const version = d.showing ? (docs.get(d.showing) as Doc<'version'> | undefined) : undefined;
   const settled = Boolean(version && project.data.finalVersionId === version.id);
-  const state = version ? stateOf(version, draft, project, waiting.has(version.id)) : null;
+  const drawing = useDrawing(draft.workspaceId!);
+  const state = version ? stateOf(version, draft, project, waiting.has(version.id), drawing.has(version.id)) : null;
   const art_ = (place: string, turn: number) => <PlaceArt draft={draft} version={version} state={state} place={place} turn={turn} settled={settled} />;
   const sel = (bid: string) => (selected === bid ? ' sel' : '');
   const hashtags = d.hashtags.length > 0 && <div className="hs">{d.hashtags.map((h) => (h.startsWith('#') ? h : `#${h}`)).join(' ')}</div>;

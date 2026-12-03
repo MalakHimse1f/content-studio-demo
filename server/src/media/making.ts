@@ -67,8 +67,10 @@ export class Making {
     });
   }
 
-  async still(html: string, size: Size, name: string): Promise<string> {
-    return (await this.#media.add(await this.renderer.still(this.inline(html), size), name)).id;
+  async still(html: string, size: Size, name: string): Promise<{ media: string; issues: string[] }> {
+    let issues: string[] = [];
+    const picture = await this.renderer.still(this.inline(html), size, (found) => (issues = found));
+    return { media: (await this.#media.add(picture, name)).id, issues };
   }
 
   /**
@@ -130,16 +132,19 @@ export class Making {
         abort.signal.throwIfAborted();
         fs.mkdirSync(dir, { recursive: true });
         const out = path.join(dir, 'video.mp4');
+        // One line for each kind of trouble, from the first moment it shows.
+        const issues = new Map<string, string>();
         const looked = await this.renderer.motion(html, {
           width, height, seconds, fps, audio, out, signal: abort.signal, look: asked.look,
           onProgress: (done) => set({ progress: Math.round(done * 100) / 100 }),
+          onIssues: (found) => { for (const line of found) if (!issues.has(line.slice(0, 20))) issues.set(line.slice(0, 20), line); },
         });
         abort.signal.throwIfAborted();
         const result = (await this.#media.addFile(out, `${asked.label.replace(/[^\w -]+/g, '') || 'motion'}.mp4`)).id;
         const looks: string[] = [];
         for (const [i, picture] of looked.entries()) looks.push((await this.#media.add(picture, `look-${i + 1}.jpg`)).id);
         await asked.then?.(result);
-        set({ status: 'done', progress: 1, result, looks });
+        set({ status: 'done', progress: 1, result, looks, issues: [...issues.values()].slice(0, 8) });
       } catch (error) {
         const problem = abort.signal.aborted ? 'Drawing was stopped.' : redact((error as Error).message).slice(0, 600);
         set({ status: 'failed', error: problem });
