@@ -1,0 +1,17 @@
+{
+  "name": "content-studio",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "packageManager": "pnpm@10.33.0",
+  "scripts": {
+    "dev": "node tools/dev.mjs",
+    "build": "pnpm --filter @studio/web build",
+    "start": "node server/src/main.ts",
+    "test": "node --test \"server/test/**/*.test.ts\" \"shared/test/**/*.test.ts\"",
+    "typecheck": "tsc -p server/tsconfig.json && tsc -p web/tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}

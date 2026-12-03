@@ -1,0 +1,455 @@
+// The product model. Every stored record is a "doc" of one of these kinds.
+// Zod schemas are the contract for the web app, the HTTP API and the agent tools alike.
+import { z } from 'zod';
+
+export const id = z.string().min(1).max(80);
+const text = (max = 4000) => z.string().max(max);
+const iso = z.string().max(40);
+
+export const PLATFORMS = ['instagram', 'tiktok', 'youtube', 'linkedin', 'x', 'facebook', 'blog', 'newsletter'] as const;
+export const platform = z.enum(PLATFORMS);
+export const FORMATS = [
+  'image_post', 'carousel', 'meme', 'short_video', 'ugc_video', 'brand_video', 'motion_graphic',
+  'long_video', 'text_post', 'blog_post', 'newsletter', 'story', 'ad', 'tandem', 'campaign',
+] as const;
+export const format = z.enum(FORMATS);
+
+export const workspace = z.object({
+  name: text(120),
+  kind: z.enum(['brand', 'client']).default('brand'),
+  website: text(300).default(''),
+  about: text(4000).default(''),
+  timezone: text(60).default(''),
+  setupStep: z.enum(['new', 'researching', 'review', 'ready']).default('new'),
+  status: z.enum(['active', 'archived']).default('active'),
+  budget: z.object({ monthlyLimit: z.number().min(0).default(0), unit: text(20).default('credits') }).default({ monthlyLimit: 0, unit: 'credits' }),
+  scheduling: z.enum(['agent', 'ask']).default('agent'),
+});
+
+export const account = z.object({
+  type: z.enum(['brand', 'person']),
+  name: text(120),
+  role: text(120).default(''),
+  platforms: z.array(z.object({
+    platform,
+    handle: text(120).default(''),
+    url: text(300).default(''),
+    audience: z.number().min(0).nullable().default(null),
+    unit: text(40).default('followers'),
+    source: text(300).default(''),
+  })).default([]),
+  voice: text(4000).default(''),
+  voiceRef: id.nullable().default(null),
+});
+
+export const strategy = z.object({
+  version: z.number().int().min(1),
+  locked: z.boolean().default(false),
+  lockedAt: iso.nullable().default(null),
+  goal: text(1000),
+  pillars: z.array(z.object({ name: text(120), share: z.number().min(0).max(100), note: text(600).default('') })),
+  cadence: z.array(z.object({ accountId: id, platform, perWeek: z.number().min(0).max(70), formats: z.array(format).default([]), reason: text(600).default('') })).default([]),
+  roles: z.array(z.object({ accountId: id, text: text(600) })).default([]),
+});
+
+export const proposal = z.object({
+  summary: text(600),
+  changes: z.array(z.object({ kind: z.enum(['add', 'remove', 'rewrite']), what: text(600), reason: text(900), effect: text(600).default('') })),
+  next: strategy,
+  status: z.enum(['open', 'applied', 'discarded']).default('open'),
+});
+
+export const voiceRule = z.object({
+  kind: z.enum(['rule', 'avoid', 'prefer', 'good_example', 'bad_example']),
+  text: text(1000),
+  accountId: id.nullable().default(null),
+  source: text(300).default(''),
+});
+
+export const peer = z.object({
+  kind: z.enum(['competitor', 'creator']),
+  name: text(120),
+  platform: platform.nullable().default(null),
+  handle: text(120).default(''),
+  url: text(300).default(''),
+  audience: z.number().min(0).nullable().default(null),
+  summary: text(1500).default(''),
+  worksForThem: z.array(text(300)).default([]),
+  captureIds: z.array(id).default([]),
+});
+
+/** Evidence read from a real source. Numbers and quotes are written by the capture tools, not typed by an agent. */
+export const capture = z.object({
+  url: text(1000),
+  kind: z.enum(['video', 'post', 'page', 'screenshot', 'file']),
+  platform: platform.or(z.literal('web')),
+  method: z.enum(['video-tool', 'browser', 'user-upload']),
+  status: z.enum(['reading', 'read', 'partial', 'blocked']),
+  problem: text(600).default(''),
+  title: text(500).default(''),
+  account: text(200).default(''),
+  audience: z.number().nullable().default(null),
+  postedAt: iso.nullable().default(null),
+  capturedAt: iso,
+  durationSec: z.number().nullable().default(null),
+  stats: z.object({
+    views: z.number().nullable().default(null),
+    likes: z.number().nullable().default(null),
+    comments: z.number().nullable().default(null),
+    shares: z.number().nullable().default(null),
+    saves: z.number().nullable().default(null),
+  }).default({ views: null, likes: null, comments: null, shares: null, saves: null }),
+  caption: text(8000).default(''),
+  text: text(60000).default(''),
+  transcript: z.array(z.object({ t: z.number(), text: text(1000) })).default([]),
+  transcriptSource: text(80).default(''),
+  comments: z.array(z.object({ author: text(120).default(''), text: text(1500), likes: z.number().nullable().default(null) })).default([]),
+  cuts: z.array(z.number()).default([]),
+  frames: z.array(z.object({ t: z.number(), media: id })).default([]),
+  sheet: id.nullable().default(null),
+  thumb: id.nullable().default(null),
+  video: id.nullable().default(null),
+  /** The agent's reading of the piece after looking at it. */
+  analysis: z.object({
+    hook: text(600),
+    beats: z.array(z.object({ from: z.number(), to: z.number(), what: text(600) })).default([]),
+    framing: text(600).default(''),
+    light: text(600).default(''),
+    audio: text(600).default(''),
+    pacing: text(600).default(''),
+    onScreenText: text(600).default(''),
+    commentThemes: z.array(text(300)).default([]),
+    whyItWorks: text(1200).default(''),
+  }).nullable().default(null),
+});
+
+export const recipe = z.object({
+  name: text(160),
+  platform,
+  format,
+  summary: text(1000),
+  fixed: z.array(text(400)),
+  variable: z.array(text(400)).default([]),
+  whyItWorks: text(1500).default(''),
+  avoid: z.array(text(400)).default([]),
+  needs: z.array(text(400)).default([]),
+  captureIds: z.array(id).min(1),
+});
+
+export const run = z.object({
+  trigger: z.enum(['button', 'ask', 'setup', 'agent']),
+  prompt: text(2000).default(''),
+  status: z.enum(['running', 'done', 'failed', 'stopped']),
+  threadId: id.nullable().default(null),
+  startedAt: iso,
+  finishedAt: iso.nullable().default(null),
+  steps: z.array(z.object({ at: iso, text: text(300) })).default([]),
+  summary: text(2000).default(''),
+});
+
+export const trend = z.object({
+  runId: id.nullable().default(null),
+  name: text(160),
+  direction: z.enum(['rising', 'steady', 'falling']).default('rising'),
+  note: text(800).default(''),
+  captureIds: z.array(id).default([]),
+});
+
+export const sketch = z.object({
+  kind: z.enum(['slides', 'shots', 'post', 'chapters', 'headings']),
+  lines: z.array(z.object({ label: text(60).default(''), text: text(400) })).min(1).max(20),
+});
+
+export const concept = z.object({
+  runId: id.nullable().default(null),
+  trendId: id.nullable().default(null),
+  accountId: id.nullable().default(null),
+  platform,
+  format,
+  title: text(160),
+  angle: text(600),
+  hook: text(300),
+  sketch,
+  inspiredBy: z.array(z.object({ captureId: id, borrow: text(500) })).default([]),
+  originality: text(800).default(''),
+  whyNow: z.array(text(300)).max(4).default([]),
+  risks: z.array(text(300)).max(4).default([]),
+  strength: z.enum(['strong', 'promising', 'thin']).default('promising'),
+  score: z.number().min(0).max(100).nullable().default(null),
+  scoreNotes: z.array(z.object({ factor: text(60), score: z.number().min(0).max(100), note: text(300).default('') })).default([]),
+  aiLook: z.enum(['real', 'intentionally_ai', 'graphic']).default('real'),
+  status: z.enum(['new', 'accepted', 'rejected']).default('new'),
+  rejectReason: text(600).default(''),
+  decidedAt: iso.nullable().default(null),
+  distinctFrom: text(600).default(''),
+});
+
+export const STAGES = ['todo', 'board', 'draft', 'media', 'done'] as const;
+export const RECORD_STATUSES = ['not_sent', 'in_review', 'sent', 'changes_requested', 'approved', 'rejected', 'posted', 'archived'] as const;
+
+export const project = z.object({
+  conceptId: id.nullable().default(null),
+  title: text(160),
+  accountId: id.nullable().default(null),
+  platform,
+  format,
+  stage: z.enum(STAGES).default('todo'),
+  record: z.enum(RECORD_STATUSES).default('not_sent'),
+  finalVersionId: id.nullable().default(null),
+  campaignId: id.nullable().default(null),
+  boardBuilt: z.boolean().default(false),
+});
+
+export const boardItem = z.object({
+  projectId: id,
+  space: text(80).default('board'),
+  kind: z.enum(['brief', 'format', 'inspiration', 'sheet', 'reference', 'guide', 'sticky', 'note', 'link', 'palette']),
+  x: z.number(),
+  y: z.number(),
+  w: z.number().min(40).max(1600).default(200),
+  h: z.number().min(20).max(1600).default(140),
+  rot: z.number().min(-6).max(6).default(0),
+  title: text(300).default(''),
+  text: text(4000).default(''),
+  author: z.enum(['user', 'agent']),
+  refId: id.nullable().default(null),
+  media: id.nullable().default(null),
+  url: text(1000).default(''),
+  sent: z.boolean().default(false),
+});
+
+export const connector = z.object({
+  projectId: id,
+  space: text(80).default('board'),
+  from: id,
+  to: id,
+  author: z.enum(['user', 'agent']),
+  sent: z.boolean().default(false),
+});
+
+export const shot = z.object({
+  id,
+  part: text(60),
+  from: z.number().min(0),
+  to: z.number().min(0),
+  sees: text(800),
+  camera: text(400).default(''),
+  onScreen: text(300).default(''),
+  voice: text(600).default(''),
+  startFrame: text(500).default(''),
+  endFrame: text(500).default(''),
+  chain: z.boolean().default(false),
+  refIds: z.array(id).default([]),
+});
+
+export const draft = z.object({
+  projectId: id,
+  label: text(8),
+  note: text(400).default(''),
+  caption: text(5000).default(''),
+  hashtags: z.array(text(80)).default([]),
+  body: text(40000).default(''),
+  frames: z.array(z.object({
+    id,
+    headline: text(300).default(''),
+    sub: text(500).default(''),
+    picture: text(900).default(''),
+    refIds: z.array(id).default([]),
+  })).default([]),
+  video: z.object({
+    aspect: z.enum(['9:16', '1:1', '4:5', '16:9']).default('9:16'),
+    durationSec: z.number().min(1).max(1200),
+    music: text(400).default(''),
+    style: z.enum(['ugc', 'brand', 'motion']).default('brand'),
+    continuity: z.object({
+      characters: text(1200).default(''),
+      products: text(1200).default(''),
+      places: text(1200).default(''),
+      light: text(600).default(''),
+      wardrobe: text(600).default(''),
+      voice: text(600).default(''),
+    }),
+    shots: z.array(shot).min(1).max(60),
+  }).nullable().default(null),
+});
+
+export const version = z.object({
+  projectId: id,
+  draftId: id.nullable().default(null),
+  label: text(24),
+  items: z.array(z.object({ frameId: text(80).default(''), media: id, note: text(300).default('') })).default([]),
+  cut: id.nullable().default(null),
+  caption: text(5000).default(''),
+  madeWith: z.array(text(200)).default([]),
+  prompts: z.array(z.object({ target: text(80), tool: text(120).default(''), prompt: text(8000) })).default([]),
+  playbooks: z.array(z.object({ key: text(80), rev: z.number() })).default([]),
+  cost: z.number().min(0).nullable().default(null),
+  disclosure: text(200).default(''),
+  record: z.enum(RECORD_STATUSES).default('not_sent'),
+  note: text(600).default(''),
+});
+
+export const comment = z.object({
+  projectId: id,
+  anchor: z.object({
+    kind: z.enum(['project', 'item', 'frame', 'spot', 'time', 'text']),
+    targetId: text(80).default(''),
+    x: z.number().min(0).max(1).nullable().default(null),
+    y: z.number().min(0).max(1).nullable().default(null),
+    t: z.number().min(0).nullable().default(null),
+  }),
+  messages: z.array(z.object({ by: z.enum(['user', 'agent']), at: iso, text: text(4000) })),
+  sent: z.boolean().default(false),
+  resolved: z.boolean().default(false),
+});
+
+export const estimate = z.object({
+  projectId: id.nullable().default(null),
+  threadId: id.nullable().default(null),
+  title: text(200),
+  items: z.array(z.object({ label: text(200), count: z.number().int().min(1), unitCost: z.number().min(0).nullable() })).min(1),
+  unit: text(30).default('credits'),
+  retries: z.number().int().min(0).max(20).default(0),
+  ceiling: z.number().min(0).nullable(),
+  tool: text(120).default(''),
+  status: z.enum(['waiting', 'approved', 'declined', 'finished']).default('waiting'),
+  spent: z.number().min(0).default(0),
+});
+
+export const job = z.object({
+  projectId: id.nullable().default(null),
+  kind: z.enum(['image', 'video', 'audio', 'render', 'capture', 'other']),
+  label: text(200),
+  targets: z.array(text(80)).default([]),
+  status: z.enum(['running', 'done', 'failed']),
+  progress: z.number().min(0).max(1).nullable().default(null),
+  error: text(600).default(''),
+  startedAt: iso,
+});
+
+export const libraryItem = z.object({
+  kind: z.enum(['character', 'product', 'environment', 'brand_kit', 'guidelines', 'voice', 'saved_post', 'style', 'reference']),
+  name: text(160),
+  description: text(4000).default(''),
+  media: z.array(z.object({ media: id, view: text(80).default('') })).default([]),
+  specs: z.array(z.object({ name: text(80), value: text(600) })).default([]),
+  labelText: text(1000).default(''),
+  url: text(1000).default(''),
+  isAi: z.boolean().default(false),
+});
+
+/** What the team has told agents. Read by every agent before it works. */
+export const note = z.object({
+  scope: z.enum(['everyone', 'workspace']),
+  topic: z.enum(['taste', 'voice', 'visual', 'video', 'process', 'facts', 'other']).default('other'),
+  text: text(1500),
+  original: text(2000).default(''),
+  source: text(300).default(''),
+  active: z.boolean().default(true),
+});
+
+export const playbook = z.object({
+  key: z.string().regex(/^[a-z0-9-]{2,60}$/),
+  scope: z.enum(['everyone', 'workspace']),
+  title: text(160),
+  purpose: text(400),
+  body: text(30000),
+  changeNote: text(600).default(''),
+});
+
+export const slot = z.object({
+  projectId: id,
+  versionId: id.nullable().default(null),
+  accountId: id.nullable().default(null),
+  platform,
+  at: iso,
+  status: z.enum(['proposed', 'scheduled', 'posted', 'skipped']).default('scheduled'),
+  by: z.enum(['user', 'agent']),
+  reason: text(900).default(''),
+  postedAt: iso.nullable().default(null),
+  postUrl: text(1000).default(''),
+  after: z.array(z.object({ id, offsetHours: z.number().min(0).max(2000), action: text(400), reason: text(600).default(''), done: z.boolean().default(false) })).default([]),
+});
+
+export const checkin = z.object({
+  slotId: id,
+  dueAt: iso,
+  screenshot: id.nullable().default(null),
+  metrics: z.array(z.object({ name: text(80), value: text(80), expected: text(80).default(''), verdict: z.enum(['above', 'within', 'below', 'unknown']).default('unknown') })).default([]),
+  lessons: z.array(text(600)).default([]),
+  status: z.enum(['waiting', 'reading', 'review', 'done']).default('waiting'),
+});
+
+export const plan = z.object({
+  accountId: id,
+  platform,
+  perWeek: z.number().min(0).max(70),
+  times: z.array(z.object({ day: z.number().int().min(0).max(6), time: text(5) })).default([]),
+  reason: text(900).default(''),
+});
+
+export const record = z.object({
+  targetKind: z.enum(['project', 'version', 'workspace']),
+  targetId: id,
+  status: z.enum(RECORD_STATUSES),
+  recipient: text(200).default(''),
+  channel: text(120).default(''),
+  note: text(1500).default(''),
+  by: z.enum(['user', 'agent']),
+  at: iso,
+});
+
+export const thread = z.object({
+  place: text(120),
+  title: text(160).default(''),
+  provider: text(40),
+  model: text(80).default(''),
+  effort: text(30).default(''),
+  resume: text(200).default(''),
+  status: z.enum(['idle', 'working', 'waiting', 'error']).default('idle'),
+  error: text(1500).default(''),
+});
+
+export const message = z.object({
+  threadId: id,
+  role: z.enum(['user', 'agent', 'event']),
+  turn: text(80).default(''),
+  parts: z.array(z.discriminatedUnion('type', [
+    z.object({ type: z.literal('text'), text: text(120000) }),
+    z.object({ type: z.literal('tool'), callId: text(120), name: text(200), title: text(400), state: z.enum(['running', 'done', 'failed']) }),
+    z.object({ type: z.literal('image'), media: id }),
+    z.object({
+      type: z.literal('ask'),
+      askId: text(120),
+      title: text(600),
+      detail: text(3000).default(''),
+      state: z.enum(['waiting', 'allowed', 'denied', 'expired']),
+    }),
+    z.object({ type: z.literal('estimate'), estimateId: id }),
+    z.object({ type: z.literal('error'), text: text(2000), kind: z.enum(['sign_in', 'limit', 'other']).default('other') }),
+  ])),
+  by: text(160).default(''),
+});
+
+export const KINDS = {
+  workspace, account, strategy, proposal, voiceRule, peer, capture, recipe, run, trend, concept, project,
+  boardItem, connector, draft, version, comment, estimate, job, libraryItem, note, playbook, slot, checkin,
+  plan, record, thread, message,
+} as const;
+
+export type Kind = keyof typeof KINDS;
+export type Data<K extends Kind> = z.infer<(typeof KINDS)[K]>;
+
+export type Doc<K extends Kind = Kind> = {
+  id: string;
+  kind: K;
+  workspaceId: string | null;
+  rev: number;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+  updatedBy: string;
+  data: Data<K>;
+};
+
+export type MediaInfo = { id: string; mime: string; bytes: number; name: string; width: number | null; height: number | null; durationSec: number | null; createdAt: string };

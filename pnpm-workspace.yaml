@@ -1,0 +1,13 @@
+packages:
+  - packages/*
+  - server
+  - web
+  - shared
+
+catalog:
+  effect: 4.2.0
+  "@effect/platform-node": 4.2.0
+  typescript: 7.0.2
+
+onlyBuiltDependencies:
+  - esbuild

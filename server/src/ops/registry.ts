@@ -1,0 +1,72 @@
+// Every action in the studio is defined once here. The web app calls it over HTTP, agents call it as a tool.
+// That is what makes "the agent can do everything the user can do" true by construction.
+import { z } from 'zod';
+
+import type { Actor } from '@studio/shared/protocol';
+import type { Config } from '../config.ts';
+import type { Media } from '../media/media.ts';
+import { Store, StoreError } from '../store/store.ts';
+
+export type Services = { config: Config; store: Store; media: Media };
+
+export type OpContext<S extends Services = Services> = S & {
+  actor: Actor;
+  /** The workspace the caller is looking at; agents in a conversation get its workspace. */
+  workspaceId: string | null;
+  threadId: string | null;
+};
+
+export type Op = {
+  name: string;
+  title: string;
+  description: string;
+  input: z.ZodObject;
+  /** Only the person at the screen may call it (approving money, for one). Hidden from agents. */
+  personOnly?: boolean;
+  /** Offered to agents as safe to call without asking. */
+  readOnly?: boolean;
+  /** Only agents call it; the web app has its own way. */
+  agentOnly?: boolean;
+  run: (ctx: OpContext<any>, input: any) => unknown;
+};
+
+/** A result that also hands the agent pictures to look at. */
+export type WithImages = { images: string[]; [key: string]: unknown };
+
+export function defineOp<I extends z.ZodObject>(op: Omit<Op, 'input' | 'run'> & { input: I; run: (ctx: OpContext<any>, input: z.infer<I>) => unknown }): Op {
+  return op as Op;
+}
+
+export class Registry {
+  readonly ops = new Map<string, Op>();
+
+  add(...ops: Op[]): this {
+    for (const op of ops) {
+      if (this.ops.has(op.name)) throw new Error(`two operations are named ${op.name}`);
+      this.ops.set(op.name, op);
+    }
+    return this;
+  }
+
+  forAgents(): Op[] {
+    return [...this.ops.values()].filter((op) => !op.personOnly);
+  }
+
+  async call(name: string, raw: unknown, ctx: OpContext<any>): Promise<unknown> {
+    const op = this.ops.get(name);
+    if (!op) throw new StoreError('not_found', `There is no action called ${name}.`);
+    if (op.personOnly && ctx.actor.type !== 'user') throw new StoreError('invalid', `Only the user can ${op.title.toLowerCase()}. Ask them to do it in the app.`);
+    const parsed = op.input.safeParse(raw ?? {});
+    if (!parsed.success) {
+      throw new StoreError('invalid', parsed.error.issues.slice(0, 6).map((i) => `${i.path.join('.') || name}: ${i.message}`).join('; '));
+    }
+    return op.run(ctx, parsed.data);
+  }
+}
+
+export function workspaceOf(ctx: OpContext<any>, given?: string | null): string {
+  const id = given ?? ctx.workspaceId;
+  if (!id) throw new StoreError('invalid', 'Say which workspace: pass workspaceId (see workspaces_list).');
+  ctx.store.get('workspace', id);
+  return id;
+}
