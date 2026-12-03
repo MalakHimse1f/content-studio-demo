@@ -561,10 +561,14 @@ export const slot = z.object({
   postedAt: iso.nullable().default(null),
   postUrl: text(1000).default(''),
   after: z.array(z.object({ id, offsetHours: z.number().min(0).max(2000), action: text(400), reason: text(600).default(''), done: z.boolean().default(false), checkin: z.boolean().default(false) })).default([]),
+  /** Where it stood before an agent moved it, so the person can put it back. */
+  previous: z.object({ at: iso, by: z.enum(['user', 'agent']), reason: text(900).default('') }).nullable().default(null),
 });
 
 export const checkin = z.object({
   slotId: id,
+  /** The step of the after-post plan that asks for it. */
+  stepId: z.string().max(80).default(''),
   dueAt: iso,
   screenshot: id.nullable().default(null),
   metrics: z.array(z.object({ name: text(80), value: text(80), expected: text(80).default(''), verdict: z.enum(['above', 'within', 'below', 'unknown']).default('unknown') })).default([]),

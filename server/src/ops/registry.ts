@@ -37,6 +37,8 @@ export type Op = {
   web?: boolean;
   /** Changes what every agent follows, or removes things. From an agent that has read the web, it waits for the person. */
   guarded?: boolean;
+  /** Records something only the person knows to be true: from any agent, it waits for their yes. */
+  asksPerson?: boolean;
   run: (ctx: OpContext, input: any) => unknown;
 };
 
@@ -88,7 +90,8 @@ export class Registry {
     if (!parsed.success) {
       throw new StoreError('invalid', parsed.error.issues.slice(0, 6).map((i) => `${i.path.join('.') || name}: ${i.message}`).join('; '));
     }
-    if (op.guarded && !ctx.approved && ctx.agents.hasReadWeb(ctx)) return suggest(ctx, op, parsed.data);
+    const waits = (op.asksPerson && ctx.actor.type !== 'user') || (op.guarded && ctx.agents.hasReadWeb(ctx));
+    if (waits && !ctx.approved) return suggest(ctx, op, parsed.data);
     if (op.web) ctx.agents.sawWeb(ctx);
     return op.run(ctx, parsed.data);
   }

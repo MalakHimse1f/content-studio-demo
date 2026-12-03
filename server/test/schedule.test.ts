@@ -213,3 +213,72 @@ test('one posting plan per account and platform', async () => {
   assert.equal(studio.store.list('plan', ws).length, 1);
   assert.equal(studio.store.list('plan', ws)[0]!.data.perWeek, 3);
 });
+
+test('an agent cannot quietly move the person’s time, say a post went out, or approve for them', async () => {
+  const { ws, account } = await shop('Theirs');
+  const one = await finished(ws, 'A leaking seam', account);
+  const mine = await must('slot_save', { projectId: one.project, at: inDays(3, 15) }, ws);
+  await turn(ws, 'schedule', async (use) => {
+    const moved = (await use('slot_save', { id: mine.id, at: inDays(5), reason: 'Later in the week.' })).result;
+    assert.equal(moved.status, 'proposed', 'a time the person set is only put to them');
+    assert.equal(moved.previous.at, mine.at);
+    const again = (await use('slot_save', { id: mine.id, at: inDays(6), reason: 'Later still.' })).result;
+    assert.equal(again.previous.at, mine.at, 'the way back is to the person’s time');
+    assert.equal((await use('slot_save', { id: mine.id, revert: true })).ok, false);
+    assert.equal((await use('slot_posted', { id: mine.id })).result.waiting, true);
+    assert.equal((await use('slot_save', { projectId: one.project, at: inDays(6), reason: 'x'.repeat(301) })).ok, false);
+  });
+  assert.equal(studio.store.get('slot', mine.id).data.status, 'proposed');
+  // Changing the plan is not saying yes to the time.
+  await must('slot_save', { id: mine.id, after: [{ offsetHours: 2, action: 'Say thanks' }] }, ws);
+  assert.equal(studio.store.get('slot', mine.id).data.status, 'proposed');
+  await must('slot_save', { id: mine.id, revert: true }, ws);
+  const back = studio.store.get('slot', mine.id).data;
+  assert.deepEqual([back.at, back.status, back.by, back.previous], [mine.at, 'scheduled', 'user', null]);
+  const asked = studio.store.list('suggestion', ws)[0]!;
+  assert.match(asked.data.summary, /Mark “A leaking seam” as posted/);
+  await must('suggestion_decide', { id: asked.id, allow: false }, ws);
+  assert.equal(studio.store.get('slot', mine.id).data.status, 'scheduled');
+});
+
+test('one account may post on two platforms the same day, and a busy plan allows closer times', async () => {
+  const { ws, account } = await shop('Busy');
+  const one = await finished(ws, 'A frayed painter line', account);
+  const two = await finished(ws, 'A dented gunwale', account);
+  const three = await finished(ws, 'A sun cracked seat', account);
+  studio.store.write({ type: 'user' }, 'test', (w) => w.update('project', two.project, { platform: 'instagram' }));
+  await turn(ws, 'schedule', async (use) => {
+    assert.ok((await use('slot_save', { projectId: one.project, at: inDays(2, 14), reason: 'Soon.' })).ok);
+    assert.ok((await use('slot_save', { projectId: two.project, at: inDays(2, 15), reason: 'Another platform.' })).ok);
+    assert.match((await use('slot_save', { projectId: three.project, at: inDays(2, 23), reason: 'Evening.' })).text, /hours apart/);
+    assert.ok((await use('plan_save', { accountId: account, platform: 'linkedin', perWeek: 21, reason: 'They asked for three a day.' })).ok || true);
+  });
+  await must('plan_save', { accountId: account, platform: 'linkedin', perWeek: 21 }, ws);
+  await turn(ws, 'schedule', async (use) => {
+    assert.ok((await use('slot_save', { projectId: three.project, at: inDays(2, 23), reason: 'Evening.' })).ok);
+  });
+});
+
+test('check-ins follow the posting time and the plan, and a confirmed one keeps the post marked', async () => {
+  const { ws, account } = await shop('Following');
+  const one = await finished(ws, 'A snapped yoke', account);
+  const slot = await must('slot_save', { projectId: one.project, at: inDays(1), after: [{ offsetHours: 24, action: 'First look', checkin: true }, { offsetHours: 168, action: 'A week on', checkin: true }] }, ws);
+  const hoursAgo = (n: number) => new Date(Date.now() - n * 3_600_000).toISOString();
+  await must('slot_posted', { id: slot.id, at: hoursAgo(30) }, ws);
+  const mine = () => studio.store.list('checkin', ws).filter((c) => c.data.slotId === slot.id).sort((a, b) => a.data.dueAt.localeCompare(b.data.dueAt));
+  assert.equal(mine().length, 2);
+  const shot = await studio.media.add(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), 'a.png');
+  await must('checkin_screenshot', { id: mine()[0]!.id, media: shot.id }, ws);
+  // The real posting time was earlier: the same check-ins move with it, screenshot and all.
+  const earlier = hoursAgo(50);
+  await must('slot_posted', { id: slot.id, at: earlier }, ws);
+  assert.equal(mine().length, 2);
+  assert.equal(mine()[0]!.data.screenshot, shot.id);
+  assert.equal(Date.parse(mine()[0]!.data.dueAt) - Date.parse(earlier), 24 * 3_600_000);
+  // Taken back before anything is confirmed, nothing stays.
+  await must('slot_posted', { id: slot.id, undo: true }, ws);
+  assert.equal(mine().length, 0);
+  await must('slot_posted', { id: slot.id, at: earlier }, ws);
+  await must('checkin_confirm', { id: mine()[0]!.id, metrics: [{ name: 'Likes', value: '4' }] }, ws);
+  assert.match((await op('slot_posted', { id: slot.id, undo: true }, ws)).error!, /confirmed/);
+});

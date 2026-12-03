@@ -5,14 +5,15 @@ import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'rea
 import type { Data, Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { send, useChoice, useThread } from '../lib/ask.ts';
-import { op, upload } from '../lib/api.ts';
+import { op } from '../lib/api.ts';
 import { go } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { copy, download, preview, shownFiles, textToPost } from '../studio/versions.ts';
 import { IC, Icon } from '../ui/icons.tsx';
+import { usePastedPicture, useScreenshot } from './screenshot.ts';
 import { SetTime } from './SetTime.tsx';
-import { findTime, readScreenshot } from './tasks.ts';
+import { findTime } from './tasks.ts';
 import { fromWall, fullIn, offsetWords, wallIn, zoneOf } from './when.ts';
 
 type Slot = Doc<'slot'>;
@@ -42,20 +43,25 @@ export function SlotDetail({ slot }: { slot: Slot }) {
   const see = () => { go('project', project.id); if (version) preview(project.id, version.id); };
   // A check-in that asks for something comes first; the rest wait their turn further down.
   const asking = checkins.filter((c) => c.data.status === 'reading' || c.data.status === 'review' || (c.data.status === 'waiting' && Date.parse(c.data.dueAt) <= Date.now()));
-  const checkIn = (c: Doc<'checkin'>) => <CheckIn key={c.id} checkin={c} slot={slot} project={project} zone={zone} />;
+  const pasteTo = asking.find((c) => c.data.status === 'waiting')?.id;
+  const checkIn = (c: Doc<'checkin'>) => <CheckIn key={c.id} checkin={c} slot={slot} project={project} zone={zone} listens={c.id === pasteTo} />;
+  const confirmed = checkins.some((c) => c.data.status === 'done');
+  const was = !posted ? d.previous : null;
 
   return (
     <div className="idea-d slotd">
       <section className="in-sec">
         <h4>{posted ? 'Went out' : 'Goes out'}<span>{posted ? 'marked by you' : d.by === 'agent' ? 'time picked by the agent' : 'time set by you'}</span></h4>
         <p className="slot-when">{fullIn(posted ? d.postedAt! : d.at, zone)}</p>
+        {was && <p className="slot-was">Moved by the agent from <s>{fullIn(was.at, zone)}</s></p>}
         {!posted && d.reason && <p>{d.reason}</p>}
-        {d.status === 'proposed' && <p className="lb-warn" role="note"><b>Waiting for your yes</b>You asked to approve times before they count.</p>}
+        {d.status === 'proposed' && <p className="lb-warn" role="note"><b>Waiting for your yes</b>{was?.by === 'user' ? 'You set a time. The agent suggests this one instead.' : 'You asked to approve times before they count.'}</p>}
         {moving ? (
           <SetTime at={d.at} zone={zone} label="Move" onCancel={() => setMoving(false)} onSave={(at) => run(ws, 'slot_save', { id: slot.id, at }).then(() => setMoving(false))} />
         ) : !posted && (
           <div className="tries">
             {d.status === 'proposed' && <button type="button" className="btn sm pri" onClick={() => void run(ws, 'slot_save', { id: slot.id, approve: true })}>Approve this time</button>}
+            {was && <button type="button" className="btn sm" onClick={() => void run(ws, 'slot_save', { id: slot.id, revert: true })}>{d.status === 'proposed' ? `Keep ${fullIn(was.at, zone)}` : 'Put it back'}</button>}
             <button type="button" className="btn sm" onClick={() => setMoving(true)}>Change time</button>
             {leaving
               ? <><button type="button" className="btn sm" onClick={() => void op('slot_remove', { id: slot.id }, ws).then(() => { go('schedule'); toast('Unscheduled. It stays finished.'); }).catch(failed)}>Take it off</button><button type="button" className="lk" onClick={() => setLeaving(false)}>Keep it</button></>
@@ -65,7 +71,7 @@ export function SlotDetail({ slot }: { slot: Slot }) {
       </section>
 
       {asking.map(checkIn)}
-      {passed && <Posted slot={slot} zone={zone} passed={passed} />}
+      {passed && <Posted slot={slot} zone={zone} passed={passed} locked={confirmed} />}
 
       <section className="in-sec">
         <h4>The post<span>{FORMAT_LABEL[project.data.format]}{version ? ` · ${version.data.label}` : ''}</span></h4>
@@ -84,7 +90,7 @@ export function SlotDetail({ slot }: { slot: Slot }) {
         </div>
       </section>
 
-      {!passed && <Posted slot={slot} zone={zone} passed={passed} />}
+      {!passed && <Posted slot={slot} zone={zone} passed={passed} locked={confirmed} />}
 
       {checkins.filter((c) => !asking.includes(c)).map(checkIn)}
 
@@ -100,7 +106,7 @@ export function SlotDetail({ slot }: { slot: Slot }) {
   );
 }
 
-function Posted({ slot, zone, passed }: { slot: Slot; zone: string; passed: boolean }) {
+function Posted({ slot, zone, passed, locked }: { slot: Slot; zone: string; passed: boolean; /** Its numbers are confirmed, so it did go out. */ locked: boolean }) {
   const ws = slot.workspaceId!;
   const d = slot.data;
   const [url, setUrl] = useState(d.postUrl);
@@ -122,7 +128,7 @@ function Posted({ slot, zone, passed }: { slot: Slot; zone: string; passed: bool
         {d.postUrl ? <p><a href={d.postUrl} target="_blank" rel="noreferrer noopener">{d.postUrl}</a></p> : <p>No link saved.</p>}
         <div className="tries">
           <button type="button" className="lk" onClick={() => setFixing(true)}>{d.postUrl ? 'Change the link or time' : 'Add the link'}</button>
-          <button type="button" className="lk" onClick={() => void run(ws, 'slot_posted', { id: slot.id, undo: true })}>It didn’t go out</button>
+          {!locked && <button type="button" className="lk" onClick={() => void run(ws, 'slot_posted', { id: slot.id, undo: true })}>It didn’t go out</button>}
         </div>
       </section>
     );
@@ -168,8 +174,16 @@ function AfterPlan({ slot }: { slot: Slot }) {
         {steps.map((s) => (
           <li key={s.id} className={`${s.done ? 'done' : ''}${next?.id === s.id ? ' now' : ''}`}>
             <input type="checkbox" checked={s.done} disabled={!posted} onChange={(e) => void run(ws, 'slot_step', { slotId: slot.id, stepId: s.id, done: e.target.checked })} aria-label={`Done: ${s.action}`} />
-            <div><b><em>{offsetWords(s.offsetHours)}</em>{s.action}</b>{s.reason && <small>{s.reason}</small>}</div>
-            <button type="button" className="lk" onClick={() => void save(slot.data.after.filter((x) => x.id !== s.id)).catch(failed)} aria-label={`Remove: ${s.action}`}>Remove</button>
+            <div>
+              <b>
+                <select value={s.offsetHours} onChange={(e) => void save(slot.data.after.map((x) => (x.id === s.id ? { ...x, offsetHours: Number(e.target.value) } : x))).catch(failed)} aria-label={`When: ${s.action}`}>
+                  {[...new Set([...OFFSETS, s.offsetHours])].sort((a, b) => a - b).map((o) => <option key={o} value={o}>{offsetWords(o)}</option>)}
+                </select>
+                {s.action}
+              </b>
+              {s.reason && <small>{s.reason}</small>}
+            </div>
+            <button type="button" className="ck-x" onClick={() => void save(slot.data.after.filter((x) => x.id !== s.id)).catch(failed)} aria-label={`Remove: ${s.action}`} title="Remove"><Icon svg={IC.x} /></button>
           </li>
         ))}
       </ul>
@@ -187,47 +201,19 @@ function AfterPlan({ slot }: { slot: Slot }) {
   );
 }
 
-function CheckIn({ checkin, slot, project, zone }: { checkin: Doc<'checkin'>; slot: Slot; project: Doc<'project'>; zone: string }) {
+function CheckIn({ checkin, slot, project, zone, listens }: { checkin: Doc<'checkin'>; slot: Slot; project: Doc<'project'>; zone: string; /** A picture pasted on the page is this one’s. */ listens: boolean }) {
   const ws = slot.workspaceId!;
   const c = checkin.data;
-  const place = `schedule:${slot.id}`;
-  const [choice] = useChoice(ws, place);
-  const thread = useThread(ws, place);
+  const thread = useThread(ws, `schedule:${slot.id}`);
   const busy = useStudio((s) => Boolean(thread && s.activity.get(thread.id)));
+  const { take, ask, sending, choice } = useScreenshot(checkin, project);
   const [metrics, setMetrics] = useState<Metric[]>(c.metrics);
   const [lessons, setLessons] = useState<string[]>(c.lessons);
   const [over, setOver] = useState(false);
-  const [sending, setSending] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   useEffect(() => { setMetrics(c.metrics); setLessons(c.lessons); }, [checkin.rev]);
   const due = Date.parse(c.dueAt) <= Date.now();
-  const ask = (media: string) => send(ws, place, choice, { ...readScreenshot({ ...checkin, data: { ...c, screenshot: media } }, project), attachments: [media] });
-  const take = async (given: File | null | undefined) => {
-    if (!given) return;
-    if (!given.type.startsWith('image/')) return failed(new Error('That isn’t a picture.'));
-    setSending(true);
-    try {
-      const info = await upload(given);
-      await op('checkin_screenshot', { id: checkin.id, media: info.id }, ws);
-      if (choice.provider) await ask(info.id);
-    } catch (error) {
-      failed(error);
-    } finally {
-      setSending(false);
-    }
-  };
-  // A screenshot pasted anywhere on this page, outside a text box, is this check-in's.
-  const wants = c.status === 'waiting' && due;
-  useEffect(() => {
-    if (!wants) return;
-    const paste = (e: ClipboardEvent) => {
-      if ((e.target as HTMLElement).closest?.('input, textarea, [contenteditable]')) return;
-      const image = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
-      if (image) { e.preventDefault(); void take(image); }
-    };
-    addEventListener('paste', paste);
-    return () => removeEventListener('paste', paste);
-  });
+  usePastedPicture(listens && c.status === 'waiting' && due, (image) => void take(image));
   const drop = {
     onDragOver: (e: DragEvent) => { e.preventDefault(); e.stopPropagation(); setOver(true); },
     onDragLeave: () => setOver(false),
@@ -240,7 +226,7 @@ function CheckIn({ checkin, slot, project, zone }: { checkin: Doc<'checkin'>; sl
     const kept = metrics.filter((m) => m.name.trim() && m.value.trim());
     void op('checkin_confirm', { id: checkin.id, metrics: kept, lessons: lessons.map((l) => l.trim()).filter(Boolean) }, ws).then(() => toast('Confirmed. Agents follow the lessons from now on.')).catch(failed);
   };
-  const shot = c.screenshot && <a className="ck-shot" href={`/media/${c.screenshot}`} target="_blank" rel="noreferrer"><img src={`/media/${c.screenshot}`} alt="The screenshot you added" /></a>;
+  const shot = c.screenshot && <a className={`ck-shot${busy && c.status === 'reading' ? ' reading' : ''}`} href={`/media/${c.screenshot}`} target="_blank" rel="noreferrer" title="Open it full size"><img src={`/media/${c.screenshot}`} alt="The screenshot you added" /></a>;
 
   return (
     <section className="in-sec">
@@ -282,19 +268,20 @@ function CheckIn({ checkin, slot, project, zone }: { checkin: Doc<'checkin'>; sl
               <li key={i}>
                 <input className="nin" value={m.name} onChange={(e) => set(i, { name: e.target.value })} aria-label="What it counts" placeholder="Saves" maxLength={80} />
                 <input className="nin n" value={m.value} onChange={(e) => set(i, { value: e.target.value })} aria-label={m.name || 'Number'} placeholder="0" maxLength={80} />
-                <button type="button" className="lk" onClick={() => setMetrics(metrics.filter((_, j) => j !== i))} aria-label={`Remove ${m.name}`}>×</button>
+                <button type="button" className="ck-x" onClick={() => setMetrics(metrics.filter((_, j) => j !== i))} aria-label={`Remove ${m.name}`} title="Remove"><Icon svg={IC.x} /></button>
                 {m.verdict !== 'unknown' && <small>{m.verdict === 'within' ? 'about as expected' : `${m.verdict} expected`}{m.expected ? ` (${m.expected})` : ''}</small>}
               </li>
             ))}
           </ul>
           <button type="button" className="lk" onClick={() => setMetrics([...metrics, { name: '', value: '', expected: '', verdict: 'unknown' }])}>Add a number</button>
-          {lessons.length > 0 && <h5>What to take from it</h5>}
+          <h5>What to take from it</h5>
           {lessons.map((l, i) => (
             <div className="ck-l" key={i}>
               <textarea className="nin" rows={2} value={l} onChange={(e) => setLessons(lessons.map((x, j) => (j === i ? e.target.value : x)))} aria-label={`Lesson ${i + 1}`} maxLength={600} />
               <button type="button" className="lk" onClick={() => setLessons(lessons.filter((_, j) => j !== i))}>Drop</button>
             </div>
           ))}
+          {lessons.length < 3 && <button type="button" className="lk" onClick={() => setLessons([...lessons, ''])}>Add a lesson</button>}
           <div className="tries">
             <button className="btn sm pri" disabled={!metrics.some((m) => m.name.trim() && m.value.trim())}>Confirm</button>
             <button type="button" className="lk" onClick={() => file.current?.click()}>Use another screenshot</button>

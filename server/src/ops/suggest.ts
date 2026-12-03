@@ -42,6 +42,9 @@ function describe(op: string, title: string, input: Input, target: Input | undef
   switch (op) {
     case 'concept_decide': return say(`${input.decision === 'keep' ? 'Keep' : input.decision === 'reject' ? 'Turn down' : 'Reopen'} ${it}`, input.reason);
     case 'concept_remove': return say(`Delete the idea ${it}`);
+    case 'slot_posted': return say(input.undo ? `Take the posted mark off ${it}` : `Mark ${it} as posted`, listed({ at: input.at, url: input.url }));
+    case 'slot_remove': return say(`Take ${it} off the schedule`);
+    case 'plan_save': return say('Change how often an account posts', listed({ platform: input.platform, perWeek: input.perWeek, reason: input.reason }));
     case 'draft_remove': return say(`Remove draft ${target?.label ?? ''}`.trim(), target?.note);
     case 'recipe_remove': return say(`Remove the format ${it}`);
     case 'capture_remove': return say(`Remove the source ${it}`);
@@ -73,14 +76,15 @@ export function suggest(ctx: OpContext, op: { name: string; title: string }, inp
   const same = JSON.stringify(input);
   const asked = ctx.store.list('suggestion').find((s) => s.data.status === 'open' && s.data.op === op.name && JSON.stringify(s.data.input) === same)
     ?? ctx.store.write(ctx.actor, 'Asked for your OK', (w) => w.create('suggestion', {
-      op: op.name, input, ...describe(op.name, op.title, input, target?.data as Input | undefined),
+      // A slot is known to the person by its piece.
+      op: op.name, input, ...describe(op.name, op.title, input, (target?.kind === 'slot' ? ctx.store.any((target.data as Data<'slot'>).projectId)?.data : target?.data) as Input | undefined),
       targets: target ? [{ id: target.id, rev: target.rev }] : [],
       actor: ctx.actor as Data<'suggestion'>['actor'], threadId: ctx.threadId, threadAt: ctx.threadId ? now() : '',
     }, { workspaceId }));
   return {
     waiting: true,
     suggestionId: asked.id,
-    next: 'Nothing has changed yet. Because you have been reading the web, the person has been asked to OK this in the app, and it happens if they do. Don\u2019t try again or do it another way; say in one line that it is waiting for them.',
+    next: 'Nothing has changed yet. The person has been asked to OK this in the app, and it happens if they do. Don\u2019t try again or do it another way; say in one line that it is waiting for them.',
   };
 }
 

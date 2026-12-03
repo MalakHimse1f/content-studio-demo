@@ -339,9 +339,14 @@ The prototype adds a schedule with after-post steps and screenshot check-ins. De
 
 - Nothing is posted by the studio. A slot is a time, the files, the text and what to do after.
 - An agent that picks a time gives its reason and says what it rests on. It cannot pick a past time or
-  crowd another post under the same account. Where the workspace asks first, its time waits for a yes.
-- Only the person's word marks a post as posted. Only the person confirms numbers read from a
-  screenshot; nothing is learned before that.
+  crowd another post of the same account on the same platform. Where the workspace asks first, or the
+  person set the time, its time waits for a yes. A moved time keeps the old one, one press away.
+- Only the person's word marks a post as posted: from any agent it is a card to OK. Only the person
+  confirms numbers read from a screenshot; nothing is learned before that.
 - No best-times chart: there is no data behind one yet, and a made-up one would mislead.
 - A schedule row opens in the side panel, like an idea on the backlog, with the message box about it.
 - Records sit beside each piece, with one page across every brand and client.
+
+Opus Medium's review of this slice ("mostly meets", results/slice-9-opus.md) found that editing the
+after-post plan approved a proposed time, that one paste went into every due check-in, that asking first
+had no switch, and that an agent could move the person's time or mark a post out. Those are fixed.

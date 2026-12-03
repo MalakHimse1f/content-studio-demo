@@ -1,6 +1,6 @@
 // What goes out and when, across the accounts of one workspace: check-ins that are due, finished pieces
 // still without a time, the days ahead, and how often each account means to post.
-import { useState } from 'react';
+import { useRef, useState, type DragEvent } from 'react';
 
 import type { Data, Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
@@ -9,6 +9,7 @@ import { op } from '../lib/api.ts';
 import { initials } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
 import { useDocs } from '../lib/store.ts';
+import { usePastedPicture, useScreenshot } from '../schedule/screenshot.ts';
 import { SetTime } from '../schedule/SetTime.tsx';
 import { findTime } from '../schedule/tasks.ts';
 import { addDays, dateIn, dayIn, fullIn, myZone, timeIn, weekdayIn, weekOf, zoneOf } from '../schedule/when.ts';
@@ -69,21 +70,14 @@ export function Schedule({ workspace, selected }: { workspace: Doc<'workspace'>;
       <div className="pg-h">
         <div><h1>Schedule</h1><p className="doc-l">You post. The studio keeps the times, the files and what to do after.{zone !== myZone() ? ` Times are in ${zone}.` : ''}</p></div>
       </div>
+      <Mode workspace={workspace} />
       {used.length > 1 && (
         <div className="chips" role="group" aria-label="Show one account">
           <button type="button" className={`chip${only ? '' : ' on'}`} onClick={() => setOnly('')} aria-pressed={!only}>Every account</button>
           {used.map((a) => <button type="button" key={a.id} className={`chip${only === a.id ? ' on' : ''}`} onClick={() => setOnly(only === a.id ? '' : a.id)} aria-pressed={only === a.id}>{a.data.name}</button>)}
         </div>
       )}
-      {first && firstSlot && (
-        <div className="nextup lead">
-          <div>
-            <b>{first.data.status === 'review' ? (first.data.metrics.length ? 'Numbers to check' : 'A check-in needs another screenshot') : due.length > 1 ? `${due.length} check-ins are due` : 'A check-in is due'}</b>
-            <span>{project(firstSlot.data.projectId)?.data.title}, posted {fullIn(firstSlot.data.postedAt ?? firstSlot.data.at, zone)}. {first.data.status !== 'review' ? 'Paste a screenshot of how it did.' : first.data.metrics.length ? 'Confirm what was read.' : 'Nothing could be read from the screenshot.'}</span>
-          </div>
-          <button type="button" className="btn pri" onClick={() => go('schedule', firstSlot.id)}>Open it</button>
-        </div>
-      )}
+      {first && firstSlot && <DueCard key={first.id} checkin={first} slot={firstSlot} project={project(firstSlot.data.projectId)} count={due.length} zone={zone} listens={!selected} />}
       {waiting.length > 0 && (
         <section className="sch-sec">
           <h2>Finished, no time yet <span>{waiting.length}</span></h2>
@@ -119,11 +113,52 @@ export function Schedule({ workspace, selected }: { workspace: Doc<'workspace'>;
   );
 }
 
+/** The check-in that wants something, with the screenshot taken right here. */
+function DueCard({ checkin, slot, project, count, zone, listens }: { checkin: Doc<'checkin'>; slot: Slot; project: Doc<'project'> | undefined; count: number; zone: string; listens: boolean }) {
+  const { take, sending } = useScreenshot(checkin, project);
+  const [over, setOver] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const reading = checkin.data.status === 'review';
+  const add = (given: File | undefined) => { if (given) void take(given).then(() => go('schedule', slot.id)); };
+  usePastedPicture(listens && !reading, add);
+  const drop = reading ? {} : {
+    onDragOver: (e: DragEvent) => { e.preventDefault(); setOver(true); },
+    onDragLeave: () => setOver(false),
+    onDrop: (e: DragEvent) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files[0]); },
+  };
+  return (
+    <div className={`nextup lead due${over ? ' over' : ''}`} {...drop}>
+      <div>
+        <b>{reading ? (checkin.data.metrics.length ? 'Numbers to check' : 'A check-in needs another screenshot') : count > 1 ? `${count} check-ins are due` : 'A check-in is due'}</b>
+        <span>{project?.data.title}, posted {fullIn(slot.data.postedAt ?? slot.data.at, zone)}. {!reading ? 'Paste or drop a screenshot of how it did.' : checkin.data.metrics.length ? 'Confirm what was read.' : 'Nothing could be read from the screenshot.'}</span>
+      </div>
+      <div className="nextup-a">
+        {!reading && <button type="button" className="btn pri" disabled={sending} onClick={() => file.current?.click()}>{sending ? 'Adding it…' : 'Choose a screenshot'}</button>}
+        <button type="button" className={`btn${reading ? ' pri' : ''}`} onClick={() => go('schedule', slot.id)}>Open it</button>
+        <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { add(e.target.files?.[0]); e.target.value = ''; }} />
+      </div>
+    </div>
+  );
+}
+
+/** Whether a final is scheduled by the agent, or put to the person first. */
+function Mode({ workspace }: { workspace: Doc<'workspace'> }) {
+  const asks = workspace.data.scheduling === 'ask';
+  const set = (scheduling: 'agent' | 'ask') => void op('workspace_update', { id: workspace.id, patch: { scheduling } }, workspace.id).catch(failed);
+  return (
+    <div className="chips mode" role="radiogroup" aria-label="When a final is picked">
+      <span>When you pick a final</span>
+      <button type="button" className={`chip${asks ? '' : ' on'}`} role="radio" aria-checked={!asks} onClick={() => set('agent')}>The agent schedules it</button>
+      <button type="button" className={`chip${asks ? ' on' : ''}`} role="radio" aria-checked={asks} onClick={() => set('ask')}>It asks me first</button>
+    </div>
+  );
+}
+
 function Meta({ project, account, platform }: { project: Doc<'project'> | undefined; account: Account | undefined; platform: Data<'slot'>['platform'] }) {
   return (
     <div className="meta">
       <span>{PLATFORM_LABEL[platform]}</span>
-      {account && <span className="acct"><i className={`av s${account.data.type === 'brand' ? ' f' : ''}`}>{initials(account.data.name)}</i><b>{account.data.name}</b></span>}
+      {account && <span className="acct"><i className={`av s${account.data.type === 'brand' ? ' f' : ''}`}>{initials(account.data.name)}</i><b>{account.data.name}</b>{account.data.role && <i className="tag">{account.data.role}</i>}</span>}
       {project && <span>{FORMAT_LABEL[project.data.format]}</span>}
     </div>
   );
@@ -136,8 +171,9 @@ function Row({ slot, project, account, state, zone, selected }: { slot: Slot; pr
         <span className="sl-time">{timeIn(slot.data.at, zone)}</span>
         <span className="sl-t"><strong>{project?.data.title ?? 'A removed piece'}</strong><Meta project={project} account={account} platform={slot.data.platform} /></span>
         <span className="sl-s">
-          {slot.data.by === 'agent' && slot.data.status !== 'posted' && <span className="agtag"><Icon svg={IC.spark} />by the agent</span>}
-          <i className={`tag${state.tone ? ` ${state.tone}` : ''}`}>{state.label}</i>
+          {slot.data.by === 'agent' && slot.data.status !== 'posted' && <span className="agtag"><Icon svg={IC.spark} />{slot.data.previous ? 'moved by the agent' : 'by the agent'}</span>}
+          {/* One mark is enough: the agent’s says it is scheduled. */}
+          {!(slot.data.by === 'agent' && state.label === 'Scheduled') && <i className={`tag${state.tone ? ` ${state.tone}` : ''}`}>{state.label}</i>}
         </span>
       </button>
     </div>
@@ -168,7 +204,10 @@ function Plan({ workspace, accounts, plans }: { workspace: Doc<'workspace'>; acc
   const label = 'Plan how often each account posts';
   const lines = accounts.flatMap((a) => a.data.platforms.map((p) => ({ account: a, platform: p.platform, plan: plans.find((x) => x.data.accountId === a.id && x.data.platform === p.platform) })));
   if (!lines.length) return null;
-  const set = (line: (typeof lines)[number], perWeek: number) => void op('plan_save', { accountId: line.account.id, platform: line.platform, perWeek, times: line.plan?.data.times ?? [], reason: 'Set by you.' }, workspace.id).catch(failed);
+  // The reason an agent gave stays, marked as no longer being the whole story.
+  const yours = 'Count set by you.';
+  const why = (before: string | undefined) => [yours, (before ?? '').replace(yours, '').trim()].filter(Boolean).join(' ').slice(0, 900);
+  const set = (line: (typeof lines)[number], perWeek: number) => void op('plan_save', { accountId: line.account.id, platform: line.platform, perWeek, times: line.plan?.data.times ?? [], reason: why(line.plan?.data.reason) }, workspace.id).catch(failed);
   return (
     <section className="sch-sec plan">
       <h2>How often <span>posts a week, per account</span></h2>

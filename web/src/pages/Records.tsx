@@ -7,13 +7,14 @@ import { initials } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
 import { useDocs } from '../lib/store.ts';
 import { chooseWorkspace, useWorkspace } from '../lib/workspace.ts';
-import { day, RecordForm, RecordLine, recordsOf } from '../records/Records.tsx';
+import { RecordForm, RecordLine, recordsOf, useDay } from '../records/Records.tsx';
 import { formatIcon, Icon } from '../ui/icons.tsx';
 
 type Status = Data<'record'>['status'];
 
 export function Records() {
   const { all } = useWorkspace();
+  const day = useDay();
   const projects = useDocs('project');
   const records = useDocs('record');
   const [client, setClient] = useState('');
@@ -48,7 +49,7 @@ export function Records() {
               <div className="irow-w">
                 <button type="button" className="irow" onClick={() => { chooseWorkspace(w.id); go('backlog'); }}>
                   <i className={`av${w.data.kind === 'brand' ? ' f' : ''}`}>{initials(w.data.name)}</i>
-                  <span><b>{w.data.name}</b><small>{latest ? `${RECORD_LABEL[latest.data.status]} · ${day(latest.data.at)}${latest.data.note ? ` · ${latest.data.note}` : ''}` : `${w.data.kind === 'client' ? 'Client' : 'Brand'} · nothing recorded`}</small></span>
+                  <span><b>{w.data.name}</b><small>{latest ? `${RECORD_LABEL[latest.data.status]} · ${day(latest.data.at, w.id)}${latest.data.note ? ` · ${latest.data.note}` : ''}` : `${w.data.kind === 'client' ? 'Client' : 'Brand'} · nothing recorded`}</small></span>
                 </button>
                 <button type="button" className="btn sm" onClick={() => setMarking(marking === w.id ? '' : w.id)} aria-expanded={marking === w.id}>Mark</button>
               </div>

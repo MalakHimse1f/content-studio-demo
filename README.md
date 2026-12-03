@@ -65,9 +65,13 @@ Drawing uses Chrome or Edge, with no way out to the network, and ffmpeg for vide
 **Schedule** holds when finished pieces go out. The studio posts nowhere: you copy the text, download
 the files, post, and mark it posted.
 
-- Picking a final asks your agent for a time, with its reason, unless you set the workspace to approve
-  times first or set the time yourself.
-- Posts under one account are kept at least 20 hours apart when an agent picks.
+- Picking a final asks your agent for a time, with its reason. On the Schedule page you choose whether
+  that time stands or waits for your yes. You can also set times yourself.
+- A time you set is never moved for you: an agent can only suggest another. Any time an agent moved
+  can be put back.
+- Posts of one account on one platform are kept at least 20 hours apart when an agent picks, closer only
+  where the posting plan asks for more than one a day.
+- Only you know what went out, so an agent marking something posted waits for your OK.
 - Marking a post as posted starts its after-post steps. At a check-in you paste a screenshot of the
   post's insights; the agent reads the numbers, you correct and confirm them, and the lessons you keep
   become team notes.

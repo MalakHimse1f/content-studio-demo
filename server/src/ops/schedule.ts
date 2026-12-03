@@ -51,15 +51,26 @@ const withIds = (steps: Array<z.infer<typeof step>>, before: Data<'slot'>['after
 const open = (s: Doc<'slot'>) => s.data.status === 'proposed' || s.data.status === 'scheduled';
 const titleOf = (ctx: OpContext, projectId: string) => ctx.store.find('project', projectId)?.data.title ?? 'A removed piece';
 
-/** The open check-ins of a slot that went out, one for each step that asks for one. */
+/** Keeps a posted slot’s check-ins in step with its plan: one for each step that asks, due when it says. */
 function plantCheckins(w: Writer, s: Doc<'slot'>) {
   const have = w.list('checkin', s.workspaceId).filter((c) => c.data.slotId === s.id);
-  for (const c of have) if (c.data.status === 'waiting' && !c.data.screenshot) w.remove(c.id);
-  if (!s.data.postedAt) return;
-  for (const due of s.data.after.filter((a) => a.checkin && !a.done)) {
-    const dueAt = new Date(Date.parse(s.data.postedAt) + due.offsetHours * HOUR).toISOString();
-    if (!have.some((c) => c.data.dueAt === dueAt && (c.data.status !== 'waiting' || c.data.screenshot))) w.create('checkin', { slotId: s.id, dueAt }, { workspaceId: s.workspaceId });
+  const steps = s.data.postedAt ? s.data.after.filter((a) => a.checkin) : [];
+  const dueAt = (hours: number) => new Date(Date.parse(s.data.postedAt!) + hours * HOUR).toISOString();
+  for (const c of have) {
+    const step = steps.find((a) => a.id === c.data.stepId);
+    // Nobody has started it, and nothing asks for it any more.
+    if (c.data.status === 'waiting' && !c.data.screenshot && (!step || step.done)) w.remove(c.id);
+    else if (step && c.data.status !== 'done' && c.data.dueAt !== dueAt(step.offsetHours)) w.update('checkin', c.id, { dueAt: dueAt(step.offsetHours) });
   }
+  for (const step of steps) {
+    if (!step.done && !have.some((c) => c.data.stepId === step.id)) w.create('checkin', { slotId: s.id, stepId: step.id, dueAt: dueAt(step.offsetHours) }, { workspaceId: s.workspaceId });
+  }
+}
+
+/** How close an agent may put two posts of one account on one platform: closer only where the plan asks for it. */
+function apartFor(ctx: OpContext, workspaceId: string, accountId: string | null, on: Data<'slot'>['platform']) {
+  const weekly = ctx.store.list('plan', workspaceId).find((p) => p.workspaceId === workspaceId && p.data.accountId === accountId && p.data.platform === on)?.data.perWeek ?? 0;
+  return weekly > 7 ? Math.max(1, Math.floor((168 / weekly) * 0.8)) : APART_HOURS;
 }
 
 /** A piece taken back from final no longer has anything waiting to go out. */
@@ -92,13 +103,14 @@ export const scheduleOps: Op[] = [
   }),
   defineOp({
     name: 'slot_save', title: 'Schedule a piece',
-    description: `Puts a finished piece on the schedule, or moves it (pass projectId, or the slot’s id). Read schedule_get, strategy_get and the posting plan first. Pick a time in the next 14 days that suits the account and platform, keep posts under one account at least ${APART_HOURS} hours apart, and give the reason in two short sentences at most (under 300 characters), naming what it rests on; if it is a rule of thumb, say so. The rest belongs in your reply. \`after\` is the plan once it is live: a few steps timed from then, each with why, marking with checkin when to paste an analytics screenshot. Leave \`after\` out to keep what is there.`,
+    description: `Puts a finished piece on the schedule, or moves it (pass projectId, or the slot’s id). Read schedule_get, strategy_get and the posting plan first. Pick a time that suits the account and platform, keep posts of one account on one platform at least ${APART_HOURS} hours apart (closer only where the posting plan asks for more than one a day), pick within the next 14 days unless the person named a date, and give the reason in two short sentences at most (under 300 characters), naming what it rests on; if it is a rule of thumb, say so. The rest belongs in your reply. \`after\` is the plan once it is live: a few steps timed from then, each with why, marking with checkin when to paste an analytics screenshot. Leave \`after\` out to keep what is there.`,
     input: z.object({
       id: id.optional(), projectId: id.optional(),
       at: z.string().max(40).optional().describe('Date and time with offset, e.g. 2026-03-07T09:30:00-05:00.'),
-      reason: z.string().max(900).optional(),
+      reason: z.string().max(300).optional(),
       after: z.array(step).max(12).optional(),
       approve: z.boolean().optional().describe('The person’s yes to a proposed time.'),
+      revert: z.boolean().optional().describe('The person putting back the time an agent moved it from.'),
     }),
     run: (ctx, input) => {
       const named = input.id ? ctx.store.get('slot', input.id) : null;
@@ -107,30 +119,41 @@ export const scheduleOps: Op[] = [
       const project = ctx.store.get('project', projectId);
       const ws = project.workspaceId!;
       const current = named ?? ctx.store.list('slot', ws).find((s) => s.data.projectId === project.id && open(s)) ?? null;
-      if (current?.data.status === 'posted' && (input.at || input.approve)) throw new StoreError('conflict', 'That one has gone out. Its time stays as it was.');
+      if (current?.data.status === 'posted' && (input.at || input.approve || input.revert)) throw new StoreError('conflict', 'That one has gone out. Its time stays as it was.');
       if (!current && !project.data.finalVersionId) throw new StoreError('invalid', 'A piece gets a time once its final is picked.');
       if (input.approve && isAgent(ctx)) throw new StoreError('invalid', 'Only the person approves a proposed time.');
-      const at = input.at ? moment(input.at) : current?.data.at;
+      if (input.revert && isAgent(ctx)) throw new StoreError('invalid', 'Only the person puts a time back.');
+      const back = input.revert ? current?.data.previous : null;
+      if (input.revert && !back) throw new StoreError('conflict', 'There is no earlier time to go back to.');
+      const at = back ? back.at : input.at ? moment(input.at) : current?.data.at;
       if (!at) throw new StoreError('invalid', 'Say when: pass at.');
       const moved = at !== current?.data.at;
       if (isAgent(ctx) && moved) {
         if (Date.parse(at) < Date.now()) throw new StoreError('invalid', 'That time has passed. schedule_get says what time it is.');
         if (!input.reason?.trim()) throw new StoreError('invalid', 'Say why that time: pass reason.');
+        const apart = apartFor(ctx, ws, project.data.accountId, project.data.platform);
         const near = ctx.store.list('slot', ws).find((s) => s.id !== current?.id && s.data.status !== 'skipped'
-          && s.data.accountId === project.data.accountId && (project.data.accountId || s.data.platform === project.data.platform)
-          && Math.abs(Date.parse(s.data.at) - Date.parse(at)) < APART_HOURS * HOUR);
-        if (near) throw new StoreError('conflict', `“${titleOf(ctx, near.data.projectId)}” goes out under the same name at ${local(near.data.at, zoneOf(ctx, ws))}. Keep them ${APART_HOURS} hours apart.`);
+          && s.data.accountId === project.data.accountId && s.data.platform === project.data.platform
+          && Math.abs(Date.parse(s.data.at) - Date.parse(at)) < apart * HOUR);
+        if (near) throw new StoreError('conflict', `“${titleOf(ctx, near.data.projectId)}” goes out under the same name on ${PLATFORM_LABEL[project.data.platform]} at ${local(near.data.at, zoneOf(ctx, ws))}. Keep them ${apart} hours apart.`);
       }
       const asks = ctx.store.get('workspace', ws).data.scheduling === 'ask';
+      // A time the person set is theirs: an agent moving it only puts the new one to them.
+      const theirs = current?.data.by === 'user' || current?.data.previous?.by === 'user';
       const status: Data<'slot'>['status'] = current?.data.status === 'posted' ? 'posted'
-        : !isAgent(ctx) ? 'scheduled' : moved && asks ? 'proposed' : current?.data.status ?? 'scheduled';
+        : input.approve || (!isAgent(ctx) && moved) ? 'scheduled'
+        : isAgent(ctx) && moved ? (asks || theirs ? 'proposed' : 'scheduled')
+        : current?.data.status ?? 'scheduled';
+      const was = current?.data;
+      const previous = isAgent(ctx) && moved && was ? (was.status === 'proposed' && was.previous ? was.previous : { at: was.at, by: was.by, reason: was.reason })
+        : moved || input.approve ? null : was?.previous ?? null;
       const next = slot.parse({
         ...current?.data,
         projectId: project.id, versionId: project.data.finalVersionId ?? current?.data.versionId ?? null, accountId: project.data.accountId, platform: project.data.platform,
-        at, status,
-        by: moved ? (isAgent(ctx) ? 'agent' : 'user') : current!.data.by,
+        at, status, previous,
+        by: back ? back.by : moved ? (isAgent(ctx) ? 'agent' : 'user') : current!.data.by,
         // A reason belongs to the time it was given for.
-        reason: input.reason?.trim() ?? (moved ? '' : current!.data.reason),
+        reason: back ? back.reason : input.reason?.trim() ?? (moved ? '' : current!.data.reason),
         after: input.after ? withIds(input.after, current?.data.after ?? []) : current?.data.after ?? withIds(STARTING, []),
       });
       const when = local(at, zoneOf(ctx, ws));
@@ -152,8 +175,8 @@ export const scheduleOps: Op[] = [
     },
   }),
   defineOp({
-    name: 'slot_posted', title: 'Mark as posted', guarded: true,
-    description: 'Records that the person posted a piece, with when and the link if known. Only on their word: the studio posts nowhere. Its after-post plan and check-ins start from then. `undo` takes a mistaken mark back.',
+    name: 'slot_posted', title: 'Mark as posted', asksPerson: true,
+    description: 'Records that the person posted a piece, with when and the link if known. The studio posts nowhere, and only the person knows what went out: when you call it, they are asked to confirm. Its after-post plan and check-ins start from then. `undo` takes a mistaken mark back.',
     input: z.object({ id, at: z.string().max(40).optional(), url: z.string().max(1000).optional(), undo: z.boolean().optional() }),
     run: (ctx, input) => {
       const current = ctx.store.get('slot', input.id);
@@ -162,12 +185,16 @@ export const scheduleOps: Op[] = [
       if (input.url && !/^https?:\/\//i.test(input.url)) throw new StoreError('invalid', 'The link to the post starts with http.');
       const was = current.data.status === 'posted';
       if (input.undo && !was) throw new StoreError('conflict', 'That one isn’t marked posted.');
+      if (input.undo && ctx.store.list('checkin', current.workspaceId!).some((c) => c.data.slotId === current.id && c.data.status === 'done')) {
+        throw new StoreError('conflict', 'Its numbers are confirmed, so it stays marked posted. Change the time or the link instead.');
+      }
       const postedAt = input.undo ? null : input.at ? moment(input.at) : current.data.postedAt ?? new Date().toISOString();
       if (postedAt && Date.parse(postedAt) > Date.now() + 5 * 60_000) throw new StoreError('invalid', 'That is still to come. Mark it once it is out.');
       const url = input.undo ? '' : input.url ?? current.data.postUrl;
       return ctx.store.write(ctx.actor, `${input.undo ? 'Took back the posted mark on' : was ? 'Updated the post of' : 'Marked posted:'} “${project.data.title}”`, (w) => {
-        const doc = w.update('slot', current.id, { status: input.undo ? 'scheduled' : 'posted', postedAt, postUrl: url });
-        plantCheckins(w, doc);
+        const doc = w.update('slot', current.id, { status: input.undo ? 'scheduled' : 'posted', postedAt, postUrl: url, previous: null, ...(input.undo ? { after: current.data.after.map((a) => ({ ...a, done: false })) } : {}) });
+        if (input.undo) for (const c of w.list('checkin', current.workspaceId).filter((c) => c.data.slotId === current.id)) w.remove(c.id);
+        else plantCheckins(w, doc);
         const records = w.list('record', project.workspaceId).filter((r) => r.data.targetId === project.id);
         const mine = was ? records.find((r) => r.data.status === 'posted' && r.data.at === current.data.postedAt) : undefined;
         if (input.undo) {
@@ -236,8 +263,7 @@ export const scheduleOps: Op[] = [
         for (const text of lessons) {
           w.create('note', { scope: 'workspace', topic: 'other', text, source: `Check-in on “${project.data.title.slice(0, 120)}” (${FORMAT_LABEL[project.data.format].toLowerCase()}, ${PLATFORM_LABEL[project.data.platform]})` }, { workspaceId: project.workspaceId });
         }
-        const at = (hours: number) => new Date(Date.parse(held.data.postedAt ?? held.data.at) + hours * HOUR).toISOString();
-        w.update('slot', held.id, { after: held.data.after.map((a) => (a.checkin && at(a.offsetHours) === current.data.dueAt ? { ...a, done: true } : a)) });
+        w.update('slot', held.id, { after: held.data.after.map((a) => (a.id === current.data.stepId ? { ...a, done: true } : a)) });
         return brief(w.update('checkin', current.id, { metrics, lessons, status: 'done' }));
       });
     },

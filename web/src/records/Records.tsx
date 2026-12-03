@@ -4,13 +4,18 @@ import { useState, type FormEvent } from 'react';
 import { RECORD_STATUSES, type Data, type Doc } from '@studio/shared/domain';
 import { RECORD_LABEL } from '@studio/shared/labels';
 import { op } from '../lib/api.ts';
-import { useDocs } from '../lib/store.ts';
+import { useDocs, useStudio } from '../lib/store.ts';
+import { dateIn, zoneOf } from '../schedule/when.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 
 type Status = Data<'record'>['status'];
 type Target = { kind: 'project' | 'workspace'; id: string; workspaceId: string };
 
-export const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+/** The date a thing happened, in the time zone of the client it concerns. */
+export const useDay = () => {
+  const docs = useStudio((s) => s.docs);
+  return (iso: string, workspaceId: string | null) => dateIn(iso, zoneOf(workspaceId ? (docs.get(workspaceId) as Doc<'workspace'> | undefined) : undefined));
+};
 
 export function RecordForm({ target, current, onDone }: { target: Target; current: Status; onDone: () => void }) {
   const [status, setStatus] = useState<Status>(current === 'not_sent' ? 'sent' : current);
@@ -39,11 +44,12 @@ export function RecordForm({ target, current, onDone }: { target: Target; curren
 
 export function RecordLine({ record, what }: { record: Doc<'record'>; what?: string }) {
   const r = record.data;
+  const day = useDay();
   const how = [r.recipient, r.channel].filter(Boolean).join(' · ');
   return (
     <>
       <b>{what ?? RECORD_LABEL[r.status]}</b>
-      <small>{what ? `${RECORD_LABEL[r.status]} · ` : ''}{day(r.at)}{how ? ` · ${how}` : ''}{r.by === 'agent' ? ' · noted by an agent' : ''}</small>
+      <small>{what ? `${RECORD_LABEL[r.status]} · ` : ''}{day(r.at, record.workspaceId)}{how ? ` · ${how}` : ''}{r.by === 'agent' ? ' · noted by an agent' : ''}</small>
       {r.note && <small className="rec-n">{r.note}</small>}
     </>
   );
