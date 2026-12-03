@@ -14,6 +14,7 @@ import { INSTRUCTIONS } from '../mcp/instructions.ts';
 import type { Tokens } from '../mcp/tokens.ts';
 import type { Media } from '../media/media.ts';
 import type { Registry } from '../ops/registry.ts';
+import { endReview } from '../ops/review.ts';
 import { endRun } from '../ops/runs.ts';
 import { endMaking } from '../ops/versions.ts';
 import { newId, StoreError, type Store } from '../store/store.ts';
@@ -50,6 +51,8 @@ export type SendInput = {
   looking?: string;
   /** The label records something already decided, so stopping must not take it back. */
   decision?: boolean;
+  /** Asked of an agent that has seen none of the work so far, and may only look. */
+  aside?: boolean;
 };
 
 type Prefs = AgentPrefs & { connectors: Partial<Record<ProviderId, string[]>> };
@@ -272,7 +275,7 @@ export class AgentManager {
 
   #threadFor(workspaceId: string | null, place: string): Doc<'thread'> | null {
     return this.#deps.store.list('thread', workspaceId)
-      .filter((t) => t.workspaceId === workspaceId && t.data.place === place)
+      .filter((t) => t.workspaceId === workspaceId && t.data.place === place && !t.data.aside)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null;
   }
 
@@ -285,7 +288,7 @@ export class AgentManager {
       if (!info) throw new StoreError('not_found', 'One of the attached files is missing. Attach it again.');
       return info;
     });
-    const existing = input.threadId ? store.get('thread', input.threadId) : this.#threadFor(input.workspaceId, input.place);
+    const existing = input.threadId ? store.get('thread', input.threadId) : input.aside ? null : this.#threadFor(input.workspaceId, input.place);
     const live = existing ? this.#live.get(existing.id) : undefined;
     const waiting = Boolean(live?.running);
     // A message sent behind others inherits the choice of the last one in line, not the one running.
@@ -297,7 +300,7 @@ export class AgentManager {
     const use = { provider, ...this.#choice(provider, input.model ?? (same ? was?.model : undefined), input.effort ?? (same ? was?.effort : undefined)) };
 
     const ids = store.write(USER, 'Sent a message', (w) => {
-      const thread = existing ?? w.create('thread', { place: input.place, title: text.replace(/\s+/g, ' ').slice(0, 80), ...use }, { workspaceId: input.workspaceId });
+      const thread = existing ?? w.create('thread', { place: input.place, title: text.replace(/\s+/g, ' ').slice(0, 80), aside: Boolean(input.aside), ...use }, { workspaceId: input.workspaceId });
       const parts: Part[] = [];
       if (input.label) parts.push({ type: 'text', text: input.label });
       else if (text) parts.push({ type: 'text', text });
@@ -339,6 +342,7 @@ export class AgentManager {
           }
           endRun(w, message.workspaceId, id, 'stopped');
           endMaking(w, message.workspaceId, id);
+          endReview(w, message.workspaceId, id, 'stopped');
           for (const part of message.data.parts) {
             // A button's request has nothing of the person's to hand back; the button is still there.
             if (part.type === 'text' && !message.data.prompt) unsent.push(part.text);
@@ -538,6 +542,7 @@ export class AgentManager {
       const last = reply.parts.findLast((p) => p.type === 'text');
       endRun(w, thread.workspaceId, messageId, result.reason === 'failed' ? 'failed' : result.reason === 'stopped' ? 'stopped' : 'done', last?.type === 'text' ? last.text : '');
       endMaking(w, thread.workspaceId, messageId);
+      endReview(w, thread.workspaceId, messageId, result.reason === 'failed' ? 'failed' : result.reason === 'stopped' ? 'stopped' : 'done', result.reason === 'failed' ? result.error : '');
     });
     live.at = null;
     this.#setActivity(threadId, 'idle', '');
@@ -652,7 +657,9 @@ export class AgentManager {
       await this.#shut(threadId, live, true);
     }
     await this.#makeRoom();
-    const cwd = path.join(config.workDir, thread.workspaceId ?? 'home', thread.data.place.replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 60) || 'general');
+    // A fresh look gets an empty folder: nothing the maker left lying about.
+    const folder = `${thread.data.place.replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 60) || 'general'}${thread.data.aside ? `-look-${thread.id}` : ''}`;
+    const cwd = path.join(config.workDir, thread.workspaceId ?? 'home', folder);
     fs.mkdirSync(cwd, { recursive: true });
     const issued = tokens.issue(() => {
       const current = store.get('thread', threadId);
@@ -832,7 +839,8 @@ export class AgentManager {
     const stuck = store.list('thread').filter((t) => t.data.status === 'working' || t.data.status === 'waiting');
     const queued = store.list('message').filter((m) => m.data.queued);
     const runs = store.list('run').filter((r) => r.data.status === 'running');
-    if (!stuck.length && !queued.length && !runs.length) return;
+    const looks = store.list('review').filter((r) => r.data.status === 'looking');
+    if (!stuck.length && !queued.length && !runs.length && !looks.length) return;
     store.write(SYSTEM, 'Tidied up after a restart', (w) => {
       for (const message of store.list('message')) {
         const open = message.data.parts.some((p) => (p.type === 'tool' && p.state === 'running') || (p.type === 'ask' && p.state === 'waiting'));
@@ -843,6 +851,7 @@ export class AgentManager {
         });
       }
       for (const run of runs) endRun(w, run.workspaceId, run.data.messageId!, 'stopped');
+      for (const look of looks) endReview(w, look.workspaceId, look.data.messageId ?? '', 'stopped');
       for (const thread of stuck) {
         w.update('thread', thread.id, { status: 'idle' });
         w.create('message', { threadId: thread.id, role: 'event', parts: [{ type: 'text', text: 'The studio closed before this finished. Ask again to carry on.' }] }, { workspaceId: thread.workspaceId });

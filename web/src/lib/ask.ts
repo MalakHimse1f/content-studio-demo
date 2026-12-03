@@ -20,7 +20,7 @@ const pick = (key: string, choice: Choice) => {
 export function useThread(workspaceId: string, place: string): Doc<'thread'> | null {
   const threads = useDocs('thread', workspaceId);
   return useMemo(
-    () => threads.filter((t) => t.workspaceId === workspaceId && t.data.place === place).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null,
+    () => threads.filter((t) => t.workspaceId === workspaceId && t.data.place === place && !t.data.aside).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null,
     [threads, workspaceId, place],
   );
 }

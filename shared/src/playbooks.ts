@@ -170,11 +170,34 @@ export const BUILTIN: Builtin[] = [
 ## Cut on sight
 - "Unlock", "elevate", "game-changer", "dive in", "in today's world", "here's the thing".
 - Rule-of-three lists by reflex, a question followed by its own answer, emoji as bullet points.
-- A closing line that only repeats the post, or begs for comments.
+- A closing line that only repeats the post, or begs for comments: "follow for more", "comment below", "let me know in the comments", "let that sink in".
 
 ## Hooks
 - Write at least five openings that work in different ways. Keep the one a stranger would stop for.
 - Never promise what the piece does not deliver.`,
+  },
+  {
+    key: 'fresh-eyes',
+    title: 'A second pair of eyes',
+    purpose: 'What a reader who didn’t make the piece looks for before it is called final.',
+    body: `## Look like a stranger first
+- See it at phone size, in order, once. Would you stop? Would you believe a person who knows this made it on purpose?
+- Say what gave it away before you read how it was made.
+
+## Pictures and video
+- Skin, hands, teeth, eyes, reflections, shadows that disagree. Surfaces too clean, light too even, everything centred.
+- The same person, product, label and place from slide to slide and shot to shot.
+- Words spelled right, readable on a phone, clear of the app's own buttons.
+- Graphics that look templated: rows of identical cards, stripes, stock icons, one animation used on everything.
+- A creator-style video that looks too produced is as wrong as a brand film that looks cheap.
+
+## Words
+- Could any competitor post this? Is there one thing in it only this business would know?
+- A hook that promises what the rest doesn't give.
+- Claims, numbers and experiences that nothing in the studio backs.
+
+## Report
+- Only what would change a reader's mind, most serious first. No compliments and no scores.`,
   },
   {
     key: 'sheets',

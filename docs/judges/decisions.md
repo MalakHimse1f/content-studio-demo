@@ -350,3 +350,20 @@ The prototype adds a schedule with after-post steps and screenshot check-ins. De
 Opus Medium's review of this slice ("mostly meets", results/slice-9-opus.md) found that editing the
 after-post plan approved a proposed time, that one paste went into every due check-in, that asking first
 had no switch, and that an agent could move the person's time or mark a post out. Those are fixed.
+
+## Slice 10: does it hold up
+
+The brief: the content must not read as AI slop; most people should believe thought went into it.
+Round 1 listed a quality gate as a gap. Decided:
+
+- No score. Two checks that can be explained: rules on the words, and a reader that didn't make it.
+- The reader is a new agent session in an empty folder. The app refuses it every action that changes
+  anything. It sees what goes out before it reads how it was made.
+- The rules follow the writing playbook and the team notes, so asking in the app changes them. An
+  agent's own brief can't vouch for a number it wrote.
+- Only the person waves a flag through. A reason becomes a note, and later readers are told.
+- A look is asked for, not automatic: it runs on the person's own subscription.
+
+A real Claude Opus Medium look at the sample carousel found that a caption claimed daily photographs
+over drawn slides and that the hour labels didn't fit the pickup day. "Fix it" on the second made
+version A2 in the app.

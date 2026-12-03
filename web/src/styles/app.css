@@ -1138,3 +1138,31 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .unplaced .irow{flex-basis:100%}
 .rec-r{grid-template-columns:1fr}
 }
+
+/* Does it hold up: what rules and a fresh reader flagged */
+.checks>p,.verdict p{font-size:12.5px;line-height:1.45;color:var(--t2)}
+.lb-side .checks>p{margin-top:0}
+.verdict{display:flex;flex-direction:column;gap:3px;border:1px solid #000;border-radius:9px;padding:10px 12px}
+.verdict.ok{border-color:var(--hair)}
+.verdict b{font-size:13px;font-weight:600}
+.verdict small{font-size:11.5px;color:var(--t3)}
+.flags{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column}
+.flag{display:flex;flex-direction:column;gap:3px;padding:10px 0;border-top:1px solid var(--hair)}
+.flag>small{font-size:11.5px;color:var(--t3)}
+.flag.serious>small{color:#000;font-weight:600}
+.flag>p{font-size:12.5px;line-height:1.45;margin:0;overflow-wrap:anywhere}
+.flag>p.flag-fix{color:var(--t2)}
+.flag-do{display:flex;gap:14px;font-size:12px;margin-top:2px}
+.flag .gen-f{padding:4px 0 0;align-items:center;gap:8px}
+.flag .gen-f .nin{flex:1;min-width:0}
+.flag .gen-f .lk{font-size:12px;color:var(--t2)}
+.checks .tries{margin-top:10px}
+.look-live{margin:4px -16px 0}
+.look-live .rq{border:0;padding-top:4px;padding-bottom:4px}
+.checks>.lk{font-size:12px;color:var(--t2);margin-top:6px}
+.waved{margin-top:10px;font-size:12px;color:var(--t2)}
+.waved ul{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:7px}
+.waved li{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.waved li span{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+.waved li small{color:var(--t3)}
+.waved li .lk{flex:none}

@@ -12,6 +12,7 @@ import { op } from '../lib/api.ts';
 import { useStudio } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
+import { Checks, useChecks } from './Checks.tsx';
 import { editOf, hasEdit, join, useJoin, useRunning } from './edit.ts';
 import { goTo } from './piece.ts';
 import { arrived, lengthOf, Preview, useShotTimes } from './Preview.tsx';
@@ -191,11 +192,14 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
   const behind = state === 'final' ? [] : behindWords(draft.data, version.data);
   const drawn = drawnForPhoto(draft.data, version.data);
   const blanks = state === 'final' ? [] : postedGaps(draft.data, version.data).all;
+  const checks = useChecks(project, draft, version);
   const numbered = (of: Array<{ number: number }>) => (of.length === 1 ? `Slide ${of[0]!.number}` : of.length === slides ? 'Every slide' : `Slides ${of.map((s) => s.number).join(', ')}`);
   /** What is worth a second press before this is made the final. */
   const doubt = stale ? { why: 'The video is missing your latest changes.', pick: 'as it was joined' }
     : blanks.length ? { why: `${blanks.length === 1 ? 'A blank is' : `${blanks.length} blanks are`} still unfilled.`, pick: `with the ${blanks.length === 1 ? 'blank' : 'blanks'}` }
     : behind.length ? { why: `${numbered(behind)} still ${behind.length === 1 ? 'shows' : 'show'} the old words.`, pick: 'with the old words' }
+    : checks.look?.data.status === 'looking' ? { why: 'A fresh reader is still looking.', pick: 'without waiting' }
+    : checks.open ? { why: `${checks.open === 1 ? 'Something is' : `${checks.open} things are`} still flagged above.`, pick: 'anyway' }
     : null;
   /** A new version with just these places made again. */
   const remake = (of: Array<{ frameId: string }>, instruction: string) => { void makeMedia(draft, choice, { from: version.id, places: of.map((s) => s.frameId), instruction }); close(); };
@@ -280,6 +284,9 @@ function Open({ workspace, project, drafts, versions, version, draft }: Props & 
           <div className="lb-warn" role="note"><b>Drawn, not photographed</b>{numbered(drawn)} {drawn.length === 1 ? 'was' : 'were'} planned as {drawn.length === 1 ? 'a photograph' : 'photographs'}. Check the words don’t say otherwise.
             <button type="button" className="btn sm" disabled={!choice.provider || state === 'making'} onClick={() => remake(drawn, 'Make these as photographs, as their picture notes describe.')}>Make {drawn.length === 1 ? 'it' : 'them'} as {drawn.length === 1 ? 'a photograph' : 'photographs'}</button>
           </div>
+        )}
+        {!missing.length && state !== 'making' && (
+          <Checks project={project} draft={draft} version={version} lookable={!unjoined} notYet="Join the shots into one video first." onSent={close} settled={state === 'final'} />
         )}
         {(sheets.length > 0 || tools.length > 0) && section('Made with', (
           <ul className="lb-made">{sheets.map((s) => <li key={s}>{s}</li>)}{tools.map((t) => <li key={t}>{t}</li>)}</ul>

@@ -6,13 +6,14 @@ import type { Doc } from '@studio/shared/domain';
 import { op } from '../lib/api.ts';
 import { compact } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
-import { useStudio } from '../lib/store.ts';
-import { gapsIn } from '@studio/shared/media';
+import { useDocs, useStudio } from '../lib/store.ts';
+import { CUT, gapsIn, placesOf, slotOf, stillMissing } from '@studio/shared/media';
 import { figures } from '../idea/figures.ts';
 import { RecordSection } from '../records/Records.tsx';
 import { PieceSlot } from '../schedule/PieceSlot.tsx';
 import { nameOf, Thumb } from '../research/Thumb.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
+import { Checks } from './Checks.tsx';
 import { EditDetail } from './EditDetail.tsx';
 import { editedDraft, editOf } from './edit.ts';
 import { goTo, usePiece, useView } from './piece.ts';
@@ -41,7 +42,15 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
   const waiting = useWaiting(project.workspaceId!);
   const drawing = useDrawing(project.workspaceId!);
   const latest = versions.find((v) => v.id === project.data.finalVersionId) ?? versions.at(-1);
-  const edited = editedDraft(useView(project.id).ws, drafts);
+  const view = useView(project.id).ws;
+  const edited = editedDraft(view, drafts);
+  // What the check is about: whatever is being looked at right now, else the draft on screen, else the final's.
+  const looking = useDocs('review', project.workspaceId!).find((r) => r.data.projectId === project.id && r.data.status === 'looking');
+  const held = drafts.find((d) => d.id === looking?.data.draftId) ?? drafts.find((d) => d.id === view)
+    ?? drafts.find((d) => d.id === latest?.data.draftId) ?? drafts[0];
+  const checked = versions.find((v) => v.id === (looking?.data.versionId ?? (latest?.data.draftId === held?.id && project.data.finalVersionId ? latest?.id : held?.data.showing)));
+  const whole = held && checked && checked.data.draftId === held.id && !checked.data.making && !stillMissing(held.data, checked.data).length ? checked : null;
+  const wordsOnly = held ? !placesOf(held.data).length : false;
   const cutting = versions.find((v) => v.id === edited?.data.showing);
   const remove = (draft: Doc<'draft'>) => op('draft_remove', { id: draft.id }, draft.workspaceId)
     .then(() => { setLeaving(''); goTo(project.id, 'board'); toast(`Removed draft ${draft.data.label}`); }).catch(failed);
@@ -84,6 +93,11 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
             })}
           </ul>
         </section>
+      )}
+      {held && (
+        <Checks key={held.id} project={project} draft={held} version={wordsOnly ? null : whole}
+          lookable={wordsOnly || (Boolean(whole) && (!held.data.video || Boolean(slotOf(whole!.data, CUT)?.media)))}
+          notYet={held.data.video ? 'A fresh agent can look once the video is joined.' : 'A fresh agent can look once a version has every picture.'} settled={project.data.stage === 'done'} />
       )}
       {drafts.length > 0 && (
         <section className="in-sec">

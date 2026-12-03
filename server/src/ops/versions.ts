@@ -8,6 +8,7 @@ import { aspectOf, CUT, cutState, PIXELS, placesOf, placesToMake, slotOf, stillM
 import { MOST_SECONDS } from '../media/making.ts';
 import { KNOWN_FONTS } from '../media/render.ts';
 import { StoreError, type Writer } from '../store/store.ts';
+import { flagged } from './review.ts';
 import { unschedule } from './schedule.ts';
 import { defineOp, type Op, type OpContext } from './registry.ts';
 
@@ -143,6 +144,7 @@ export const madeWithWords = (named: string[]) => [...new Set(named.flatMap((nam
 
 /** The rules for making media, the same wherever it is asked for. */
 export const MAKING_RULES = `How each place gets made:
+- Pass each page you write straight to graphic_render or motion_render as \`html\`. Writing scripts to build pages only stops the work while they approve commands.
 - A photograph: your own built-in image tool, if you have one; their asking covers it. Anything that charges credits or money: estimate_propose first, then end your turn and wait. If you have neither, version_put with only \`prompt\` (a complete prompt they can paste into another tool) and say so.
 - Graphics, charts, lettering and motion: write them in HTML and have the studio draw them, free, with graphic_render or motion_render. Never use a video generator for motion graphics.
 - Where the draft describes a photograph, make a photograph. A drawing is no stand-in: if you can't make one, leave the place for their own file with only \`prompt\`, and say what to shoot. Draw it only if they ask for drawings, and then take any claim that it was photographed out of the words.
@@ -399,7 +401,8 @@ export const versionOps: Op[] = [
         w.update('project', project.id, {});
       });
       const joining = autoJoin(ctx, versionId, true);
-      return { versionId, stillEmpty: missing.map((p) => `${p.id} (${p.label})`), ...(joining ? { joining: joining.id, note: 'The studio is joining the shots into one video.' } : {}) };
+      const tells = flagged(ctx, project, draft, ctx.store.get('version', versionId));
+      return { versionId, stillEmpty: missing.map((p) => `${p.id} (${p.label})`), ...(joining ? { joining: joining.id, note: 'The studio is joining the shots into one video.' } : {}), ...(tells.length ? { tells } : {}) };
     },
   }),
   defineOp({
@@ -509,7 +512,7 @@ export const versionOps: Op[] = [
     },
   }),
   defineOp({
-    name: 'clip_frames', title: 'Take frames from a video', agentOnly: true,
+    name: 'clip_frames', title: 'Take frames from a video', agentOnly: true, looking: true,
     description: 'Gets pictures out of a video the studio holds, to check it frame by frame or to start a following shot. With `at` (seconds, "first" or "last", up to 6) each comes back full size, ready to use as a reference or a first frame. Without it, `count` frames spread over the whole video come back on sheets of 16, in order. A still picture comes back as it is.',
     input: z.object({ media: id, at: z.array(z.union([z.number().min(0), z.enum(['first', 'last'])])).min(1).max(6).optional(), count: z.number().int().min(4).max(48).default(16) }),
     run: async (ctx, input) => {

@@ -258,6 +258,27 @@ export const project = z.object({
   finalVersionId: id.nullable().default(null),
   campaignId: id.nullable().default(null),
   boardBuilt: z.boolean().default(false),
+  /** Things flagged on this piece that the person said are fine. */
+  waved: z.array(z.object({ key: text(300), quote: text(300).default(''), why: text(300).default(''), at: iso })).max(200).default([]),
+});
+
+/** A look at a finished piece by an agent that didn't make it. */
+export const review = z.object({
+  projectId: id,
+  draftId: id,
+  /** Null for a piece that is words only. */
+  versionId: id.nullable().default(null),
+  status: z.enum(['looking', 'done', 'failed']),
+  /** What it was looking at, so a later change shows. */
+  mark: text(40),
+  /** Whether it would take this for the work of a person who thought about it. */
+  passes: z.boolean().default(false),
+  summary: text(400).default(''),
+  findings: z.array(z.object({ id: text(40), place: text(80).default(''), serious: z.boolean(), seen: text(300), fix: text(300).default('') })).max(8).default([]),
+  by: text(160).default(''),
+  error: text(600).default(''),
+  threadId: id.nullable().default(null),
+  messageId: id.nullable().default(null),
 });
 
 export const boardItem = z.object({
@@ -605,6 +626,8 @@ export const thread = z.object({
   status: z.enum(['idle', 'working', 'waiting', 'error']).default('idle'),
   /** The agent has read the web while working on this. */
   readWeb: z.boolean().default(false),
+  /** A one-off look by a fresh agent: never carried on, and it changes nothing. */
+  aside: z.boolean().default(false),
   /** When the person last marked the work here as seen, which folds it away. */
   clearedAt: iso.default(''),
   error: text(1500).default(''),
@@ -644,7 +667,7 @@ export const message = z.object({
 export const KINDS = {
   workspace, account, strategy, proposal, peer, capture, recipe, run, trend, concept, project,
   boardItem, connector, draft, version, comment, estimate, job, libraryItem, note, suggestion, playbook, slot, checkin,
-  plan, record, thread, message,
+  plan, record, review, thread, message,
 } as const;
 
 export type Kind = keyof typeof KINDS;

@@ -39,6 +39,8 @@ export type Op = {
   guarded?: boolean;
   /** Records something only the person knows to be true: from any agent, it waits for their yes. */
   asksPerson?: boolean;
+  /** Open to an agent taking a fresh look, which otherwise may only read. */
+  looking?: boolean;
   run: (ctx: OpContext, input: any) => unknown;
 };
 
@@ -86,6 +88,7 @@ export class Registry {
     const op = this.ops.get(name);
     if (!op) throw new StoreError('not_found', `There is no action called ${name}.`);
     if (op.personOnly && ctx.actor.type !== 'user') throw new StoreError('invalid', `Only the user can ${op.title.toLowerCase()}. Ask them to do it in the app.`);
+    if (!op.readOnly && !op.looking && ctx.threadId && ctx.store.find('thread', ctx.threadId)?.data.aside) throw new StoreError('invalid', 'You are here to look at this piece with fresh eyes. Change nothing; report what you saw with review_report.');
     const parsed = op.input.safeParse(raw ?? {});
     if (!parsed.success) {
       throw new StoreError('invalid', parsed.error.issues.slice(0, 6).map((i) => `${i.path.join('.') || name}: ${i.message}`).join('; '));

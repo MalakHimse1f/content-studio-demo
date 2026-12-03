@@ -6,12 +6,25 @@ import { placesOf } from '@studio/shared/media';
 import { useChoice, useTask } from '../lib/ask.ts';
 import { go } from '../lib/route.ts';
 import { useStudio } from '../lib/store.ts';
+import { toast } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
+import { useChecks } from './Checks.tsx';
 import { editedDraft, editOf, hasEdit } from './edit.ts';
 import { goTo, usePiece, useView, wanted } from './piece.ts';
 import { useFinal } from '../schedule/tasks.ts';
 import { makeDrafts, sendBoard } from './send.ts';
 import { makeMedia, makingWords, preview, useDrawing, useVersions } from './versions.ts';
+
+/** Finishes a piece that is words only; anything still flagged asks for a second press. */
+function MarkFinal({ project, draft, onPick }: { project: Doc<'project'>; draft: Doc<'draft'>; onPick: () => void }) {
+  const { open } = useChecks(project, draft, null);
+  const [anyway, setAnyway] = useState(false);
+  return (
+    <button type="button" className="btn sm pri" onClick={() => (open && !anyway ? (setAnyway(true), toast(`${open === 1 ? 'Something is' : `${open} things are`} flagged beside the piece. Press again to finish anyway.`)) : onPick())} title="Finishes the piece with these words">
+      <span>{open && anyway ? 'Mark final anyway' : `Mark draft ${draft.data.label} final`}</span>
+    </button>
+  );
+}
 
 export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace'>; projectId: string }) {
   const piece = usePiece(workspace.id, projectId);
@@ -102,7 +115,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
               </div>
             </div>
             {final ? <button type="button" className="btn sm pri" onClick={() => preview(projectId, final.id)}><Icon svg={IC.okb} /><span>See the final</span></button>
-              : target && !pictured ? <button type="button" className="btn sm pri" onClick={() => void pickFinal({ draftId: target.id })} title="Finishes the piece with these words"><span>Mark draft {target.data.label} final</span></button>
+              : target && !pictured ? <MarkFinal key={target.id} project={project} draft={target} onPick={() => void pickFinal({ draftId: target.id })} />
               : target && (<>
                 <div className="wsw end">
                   <button type="button" className={`btn sm${shown ? '' : ' pri'}`} disabled={!choice.provider || underway} onClick={() => setMenu(menu === 'make' ? '' : 'make')} aria-expanded={menu === 'make'}>

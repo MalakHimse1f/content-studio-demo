@@ -1,0 +1,172 @@
+// Whether a piece holds up: rules that flag machine-sounding words and unbacked numbers, and a fresh
+// agent that didn't make it, can only look, and says what gives it away.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+
+import { cutPhrases, tellsIn } from '@studio/shared/tells';
+import { BUILTIN } from '@studio/shared/playbooks';
+import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
+import { createStudio, type Studio } from '../src/app.ts';
+
+type Use = (name: string, args: Record<string, unknown>) => Promise<{ ok: boolean; text: string; result: any }>;
+let during: ((use: Use) => Promise<void>) | null = null;
+let asked = '';
+const folders: string[] = [];
+
+const agent: AgentDriver = {
+  id: 'claude', label: 'Claude',
+  probe: async () => ({ state: 'ready', detail: '', version: '1', models: [{ id: 'm1', label: 'M1', efforts: ['low'], defaultEffort: 'low' }], defaultModel: 'm1', abilities: [], connectors: [] }),
+  async open(spec: SessionSpec) {
+    folders.push(spec.cwd);
+    return {
+      alive: true, resumed: false,
+      turn: async (input) => {
+        asked = input.text;
+        const work = during;
+        during = null;
+        if (work) {
+          const client = new Client({ name: 'agent', version: '1' });
+          await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { authorization: `Bearer ${spec.mcp.key}` } } }));
+          try {
+            await work(async (name, args) => {
+              const reply = await client.callTool({ name, arguments: args }) as { isError?: boolean; content: Array<{ text?: string }> };
+              const text = reply.content[0]?.text ?? '';
+              return { ok: !reply.isError, text, result: reply.isError ? null : JSON.parse(text) };
+            });
+          } finally {
+            await client.close();
+          }
+        }
+        return { reason: 'done' };
+      },
+      interrupt: async () => {}, configure: async () => true, close: async () => {},
+    };
+  },
+};
+
+let studio: Studio;
+let base: string;
+let home: string;
+
+const op = async (name: string, input: unknown, workspaceId: string | null) => {
+  const response = await fetch(`${base}/api/op/${name}`, { method: 'POST', headers: { cookie: `studio_${studio.port()}=${studio.config.webToken}`, 'x-studio': '1', 'content-type': 'application/json' }, body: JSON.stringify({ input, workspaceId }) });
+  return await response.json() as { ok: boolean; result?: any; error?: string };
+};
+const must = async (name: string, input: unknown, workspaceId: string | null) => {
+  const reply = await op(name, input, workspaceId);
+  assert.ok(reply.ok, `${name}: ${reply.error}`);
+  return reply.result;
+};
+async function turn(ws: string, place: string, work: (use: Use) => Promise<void>) {
+  during = work;
+  const { threadId } = await must('agent_ask', { text: 'Go on.', place, workspaceId: ws }, ws);
+  await studio.agents.settled(threadId);
+  assert.equal(during, null);
+  return threadId as string;
+}
+
+async function piece(name: string, caption: string) {
+  const ws = (await must('workspace_create', { name }, null)).id as string;
+  const account = (await must('account_save', { account: { name: `${name} page`, type: 'brand' } }, ws)).id as string;
+  const idea = await must('concept_save', { idea: { platform: 'linkedin', format: 'text_post', title: `${name} mend`, topic: `${name} mend`, hook: `${name}, start to finish.`, angle: `What ${name} really takes.`, accountId: account, sketch: { kind: 'slides', lines: [{ label: '1', text: 'The crack' }] } } }, ws);
+  await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
+  const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
+  const draft = (await must('draft_save', { projectId: project, draft: { caption } }, ws)).id as string;
+  return { ws, project, draft };
+}
+const flags = async (ws: string, project: string) => ((await must('review_read', { projectId: project }, ws)).flagged[0].tells as Array<{ key: string; why: string }>).map((t) => t.key);
+
+before(async () => {
+  home = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-review-'));
+  studio = await createStudio({ home, port: 0, drivers: [agent] });
+  base = `http://127.0.0.1:${await studio.listen()}`;
+});
+after(async () => {
+  await studio.close();
+  fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+});
+
+test('the writing playbook’s cut list is what gets flagged, whole words only', () => {
+  const phrases = cutPhrases(BUILTIN.find((b) => b.key === 'writing')!.body);
+  assert.ok(phrases.includes('Unlock') && phrases.includes('follow for more'), phrases.join(', '));
+  const at = (text: string) => tellsIn([{ place: 'caption', label: 'Caption', text }], { phrases, never: [], evidence: 'We counted 1,284 of them and 12 percent split.' }).map((t) => t.key);
+  assert.deepEqual(at('The unlocked door. Follow for more!'), ['phrase:unlock', 'phrase:follow for more']);
+  assert.deepEqual(at('A runlock is not a word we cut.'), []);
+  assert.deepEqual(at('1,284 saw it, 12% split, in 2026.'), []);
+  assert.deepEqual(at('1,300 saw it and 21% split.'), ['number:1300', 'number:21%']);
+  assert.deepEqual(at('🍞 one\n🥖 two'), ['bullets:caption']);
+});
+
+test('what the rules flag follows the team’s notes and evidence, and waving a flag teaches agents why', async () => {
+  const { ws, project, draft } = await piece('Gunwale', 'Unlock the artisanal 43% fix. We tested it for a week.');
+  await must('note_save', { workspaceId: ws, scope: 'workspace', voiceKind: 'avoid', text: 'artisanal' }, ws);
+  assert.deepEqual((await flags(ws, project)).sort(), ['claim:we tested it for a week', 'never:artisanal', 'number:43%', 'phrase:unlock']);
+  await must('workspace_update', { id: ws, patch: { about: 'We repair canoes. 43% of what comes in is gunwales.' } }, ws);
+  assert.ok(!(await flags(ws, project)).includes('number:43%'), 'their own word backs the number');
+  await must('flag_wave', { projectId: project, key: 'claim:we tested it for a week', quote: 'We tested it', why: 'We did, in November.' }, ws);
+  assert.ok(!(await flags(ws, project)).some((k) => k.startsWith('claim:')));
+  assert.ok(studio.store.list('note', ws).some((n) => n.data.text.includes('We did, in November.')));
+  await must('flag_wave', { projectId: project, key: 'claim:we tested it for a week', undo: true }, ws);
+  assert.ok((await flags(ws, project)).some((k) => k.startsWith('claim:')));
+  await turn(ws, `project:${project}`, async (use) => {
+    const saved = (await use('draft_save', { id: draft, draft: { caption: 'Elevate your paddle by 70%.' } })).result;
+    assert.ok(saved.tells.some((t: string) => /cut list/.test(t)) && saved.tells.some((t: string) => /70%/.test(t)), JSON.stringify(saved.tells));
+    assert.equal((await use('flag_wave', { projectId: project, key: 'phrase:elevate' })).ok, false, 'only the person waves a flag');
+  });
+});
+
+test('a fresh agent that didn’t make a piece looks at it, changes nothing and says what gives it away', async () => {
+  const { ws, project, draft } = await piece('Thwart', 'A plain post about a thwart.');
+  const place = `project:${project}`;
+  const maker = await turn(ws, place, async (use) => {
+    assert.match((await use('review_report', { passes: true, summary: 'Mine is fine.' })).text, /Nothing here is waiting/);
+  });
+  during = async (use) => {
+    assert.match(asked, /second pair of eyes/);
+    assert.match(asked, /A plain post about a thwart\./);
+    assert.match((await use('draft_save', { id: draft, draft: { caption: 'Better.' } })).text, /fresh eyes/);
+    assert.match((await use('review_report', { passes: true, summary: 'Fine.', findings: [{ serious: true, seen: 'Nothing only they would know.' }] })).text, /can’t pass/);
+    assert.match((await use('review_report', { passes: false, summary: 'Thin.', findings: [{ place: 'fr_nope', serious: true, seen: 'Nothing only they would know.' }] })).text, /no place/);
+    assert.ok((await use('project_get', { id: project })).ok);
+    assert.ok((await use('review_report', { passes: false, summary: 'It could be anyone’s.', findings: [{ serious: false, seen: 'The close is flat.' }, { place: 'caption', serious: true, seen: 'Nothing only they would know.', fix: 'Say which thwart.' }] })).ok);
+  };
+  const started = await must('review_start', { draftId: draft }, ws);
+  await studio.agents.settled(started.threadId);
+  assert.equal(during, null);
+  assert.notEqual(started.threadId, maker);
+  assert.equal(studio.store.get('thread', started.threadId).data.aside, true);
+  assert.notEqual(folders.at(-1), folders.at(-2), 'it gets a folder of its own');
+  const look = studio.store.get('review', started.id).data;
+  assert.equal(look.status, 'done');
+  assert.equal(look.findings[0]!.serious, true, 'the worst comes first');
+  assert.equal(studio.store.get('draft', draft).data.caption, 'A plain post about a thwart.');
+  assert.equal(await turn(ws, place, async () => {}), maker, 'later requests go to the maker, not the reader');
+
+  // A reader that ends without a word is not a pass, and the newer look replaces the older.
+  // What they waved through is told to the next reader.
+  await must('flag_wave', { projectId: project, key: 'look:x', quote: 'The close is flat.', why: 'We like it quiet.' }, ws);
+  during = async () => { assert.match(asked, /don't raise them again:[\s\S]*The close is flat\. \(their reason: We like it quiet\.\)/); };
+  const again = await must('review_start', { draftId: draft }, ws);
+  await studio.agents.settled(again.threadId);
+  const looks = studio.store.list('review', ws);
+  assert.equal(looks.length, 1);
+  assert.equal(looks[0]!.data.status, 'failed');
+  assert.match(looks[0]!.data.error, /without saying/);
+});
+
+test('a look waits for a version with nothing missing', async () => {
+  const ws = (await must('workspace_create', { name: 'Slides' }, null)).id as string;
+  const account = (await must('account_save', { account: { name: 'Slides page', type: 'brand' } }, ws)).id as string;
+  const idea = await must('concept_save', { idea: { platform: 'instagram', format: 'carousel', title: 'Three ribs', topic: 'Three ribs', hook: 'Three ribs, three splits.', angle: 'Where ribs split.', accountId: account, sketch: { kind: 'slides', lines: [{ label: '1', text: 'The split' }] } } }, ws);
+  await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
+  const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
+  const draft = await must('draft_save', { projectId: project, draft: { frames: [{ headline: 'Three splits' }, { headline: 'The first' }, { headline: 'The rest' }], caption: 'Look.' } }, ws);
+  assert.match((await op('review_start', { draftId: draft.id }, ws)).error!, /versions/);
+  const version = await must('version_start', { draftId: draft.id }, ws);
+  assert.match((await op('review_start', { draftId: draft.id, versionId: version.id }, ws)).error!, /nothing is empty/);
+});

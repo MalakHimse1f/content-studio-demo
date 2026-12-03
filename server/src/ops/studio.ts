@@ -8,6 +8,7 @@ import { placeInDraft } from '@studio/shared/draftLayout';
 import { FORMAT_LABEL, isVideoFormat, PLATFORM_LABEL } from '@studio/shared/labels';
 import { stylingIn } from '@studio/shared/media';
 import { now, StoreError, type Writer } from '../store/store.ts';
+import { flagged } from './review.ts';
 import { followDraft, MAKING_RULES, versionsOf } from './versions.ts';
 import { defineOp, patchOf, type Op, type OpContext } from './registry.ts';
 
@@ -399,7 +400,8 @@ export const studioOps: Op[] = [
         return brief(doc);
       });
       if (relettered) ctx.making.letterSoon(relettered);
-      return saved;
+      const tells = isAgent(ctx) ? flagged(ctx, project, ctx.store.get('draft', saved.id)) : [];
+      return tells.length ? { ...saved, tells, next: 'These read as machine-made or unbacked. Rewrite them unless they are the person’s own words or you can point to where they come from.' } : saved;
     },
   }),
   defineOp({
