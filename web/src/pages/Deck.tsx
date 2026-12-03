@@ -6,6 +6,7 @@ import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { timesUsual } from '@studio/shared/research';
 import { tooClose } from '@studio/shared/similar';
 import { AskIdeas } from '../backlog/AskIdeas.tsx';
+import { Reel } from '../idea/Reel.tsx';
 import { WhyNot } from '../idea/WhyNot.tsx';
 import { Strip } from '../idea/Sketch.tsx';
 import { STRENGTH } from '../idea/strength.ts';
@@ -14,7 +15,7 @@ import { ago } from '../lib/format.ts';
 import { deckTrend, narrowDeck, useResearch } from '../lib/research.ts';
 import { go, swap } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
-import { nameOf, Thumb } from '../research/Thumb.tsx';
+import { watching } from '../research/watching.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { formatIcon, IC, Icon } from '../ui/icons.tsx';
 
@@ -24,34 +25,39 @@ type Idea = Doc<'concept'>;
 const side = (kept: boolean, x = 0) => ({ '--x': `${x}px`, '--to': kept ? '640px' : '-640px', '--r': kept ? '8deg' : '-8deg' }) as CSSProperties;
 const clamp = (v: number, most: number) => Math.max(-most, Math.min(most, v));
 
-function Face({ idea, flags, onLike }: { idea: Idea; flags: string[]; onLike?: () => void }) {
+function Face({ idea, flags, live, onLike }: { idea: Idea; flags: string[]; live?: boolean; onLike?: () => void }) {
   const c = idea.data;
   const docs = useStudio((s) => s.docs);
   const trend = c.trendId ? (docs.get(c.trendId) as Doc<'trend'> | undefined) : undefined;
   const account = c.accountId ? (docs.get(c.accountId) as Doc<'account'> | undefined) : undefined;
-  const sources = c.inspiredBy.map((i) => docs.get(i.captureId)).filter((d): d is Doc<'capture'> => d?.kind === 'capture');
-  const best = Math.max(0, ...sources.map((s) => timesUsual(s.data) ?? 0));
+  // Whose post it is only needs saying when there is more than one who posts.
+  const severalAccounts = useDocs('account', idea.workspaceId!).filter((a) => a.workspaceId === idea.workspaceId).length > 1;
+  const sources = c.inspiredBy.flatMap((i) => {
+    const source = docs.get(i.captureId);
+    return source?.kind === 'capture' ? [{ source: source as Doc<'capture'>, borrow: i.borrow }] : [];
+  });
+  const best = Math.max(0, ...sources.map((s) => timesUsual(s.source.data) ?? 0));
   const parts = c.sketch.kind === 'slides' ? `${c.sketch.lines.length} slides` : c.sketch.kind === 'shots' ? `${c.sketch.lines.length} shots` : '';
   return (
     <>
-      <div className="cm dsk">
-        <span className="fb tag"><Icon svg={formatIcon(c.format)} /> {[FORMAT_LABEL[c.format], parts].filter(Boolean).join(' · ')}</span>
-        <Strip sketch={c.sketch} max={4} />
-        <small>No media yet. It’s made after you keep it.</small>
-      </div>
+      {sources.length > 0 ? <Reel sources={sources} live={Boolean(live)} /> : (
+        <div className="cm dsk">
+          <Strip sketch={c.sketch} max={4} />
+          <small>Nothing to watch yet: no source has been read for this one.</small>
+        </div>
+      )}
       <div className="cb">
         <div className="ck">
-          <span>{trend ? [trend.data.name, trend.data.direction === 'steady' ? '' : trend.data.direction].filter(Boolean).join(' · ') : PLATFORM_LABEL[c.platform]}</span>
-          <span className="who">{[account?.data.name, trend ? PLATFORM_LABEL[c.platform] : ''].filter(Boolean).join(' · ')}</span>
+          <span><Icon svg={formatIcon(c.format)} />{[account && severalAccounts ? account.data.name : '', PLATFORM_LABEL[c.platform], FORMAT_LABEL[c.format], parts].filter(Boolean).join(' · ')}</span>
         </div>
         <h3 className="ct">{c.title}</h3>
         <p className="hookline">{c.hook}</p>
         <p className="ca">{c.angle}</p>
-        <div className="cs dsrc">
-          {sources.slice(0, 3).map((s) => <button type="button" key={s.id} onClick={() => go('research', s.id)} title={nameOf(s)}><Thumb source={s} /></button>)}
-          <span><b>{STRENGTH[c.strength]}</b><small>{sources.length ? `Learned from ${sources.length} ${sources.length === 1 ? 'source' : 'sources'}${best >= 1.5 ? ` · best ${best}× usual` : ''}` : 'No source yet'}</small></span>
-        </div>
-        {c.whyNow.length > 0 && <div className="cwhy"><h5>Why now</h5><ul>{c.whyNow.slice(0, 2).map((w) => <li key={w}>{w}</li>)}</ul></div>}
+        <p className="cev"><b>{STRENGTH[c.strength]}</b>{[
+          trend ? ` · ${trend.data.name}${trend.data.direction === 'steady' ? '' : `, ${trend.data.direction}`}` : '',
+          sources.length ? ` · learned from ${sources.length} ${sources.length === 1 ? 'source' : 'sources'}` : ' · no source yet',
+          best >= 1.5 ? ` · best ${best}× usual` : '',
+        ].join('')}</p>
         {(flags.length > 0 || c.pillar) && <div className="cflags">{[c.pillar, ...flags].filter(Boolean).map((f) => <span className="tag" key={f}>{f}</span>)}</div>}
         {onLike && <button type="button" className="lk like" onClick={onLike}>More like this</button>}
       </div>
@@ -142,7 +148,8 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
       const on = e.target as HTMLElement;
-      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || on.closest('input, textarea, select, [contenteditable]')) return;
+      // While something is being watched, the arrows belong to it.
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || watching() || on.closest('input, textarea, select, video, [contenteditable]')) return;
       const key = e.key.toLowerCase();
       if (key === 'arrowright' || key === 'a') keys.current.decide(true);
       else if (key === 'arrowleft' || key === 'x') keys.current.decide(false);
@@ -155,8 +162,7 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
   }, []);
 
   const grab = (e: Drag<HTMLElement>) => {
-    if (e.button !== 0 || (e.target as HTMLElement).closest('button, a')) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    if (e.button !== 0 || (e.target as HTMLElement).closest('button:not(.reel-s), a')) return;
     start.current = { x: e.clientX, y: e.clientY, at: e.timeStamp, lastX: e.clientX, lastAt: e.timeStamp, speed: 0 };
     setDrag(0);
   };
@@ -169,6 +175,8 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
     const across = e.clientX - s.x;
     // Mostly up or down is someone scrolling, not deciding.
     if (drag === 0 && (Math.abs(across) < 8 || Math.abs(across) < Math.abs(e.clientY - s.y))) return;
+    // Held only once it is a swipe, so a press on what is playing still opens it.
+    if (!e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.setPointerCapture(e.pointerId);
     setDrag(across);
   };
   const release = (e: Drag<HTMLElement>) => {
@@ -185,7 +193,6 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
     return [
       turned ? 'Close to one you turned down' : idea.data.nearIds.length ? 'Close to one already pitched' : '',
       idea.data.aiLook === 'intentionally_ai' ? 'Meant to look AI' : '',
-      idea.data.questions.length ? `${idea.data.questions.length === 1 ? 'A question' : `${idea.data.questions.length} questions`} for you` : '',
     ].filter(Boolean);
   };
   const like = (idea: Idea) => void (everything(), research.start(`Two or three more ideas like “${idea.data.title}” (idea ${idea.id}), each different enough to stand as its own piece`.slice(0, 600), 'ask'));
@@ -227,7 +234,7 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
                 >
                   <i className="dlab r" style={{ opacity: x !== null && x > 40 ? 1 : 0 }}>Keep</i>
                   <i className="dlab l" style={{ opacity: x !== null && x < -40 ? 1 : 0 }}>Not for us</i>
-                  <Face idea={idea} flags={flagsFor(idea)} onLike={at === 0 && research.ready && !research.busy ? () => like(idea) : undefined} />
+                  <Face idea={idea} flags={flagsFor(idea)} live={at === 0} onLike={at === 0 && research.ready && !research.busy ? () => like(idea) : undefined} />
                 </article>
               );
             })}

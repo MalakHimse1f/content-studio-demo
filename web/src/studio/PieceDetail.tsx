@@ -12,6 +12,7 @@ import { figures } from '../idea/figures.ts';
 import { RecordSection } from '../records/Records.tsx';
 import { PieceSlot } from '../schedule/PieceSlot.tsx';
 import { nameOf, Thumb } from '../research/Thumb.tsx';
+import { watch } from '../research/watching.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { Checks } from './Checks.tsx';
 import { EditDetail } from './EditDetail.tsx';
@@ -161,7 +162,7 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
               if (!source) return null;
               return (
                 <li key={used.captureId}>
-                  <button type="button" onClick={() => go('research', source.id)}>
+                  <button type="button" onClick={(e) => watch(source.id, e.currentTarget.querySelector('.thumb'), used.borrow)} aria-haspopup="dialog">
                     <Thumb source={source} />
                     <span><b>{nameOf(source)}</b>{figures(source.data, compact).map((line) => <small key={line}>{line}</small>)}<em>{used.borrow}</em></span>
                   </button>

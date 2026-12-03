@@ -9,7 +9,7 @@ export function Thumb({ source }: { source: Doc<'capture'> }) {
   const media = pictureOf(source);
   const reading = source.data.status === 'reading';
   return (
-    <span className={`thumb${media ? '' : reading ? ' loading' : ' none'}`}>
+    <span className={`thumb${media ? '' : reading ? ' loading' : ' none'}${source.data.video ? ' vid' : ''}`}>
       {media ? <img src={`/media/${media}`} alt="" loading="lazy" /> : reading ? null : <b>{source.data.platform === 'web' ? 'Page' : source.data.kind === 'video' ? 'Video' : 'Post'}</b>}
     </span>
   );

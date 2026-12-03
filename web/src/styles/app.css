@@ -1189,3 +1189,55 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .nextup>.btn,.nextup-a{margin-left:auto;justify-content:flex-end}
 .note-acts,.settime{justify-content:flex-end}
 .offers>.all{align-self:flex-end}
+
+/* What an idea learned from, playing on its card. */
+.reel{display:flex;flex-direction:column;background:var(--f2)}
+.reel-v{position:relative;height:clamp(200px,36vh,320px);overflow:hidden}
+@container app (max-width:760px){.reel-v{height:200px}}
+.reel-s{position:absolute;left:50%;top:50%;height:calc(100% - 24px);padding:0;border:0;border-radius:12px;overflow:hidden;background:#000;cursor:pointer;transition:transform .55s var(--spring),opacity .35s,width .35s var(--glide)}
+.reel-s.on{z-index:2;box-shadow:0 14px 30px -18px rgba(0,0,0,.55)}
+.reel-s>img,.reel-s>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;-webkit-user-drag:none}
+.reel-w{position:absolute;inset:0;padding:34px 12px;background:#fff;color:var(--t2);font-size:12px;line-height:1.45;text-align:left;overflow:hidden}
+.reel-go{position:absolute;right:8px;bottom:8px;display:flex;align-items:center;gap:5px;height:26px;padding:0 10px 0 8px;border-radius:13px;background:rgba(255,255,255,.94);color:#000;font:600 11.5px/1 var(--sans);transition:transform .25s var(--spring)}
+.reel-go svg{width:10px;height:10px}
+.reel-s.on:hover .reel-go{transform:scale(1.07)}
+.reel-k{position:absolute;z-index:3;left:12px;top:12px;height:22px;padding:0 9px;border-radius:11px;background:rgba(255,255,255,.94);font:500 10.5px/22px var(--mono);pointer-events:none}
+.reel-f{display:flex;align-items:center;justify-content:space-between;gap:10px;height:30px;padding:0 14px;border-top:1px solid var(--hair);background:#fff;font:400 10.5px var(--mono);color:var(--t2)}
+.reel-f>span:first-child{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reel-f b{font-weight:500;color:#000}
+.reel-d{display:flex;gap:4px;flex:none}
+.reel-d button{width:18px;height:14px;padding:5px 0;border:0;background:none;cursor:pointer;position:relative}
+.reel-d button::before{content:"";position:absolute;left:0;right:0;top:5px;height:3px;border-radius:2px;background:#d4d4d4}
+.reel-d i{position:absolute;left:0;right:0;top:5px;height:3px;border-radius:2px;background:#000;transform:scaleX(0);transform-origin:left}
+@keyframes reelfill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.ccard .ck>span:first-child{display:flex;align-items:center;gap:6px;text-align:left}
+.ccard .ck svg{width:12px;height:12px}
+.ccard .ck>span:first-child>.icn{flex:none;display:flex}
+.cev{font-size:12px;line-height:1.45;color:var(--t2)}
+.cev b{font-weight:600;color:#000}
+.ccard .like{align-self:flex-end}
+
+/* A source watched over the page. */
+.watch-veil{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.14);animation:watchveil .3s ease}
+@keyframes watchveil{from{opacity:0}}
+.watch{position:fixed;z-index:61;display:flex;flex-direction:column;max-height:calc(100% - 24px);background:#fff;border:1px solid #000;border-radius:14px;overflow:hidden;box-shadow:0 30px 70px -30px rgba(0,0,0,.6);outline:none}
+.watch-m{position:relative;flex:none;background:#000;display:flex;align-items:center;justify-content:center;min-height:44px}
+.watch-m>video,.watch-m>img{width:100%;height:100%;object-fit:contain}
+.watch-words{align-self:stretch;width:100%;max-height:300px;overflow:auto;padding:46px 16px 14px;background:#fff;font-size:13px;line-height:1.5;white-space:pre-wrap}
+.watch-x{position:absolute;right:8px;top:8px;width:28px;height:28px;border-radius:50%;border:1px solid var(--bd);background:#fff;display:grid;place-items:center;cursor:pointer}
+.watch-x svg{width:11px;height:11px}
+.watch-turn{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;height:28px;padding:0 4px;border-radius:14px;background:rgba(255,255,255,.94);font:500 10.5px var(--mono)}
+.watch-turn button{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;transform:rotate(90deg)}
+.watch-turn button:last-child{transform:rotate(-90deg)}
+.watch-turn button:hover{background:var(--f2)}
+.watch-turn svg{width:11px;height:11px}
+.watch-no{padding:10px 14px 0;font-size:12.5px;color:var(--t2)}
+.watch-b{min-height:0;overflow:auto;padding:12px 14px 4px;display:flex;flex-direction:column;gap:3px}
+.watch-b h4{font-size:13.5px;font-weight:600;line-height:1.35}
+.watch-b small{font:400 10.5px var(--mono);color:var(--t3)}
+.watch-b h5{font:500 11px var(--mono);color:var(--t3);margin-top:8px}
+.watch-b p{font-size:12.5px;line-height:1.45;color:var(--t2)}
+.watch-f{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:14px;padding:10px 14px 12px}
+.watch-f .lk{font-size:12.5px;color:var(--t2)}
+.borrowed .thumb.vid,.proof .thumb.vid{position:relative}
+.borrowed .thumb.vid::after,.proof .thumb.vid::after{content:"";position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px;border-radius:50%;background:rgba(255,255,255,.94) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5.5 3.8v8.4L12.5 8z'/%3E%3C/svg%3E") center/11px no-repeat}

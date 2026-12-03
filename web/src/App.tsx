@@ -20,6 +20,7 @@ import { Research } from './pages/Research.tsx';
 import { Source } from './pages/Source.tsx';
 import { Studio } from './studio/Studio.tsx';
 import { Welcome } from './pages/Welcome.tsx';
+import { Watch } from './research/Watch.tsx';
 import { Header } from './shell/Header.tsx';
 import { Learning } from './shell/Learning.tsx';
 import { Nav } from './shell/Nav.tsx';
@@ -92,6 +93,7 @@ export function App() {
         )}
       </div>
       <Learning workspace={current} open={learning} onClose={() => setLearning(false)} />
+      <Watch />
       {!connected && <div className="offline" role="status">Reconnecting to the studio…</div>}
     </div>
   );

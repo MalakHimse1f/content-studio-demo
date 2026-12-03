@@ -410,3 +410,12 @@ The brief: video generation is expensive, and work must survive being interrupte
 - The sidebar opens and folds from a button at its foot, and stays that way. Until the person chooses,
   making a piece folds it. In a narrow window it opens over the page.
 - Actions in cards and boxes sit at the right, with the yes furthest right.
+
+## Feedback B3, idea cards
+
+- The card leads with what the idea learned from, playing quietly, one source at a time; the sketch of
+  frames shows only when there is no source. "How it unfolds", "why now" and the questions stay in the
+  pane, and the "questions for you" label is gone.
+- Pressing a post or video, on the card or in the pane, opens it over the page and grows out of what was
+  pressed. Only "Full reading" goes elsewhere.
+- A swipe that starts on the playing video is still a swipe; a press is a press.
