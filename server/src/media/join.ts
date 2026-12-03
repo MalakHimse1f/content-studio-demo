@@ -60,13 +60,16 @@ export type Joined = {
 export type Clip = { duration: number; audio: boolean; width: number; height: number };
 
 export async function probeClip(file: string): Promise<Clip> {
-  const { stdout } = await run('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,duration,width,height:format=duration', '-of', 'json', file], { timeout: 30_000, windowsHide: true });
-  const out = JSON.parse(stdout) as { streams?: Array<{ codec_type?: string; duration?: string; width?: number; height?: number }>; format?: { duration?: string } };
+  const { stdout } = await run('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,duration,width,height:stream_side_data=rotation:format=duration', '-of', 'json', file], { timeout: 30_000, windowsHide: true });
+  const out = JSON.parse(stdout) as { streams?: Array<{ codec_type?: string; duration?: string; width?: number; height?: number; side_data_list?: Array<{ rotation?: number }> }>; format?: { duration?: string } };
   const video = out.streams?.find((s) => s.codec_type === 'video');
   const picture = Number(video?.duration);
   const whole = Number(out.format?.duration);
   // The picture can be shorter than the sound beside it, and the picture is what a shot needs.
-  return { duration: Number.isFinite(picture) && picture > 0 ? picture : Number.isFinite(whole) ? whole : 0, audio: Boolean(out.streams?.some((s) => s.codec_type === 'audio')), width: video?.width ?? 0, height: video?.height ?? 0 };
+  // A phone stores a portrait clip on its side with a note to turn it; ffmpeg turns it as it reads.
+  const turned = Math.abs(video?.side_data_list?.find((d) => d.rotation !== undefined)?.rotation ?? 0) % 180 === 90;
+  const [width, height] = [video?.width ?? 0, video?.height ?? 0];
+  return { duration: Number.isFinite(picture) && picture > 0 ? picture : Number.isFinite(whole) ? whole : 0, audio: Boolean(out.streams?.some((s) => s.codec_type === 'audio')), width: turned ? height : width, height: turned ? width : height };
 }
 
 async function ff(args: string[], cwd: string, signal: AbortSignal, failed: string) {
@@ -236,6 +239,7 @@ export async function spliceClips(stretches: Stretch[], dir: string, out: string
     const filters = [`[0:v]fps=${FPS},${framed('fill', width, height)},setsar=1,format=yuv420p[v]`];
     if (clip.audio) filters.push(`[0:a]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=0:${s(length)},afade=t=in:d=0.012,afade=t=out:st=${s(Math.max(0, length - 0.025))}:d=0.025[a]`);
     else {
+      if (clips.some((c) => c.audio)) notes.push(`Part ${i + 1} has no sound, so the clip goes quiet there.`);
       inputs.push('-f', 'lavfi', '-t', s(length), '-i', 'anullsrc=r=48000:cl=stereo');
       filters.push('[1:a]anull[a]');
     }
@@ -256,11 +260,13 @@ export async function spliceClips(stretches: Stretch[], dir: string, out: string
 
 /** A row for each seam: two frames before it and two after, to see whether it shows. */
 export async function seamSheet(file: string, seams: number[], dir: string, signal: AbortSignal): Promise<string> {
+  const length = (await probeClip(file)).duration;
   const frames: string[] = [];
   for (const [r, seam] of seams.entries()) {
     for (const [c, at] of [seam - 0.2, seam - 0.05, seam, seam + 0.15].entries()) {
       const out = path.join(dir, `seam-${r}-${c}.jpg`);
-      await grab(file, Math.max(0, at), out, signal);
+      // A very short last part ends before the later frame would be.
+      await grab(file, Math.max(0, Math.min(at, length - 1.5 / FPS)), out, signal);
       frames.push(out);
     }
   }

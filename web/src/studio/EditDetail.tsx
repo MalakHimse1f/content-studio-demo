@@ -70,6 +70,8 @@ function PartWay({ project, version, shotId, number, start, runs, from, wanted, 
   const [sending, setSending] = useState(false);
   const inside = !playing && into >= 0.3 && into <= runs - 0.2;
   const end = () => void changeEdit(version, { shot: { id: shotId, seconds: into } }).then(() => toast(`Shot ${number} now ends at ${into.toFixed(1)} s`));
+  // A fault right at the start is cut off the front.
+  const begin = () => void changeEdit(version, { shot: { id: shotId, from: round(from + into), seconds: round(runs - into) } }).then(() => toast(`Shot ${number} now starts ${into.toFixed(1)} s later`));
   const remake = (e: FormEvent) => {
     e.preventDefault();
     setSending(true);
@@ -87,7 +89,8 @@ function PartWay({ project, version, shotId, number, start, runs, from, wanted, 
             <button type="button" className="btn" onClick={end}>End it there</button>
             <button className="btn" disabled={!choice.provider || busy || sending}>Remake the rest</button>
           </div>
-          <p className="said">Ending it there is free. Remaking keeps the first {into.toFixed(1)} s and prices only the other {Math.max(0.2, wanted - into).toFixed(1)} s.</p>
+          <p className="said">Ending it there is free. Remaking keeps the first {into.toFixed(1)} s and makes only the other {Math.max(0.2, wanted - into).toFixed(1)} s; you see the price first.</p>
+          {runs - into >= 0.5 && <button type="button" className="lk" onClick={begin}>Or the start is what’s wrong: begin here</button>}
         </form>
       )}
     </section>
@@ -141,7 +144,7 @@ function ShotDetail({ project, draft, version, shotId, locked, busy }: Props & {
       provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined,
     }, project.workspaceId).then(() => { setRemark(''); toast('Sent. The answer shows with the shot.'); }).catch(failed);
   };
-  const newTake = () => void makeMedia(draft, choice, { versionId: version.id, places: [shotId], instruction: `A new take of shot ${index + 1}, different from the one there now.`, moving: clip });
+  const newTake = () => void makeMedia(draft, choice, { versionId: version.id, places: [shotId], instruction: `A ${clip ? 'whole new take' : 'new take'} of shot ${index + 1}, different from the one there now.`, moving: clip });
   const full = clip && info?.durationSec ? info.durationSec - set.from : null;
   const runs = full === null ? set.seconds : Math.min(set.seconds, full);
   const sound = set.sound ? media.get(set.sound) : undefined;
@@ -194,7 +197,7 @@ function ShotDetail({ project, draft, version, shotId, locked, busy }: Props & {
           </form>
           <div className="in-act">
             <div className="row2">
-              <button type="button" className="btn" disabled={!choice.provider || busy} onClick={newTake} title={clip ? 'You see the price before anything is made' : undefined}><Icon svg={IC.rewrite} />{item?.media ? 'New take' : 'Make it'}</button>
+              <button type="button" className="btn" disabled={!choice.provider || busy} onClick={newTake} title={clip ? 'Makes the whole clip again; you see the price first. To keep the good part, pause where it goes wrong.' : undefined}><Icon svg={IC.rewrite} />{clip ? 'Whole new take' : item?.media ? 'New take' : 'Make it'}</button>
               <button type="button" className="btn" onClick={() => file.current?.click()}>Use my file</button>
             </div>
             <input ref={file} type="file" accept="image/*,video/*" hidden onChange={(e) => { void bring(e.target.files?.[0], (m) => putMedia(version, shotId, m)); e.target.value = ''; }} />

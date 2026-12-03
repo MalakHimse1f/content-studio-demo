@@ -66,8 +66,10 @@ Generated video is the expensive part, so a clip that goes wrong part way is not
 **Edit**, pause where the shot goes wrong and either **End it there** (free) or **Remake the rest**:
 your agent keeps the first seconds, generates only what is missing from the frame at the cut, joins the
 two into one clip, checks the seam, and prices only the new seconds. It is a new version, so the old
-clip is still there. Agents are told to do the same by default; a whole new take needs a reason. The
-rules are in the **video** playbook, “Use what you paid for”.
+clip is still there. If it is the start that is wrong, begin the shot there instead (free). Comments,
+**Fix it** and anything else that remakes a shot keep its clip until a new one replaces it. Only a
+**Whole new take**, or **Make again** with nothing said, starts over, and the second one tells you how
+many clips that is. The rules are in the **video** playbook, “Use what you paid for”.
 
 The joining has been run with a real agent on test clips. It has not yet been run with a paid video
 model.

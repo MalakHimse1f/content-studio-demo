@@ -184,6 +184,13 @@ test('the good part of a clip is kept and only the rest replaced', { timeout: 18
   assert.deepEqual([info.streams[0].width, info.streams[0].height], [720, 1280]);
   assert.ok(Math.abs(Number(info.format.duration) - 3.5) < 0.1, info.format.duration);
   assert.match(done.notes.join(' '), /Part 2 is smaller/);
+  assert.match(done.notes.join(' '), /Part 2 has no sound/);
+  // A phone's portrait clip, stored on its side, stays upright; and a sliver of a last part still gets its seam picture.
+  const flat = path.join(files, 'flat.mp4');
+  execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=red:size=640x360:rate=30:duration=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', flat], { windowsHide: true });
+  const phone = await make('phone.mp4', ['-display_rotation', '90', '-i', flat, '-c', 'copy']);
+  const upright = await must('clip_splice', { parts: [{ media: phone, to: 1.5 }, { media: blue, to: 0.12 }] }, ws);
+  assert.deepEqual([probe(upright.media).streams[0].width, probe(upright.media).streams[0].height], [360, 640]);
   const colour = (at: number) => [...execFileSync('ffmpeg', ['-v', 'error', '-ss', String(at), '-i', studio.media.file(done.media), '-frames:v', '1', '-vf', 'scale=1:1,format=rgb24', '-f', 'rawvideo', '-'], { windowsHide: true })];
   assert.ok(colour(1.4)[0]! > 180 && colour(1.4)[2]! < 80, 'the old footage right up to the seam');
   assert.ok(colour(1.52)[2]! > 180 && colour(1.52)[0]! < 80, 'the new footage right after it');
@@ -208,6 +215,22 @@ test('the good part of a clip is kept and only the rest replaced', { timeout: 18
   const asked = studio.store.get('message', next.messageId).data;
   assert.match(asked.prompt ?? JSON.stringify(asked.parts), /remake only the other 1\.6s/);
   assert.match(asked.prompt ?? JSON.stringify(asked.parts), /The hand melts/);
+
+  // However a shot comes to be remade, its clip stays until another replaces it; only “everything again” clears it.
+  const finish = async (id: string) => { await studio.agents.settled(next.threadId); studio.store.write({ type: 'system' }, 'Done', (w) => w.update('version', id, { making: false })); };
+  await finish(next.id);
+  const opened = await must('version_start', { draftId: draft.id, from: v, remake: [shot] }, ws);
+  assert.equal(slotOf(version(opened.id).data, shot)!.media, red, 'a version opened to remake the shot keeps its clip');
+  assert.equal(slotOf(version(opened.id).data, shot)!.own, false);
+  assert.match(opened.clipsKept, /clip_splice/);
+  const asking = await must('media_make', { draftId: draft.id, from: opened.id, places: [shot], instruction: 'Warmer light.' }, ws);
+  const kept = studio.store.list('version', ws).filter((x) => x.data.draftId === draft.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1)!;
+  assert.equal(slotOf(kept.data, shot)!.media, red, 'so does a remake with something to say');
+  await finish(kept.id);
+  await must('media_make', { draftId: draft.id, from: opened.id }, ws);
+  const anew = studio.store.list('version', ws).filter((x) => x.data.draftId === draft.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1)!;
+  assert.equal(slotOf(anew.data, shot)!.media, null, 'made again with nothing said');
+  assert.ok(asking.threadId);
 });
 
 test('words over a shot are escaped, and drawn on nothing', () => {

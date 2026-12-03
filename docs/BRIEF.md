@@ -57,6 +57,38 @@ What it means for the build:
 - A person can still tell the agent something. It is always about the thing on screen, and the progress, reply, questions and changes show with that thing. The agent's session per thing is kept out of sight.
 - This replaces judge decision D13. The prototype's pattern is the model: a right pane that describes the current thing and its next step, comments answered in place beside the item they are about.
 
+**B2 (2026-12-03):**
+
+> Some more feedback:
+>
+> Regarding video generation specifically, we need some agent guidance. Since it's very expensive, we should be sure to use what we can. Even if part of a clip is not usable, if we can cut before the error and regenerate only what's needed, that should be the default behavior.
+
+**B3 (2026-12-03, after using the running build).** The screenshots are in `docs/judges/screens/feedback-b3/` (not in git).
+
+> '2 questions for you' label is weird. I think these cards should be reworked a little bit to do better focusing on what can be shown in the card. Perhaps show the inspiration videos and images in the card as an auto-play carousel. On the right pane, the inspiration posts and videos should not navigate the user away. clicking them should have a smooth popover animation that keeps the user in context and allows them to watch in line.
+>
+> ANOTHER ASK:
+> Downloaded media, whether from inspiration, generated images, etc. should be backed up to cloudflare r2 and removed from the user's machine once they flag it as posted in the backlog.
+>
+> ANOTHER ASK:
+> Backlog and schedule are both strange to me. The backlog should be a table of ideas. Easy to sort, filter, open, and manage (maybe a button to schedule it that's only available on ideas with a approved media. I also don't see a way to mark it as done or approved. (I guess I have to open the preview? Maybe some kind of finalize step would be good. I think whether on board, drafts, edit, etc. there should be CLEAR buttons to move on.
+>
+> This segmented control is broken. It shows the user is on the latest completed step instead of the step they're actually viewing. [screenshots 2 and 3]
+>
+> ANOTHER ASK:
+> Sidebar needs to be expandable manually
+>
+> ANOTHER:
+> [screenshot 4: the "In studio" list in the expanded sidebar] missing padding around these icons when expanded.
+>
+> ANOTHER:
+> What agents know should be a page with different knowledge entries as a grid of cards. AI generated titles. Not a sheet. Searchable, edit/delete buttons under a ... Use Sol 6.2 on Extra High to design
+>
+> Another:
+> [screenshot 5: "Waiting for your OK" cards] All buttons should be right aligned in cards/boxes not left, and affirmative should be on right.
+
+What it replaces: the Learning drawer (“What agents know” is a page), the Backlog as a swipe-first home (it is a table of ideas; deciding new ideas stays reachable from it), and any card with its buttons on the left.
+
 ## 2. The prototype this grows from (read-only)
 
 - Spec (every earlier comment from Lane, verbatim, and the requirement IDs): `C:\Users\Lane\.t3\scratch\2026-12-03-lane-wants-a-prototype-html-6aff1457\SPEC.md`

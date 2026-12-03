@@ -38,6 +38,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
   const pickFinal = useFinal(workspace.id, projectId);
   const drawing = useDrawing(workspace.id);
   const provider = useStudio((s) => s.providers.find((p) => p.id === choice.provider));
+  const files = useStudio((s) => s.media);
   const [instruction, setInstruction] = useState('');
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -65,7 +66,10 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
   // What pressing Make will do, said before it is pressed.
   const nextLabel = target ? `${target.data.label}${Math.max(0, ...versions.filter((v) => v.data.draftId === target.id).map((v) => Number(v.data.label.slice(target.data.label.length)) || 0)) + 1}` : '';
   const all = target?.data.video ? 'the video' : target && target.data.frames.length > 1 ? `all ${target.data.frames.length} slides` : 'the picture';
-  const will = !shown ? '' : `${wanting.trim() ? `Makes ${nextLabel} with your change` : `Makes ${all} again as ${nextLabel}`}. ${shown.data.label} stays, and so do your own files.`;
+  // Made again with nothing said, clips that were paid for are made again too.
+  const clips = !shown || !target?.data.video ? 0 : shown.data.items.filter((i) => !i.own && i.media && target.data.video!.shots.some((s) => s.id === i.frameId) && files.get(i.media)?.mime.startsWith('video/')).length;
+  const costly = wanting.trim() || !clips ? '' : ` ${clips === 1 ? '1 moving clip is' : `${clips} moving clips are`} made again too; to fix part of one, use Edit.`;
+  const will = !shown ? '' : `${wanting.trim() ? `Makes ${nextLabel} with your change` : `Makes ${all} again as ${nextLabel}`}. ${shown.data.label} stays, and so do your own files.${costly}`;
   const make = () => {
     if (!target) return;
     setMenu('');

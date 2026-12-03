@@ -54,7 +54,7 @@ export function useChecks(project: Project, draft: Draft | undefined, version: V
 
 const fixText = (draft: Draft, version: Version | null, flags: Flag[]) => `A check of ${version ? `version ${version.data.label} (${version.id})` : `draft ${draft.data.label}`} of draft ${draft.id} flagged:
 ${flags.map((f) => `- ${f.label}: ${f.said}${f.fix ? ` Suggested: ${f.fix}` : ''}`).join('\n')}
-Fix ${flags.length === 1 ? 'it' : 'these'}. Change the words with draft_save. If pictures or video have to change${version ? `, start a new version (version_start from ${version.id}) and remake only the places that need it` : ''}. Don't invent facts or numbers to fill a gap; ask me for what is missing. Reply in two sentences.`;
+Fix ${flags.length === 1 ? 'it' : 'these'}. Change the words with draft_save. If pictures or video have to change${version ? `, start a new version (version_start from ${version.id}) and remake only the places that need it. A moving clip that goes wrong part way is trimmed or patched, not redone (playbook_get video, “Use what you paid for”), and anything that costs money is priced with estimate_propose first` : ''}. Don't invent facts or numbers to fill a gap; ask me for what is missing. Reply in two sentences.`;
 
 type ItemProps = { project: Project; flag: Flag; on: boolean; onPick: () => void; onShow?: () => void; onFix: () => void; canFix: boolean };
 

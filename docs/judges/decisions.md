@@ -385,6 +385,11 @@ needed, that should be the default behavior." Decided:
   when the clip is their own file. The earlier version keeps it.
 - Not yet proven with a paid video model: that needs a spending limit from Lane.
 
+Opus Medium's review ("mostly meets", results/slice-11-opus.md) found that comments, "Fix it" and
+agent-opened versions still emptied the shot before the rules could apply. A remade shot now keeps its
+clip; its smaller findings (rotated phone clips, a seam picture failing on a very short last part,
+silent parts, the price wording) are fixed. Not taken: a marker at the cut on the time line.
+
 ## Paid calls: never pay twice without saying so
 
 The brief: video generation is expensive, and work must survive being interrupted. Decided:

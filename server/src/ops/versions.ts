@@ -75,15 +75,25 @@ const emptied = (draft: Data<'draft'>, item: Slot) => { const past = retired(ite
 /** A video still being drawn or joined for a version, even after the agent that asked has gone on. */
 const drawing = (ctx: OpContext, version: Doc<'version'>) => ctx.store.list('job', version.workspaceId).some((j) => j.data.status === 'running' && j.data.targets[0] === version.id);
 
-/** A new version of a draft: empty, or carrying over another one with the places to be made again cleared. */
-export function createVersion(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, { from, remake, making, threadId, messageId }: {
-  from?: Doc<'version'> | null; remake?: string[]; making: boolean; threadId: string | null; messageId: string | null;
+/** Whether a shot holds footage: a moving clip, which usually cost money and is worth keeping in part. */
+const footage = (ctx: OpContext, draft: Data<'draft'>, item: Slot | undefined) => Boolean(item?.media && draft.video?.shots.some((s) => s.id === item.frameId) && ctx.media.find(item.media)?.mime.startsWith('video/'));
+
+/**
+ * A new version of a draft: empty, or carrying over another one with the places to be made again
+ * cleared. A shot to be remade keeps its clip until a new one replaces it, so the good part is there
+ * to use; `fresh` clears those too, for when everything is asked for anew.
+ */
+export function createVersion(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, { from, remake, fresh = false, making, threadId, messageId }: {
+  from?: Doc<'version'> | null; remake?: string[]; fresh?: boolean; making: boolean; threadId: string | null; messageId: string | null;
 }): Doc<'version'> {
   const places = placesOf(draft.data);
+  const cleared = new Set((remake ?? []).filter((p) => fresh || !footage(ctx, draft.data, from ? slotOf(from.data, p) : undefined)));
   const items = places.map((p) => {
     const carried = from ? slotOf(from.data, p.id) : undefined;
     if (!carried) return empty(draft.data, p.id);
-    if (remake?.includes(p.id)) return emptied(draft.data, carried);
+    if (cleared.has(p.id)) return emptied(draft.data, carried);
+    // Asked to be remade, it may be replaced here even when it is their own file.
+    if (remake?.includes(p.id)) return { ...carried, own: false };
     if (drawnIn(carried)) return carried;
     const words = wordsFor(draft.data, p.id);
     const same = words.headline === carried.headline && words.sub === carried.sub;
@@ -94,7 +104,7 @@ export function createVersion(ctx: OpContext, project: Doc<'project'>, draft: Do
   if (from && edit && remake?.some((p) => draft.data.video?.shots.some((s) => s.id === p))) {
     const at = items.findIndex((i) => i.frameId === CUT);
     if (at >= 0 && items[at]!.media && items[at]!.media === edit.joined?.media) items[at] = emptied(draft.data, items[at]!);
-    edit = { ...edit, shots: Object.fromEntries(Object.entries(edit.shots).map(([k, v]) => [k, remake.includes(k) ? { ...v, from: undefined } : v])) };
+    edit = { ...edit, shots: Object.fromEntries(Object.entries(edit.shots).map(([k, v]) => [k, cleared.has(k) ? { ...v, from: undefined } : v])) };
   }
   const label = nextLabel(ctx, project, draft);
   return ctx.store.write(ctx.actor, `Started version ${label} of “${project.data.title}”`, (w) => {
@@ -144,7 +154,7 @@ export const madeWithWords = (named: string[]) => [...new Set(named.flatMap((nam
 
 /** The rules for making media, the same wherever it is asked for. */
 export const MAKING_RULES = `How each place gets made:
-- Generated video is the expensive part, so a clip that goes wrong part way is not thrown away. First see whether trimming around the fault is enough (video_edit from and seconds, free). If the shot needs the time, keep the good stretch, generate only what is missing, starting from the frame at the cut, and join them with clip_splice. A whole new take is only for a clip with nothing usable in it, and you say why. Price only the seconds being made. playbook_get video, “Use what you paid for”.
+- Generated video is the expensive part, so a clip that goes wrong part way is not thrown away. A new version opened to remake a shot keeps its clip until you replace it. First see whether trimming around the fault is enough (video_edit from and seconds, free). If the shot needs the time, keep the good stretch, generate only what is missing, starting from the frame at the cut, and join them with clip_splice. A whole new take is only for a clip with nothing usable in it, and you say why. Price only the seconds being made. playbook_get video, “Use what you paid for”.
 - Pass each page you write straight to graphic_render or motion_render as \`html\`. Writing scripts to build pages only stops the work while they approve commands.
 - A photograph: your own built-in image tool, if you have one; their asking covers it. Anything that charges credits or money: estimate_propose first, then end your turn and wait. If you have neither, version_put with only \`prompt\` (a complete prompt they can paste into another tool) and say so.
 - Graphics, charts, lettering and motion: write them in HTML and have the studio draw them, free, with graphic_render or motion_render. Never use a video generator for motion graphics.
@@ -164,8 +174,8 @@ function mediaTask(project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'v
     : video.style === 'motion'
       ? `This is a motion piece: draw the whole video in code, ${size.w}×${size.h}, ${video.durationSec}s, with motion_render into the place "${CUT}".`
       : moving
-        ? `They have looked at the stills and want these shots moving. For each, make a clip at ${size.w}×${size.h} that starts from its still (the file in the place now), at least as long as the shot. Video generation costs money: price every clip and the retries you expect with estimate_propose and end your turn before making any. When part of a clip goes wrong, keep the rest and remake only that stretch; try it at most twice, then say what is wrong. Follow the video and multi-shot playbooks.`
-        : `For each empty shot make a still of its opening frame, ${size.w}×${size.h}, consistent across shots, so they can look at them side by side before anything moving is paid for. Where a shot already holds a moving clip and you are asked to change it, make a new clip. When every shot is filled, the studio joins them into one video.`;
+        ? `They have looked at the stills and want these shots moving. For each, make a clip at ${size.w}×${size.h} that starts from its still (the file in the place now; where a clip is there already, from its opening frame), at least as long as the shot. Video generation costs money: price every clip and the retries you expect with estimate_propose and end your turn before making any. When part of a clip goes wrong, keep the rest and remake only that stretch; try it at most twice, then say what is wrong. Follow the video and multi-shot playbooks.`
+        : `For each empty shot make a still of its opening frame, ${size.w}×${size.h}, consistent across shots, so they can look at them side by side before anything moving is paid for. Where a shot already holds a moving clip and you are asked to change it, keep what still works and remake only what doesn’t (see the first rule below), unless they ask for a whole new take. When every shot is filled, the studio joins them into one video.`;
   return `Make version ${version.data.label} (${version.id}) of draft ${draft.data.label} of “${project.data.title}” (project ${project.id}, ${FORMAT_LABEL[project.data.format].toLowerCase()} for ${PLATFORM_LABEL[project.data.platform]}). ${kind}
 The places to fill:
 ${describe(version, places)}${instruction ? `\nWhat they asked for: ${instruction}` : ''}
@@ -375,7 +385,7 @@ export const versionOps: Op[] = [
       const instruction = input.instruction.trim();
       // Made again with nothing said: everything the studio made is made anew. With a request, the agent changes what it asks for.
       const remake = input.places ?? (instruction ? [] : places.filter((p) => !(from && slotOf(from.data, p.id)?.own)).map((p) => p.id));
-      const version = filling ?? createVersion(ctx, project, draft, { from, remake, making: true, threadId: null, messageId: null });
+      const version = filling ?? createVersion(ctx, project, draft, { from, remake, fresh: !input.places && !instruction, making: true, threadId: null, messageId: null });
       const targets = input.places
         ? places.filter((p) => input.places!.includes(p.id))
         : filling ? stillMissing(draft.data, version.data) : placesToMake(draft.data);
@@ -426,7 +436,11 @@ export const versionOps: Op[] = [
       const open = messageId ? versionsOf(ctx, project).find((v) => v.data.draftId === draft.id && v.data.messageId === messageId && v.data.making) : null;
       if (open) return { ...brief(open), note: 'You already have this version open for this request.' };
       const version = createVersion(ctx, project, draft, { from, remake: input.remake, making: Boolean(messageId), threadId: ctx.threadId, messageId });
-      return { ...brief(version), places: placesOf(draft.data).map((p) => `${p.id} (${p.label})`) };
+      const kept = (input.remake ?? []).filter((p) => footage(ctx, draft.data, slotOf(version.data, p)));
+      return {
+        ...brief(version), places: placesOf(draft.data).map((p) => `${p.id} (${p.label})`),
+        ...(kept.length ? { clipsKept: `${kept.join(', ')} still hold their clips. Keep what is good: trim, or make only the part that is wrong and join it on with clip_splice (playbook_get video, “Use what you paid for”). version_put replaces a clip.` } : {}),
+      };
     },
   }),
   defineOp({
