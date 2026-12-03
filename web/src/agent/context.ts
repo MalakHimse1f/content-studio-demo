@@ -22,6 +22,17 @@ type Extra = {
   book?: Playbook;
 };
 
+const ASKS: Record<string, string> = {
+  images: 'e.g. make our product photos get this light',
+  video: 'e.g. make our videos get this kind of light',
+  'multi-shot': 'e.g. plan longer videos around one location',
+  ugc: 'e.g. make creator videos feel like this one',
+  motion: 'e.g. slower, softer easing, like this',
+  carousels: 'e.g. our slides should look like this set',
+  writing: 'e.g. shorter captions, no questions at the end',
+  sheets: 'e.g. add a back view to product sheets',
+};
+
 export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Doc | null, { gap = '', canDraw = false, book }: Extra = {}): Context {
   const name = workspace.data.name;
   if (book) {
@@ -29,7 +40,7 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
       eyebrow: 'Playbook',
       title: book.title,
       blurb: `Say what should be different, or attach an example. It changes ${name} only, unless you say every client.`,
-      placeholder: 'e.g. make our videos get this kind of light',
+      placeholder: ASKS[book.key] ?? 'Say what should be different',
       actions: [run(tryPlaybook(workspace, book))],
     };
   }
@@ -50,7 +61,7 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
       ],
     };
   }
-  if (place === 'library') {
+  if (place === 'library' || place.startsWith('library:how-')) {
     const site = sheetsFromSite(workspace);
     return {
       eyebrow: 'Library',

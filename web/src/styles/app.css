@@ -521,7 +521,7 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .sheet-card .views{display:grid;gap:3px}
 .sheet-card .views i{aspect-ratio:1;border-radius:4px;overflow:hidden;background:var(--f2)}
 .sheet-card .cover.miss,.sheet-card .views i.miss{background:repeating-linear-gradient(135deg,#ededed 0 5px,#f7f7f7 5px 10px)}
-.sheet-card b{font-size:13px;font-weight:600;padding:2px 4px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheet-card b{font-size:13px;font-weight:600;line-height:1.3;margin:2px 4px 0;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .sheet-card small{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font:400 10.5px var(--mono);color:var(--t3);padding:0 4px}
 .sheet-card .cover small{font-size:10.5px}
 .sheet-card small em{font-style:normal;color:#6b4a00;border:1px solid #e3c27a;background:#fffaf0;border-radius:5px;padding:1px 5px}

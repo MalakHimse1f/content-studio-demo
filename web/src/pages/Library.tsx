@@ -8,7 +8,7 @@ import { op, upload } from '../lib/api.ts';
 import { ago } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
 import { useDocs } from '../lib/store.ts';
-import { failed } from '../shell/Toasts.tsx';
+import { failed, toast } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 
 type Group = (typeof SHEETS)[number];
@@ -62,6 +62,7 @@ function Add({ workspace, group }: { workspace: Doc<'workspace'>; group: Group }
     e.stopPropagation();
     setOver(false);
     const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith('image/'));
+    if (!files.length && e.dataTransfer.files.length) toast('Sheets hold pictures. Take a still from a video first.');
     if (files.length) void make(name.trim() || files[0]!.name.replace(/\.[^.]+$/, '').slice(0, 80) || `New ${group.one}`, files);
   };
   const submit = (e: FormEvent) => {

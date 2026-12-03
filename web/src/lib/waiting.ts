@@ -16,7 +16,8 @@ export function useWaiting() {
       ...threads.filter((t) => t.data.status === 'waiting' || spend.has(t.id)).map((t) => ({ key: t.id, place: t.data.place, workspaceId: t.workspaceId })),
       // An agent connected from outside asks from nowhere in the studio, so it waits on the Backlog.
       ...open.filter((e) => !e.data.threadId).map((e) => ({ key: e.id, place: 'backlog', workspaceId: e.workspaceId })),
-      ...offered.filter((o) => !o.data.threadId && o.workspaceId).map((o) => ({ key: o.id, place: 'brand', workspaceId: o.workspaceId })),
+      // Without a client it applies to all of them, and shows on whichever Brand page is open.
+      ...offered.filter((o) => !o.data.threadId).map((o) => ({ key: o.id, place: 'brand', workspaceId: o.workspaceId })),
     ];
   }, [threads, estimates, notes, suggestions]);
 }

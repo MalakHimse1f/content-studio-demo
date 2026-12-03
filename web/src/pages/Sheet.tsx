@@ -17,7 +17,10 @@ function Slot({ label, media, put, off }: { label: string; media: string | null;
   const [over, setOver] = useState(false);
   const add = (list: FileList | null) => {
     const files = [...(list ?? [])].filter((f) => f.type.startsWith('image/'));
-    if (!files.length) return;
+    if (!files.length) {
+      if (list?.length) toast('Sheets hold pictures. Take a still from a video first.');
+      return;
+    }
     setBusy(true);
     put(files, label).finally(() => setBusy(false));
   };
@@ -142,7 +145,7 @@ export function Sheet({ workspace, item }: { workspace: Doc<'workspace'>; item: 
       <div className={`savebar${dirty ? ' on' : ''}`} inert={!dirty}>
         <span>Unsaved changes</span>
         <button type="button" className="btn sm" onClick={() => setEdits({})}>Discard</button>
-        <button type="button" className="btn sm pri" disabled={saving} onClick={() => save()}>Save</button>
+        <button type="button" className="btn sm pri" disabled={saving || !now.name.trim()} title={now.name.trim() ? undefined : 'Give it a name first'} onClick={() => save()}>Save</button>
       </div>
     </div>
   );

@@ -6,6 +6,7 @@ import { BUILTIN, versionOf, type Playbook as Book } from '@studio/shared/playbo
 import { Markdown } from '../agent/Markdown.tsx';
 import { op } from '../lib/api.ts';
 import { ago } from '../lib/format.ts';
+import { go } from '../lib/route.ts';
 import { useDocs } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { Changes } from '../ui/Changes.tsx';
@@ -35,7 +36,10 @@ export function Playbook({ workspace, book }: { workspace: Doc<'workspace'>; boo
   };
   const start = () => setWriting({ body: book.body, why: '', everyone: false, from: book.from, version: versionOf(book) });
   const ask = () => document.querySelector<HTMLTextAreaElement>('.right textarea')?.focus();
-  const reset = () => op('playbook_reset', { id: doc!.id }, workspace.id).then(() => setVersions(null)).catch(failed);
+  const [dropping, setDropping] = useState(false);
+  const [seen, setSeen] = useState('');
+  // A playbook the studio doesn't ship disappears with its changes, so that one asks twice.
+  const reset = () => op('playbook_reset', { id: doc!.id }, workspace.id).then(() => { setVersions(null); if (!shipped) go('library'); }).catch(failed);
   // After a first change, undoing it and dropping the changes are the same thing.
   const first = doc?.rev === 1;
   const shipped = BUILTIN.some((b) => b.key === book.key);
@@ -79,7 +83,9 @@ export function Playbook({ workspace, book }: { workspace: Doc<'workspace'>; boo
           <div className="form-f">
             {!first && doc.data.before && <button type="button" className="lk" disabled={saving} onClick={() => void save({ scope: doc.data.scope, version: versionOf(book), body: doc.data.before, changeNote: `Undid: ${doc.data.changeNote}`.slice(0, 600) })}>Undo this change</button>}
             {doc.data.scope === 'workspace' && <button type="button" className="lk" disabled={saving} onClick={() => void save({ scope: 'everyone', body: doc.data.body, title: doc.data.title, purpose: doc.data.purpose, changeNote: `From ${workspace.data.name}: ${doc.data.changeNote}`.slice(0, 600) })}>Use for every client</button>}
-            <button type="button" className="lk" onClick={() => void reset()}>{first ? (shipped ? 'Undo this change' : 'Delete this playbook') : !shipped ? 'Delete this playbook' : doc.data.scope === 'everyone' ? 'Drop all changes' : 'Drop the changes made here'}</button>
+            {shipped ? <button type="button" className="lk" onClick={() => void reset()}>{first ? 'Undo this change' : doc.data.scope === 'everyone' ? 'Drop all changes' : 'Drop the changes made here'}</button>
+              : dropping ? <><button type="button" className="lk" onClick={() => void reset()}>Yes, delete it</button><button type="button" className="lk" onClick={() => setDropping(false)}>Keep it</button></>
+              : <button type="button" className="lk" onClick={() => setDropping(true)}>Delete this playbook</button>}
           </div>
         </section>
       )}
@@ -90,9 +96,13 @@ export function Playbook({ workspace, book }: { workspace: Doc<'workspace'>; boo
             <>
               <h2>Earlier versions</h2>
               {versions.map((v) => (
-                <div className="version" key={`${v.doc}:${v.rev}`}>
-                  <span><b>{v.data.changeNote || 'Change'}</b><small>{v.by} · {ago(v.at)}{v.data.scope === 'everyone' ? ' · every client' : ''}</small></span>
-                  <button type="button" className="lk" disabled={saving || v.data.body === book.body} onClick={() => void save({ scope: v.data.scope, ...(v.data.scope === 'workspace' || book.from !== 'workspace' ? { version: versionOf(book) } : {}), title: v.data.title, purpose: v.data.purpose, body: v.data.body, changeNote: `Went back to: ${v.data.changeNote}`.slice(0, 600) })}>Go back to this</button>
+                <div key={`${v.doc}:${v.rev}`}>
+                  <div className="version">
+                    <span><b>{v.data.changeNote || 'Change'}</b><small>{v.by} · {ago(v.at)}{v.data.scope === 'everyone' ? ' · every client' : ''}</small></span>
+                    {v.data.body !== book.body && <button type="button" className="lk" aria-expanded={seen === `${v.doc}:${v.rev}`} onClick={() => setSeen((s) => (s === `${v.doc}:${v.rev}` ? '' : `${v.doc}:${v.rev}`))}>{seen === `${v.doc}:${v.rev}` ? 'Hide' : 'Compare'}</button>}
+                    <button type="button" className="lk" disabled={saving || v.data.body === book.body} onClick={() => void save({ scope: v.data.scope, ...(v.data.scope === 'workspace' || book.from !== 'workspace' ? { version: versionOf(book) } : {}), title: v.data.title, purpose: v.data.purpose, body: v.data.body, changeNote: `Went back to: ${v.data.changeNote}`.slice(0, 600) })}>Go back to this</button>
+                  </div>
+                  {seen === `${v.doc}:${v.rev}` && <div className="changed"><b>What going back would change</b><Changes before={book.body} after={v.data.body} first={20} /></div>}
                 </div>
               ))}
             </>

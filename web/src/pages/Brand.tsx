@@ -24,7 +24,7 @@ export function Brand({ workspace }: { workspace: Doc<'workspace'> }) {
   const every = useDocs('note', workspace.id);
   const notes = every.filter((n) => n.data.active).slice().reverse();
   const offered = every.filter((n) => n.data.proposed);
-  const asked = useDocs('suggestion', workspace.id).filter((s) => s.data.status === 'open' && s.workspaceId === workspace.id);
+  const asked = useDocs('suggestion', workspace.id).filter((s) => s.data.status === 'open');
   const keepAll = async () => {
     try {
       for (const n of offered) await op('note_decide', { id: n.id, rev: n.rev, keep: true }, workspace.id);

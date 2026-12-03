@@ -188,3 +188,8 @@ Not taken: removing the divider beside the right pane (a divider between panes, 
 Open: voices and a brand-kit swatch/type view; per-picture notes and provenance; "used on"; a client's
 changed playbook doesn't pick up later improvements to the shipped one; a real missing-view generation
 run with Codex or a connected tool.
+
+Gemini (late, reviewed the first commit): most points matched the above. Also fixed: requests that apply
+to every client from an outside agent were shown nowhere; deleting a playbook of your own asks twice and
+returns to the Library; earlier versions can be compared before going back; each playbook has its own
+prompt hint; an unnamed sheet cannot be saved; non-pictures dropped on a sheet say why.
