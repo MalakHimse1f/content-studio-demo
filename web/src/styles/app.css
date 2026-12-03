@@ -969,8 +969,26 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .bin-add{display:flex;gap:6px;flex-wrap:wrap;padding:6px 4px}
 .editv .stage{flex-direction:column;gap:8px;padding:14px 18px 10px;overflow:hidden;container-type:size}
 .eframe{position:relative;flex:none;width:min(calc((100cqh - 62px) * var(--ar)),calc(100cqw - 36px));aspect-ratio:var(--ar);border-radius:14px;overflow:hidden;background:#000;box-shadow:0 26px 50px -28px rgba(0,0,0,.7);transition:box-shadow .2s}
-.eframe.drop,.eframe.sel{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px #000,0 26px 50px -28px rgba(0,0,0,.7)}
+.eframe{overflow:visible}
+.eframe>.lb-play{overflow:hidden;border-radius:inherit}
+.eframe.drop{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px #000,0 26px 50px -28px rgba(0,0,0,.7)}
+.eframe.say>.lb-play,.tl-lane.say [data-sound]{cursor:crosshair}
+.tl-lane.say [data-sound]{background:var(--f2)}
+.eframe>.cpin{border:0;padding:0}
+.eunder{display:flex;align-items:center;gap:10px;flex:none}
+/* What is picked is filled, not boxed in. */
+.editv .bi.sel{outline:0;background:var(--f2)}
+.editv .blk.sel{box-shadow:0 0 0 1.5px #000}
+.editv .blk.txt.sel,.editv .blk.aud.sel{background:var(--f2)}
+.editv .trim{position:absolute;z-index:3;top:0;bottom:0;width:8px;cursor:ew-resize;opacity:0;transition:opacity .2s}
+.editv .trim.r{right:0}
+.editv .trim.l{left:0}
+.editv .trim::after{content:"";position:absolute;top:25%;bottom:25%;left:3px;width:2px;border-radius:2px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.55)}
+.editv .blk.vid:hover .trim,.editv .blk.vid.sel .trim{opacity:1}
+.agrid button.take{cursor:pointer}
+.agrid button.take[aria-pressed="true"]{background:var(--f2);box-shadow:0 0 0 3px var(--f2)}
 .editv .stage .cap-u{position:static;flex:none}
+.editv .eunder .chip{font-size:11.5px}
 .enotes{position:absolute;left:12px;top:12px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:min(230px,32%);pointer-events:none}
 .enote{margin:0;padding:8px 10px;border-radius:9px;background:#fff;border:1px solid var(--bd);font-size:12px;line-height:1.45;color:var(--t2);pointer-events:auto;animation:pin .5s var(--spring) backwards}
 .enote.warn{border-color:#000;color:#000}

@@ -3,20 +3,36 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 import { estimate, id } from '@studio/shared/domain';
+import { cutState } from '@studio/shared/media';
 import { monthCommitted, worstCase } from '@studio/shared/spending';
 import { StoreError } from '../store/store.ts';
-import { defineOp, workspaceOf, type Op } from './registry.ts';
+import { defineOp, workspaceOf, type Op, type OpContext } from './registry.ts';
+import { MAKING_RULES } from './versions.ts';
 
 const provider = z.enum(['claude', 'codex', 'antigravity']);
 const BRIDGE = fileURLToPath(new URL('../mcp/bridge.ts', import.meta.url));
 const quote = (value: string) => (/[\s"']/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value);
 
+const onScreen = z.object({ versionId: id, shotId: z.string().max(80).default(''), t: z.number().min(0).max(3600).default(0) });
+const FILM = { none: 'it has not been joined yet', current: 'its joined video is up to date', behind: 'it has changed since it was joined', whole: 'the finished video in place did not come from joining these shots' };
+
+/** An edit on screen, put into words for the agent. */
+function editOnScreen(ctx: OpContext, at: z.infer<typeof onScreen>) {
+  const version = ctx.store.get('version', at.versionId);
+  const draft = version.data.draftId ? ctx.store.find('draft', version.data.draftId) : null;
+  if (!draft?.data.video) return '';
+  const shots = draft.data.video?.shots ?? [];
+  const i = shots.findIndex((s) => s.id === at.shotId);
+  const picked = shots[i] ? `Shot ${i + 1} of ${shots.length}${shots[i].part ? ` (“${shots[i].part}”)` : ''}, place ${shots[i].id}, is picked: “this”, “it” and “here” mean that shot.` : 'No single shot is picked, so they mean the video as a whole.';
+  return `They said this with the edit of version ${version.data.label} (${version.id}, draft ${draft.id}) on screen; ${FILM[cutState(draft.data, version.data)]}. ${picked} The playhead is at ${at.t}s. video_edit changes how the shots are joined and video_join joins them. If a picture or clip has to change, open a new version (version_start with draftId ${draft.id}, from ${version.id} and remake naming that place), make only that, and finish with version_finish.\n${MAKING_RULES}`;
+}
+
 export const agentOps: Op[] = [
   defineOp({
     name: 'agent_ask', title: 'Ask an agent', personOnly: true,
     description: 'Asks an agent for something about the thing on screen (`place`). `label` is what the person is shown when a button, not their own words, made the request.',
-    input: z.object({ workspaceId: id.nullable().optional(), place: z.string().min(1).max(120).default('backlog'), text: z.string().max(20000).default(''), label: z.string().max(200).optional(), attachments: z.array(id).max(12).default([]), provider: provider.optional(), model: z.string().max(80).optional(), effort: z.string().max(30).optional() }),
-    run: (ctx, input) => ctx.agents.send({ ...input, workspaceId: input.workspaceId === undefined ? ctx.workspaceId : input.workspaceId }),
+    input: z.object({ workspaceId: id.nullable().optional(), place: z.string().min(1).max(120).default('backlog'), text: z.string().max(20000).default(''), label: z.string().max(200).optional(), attachments: z.array(id).max(12).default([]), provider: provider.optional(), model: z.string().max(80).optional(), effort: z.string().max(30).optional(), looking: onScreen.optional() }),
+    run: (ctx, { looking, ...input }) => ctx.agents.send({ ...input, workspaceId: input.workspaceId === undefined ? ctx.workspaceId : input.workspaceId, looking: looking ? editOnScreen(ctx, looking) : '' }),
   }),
   defineOp({
     name: 'agent_stop', title: 'Stop the agent', personOnly: true, description: 'Stops the work in progress.',

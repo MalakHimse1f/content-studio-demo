@@ -46,6 +46,8 @@ export type SendInput = {
   effort?: string;
   /** What the person is shown in place of `text`, which only the agent reads: a button's name, or a decision they made. */
   label?: string;
+  /** What is on their screen, told to the agent beside the words. */
+  looking?: string;
   /** The label records something already decided, so stopping must not take it back. */
   decision?: boolean;
 };
@@ -301,7 +303,7 @@ export class AgentManager {
       else if (text) parts.push({ type: 'text', text });
       for (const file of files) parts.push({ type: 'image', media: file.id });
       const message = w.create('message', {
-        threadId: thread.id, role: input.decision ? 'event' : 'user', parts, queued: waiting, use, by: input.decision ? '' : 'you', prompt: input.label ? text : '',
+        threadId: thread.id, role: input.decision ? 'event' : 'user', parts, queued: waiting, use, by: input.decision ? '' : 'you', prompt: input.label ? text : '', looking: input.looking ?? '',
       }, { workspaceId: thread.workspaceId });
       return { threadId: thread.id, messageId: message.id };
     });
@@ -757,6 +759,7 @@ export class AgentManager {
       const history = this.#history(thread.id, message.id);
       if (history) context.push(`Earlier requests about this (some may have been answered by a different agent):\n${history}`);
     }
+    if (message.data.looking) context.push(message.data.looking);
     const words = message.data.prompt || message.data.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n\n');
     const attachments: Attachment[] = message.data.parts.flatMap((p) => {
       if (p.type !== 'image') return [];

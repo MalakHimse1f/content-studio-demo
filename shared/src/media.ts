@@ -90,6 +90,10 @@ export function stillShots(draft: Pick<Draft, 'video'>, version: Pick<Version, '
   });
 }
 
+export const FPS = 30;
+/** A length in whole frames, as the join cuts it. */
+export const inFrames = (seconds: number) => Math.max(1, Math.floor(seconds * FPS + 0.01)) / FPS;
+
 /** When each shot starts and how long it runs, as the join will have it: never longer than its clip. */
 export function shotTimes(draft: Pick<Draft, 'video'>, version: Pick<Version, 'items' | 'edit'>, clipSeconds: (media: string) => number | null | undefined) {
   let start = 0;
@@ -97,7 +101,7 @@ export function shotTimes(draft: Pick<Draft, 'video'>, version: Pick<Version, 'i
     const set = cutSettings(draft, version, shot.id);
     const media = slotOf(version, shot.id)?.media;
     const clip = media ? clipSeconds(media) : null;
-    const length = clip ? Math.max(0.3, Math.min(set.seconds, clip - set.from)) : set.seconds;
+    const length = inFrames(clip ? Math.max(0.3, Math.min(set.seconds, clip - set.from)) : set.seconds);
     const at = { id: shot.id, start, length };
     start += length;
     return at;

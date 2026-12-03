@@ -50,7 +50,9 @@ final**.
 - Photographs come from your agent's own image tool (Codex, Antigravity) on your subscription (not
   yet tried end to end). Anything that costs credits shows you the price first.
 - A video made of shots gets an **Edit** step: the shots in order on a time line, with their words,
-  voice and music. Trim, reframe, reword or swap a shot there, or say what should change. Joining makes
+  voice and music. Trim (by dragging a shot's edge), reframe, reword or swap a shot there, comment on
+  a spot in the picture or on the sound, or say what should change; the agent is told what you have
+  picked. Joining makes
   one video file on your computer, free (ffmpeg). It is joined by itself the first time every shot is
   filled; after a change you join it again, and earlier cuts are kept.
 - A video joined from still pictures is a timing draft, and the studio says so before you pick it.

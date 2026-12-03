@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 
-import { cutMark, cutSettings, cutState, gapsIn, postedGaps, screenWords, slotOf, stillShots, wordsHtml } from '@studio/shared/media';
+import { cutMark, cutSettings, cutState, gapsIn, postedGaps, screenWords, shotTimes, slotOf, stillShots, wordsHtml } from '@studio/shared/media';
 import type { AgentDriver } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
 
@@ -140,9 +140,17 @@ test('shots are joined with their words and one soundtrack, and a later change s
   assert.notEqual(cutMark(draftOf(draft.id).data, version(v).data), mark);
   assert.equal(cutState(draftOf(draft.id).data, version(v).data), 'behind');
 
-  // A new file in a trimmed shot starts from its beginning.
+  // A new file in a trimmed shot starts from its beginning, and the one before comes back with its trim.
+  const had = slotOf(version(v).data, a)!.media!;
   await must('version_put', { versionId: v, place: a, media: short }, ws);
   assert.equal(cutSettings(draftOf(draft.id).data, version(v).data, a).from, 0);
+  await must('version_put', { versionId: v, place: a, media: had }, ws);
+  assert.equal(cutSettings(draftOf(draft.id).data, version(v).data, a).from, 0.5);
+  await must('version_put', { versionId: v, place: a, media: short }, ws);
+
+  // What is said from the edit arrives with what was on screen.
+  const asked = await must('agent_ask', { workspaceId: ws, place: `project:${version(v).data.projectId}`, text: 'Shorter', provider: 'claude', looking: { versionId: v, shotId: b, t: 2.5 } }, ws);
+  assert.match(studio.store.get('message', asked.messageId).data.looking, /Shot 2 of 3 \(“Work”\).*playhead is at 2\.5s/s);
   assert.equal(joins().length, 2, 'once there is a cut, joining again is asked for');
 
   // Making a shot again leaves the joined video behind in the old version.
@@ -182,4 +190,11 @@ test('only the words a viewer reads go on a shot, and unfilled blanks are known'
   const found = postedGaps(draft, made);
   assert.deepEqual(found.shots.map((s) => s.number), [1]);
   assert.deepEqual(found.all, ['[price]', '[day]'], 'hidden words are not posted');
+});
+
+test('a length is counted in whole frames, as the join cuts it', () => {
+  const shot = { id: 'a', part: '', from: 0, to: 2.55, sees: 'x', camera: '', onScreen: '', voice: '', startFrame: '', endFrame: '', chain: false, refIds: [] };
+  const draft = { video: { aspect: '9:16' as const, style: 'brand' as const, durationSec: 5.1, music: '', continuity: { characters: '', products: '', places: '', light: '', wardrobe: '', voice: '' }, shots: [shot, { ...shot, id: 'b', from: 2.55, to: 5.1 }] } };
+  const times = shotTimes(draft, { items: [], edit: { shots: { a: { seconds: 2.55 } }, voice: null, music: null, musicVolume: 0.3, musicFrom: 0, joined: null } }, () => null);
+  assert.equal(times[1]!.start, 76 / 30);
 });

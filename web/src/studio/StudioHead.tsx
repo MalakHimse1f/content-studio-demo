@@ -104,7 +104,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
               : target && (<>
                 <div className="wsw end">
                   <button type="button" className={`btn sm${shown ? '' : ' pri'}`} disabled={!choice.provider || underway} onClick={() => setMenu(menu === 'make' ? '' : 'make')} aria-expanded={menu === 'make'}>
-                    <Icon svg={IC.spark} /><span>{underway ? 'Being made' : shown ? 'Make again' : moving ? 'Make the video' : 'Make pictures'}</span>
+                    <Icon svg={IC.spark} /><span>{underway ? 'Being made' : shown ? (edited ? 'New version' : 'Make again') : moving ? 'Make the video' : 'Make pictures'}</span>
                   </button>
                   <div className={`wsm wide make${menu === 'make' ? ' on' : ''}`}>
                     <p><b>{will || `Draft ${target.data.label}`}</b> {makingWords(provider, target.data.video?.style === 'motion')}</p>

@@ -17,6 +17,7 @@ const TRY: Record<string, string[]> = {
   item: ['Say it plainer', 'Is this true? Check it'],
   text: ['Shorter', 'Sound more like us', 'Stronger first line'],
   shot: ['Tighten this shot', 'Make it feel more unpolished'],
+  sound: ['Quieter here', 'Bring this in later'],
 };
 
 type Props = { workspace: Doc<'workspace'>; project: Doc<'project'>; target: Target; thread: Doc<'comment'> | null; style: CSSProperties; onMade: (id: string) => void; onClose: () => void };
@@ -71,7 +72,7 @@ export function CommentPop({ workspace, project, target, thread, style, onMade, 
     e.preventDefault();
     say(text);
   };
-  const chips = target.anchor.kind === 'item' ? TRY.item! : target.anchor.kind === 'text' ? TRY.text! : target.about.includes('shot') ? TRY.shot! : TRY.picture!;
+  const chips = target.anchor.targetId === 'music' || target.anchor.targetId === 'voice' ? TRY.sound! : target.anchor.kind === 'item' ? TRY.item! : target.anchor.kind === 'text' ? TRY.text! : target.about.includes('shot') ? TRY.shot! : TRY.picture!;
   return (
     <div className="cpop on" style={style} onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} role="dialog" aria-label={`Comment on ${target.about}`}>
       <div className="cp-h">

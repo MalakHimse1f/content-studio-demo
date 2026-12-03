@@ -22,6 +22,8 @@ type Extra = {
   book?: Playbook;
   /** The version whose edit is on screen. */
   editing?: string;
+  /** The number of the shot picked in the edit. */
+  editingShot?: number;
   /** Where the strategy stands. */
   strategy?: { locked: Doc<'strategy'> | null; draft: Doc<'strategy'> | null; proposal: Doc<'proposal'> | null };
 };
@@ -37,7 +39,7 @@ const ASKS: Record<string, string> = {
   sheets: 'e.g. add a back view to product sheets',
 };
 
-export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Doc | null, { gap = '', canDraw = false, book, strategy, editing = '' }: Extra = {}): Context {
+export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Doc | null, { gap = '', canDraw = false, book, strategy, editing = '', editingShot = 0 }: Extra = {}): Context {
   const name = workspace.data.name;
   if (book) {
     return {
@@ -77,7 +79,7 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
   }
   if (thing?.kind === 'project') {
     const piece = (thing as Doc<'project'>).data;
-    if (editing) return { eyebrow: `Edit · ${editing}`, title: piece.title, blurb: 'The shots in order, with their words and sound.', placeholder: 'Say what should change in the edit', actions: [] };
+    if (editing) return { eyebrow: `Edit · ${editing}`, title: piece.title, blurb: 'The shots in order, with their words and sound.', placeholder: editingShot ? `Say what should change in shot ${editingShot}` : 'Say what should change in the edit', actions: [] };
     return {
       eyebrow: `${PLATFORM_LABEL[piece.platform]} ${FORMAT_LABEL[piece.format].toLowerCase()}`,
       title: piece.title,

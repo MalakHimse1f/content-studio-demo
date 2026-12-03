@@ -12,15 +12,17 @@ export const hasEdit = (draft: Doc<'draft'> | undefined): boolean => Boolean(dra
 export const editOf = (draftId: string) => `edit:${draftId}`;
 export const editedDraft = (ws: string, drafts: Doc<'draft'>[]) => (ws.startsWith('edit:') ? drafts.find((d) => d.id === ws.slice(5) && hasEdit(d)) : undefined);
 
-type Head = { t: number; playing: boolean; shot: string };
-const REST: Head = { t: 0, playing: false, shot: '' };
+/** `look` is an earlier cut being watched in place of the edit. */
+type Head = { t: number; playing: boolean; shot: string; look: string };
+const REST: Head = { t: 0, playing: false, shot: '', look: '' };
 let heads: ReadonlyMap<string, Head> = new Map();
 const listeners = new Set<() => void>();
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
 
 export const headOf = (versionId: string) => heads.get(versionId) ?? REST;
 export function setHead(versionId: string, change: Partial<Head>) {
-  heads = new Map(heads).set(versionId, { ...headOf(versionId), ...change });
+  // Picking anything in the edit leaves the earlier cut.
+  heads = new Map(heads).set(versionId, { ...headOf(versionId), ...(change.shot === undefined ? {} : { look: '' }), ...change });
   for (const l of listeners) l();
 }
 export const useHead = <T>(versionId: string, pick: (h: Head) => T): T => useSyncExternalStore(subscribe, () => pick(headOf(versionId)));
@@ -46,7 +48,8 @@ export function useJoin(version: Doc<'version'>) {
   const last = jobs.filter((j) => j.data.kind === 'video' && j.data.targets[0] === version.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1);
   return {
     running: last?.data.status === 'running' ? Math.round((last.data.progress ?? 0) * 100) : null,
-    error: last?.data.status === 'failed' ? last.data.error : '',
+    // A failure is old news once the edit has changed.
+    error: last?.data.status === 'failed' && last.updatedAt >= version.updatedAt ? last.data.error : '',
     notes: last?.data.status === 'done' && slotOf(version.data, 'cut')?.media === last.data.result ? last.data.issues : [],
     id: last?.id,
   };

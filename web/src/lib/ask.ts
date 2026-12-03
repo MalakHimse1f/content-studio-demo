@@ -41,7 +41,7 @@ export function useChoice(workspaceId: string, place: string): [Choice, (c: Choi
   return [choice, (c) => pick(key, c)];
 }
 
-export const send = (workspaceId: string, place: string, choice: Choice, ask: { text: string; label?: string; attachments?: string[] }) => {
+export const send = (workspaceId: string, place: string, choice: Choice, ask: { text: string; label?: string; attachments?: string[]; looking?: { versionId: string; shotId: string; t: number } }) => {
   // In a narrow window the pane sits under the page, so bring it up to where the answer will appear.
   if (matchMedia('(max-width: 760px)').matches) document.querySelector('.ctxpane')?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   return op<{ threadId: string }>('agent_ask', { workspaceId, place, ...ask, provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined }, workspaceId);

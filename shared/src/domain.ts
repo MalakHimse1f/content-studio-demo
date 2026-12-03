@@ -340,6 +340,8 @@ export const draft = z.object({
 /** How a file stood in a place, so putting it back brings all of it back. */
 const placeMemory = z.object({
   own: z.boolean(), typeset: z.boolean(), headline: text(300), sub: text(500), prompt: text(8000), tool: text(120), note: text(300), refIds: z.array(id).max(20),
+  /** Where a clip was trimmed to start. */
+  from: z.number().min(0).optional(),
 });
 
 /** One place a picture or clip goes in a version: a slide, a shot, or the finished video ("cut"). */
@@ -631,6 +633,8 @@ export const message = z.object({
   use: z.object({ provider: text(40), model: text(80), effort: text(30) }).nullable().default(null),
   /** What the agent is told, when the person is shown something shorter (an approval, for one). */
   prompt: text(4000).default(''),
+  /** What was on screen when it was sent, so “this” and “here” mean something. */
+  looking: text(8000).default(''),
 });
 
 export const KINDS = {

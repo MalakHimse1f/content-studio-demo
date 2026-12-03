@@ -216,14 +216,15 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>) 
   const { versionId: _, place, media, ...said } = input;
   if (said.tool !== undefined) said.tool = madeWithWords([said.tool])[0] ?? '';
   const now = wordsFor(draft.data, place);
-  const before = swapping && media ? current.kept?.[media] : undefined;
+  const { from: trimBefore, ...before } = (swapping && media ? current.kept?.[media] : undefined) ?? ({} as Partial<Slot['kept'][string]>);
   const next: Slot = {
     ...current,
     // What arrives now was made for the words as they are now. A new file leaves the old one's story behind.
     ...(swapping ? { headline: now.headline, sub: now.sub, prompt: '', tool: '', note: '', refIds: [], composed: null, own: !isAgent(ctx) && Boolean(media) } : {}),
     ...(swapping && !isAgent(ctx) ? { typeset: Boolean(now.headline || now.sub) && !draft.data.video } : {}),
     // A file put back returns as it was; words the studio sets are today's.
-    ...(before ? { ...before, ...(before.typeset ? { headline: now.headline, sub: now.sub } : {}) } : {}),
+    ...before,
+    ...(before.typeset ? { headline: now.headline, sub: now.sub } : {}),
     ...Object.fromEntries(Object.entries(said).filter(([, v]) => v !== undefined)),
     ...(swapping ? retired(current, media ?? null) : {}),
     frameId: place,
@@ -233,10 +234,13 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>) 
   ctx.store.write(ctx.actor, `${swapping ? 'Filled' : 'Changed'} ${known.label.toLowerCase()} in ${version.data.label}`, (w) => {
     const held = w.list('version', project.workspaceId).find((v) => v.id === version.id)!.data.items;
     const was = w.list('version', project.workspaceId).find((v) => v.id === version.id)!.data.edit;
-    const trimmed = swapping && was.shots[place]?.from;
+    // Where a clip was trimmed to start belongs to that file: it leaves with it and comes back with it.
+    const trim = swapping ? was.shots[place]?.from : undefined;
+    if (trim && current.media && next.kept[current.media]) next.kept = { ...next.kept, [current.media]: { ...next.kept[current.media]!, from: trim } };
+    const trimmed = swapping && (trim !== undefined || trimBefore !== undefined);
     w.update('version', version.id, {
       items: held.some((i) => i.frameId === place) ? held.map((i) => (i.frameId === place ? next : i)) : [...held, next],
-      ...(trimmed ? { edit: { ...was, shots: { ...was.shots, [place]: { ...was.shots[place], from: undefined } } } } : {}),
+      ...(trimmed ? { edit: { ...was, shots: { ...was.shots, [place]: { ...was.shots[place], from: trimBefore } } } } : {}),
     });
   });
   // Words on screen in a shot are the draft's, wherever they are changed.
@@ -263,6 +267,8 @@ function startJoin(ctx: OpContext, versionId: string): Doc<'job'> {
   if (draft.data.video?.style === 'motion') throw new StoreError('invalid', 'A motion piece is drawn whole with motion_render; there is nothing to join.');
   const held = slotOf(version.data, CUT);
   if (isAgent(ctx) && held?.own && held.media) throw new StoreError('conflict', 'The finished video is their own file. Leave it, or ask them to take it out.');
+  // A join started now would miss the shots still on their way.
+  if (!isAgent(ctx) && version.data.making) throw new StoreError('conflict', `Shots are still being made for ${version.data.label}. Join when they are in.`);
   if (drawing(ctx, version)) throw new StoreError('conflict', `A video is already being made for ${version.data.label}.`);
   const actor = ctx.actor;
   return ctx.making.join(actor, version.id, ({ media, mark }) => {
@@ -473,6 +479,11 @@ export const versionOps: Op[] = [
       if (input.shot && !draft.data.video.shots.some((s) => s.id === input.shot!.id)) throw new StoreError('invalid', `This draft has no shot "${input.shot.id}".`);
       for (const sound of [input.voice, input.music, input.shot?.sound]) {
         if (sound && !ctx.media.get(sound).mime.startsWith('audio/')) throw new StoreError('invalid', `${ctx.media.get(sound).name} is not a sound file.`);
+      }
+      if (input.shot?.from) {
+        const held = slotOf(version.data, input.shot.id)?.media;
+        const info = held ? ctx.media.get(held) : null;
+        if (info?.mime.startsWith('video/') && info.durationSec && input.shot.from > info.durationSec - 0.3) throw new StoreError('invalid', `That clip is ${info.durationSec.toFixed(1)}s long; it can’t start at ${input.shot.from}s.`);
       }
       const { versionId: _, shot, ...whole } = input;
       return ctx.store.write(ctx.actor, `Changed the edit of ${version.data.label}`, (w) => {

@@ -28,12 +28,12 @@ function Chips<T extends string>({ all, names, value, onPick, disabled }: { all:
   return <div className="reasons flush">{all.map((v) => <button type="button" key={v} className={`chip${v === value ? ' on' : ''}`} aria-pressed={v === value} disabled={disabled} onClick={() => onPick(v)}>{names[v]}</button>)}</div>;
 }
 
-function Steps({ value, unit, less, more, onLess, onMore, disabled }: { value: number; unit: string; less: string; more: string; onLess: () => void; onMore: () => void; disabled: boolean }) {
+function Steps({ value, unit, less, more, onLess, onMore, disabled, atMost }: { value: number; unit: string; less: string; more: string; onLess: () => void; onMore: () => void; disabled: boolean; atMost?: boolean }) {
   return (
     <div className="stp">
       <button type="button" onClick={onLess} disabled={disabled} aria-label={less}>−</button>
       <b>{value.toFixed(1)} {unit}</b>
-      <button type="button" onClick={onMore} disabled={disabled} aria-label={more}>+</button>
+      <button type="button" onClick={onMore} disabled={disabled || atMost} aria-label={more}>+</button>
     </div>
   );
 }
@@ -91,7 +91,8 @@ function ShotDetail({ project, draft, version, shotId, locked, busy }: Props & {
   const [remark, setRemark] = useState('');
   const file = useRef<HTMLInputElement>(null);
   const remarks = useRemarks(version).filter((c) => c.data.anchor.targetId === shotId);
-  const talking = remarks.at(-1);
+  // A reply carries on an open comment; once that is dealt with, the next remark starts its own.
+  const talking = remarks.filter((c) => !c.data.resolved).at(-1);
   const change = (patch: Record<string, unknown>) => void changeEdit(version, { shot: { id: shotId, ...patch } });
   const words = (onScreen: string) => void track(op('draft_save', { id: draft.id, rev: draft.rev, draft: { video: { ...video, shots: video.shots.map((s) => (s.id === shotId ? { ...s, onScreen } : s)) } } }, draft.workspaceId)).catch(failed);
   const say = (e: FormEvent) => {
@@ -107,6 +108,7 @@ function ShotDetail({ project, draft, version, shotId, locked, busy }: Props & {
   };
   const newTake = () => void makeMedia(draft, choice, { versionId: version.id, places: [shotId], instruction: `A new take of shot ${index + 1}, different from the one there now.`, moving: clip });
   const full = clip && info?.durationSec ? info.durationSec - set.from : null;
+  const runs = full === null ? set.seconds : Math.min(set.seconds, full);
   const sound = set.sound ? media.get(set.sound) : undefined;
   return (
     <>
@@ -125,8 +127,8 @@ function ShotDetail({ project, draft, version, shotId, locked, busy }: Props & {
       </section>
       <section className="in-sec">
         <h4>Length</h4>
-        <Steps value={set.seconds} unit="s" less="Shorter" more="Longer" disabled={locked} onLess={() => change({ seconds: Math.max(0.5, round(set.seconds - 0.5)) })} onMore={() => change({ seconds: Math.min(120, round(set.seconds + 0.5)) })} />
-        {full !== null && set.seconds > full + 0.15 && <p>The clip only has {full.toFixed(1)} s from there, so the shot runs that long.</p>}
+        <Steps value={runs} unit="s" less="Shorter" more="Longer" disabled={locked} atMost={full !== null && runs >= full - 0.05} onLess={() => change({ seconds: Math.max(0.5, round(runs - 0.5)) })} onMore={() => change({ seconds: Math.min(120, round(runs + 0.5)) })} />
+        {full !== null && set.seconds >= full - 0.05 && <p>That is all the clip has from where it starts.</p>}
         {clip && (
           <>
             <h4 className="sub-h">Starts, into the clip</h4>
@@ -182,12 +184,13 @@ function WholeDetail({ draft, version, locked, busy, project }: Props & { locked
   const cut = slotOf(version.data, 'cut');
   const remarks = useRemarks(version).filter((c) => !c.data.resolved);
   const shots = draft.data.video!.shots;
+  const looking = useHead(version.id, (h) => h.look);
   const [volume, setVolume] = useState<number | null>(null);
   const says = joining.running !== null ? `Joining · ${joining.running}%`
     : empty.length ? `${empty.length === 1 ? '1 shot is' : `${empty.length} shots are`} still empty`
     : state === 'current' ? 'Joined and up to date'
     : state === 'behind' ? 'Changed since it was joined'
-    : state === 'whole' ? 'A finished file is in place'
+    : state === 'whole' ? 'Another finished file is in place'
     : 'Ready to join';
   const level = () => { if (volume !== null) void changeEdit(version, { musicVolume: volume }); setVolume(null); };
   return (
@@ -195,9 +198,9 @@ function WholeDetail({ draft, version, locked, busy, project }: Props & { locked
       <section className="in-sec">
         <div className="in-k"><span>The edit of {version.data.label}</span></div>
         <h3>{says}</h3>
-        <p>{locked ? 'This version is the final, so its edit is kept as it is.' : 'Pick a shot on the time line to trim, frame or reword it. Drag a file onto a shot to swap it.'}</p>
+        <p>{locked ? 'This version is the final, so its edit is kept as it is.' : state === 'whole' ? 'It is what plays as the finished video. Joining the shots takes its place, and it moves to the earlier cuts.' : 'Pick a shot on the time line to trim, frame or reword it. Drag a file onto a shot to swap it.'}</p>
         <div className="in-act">
-          {!locked && (state === 'none' || state === 'behind') && <button type="button" className="btn pri wide" disabled={empty.length > 0 || joining.running !== null || busy} onClick={() => void join(version)}>{state === 'behind' ? 'Join again' : 'Join the video'}</button>}
+          {!locked && state !== 'current' && <button type="button" className="btn pri wide" disabled={empty.length > 0 || joining.running !== null || busy} onClick={() => void join(version)}>{state === 'behind' ? 'Join again' : state === 'whole' ? 'Join the shots instead' : 'Join the video'}</button>}
           {cut?.media && <button type="button" className={`btn wide${state === 'current' ? ' pri' : ''}`} onClick={() => preview(project.id, version.id)}>See it as a post</button>}
         </div>
       </section>
@@ -206,7 +209,8 @@ function WholeDetail({ draft, version, locked, busy, project }: Props & { locked
           <h4>Comments<span>{remarks.length}</span></h4>
           {remarks.map((c) => {
             const at = shots.findIndex((s) => s.id === c.data.anchor.targetId);
-            if (at < 0) return <Remark key={c.id} project={project} comment={c} />;
+            const sound = c.data.anchor.targetId === 'music' || c.data.anchor.targetId === 'voice' ? c.data.anchor.targetId : '';
+            if (at < 0) return <div key={c.id}>{sound && <p className="said">On the {sound} at {clockWords(c.data.anchor.t ?? 0)}</p>}<Remark project={project} comment={c} /></div>;
             const last = c.data.messages.at(-1);
             return (
               <button type="button" key={c.id} className="eremark-go" onClick={() => setHead(version.id, { shot: shots[at]!.id, playing: false, t: c.data.anchor.t ?? 0 })}>
@@ -234,7 +238,7 @@ function WholeDetail({ draft, version, locked, busy, project }: Props & { locked
       {cut && cut.earlier.length > 0 && (
         <section className="in-sec">
           <h4>Earlier cuts<span>{cut.earlier.length}</span></h4>
-          <div className="agrid">{[...cut.earlier].reverse().map((m) => <a key={m} className="take" href={`/media/${m}`} target="_blank" rel="noreferrer" aria-label="Open this earlier cut"><Arriving media={m} /></a>)}</div>
+          <div className="agrid">{[...cut.earlier].reverse().map((m) => <button type="button" key={m} className="take" aria-pressed={looking === m} onClick={() => setHead(version.id, { look: m, t: 0, playing: true })} aria-label="Watch this earlier cut"><Arriving media={m} /></button>)}</div>
         </section>
       )}
     </>

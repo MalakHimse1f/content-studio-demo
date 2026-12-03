@@ -328,3 +328,6 @@ and the agent must plan for it. Decided from the brief and the prototype's edit 
   the long caption covered the words on screen in the preview.
 - Footage in these checks is labelled stand-in drawings and tones made for testing. No clip was generated
   by a video model and no credits were spent.
+
+Opus Medium's review of this slice ("mostly meets", results/slice-8-opus.md) found that messages typed in
+the edit didn't carry what was on screen, among others. What was done is listed in that file.

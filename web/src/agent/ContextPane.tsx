@@ -7,7 +7,7 @@ import { draftStrategy, lockedStrategy, openProposal } from '@studio/shared/stra
 import { formatGap } from '@studio/shared/research';
 import { monthCommitted } from '@studio/shared/spending';
 import { IdeaDetail } from '../idea/IdeaDetail.tsx';
-import { editedDraft } from '../studio/edit.ts';
+import { editedDraft, headOf, useHead } from '../studio/edit.ts';
 import { PieceDetail } from '../studio/PieceDetail.tsx';
 import { useView } from '../studio/piece.ts';
 import { send, useChoice, useThread } from '../lib/ask.ts';
@@ -55,7 +55,9 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
   const allDrafts = useDocs('draft', workspace.id);
   const edited = thing?.kind === 'project' ? editedDraft(view.ws, allDrafts.filter((d) => d.data.projectId === thing.id)) : undefined;
   const cutting = useStudio((s) => (edited?.data.showing ? (s.docs.get(edited.data.showing) as Doc<'version'> | undefined)?.data.label : undefined));
-  const context = contextFor(place, workspace, thing, { gap, canDraw, book, strategy, editing: cutting });
+  const pickedShot = useHead(edited?.data.showing ?? '', (h) => h.shot);
+  const editingShot = (edited?.data.video?.shots.findIndex((s) => s.id === pickedShot) ?? -1) + 1;
+  const context = contextFor(place, workspace, thing, { gap, canDraw, book, strategy, editing: cutting, editingShot });
 
   const all = useMemo(() => {
     if (!thread) return [];
@@ -170,7 +172,8 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
         onFiles={() => setDropped(null)}
         onSend={async (text, attachments) => {
           following.current = true;
-          await send(workspace.id, place, choice, { text, attachments });
+          const on = edited && cutting ? edited.data.showing! : '';
+          await send(workspace.id, place, choice, { text, attachments, looking: on ? { versionId: on, shotId: headOf(on).shot, t: Math.round(headOf(on).t * 10) / 10 } : undefined });
         }}
       />
     </div>

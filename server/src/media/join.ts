@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
+import { FPS, inFrames } from '@studio/shared/media';
 import { ffmpeg, need } from '../research/tools.ts';
 import { StoreError } from '../store/store.ts';
 import { runProcess } from '../util/proc.js';
@@ -12,7 +13,7 @@ import { redact } from '../util/redact.js';
 
 const run = promisify(execFile);
 
-export const FPS = 30;
+export { FPS };
 /** The longest video the studio joins, in seconds. */
 export const MOST_JOINED = 600;
 const SHOTS_PER_SHEET = 4;
@@ -99,8 +100,8 @@ async function segment(plan: JoinPlan, shot: JoinShot, out: string, notes: strin
     if (has < seconds - 0.15) notes.push(`Shot ${shot.number} runs ${has.toFixed(1)}s, not ${seconds.toFixed(1)}s: that is all its clip has.`);
     seconds = Math.min(seconds, has);
   }
-  const frames = Math.max(1, Math.floor(seconds * FPS + 0.01));
-  const length = frames / FPS;
+  const length = inFrames(seconds);
+  const frames = Math.round(length * FPS);
 
   const inputs = clip ? ['-ss', s(shot.from), '-i', shot.file] : ['-i', shot.file];
   let picture: string;
