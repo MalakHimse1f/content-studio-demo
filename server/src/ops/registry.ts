@@ -28,13 +28,13 @@ export type Op = {
   readOnly?: boolean;
   /** Only agents call it; the web app has its own way. */
   agentOnly?: boolean;
-  run: (ctx: OpContext<any>, input: any) => unknown;
+  run: (ctx: OpContext, input: any) => unknown;
 };
 
 /** A result that also hands the agent pictures to look at. */
 export type WithImages = { images: string[]; [key: string]: unknown };
 
-export function defineOp<I extends z.ZodObject>(op: Omit<Op, 'input' | 'run'> & { input: I; run: (ctx: OpContext<any>, input: z.infer<I>) => unknown }): Op {
+export function defineOp<I extends z.ZodObject>(op: Omit<Op, 'input' | 'run'> & { input: I; run: (ctx: OpContext, input: z.infer<I>) => unknown }): Op {
   return op as Op;
 }
 
@@ -53,7 +53,7 @@ export class Registry {
     return [...this.ops.values()].filter((op) => !op.personOnly);
   }
 
-  async call(name: string, raw: unknown, ctx: OpContext<any>): Promise<unknown> {
+  async call(name: string, raw: unknown, ctx: OpContext): Promise<unknown> {
     const op = this.ops.get(name);
     if (!op) throw new StoreError('not_found', `There is no action called ${name}.`);
     if (op.personOnly && ctx.actor.type !== 'user') throw new StoreError('invalid', `Only the user can ${op.title.toLowerCase()}. Ask them to do it in the app.`);
@@ -65,7 +65,7 @@ export class Registry {
   }
 }
 
-export function workspaceOf(ctx: OpContext<any>, given?: string | null): string {
+export function workspaceOf(ctx: OpContext, given?: string | null): string {
   const id = given ?? ctx.workspaceId;
   if (!id) throw new StoreError('invalid', 'Say which workspace: pass workspaceId (see workspaces_list).');
   ctx.store.get('workspace', id);

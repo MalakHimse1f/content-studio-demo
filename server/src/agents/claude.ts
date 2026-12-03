@@ -137,7 +137,11 @@ class ClaudeSession implements AgentSession {
     if ('parent_tool_use_id' in message && message.parent_tool_use_id) return;
     if (message.type === 'stream_event') {
       const event = message.event;
-      if (event.type === 'message_start') this.#message = event.message.id;
+      if (event.type === 'message_start') {
+        // The model has the request and is producing its answer; what kind shows with the first block.
+        this.#message = event.message.id;
+        this.#emit?.({ type: 'thinking' });
+      }
       else if (event.type === 'content_block_start') {
         const block = event.content_block;
         if (block.type === 'thinking') this.#emit?.({ type: 'thinking' });

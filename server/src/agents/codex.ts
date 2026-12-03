@@ -86,6 +86,9 @@ function threadConfig(spec: SessionSpec, own: string[]): Record<string, any> {
 
 type Item = { type: string; id: string; [key: string]: any };
 
+/** OpenAI's plan codes ("prolite") as people know them. */
+const planName = (code = '') => code.replace(/lite$/i, ' Lite').replace(/\b[a-z]/g, (c) => c.toUpperCase()).trim();
+
 function toolOf(item: Item): { name: string; title: string } | null {
   if (item.type === 'mcpToolCall') return { name: `mcp__${item.server}__${item.tool}`, title: '' };
   if (item.type === 'commandExecution') return { name: 'Bash', title: String(item.command ?? '').slice(0, 300) };
@@ -125,7 +128,11 @@ class CodexSession implements AgentSession {
     await on('item/agentMessage/delta', (p) => mine(p) && this.#emit?.({ type: 'text', block: p.itemId, delta: p.delta }));
     await on('item/reasoning/summaryTextDelta', (p) => mine(p) && this.#emit?.({ type: 'thinking' }));
     await on('item/reasoning/textDelta', (p) => mine(p) && this.#emit?.({ type: 'thinking' }));
-    await on('turn/started', (p) => mine(p) && (this.#turn = p.turn?.id ?? this.#turn));
+    await on('turn/started', (p) => {
+      if (!mine(p)) return;
+      this.#turn = p.turn?.id ?? this.#turn;
+      this.#emit?.({ type: 'thinking' });
+    });
     await on('item/started', (p) => {
       if (!mine(p)) return;
       if (p.item.type === 'reasoning') return this.#emit?.({ type: 'thinking' });
@@ -259,7 +266,7 @@ export const codexDriver: AgentDriver = {
     try {
       codex = await start(os.tmpdir());
       const account = await codex.run(withDeadline(codex.client.request('account/read', {} as never), 'account/read')) as { account?: { type?: string; planType?: string } | null; requiresOpenaiAuth?: boolean };
-      const listed = await codex.run(withDeadline(codex.client.request('model/list', {} as never), 'model/list')) as { data: Array<{ model: string; displayName?: string; hidden?: boolean; isDefault?: boolean; defaultReasoningEffort?: string; supportedReasoningEfforts?: Array<{ reasoningEffort: string }> }> };
+      const listed = await codex.run(withDeadline(codex.client.request('model/list', {} as never), 'model/list')) as unknown as { data: Array<{ model: string; displayName?: string; hidden?: boolean; isDefault?: boolean; defaultReasoningEffort?: string; supportedReasoningEfforts?: Array<{ reasoningEffort: string }> }> };
       const models: ProviderModel[] = listed.data.filter((m) => !m.hidden).map((m) => ({
         id: m.model,
         label: m.displayName ?? m.model,
@@ -271,7 +278,7 @@ export const codexDriver: AgentDriver = {
       return {
         ...base,
         state: signedIn ? 'ready' : 'sign_in',
-        detail: signedIn ? `ChatGPT ${account.account?.planType ?? ''}`.trim() : 'Run `codex login` in a terminal.',
+        detail: signedIn ? `ChatGPT ${planName(account.account?.planType)}`.trim() : 'Run `codex login` in a terminal.',
         models,
         defaultModel: listed.data.find((m) => m.isDefault)?.model ?? models[0]?.id ?? '',
         abilities: ['Web search', 'Sees images', 'Makes images'],

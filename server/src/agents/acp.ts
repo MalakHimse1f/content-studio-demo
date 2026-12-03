@@ -86,7 +86,7 @@ const builtIn: Record<string, string> = {
 
 /** It calls a tool server's tool `mcp_<server>_<tool>`; the studio's names may themselves contain underscores. */
 export function toolName(call: { name?: string; title?: string | null; kind?: string }): string | null {
-  const raw = call.name ?? /mcp_[A-Za-z0-9_-]+/.exec(call.title ?? '')?.[0] ?? '';
+  const raw = call.name ?? /\bmcp_[A-Za-z0-9_-]+/.exec(call.title ?? '')?.[0] ?? '';
   const mcp = /^mcp_(studio|content-studio)_(.+)$/.exec(raw) ?? /^mcp_([^_]+)_(.+)$/.exec(raw);
   if (mcp) return `mcp__${mcp[1]}__${mcp[2]}`;
   return builtIn[raw] ?? (raw || toolKind[call.kind ?? ''] || null);
@@ -197,7 +197,7 @@ class AcpSession implements AgentSession {
     for (const [category, value] of [['model', model], ['thought_level', effort]] as const) {
       const option = optionNamed(this.#options, category);
       if (!value || !option || option.currentValue === value || !choices(option).some((c) => c.value === value)) continue;
-      const reply = await run(withDeadline(client.agent.setSessionConfigOption({ sessionId: this.#session, configId: option.id, value } as never), category)) as { configOptions?: Option[] };
+      const reply = await run(withDeadline(client.agent.setSessionConfigOption({ sessionId: this.#session, configId: option.id, value } as never), category)) as unknown as { configOptions?: Option[] };
       this.#options = reply.configOptions ?? this.#options;
     }
     this.#spec = { ...this.#spec, model, effort };
@@ -255,7 +255,7 @@ export const antigravityDriver: AgentDriver = {
     let agy: Running | null = null;
     try {
       agy = await start(dir);
-      const session = await agy.run(withDeadline(agy.client.agent.createSession({ cwd: dir, mcpServers: [] } as never), 'a new conversation')) as { configOptions?: Option[] };
+      const session = await agy.run(withDeadline(agy.client.agent.createSession({ cwd: dir, mcpServers: [] } as never), 'a new conversation')) as unknown as { configOptions?: Option[] };
       const options = session.configOptions ?? [];
       const effort = optionNamed(options, 'thought_level');
       const model = optionNamed(options, 'model');

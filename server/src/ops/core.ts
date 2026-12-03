@@ -95,7 +95,7 @@ export const coreOps: Op[] = [
         return brief(w.update('note', noteId, data as never));
       }
       const scope = data.scope ?? (workspaceId ?? ctx.workspaceId ? 'workspace' : 'everyone');
-      return brief(w.create('note', { ...data, scope }, { workspaceId: scope === 'everyone' ? null : workspaceOf(ctx, workspaceId) }));
+      return brief(w.create('note', { ...data, scope, threadId: ctx.threadId }, { workspaceId: scope === 'everyone' ? null : workspaceOf(ctx, workspaceId) }));
     }),
   }),
   defineOp({

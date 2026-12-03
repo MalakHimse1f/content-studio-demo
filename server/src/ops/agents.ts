@@ -10,7 +10,7 @@ const provider = z.enum(['claude', 'codex', 'antigravity']);
 const BRIDGE = fileURLToPath(new URL('../mcp/bridge.ts', import.meta.url));
 const quote = (value: string) => (/[\s"']/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value);
 
-function monthSpend(ctx: OpContext<any>, workspaceId: string, unit: string): number {
+function monthSpend(ctx: OpContext, workspaceId: string, unit: string): number {
   const month = new Date().toISOString().slice(0, 7);
   return ctx.store.list('estimate', workspaceId)
     .filter((e) => e.workspaceId === workspaceId && e.data.unit === unit && e.createdAt.startsWith(month))

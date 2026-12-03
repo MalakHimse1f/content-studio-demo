@@ -1,0 +1,87 @@
+import { useEffect, useRef, useState } from 'react';
+
+import type { Doc } from '@studio/shared/domain';
+import { STAGE_LABEL } from '@studio/shared/labels';
+import { go, goToPlace, type Route } from '../lib/route.ts';
+import { useDocs, useStudio } from '../lib/store.ts';
+import { chooseWorkspace, useWorkspace } from '../lib/workspace.ts';
+import { useWaiting } from '../lib/waiting.ts';
+import { initials } from '../lib/format.ts';
+import { formatIcon, IC, Icon } from '../ui/icons.tsx';
+import { NewWorkspace } from '../pages/NewWorkspace.tsx';
+
+function Item({ icon, label, on, count, quiet, busy, onClick }: { icon: string; label: string; on?: boolean; count?: number; quiet?: boolean; busy?: boolean; onClick: () => void }) {
+  return (
+    <button className={`nav-i${on ? ' on' : ''}${busy ? ' busy' : ''}`} onClick={onClick} title={label}>
+      <Icon svg={icon} />
+      <span className="lb2">{label}</span>
+      {busy && <i className="dot" />}
+      <em className={`cnt${quiet ? ' q' : ''}`}>{count || ''}</em>
+    </button>
+  );
+}
+
+function Switcher({ workspace }: { workspace: Doc<'workspace'> }) {
+  const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const { all } = useWorkspace();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    addEventListener('pointerdown', away);
+    return () => removeEventListener('pointerdown', away);
+  }, [open]);
+  return (
+    <div className="nav-wsw" ref={ref}>
+      <button className="nav-ws" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} title="Switch brand or client">
+        <span className="mk">{initials(workspace.data.name).slice(0, 1)}</span>
+        <span className="nm"><b>{workspace.data.name}</b><small>{workspace.data.kind === 'client' ? 'client' : 'brand'}</small></span>
+        <Icon svg={IC.chev} />
+      </button>
+      <div className={`wsm${open ? ' on' : ''}`} role="menu">
+        {all.filter((w) => w.data.status === 'active' || w.id === workspace.id).map((w) => (
+          <button key={w.id} className={w.id === workspace.id ? 'on' : ''} onClick={() => { chooseWorkspace(w.id); setOpen(false); go('backlog'); }}>
+            <i /><span>{w.data.name}</span><small>{w.data.kind}</small>
+          </button>
+        ))}
+        <hr />
+        <button onClick={() => { setOpen(false); setAdding(true); }}><Icon svg={IC.plus} /><span>New brand or client</span></button>
+      </div>
+      {adding && <NewWorkspace onClose={() => setAdding(false)} />}
+    </div>
+  );
+}
+
+export function Nav({ workspace, route, onLearning }: { workspace: Doc<'workspace'>; route: Route; onLearning: () => void }) {
+  const projects = useDocs('project', workspace.id);
+  const concepts = useDocs('concept', workspace.id);
+  const notes = useDocs('note', workspace.id);
+  const providers = useStudio((s) => s.providers);
+  const working = useStudio((s) => s.activity.size > 0);
+  const waiting = useWaiting();
+  const inStudio = projects.filter((p) => ['board', 'draft', 'media'].includes(p.data.stage)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 6);
+  const undecided = concepts.filter((c) => c.data.status === 'new').length;
+  const trouble = providers.length > 0 && !providers.some((p) => p.state === 'ready' || p.state === 'checking');
+  return (
+    <nav className="nav" aria-label="Navigation">
+      <Switcher workspace={workspace} />
+      <div className="nav-b">
+        <Item icon={IC.bl} label="Backlog" on={route.page === 'backlog'} count={undecided} onClick={() => go('backlog')} />
+        <Item icon={IC.brand} label="Brand" on={route.page === 'brand'} onClick={() => go('brand')} />
+        <div className="nav-sep" />
+        <div className="nav-g"><span>In studio</span><span>{inStudio.length || ''}</span></div>
+        {inStudio.length ? inStudio.map((p) => (
+          <button key={p.id} className={`nav-p${route.page === 'project' && route.id === p.id ? ' on' : ''}`} onClick={() => go('project', p.id)} title={p.data.title}>
+            <span className="fi"><Icon svg={formatIcon(p.data.format)} /></span><b>{p.data.title}</b><small>{STAGE_LABEL[p.data.stage]}</small>
+          </button>
+        )) : <p className="nav-e">Pieces you are building show here.</p>}
+      </div>
+      <div className="nav-f">
+        {waiting.length > 0 && <Item icon={IC.chat} label="Waiting for you" count={waiting.length} onClick={() => { const w = waiting[0]!; if (w.workspaceId) chooseWorkspace(w.workspaceId); goToPlace(w.place); }} />}
+        <Item icon={IC.learn} label="What agents know" count={notes.filter((n) => n.data.active).length} quiet onClick={onLearning} />
+        <Item icon={IC.agents} label="Agents" on={route.page === 'agents'} busy={working} count={trouble ? 1 : 0} onClick={() => go('agents')} />
+      </div>
+    </nav>
+  );
+}

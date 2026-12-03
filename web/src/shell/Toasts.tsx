@@ -1,0 +1,42 @@
+// Short notices. Changes made by agents outside the app are announced, since nothing else on screen says who did them.
+import { useEffect, useSyncExternalStore } from 'react';
+
+import { onChanges } from '../lib/store.ts';
+
+type Toast = { id: number; text: string; act?: { label: string; run: () => void }; out?: boolean };
+let toasts: Toast[] = [];
+let next = 1;
+const listeners = new Set<() => void>();
+const set = (value: Toast[]) => {
+  toasts = value;
+  for (const l of listeners) l();
+};
+
+export function toast(text: string, act?: Toast['act']): void {
+  const id = next++;
+  set([...toasts.slice(-2), { id, text, act }]);
+  setTimeout(() => set(toasts.map((t) => (t.id === id ? { ...t, out: true } : t))), act ? 5600 : 3200);
+  setTimeout(() => set(toasts.filter((t) => t.id !== id)), (act ? 5600 : 3200) + 400);
+}
+
+export const failed = (error: unknown) => toast((error as Error).message || 'That did not work.');
+
+export function useOutsideChanges(): void {
+  useEffect(() => onChanges((e) => {
+    if (e.actor.type === 'outside') toast(`${e.actor.name}: ${e.summary.charAt(0).toLowerCase()}${e.summary.slice(1)}`);
+  }), []);
+}
+
+export function Toasts() {
+  const list = useSyncExternalStore((l) => (listeners.add(l), () => void listeners.delete(l)), () => toasts);
+  return (
+    <div className="toasts" role="status" aria-live="polite">
+      {list.map((t) => (
+        <div key={t.id} className={`toast${t.out ? ' out' : ''}${t.act ? ' act' : ''}`}>
+          <span>{t.text}</span>
+          {t.act && <button onClick={t.act.run}>{t.act.label}</button>}
+        </div>
+      ))}
+    </div>
+  );
+}

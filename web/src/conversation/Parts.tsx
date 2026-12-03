@@ -1,0 +1,114 @@
+// The things a conversation is made of besides words: steps, questions, estimates, problems.
+import { useState } from 'react';
+
+import type { Data } from '@studio/shared/domain';
+import { op } from '../lib/api.ts';
+import { go } from '../lib/route.ts';
+import { useDoc } from '../lib/store.ts';
+import { failed } from '../shell/Toasts.tsx';
+
+type Part = Data<'message'>['parts'][number];
+export type Tool = Extract<Part, { type: 'tool' }>;
+
+const base = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
+export function stepText(tool: Tool): { label: string; detail: string } {
+  const running = tool.state === 'running';
+  const t = tool.title;
+  const phrase = (doing: string, did: string, detail = '') => ({ label: running ? doing : did, detail });
+  if (tool.name.startsWith('mcp__studio__')) return { label: t || tool.name.slice(13).replace(/_/g, ' '), detail: '' };
+  if (tool.name === 'WebSearch') return phrase('Searching the web', 'Searched the web', t);
+  if (tool.name === 'WebFetch') return phrase('Reading a page', 'Read a page', t);
+  if (tool.name === 'Read' || tool.name === 'Glob' || tool.name === 'Grep') return phrase('Reading files', 'Read files', base(t));
+  if (tool.name === 'Edit' || tool.name === 'Write') return phrase('Writing a file', 'Wrote a file', base(t));
+  if (tool.name === 'Bash') return phrase('Running a command', 'Ran a command', t);
+  if (/image/i.test(tool.name)) return phrase('Making an image', 'Made an image');
+  const mcp = /^mcp__(.+?)__(.+)$/.exec(tool.name);
+  if (mcp) return { label: mcp[1]!.replace(/^claude_ai_/, '').replace(/_/g, ' '), detail: mcp[2]!.replace(/_/g, ' ') };
+  return { label: t || tool.name, detail: '' };
+}
+
+export function Steps({ tools }: { tools: Tool[] }) {
+  const [open, setOpen] = useState(false);
+  const folded = tools.length > 3 && !open;
+  const shown = folded ? tools.slice(-2) : tools;
+  return (
+    <div className="steps2">
+      {tools.length > 3 && <button type="button" className="lk more" onClick={() => setOpen(!open)}>{open ? 'Show fewer steps' : `${tools.length - 2} earlier steps`}</button>}
+      {shown.map((tool) => {
+        const { label, detail } = stepText(tool);
+        return (
+          <span key={tool.callId} className={`step2 ${tool.state}`} title={detail || label}>
+            <i aria-hidden="true" />
+            <b>{label}</b>
+            {detail && <em>{detail}</em>}
+            {tool.state === 'failed' && <u>didn’t work</u>}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+export function Ask({ part }: { part: Extract<Part, { type: 'ask' }> }) {
+  const [sending, setSending] = useState(false);
+  const answer = (allow: boolean) => {
+    setSending(true);
+    op('conversation_answer', { askId: part.askId, allow }).catch((e) => { failed(e); setSending(false); });
+  };
+  if (part.state !== 'waiting') {
+    return <p className="answered">{part.title}: {part.state === 'allowed' ? 'you allowed it' : part.state === 'denied' ? 'you said no' : 'not answered'}</p>;
+  }
+  return (
+    <div className="agbox ask">
+      <b>{part.title}</b>
+      {part.detail && <pre>{part.detail}</pre>}
+      <div className="r2">
+        <button type="button" className="btn sm pri" disabled={sending} onClick={() => answer(true)}>Allow once</button>
+        <button type="button" className="btn sm" disabled={sending} onClick={() => answer(false)}>Don’t allow</button>
+      </div>
+    </div>
+  );
+}
+
+export function Estimate({ id }: { id: string }) {
+  const estimate = useDoc('estimate', id);
+  const [sending, setSending] = useState(false);
+  if (!estimate) return null;
+  const e = estimate.data;
+  const amount = (n: number | null) => (n === null ? 'price unknown' : `${n.toLocaleString()} ${e.unit}`);
+  const decide = (approve: boolean) => {
+    setSending(true);
+    op('estimate_decide', { estimateId: id, approve }, estimate.workspaceId).catch(failed).finally(() => setSending(false));
+  };
+  return (
+    <div className="spend">
+      <div className="spend-h"><b>{e.title}</b>{e.tool && <span>{e.tool}</span>}</div>
+      <ul>
+        {e.items.map((item, i) => <li key={i}><span>{item.count} × {item.label}</span><em>{amount(item.unitCost === null ? null : item.unitCost * item.count)}</em></li>)}
+        {e.retries > 0 && <li className="sub"><span>Up to {e.retries} {e.retries === 1 ? 'retry' : 'retries'}</span><em>in the total</em></li>}
+      </ul>
+      <div className="spend-t"><span>Most it can spend</span><b>{amount(e.ceiling)}</b></div>
+      {e.status === 'waiting' ? (
+        <div className="r2">
+          <button type="button" className="btn sm pri" disabled={sending} onClick={() => decide(true)}>{e.ceiling === null ? 'Approve without a price' : `Approve up to ${amount(e.ceiling)}`}</button>
+          <button type="button" className="btn sm" disabled={sending} onClick={() => decide(false)}>Decline</button>
+        </div>
+      ) : (
+        <p className="spend-s">{e.status === 'approved' ? 'Approved' : e.status === 'declined' ? 'Declined' : 'Finished'}{e.status !== 'declined' && e.spent > 0 ? ` · ${amount(e.spent)} spent` : ''}</p>
+      )}
+    </div>
+  );
+}
+
+export function Problem({ part, agent }: { part: Extract<Part, { type: 'error' }>; agent: string }) {
+  const title = part.kind === 'sign_in' ? `${agent} needs you to sign in again` : part.kind === 'limit' ? `${agent} has hit its usage limit` : 'That didn’t finish';
+  return (
+    <div className="agbox problem">
+      <b>{title}</b>
+      <span>{part.kind === 'limit' ? 'Switch to another agent below and carry on. It gets the conversation so far.' : part.text.split('\n')[0]!.slice(0, 300)}</span>
+      {part.text.length > 0 && <details><summary>What it said</summary><pre>{part.text}</pre></details>}
+      {part.kind === 'sign_in' && <div className="r2"><button type="button" className="btn sm" onClick={() => go('agents')}>Open Agents</button></div>}
+    </div>
+  );
+}

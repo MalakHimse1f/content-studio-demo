@@ -347,6 +347,8 @@ export const note = z.object({
   text: text(1500),
   original: text(2000).default(''),
   source: text(300).default(''),
+  /** The conversation it came out of, so it can be shown and undone there. */
+  threadId: id.nullable().default(null),
   active: z.boolean().default(true),
 });
 
