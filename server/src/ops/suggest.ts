@@ -42,6 +42,7 @@ function describe(op: string, title: string, input: Input, target: Input | undef
   switch (op) {
     case 'concept_decide': return say(`${input.decision === 'keep' ? 'Keep' : input.decision === 'reject' ? 'Turn down' : 'Reopen'} ${it}`, input.reason);
     case 'concept_remove': return say(`Delete the idea ${it}`);
+    case 'draft_remove': return say(`Remove draft ${target?.label ?? ''}`.trim(), target?.note);
     case 'recipe_remove': return say(`Remove the format ${it}`);
     case 'capture_remove': return say(`Remove the source ${it}`);
     case 'note_remove': return say(`Delete the note ${it}`);

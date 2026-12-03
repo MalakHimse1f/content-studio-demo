@@ -9,14 +9,14 @@ import { failed, toast } from '../shell/Toasts.tsx';
 import { addPictures, AddMenu } from './AddMenu.tsx';
 import { BoardCard } from './BoardCard.tsx';
 import { CommentPop, type Anchor, type Target } from './CommentPop.tsx';
-import { draftOrigins, DraftView } from './Drafts.tsx';
+import { draftOrigins, DraftView, SPACE } from './Drafts.tsx';
 import { edge, handPath, type Box } from './hand.ts';
-import { arrived, goTo, useView, type Piece } from './piece.ts';
+import { arrived, goTo, useView, wanted, type Piece } from './piece.ts';
 import { sendBoard } from './send.ts';
 import { Tools, type Tool } from './Tools.tsx';
 
 type Cam = { x: number; y: number; k: number; anim: boolean };
-type Placed = Box & { ws: string };
+type Placed = Box & { ws: string; /** The picture inside it, where a comment's spot is measured. */ art: Box | null };
 
 /** Where the camera was left on each piece. */
 const kept = new Map<string, Cam>();
@@ -32,6 +32,22 @@ function around(boxes: Placed[]): Box | null {
   const x = Math.min(...boxes.map((b) => b.x));
   const y = Math.min(...boxes.map((b) => b.y - 26));
   return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y };
+}
+
+/** What may be put on a draft as well as on the board. */
+const LOOSE = ['sticky', 'note', 'reference', 'link'];
+
+/** The part of the piece something on the canvas stands for: a picture note stands for its frame. */
+const owner = (bid: string) => (/^(pic|say|same|ref):/.test(bid) ? bid.split(':')[1]! : bid);
+
+/** Where the picture sits inside a frame or shot. */
+function artIn(el: HTMLElement): Box | null {
+  const art = el.querySelector<HTMLElement>('.slide, .vw');
+  if (!art) return null;
+  let x = 0;
+  let y = 0;
+  for (let n: HTMLElement | null = art; n && n !== el; n = n.offsetParent as HTMLElement | null) { x += n.offsetLeft; y += n.offsetTop; }
+  return { x, y, w: art.offsetWidth, h: art.offsetHeight };
 }
 
 /** What a thing on the canvas is called when someone comments on it. */
@@ -83,7 +99,7 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
   // Measure what is on the canvas, for the spaces around each part, the connectors and the camera.
   useLayoutEffect(() => {
     const next = new Map<string, Placed>();
-    for (const el of world.current?.querySelectorAll<HTMLElement>(':scope > [data-bid]') ?? []) next.set(el.dataset.bid!, { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight, ws: el.dataset.ws ?? 'board' });
+    for (const el of world.current?.querySelectorAll<HTMLElement>(':scope > [data-bid]') ?? []) next.set(el.dataset.bid!, { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight, ws: el.dataset.ws ?? 'board', art: artIn(el) });
     const same = next.size === boxes.size && [...next].every(([k, b]) => { const o = boxes.get(k); return o && o.x === b.x && o.y === b.y && o.w === b.w && o.h === b.h; });
     if (!same) setBoxes(next);
   });
@@ -124,7 +140,8 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
     const ids = drafts.map((d) => d.id);
     const added = known.current && ids.find((d) => !known.current!.includes(d));
     known.current = ids;
-    if (added) goTo(project.id, added);
+    // Only from the board, or when they asked for another: never away from a draft they are reading.
+    if (added && (wanted.delete(project.id) || here === 'board')) goTo(project.id, added);
   }, [drafts.map((d) => d.id).join()]);
   useEffect(() => arrived(project.id, here), [here]);
 
@@ -153,13 +170,21 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
     return () => el.removeEventListener('wheel', wheel);
   }, []);
 
-  const place = (kind: 'sticky' | 'note', x: number, y: number, about?: string) =>
-    op<Array<{ id: string }>>('board_add', { projectId: project.id, items: [{ kind, x: Math.round(x), y: Math.round(y), about }] }, workspace.id)
+  /** Drafts stand side by side, so how far across a spot is says whose it is, however far down. */
+  const spaceAt = (x: number) => [...drafts].reverse().find((d) => x >= originOf(d.id) - SPACE / 2)?.id ?? 'board';
+  const place = (kind: 'sticky' | 'note', at: { x: number; y: number }, offset: { x: number; y: number }, about?: string) => {
+    const space = spaceAt(at.x + offset.x);
+    return op<Array<{ id: string }>>('board_add', { projectId: project.id, items: [{ kind, space, x: Math.round(at.x + offset.x - originOf(space)), y: Math.round(at.y + offset.y), about }] }, workspace.id)
       .then(([made]) => { setFresh(made!.id); setSelected(made!.id); }).catch(failed);
+  };
   const connect = (from: string, to: string) => op('board_connect', { projectId: project.id, from, to }, workspace.id).catch(failed);
 
-  const comment = (bid: string, spot?: { x: number; y: number }) => {
-    const { about, kind } = named(piece, bid);
+  const comment = (touched: string, spot?: { x: number; y: number }) => {
+    const bid = owner(touched);
+    const found = named(piece, bid);
+    const { kind } = found;
+    const about = touched.startsWith('pic:') ? `the picture note on ${found.about}` : touched.startsWith('say:') ? `the voice line of ${found.about}`
+      : touched.startsWith('same:') ? found.about.replace('the words of', 'what stays the same in') : found.about;
     setCommenting({ commentId: null, bid, about, anchor: { kind: spot ? 'spot' : kind, targetId: bid, x: spot?.x ?? null, y: spot?.y ?? null, t: null } });
   };
 
@@ -189,29 +214,29 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
     if (e.button > 1) return;
     setAdding(false);
     const el = e.button === 0 ? t.closest<HTMLElement>('.world [data-bid]') : null;
-    const bid = el?.dataset.bid ?? '';
+    const touched = el?.dataset.bid ?? '';
+    const bid = owner(touched);
     const real = bid && !bid.includes(':');
     const point = toWorld(e.clientX, e.clientY);
     if (el && real && (t.closest('.chandle') || tool === 'con')) {
       e.preventDefault();
       let over = '';
       follow(e, (_x, _y, ev) => {
-        const under = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('.world [data-bid]')?.dataset.bid ?? '';
+        const under = owner(document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('.world [data-bid]')?.dataset.bid ?? '');
         over = under && under !== bid && !under.includes(':') ? under : '';
         setLinking({ from: bid, ...toWorld(ev.clientX, ev.clientY), over });
       }, (dragged, ev) => {
         setLinking(null);
         if (!dragged) return;
         if (over) return void connect(bid, over);
-        const at = toWorld(ev.clientX, ev.clientY);
-        void place('sticky', at.x - 88, at.y - 30, bid);
+        void place('sticky', toWorld(ev.clientX, ev.clientY), { x: -88, y: -30 }, bid);
         setTool('sel');
       });
       return;
     }
     if (!el && e.button === 0 && (tool === 'stk' || tool === 'note')) {
       e.preventDefault();
-      void place(tool === 'stk' ? 'sticky' : 'note', point.x - 40, point.y - 20);
+      void place(tool === 'stk' ? 'sticky' : 'note', point, { x: -40, y: -20 });
       setTool('sel');
       return;
     }
@@ -220,7 +245,7 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
       e.preventDefault();
       const art = t.closest<HTMLElement>('.slide, .vw');
       const r = art?.getBoundingClientRect();
-      comment(bid, r ? { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) } : undefined);
+      comment(touched, r ? { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) } : undefined);
       return;
     }
     if (tool === 'sel' && el) {
@@ -236,7 +261,10 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
         setMoved(at);
       }, (dragged) => {
         if (!dragged) return;
-        op('board_change', { id: at.id, x: at.x, y: at.y }, workspace.id).catch(failed).finally(() => setMoved(null));
+        // A loose thing carried over to a draft stays with that draft from then on.
+        const from = originOf(spaceOf(item));
+        const space = LOOSE.includes(item.data.kind) ? spaceAt(from + at.x) : spaceOf(item);
+        op('board_change', { id: at.id, x: Math.round(from + at.x - originOf(space)), y: at.y, space }, workspace.id).catch(failed).finally(() => setMoved(null));
       });
       return;
     }
@@ -266,7 +294,10 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        if (piece.unsent) void sendBoard(workspace.id, project.id, choice);
+        // Whatever is being typed on the canvas is finished first, and goes with the rest.
+        const writing = document.activeElement instanceof HTMLElement && document.activeElement.hasAttribute('data-editing') ? document.activeElement : null;
+        writing?.blur();
+        if (writing || piece.unsent) void sendBoard(workspace.id, project.id, choice);
         return;
       }
       if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -291,8 +322,14 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
   });
 
   const items = moved ? board.map((i) => (i.id === moved.id ? { ...i, data: { ...i.data, x: moved.x, y: moved.y } } : i)) : board;
-  const boardRight = Math.max(0, ...board.map((i) => i.data.x + (boxes.get(i.id)?.w ?? i.data.w)));
+  const spaceOf = (item: Doc<'boardItem'>) => (drafts.some((d) => d.id === item.data.space) ? item.data.space : 'board');
+  const boardRight = Math.max(0, ...board.filter((i) => spaceOf(i) === 'board').map((i) => i.data.x + (boxes.get(i.id)?.w ?? i.data.w)));
   const origins = draftOrigins(drafts, boardRight);
+  /** Where a space begins: things on a draft are kept relative to it, so they travel with it. */
+  function originOf(ws: string) {
+    const i = drafts.findIndex((d) => d.id === ws);
+    return i < 0 ? 0 : origins[i]!;
+  }
 
   const wire = (from: Box, to: Box, seed: string) => {
     const [x1, y1] = edge(from, to.x + to.w / 2, to.y + to.h / 2);
@@ -305,7 +342,8 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
     const box = boxes.get(c.data.anchor.targetId);
     if (!box) return [];
     const { x, y } = c.data.anchor;
-    return [{ comment: c, n: i + 1, left: x === null ? box.x + box.w - 12 : box.x + x * box.w, top: y === null ? box.y + 8 : box.y + y * box.h }];
+    const art = box.art ?? { x: 0, y: 0, w: box.w, h: box.h };
+    return [{ comment: c, n: i + 1, left: x === null ? box.x + box.w - 12 : box.x + art.x + x * art.w, top: y === null ? box.y + 8 : box.y + art.y + y * art.h }];
   });
 
   const open = commenting ? (commenting.commentId ? comments.find((c) => c.id === commenting.commentId) ?? null : null) : null;
@@ -351,9 +389,15 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
               </g>
             );
           })}
+          {[...boxes].filter(([key]) => key.startsWith('ref:')).map(([key, from]) => {
+            const to = boxes.get(owner(key));
+            if (!to) return null;
+            const p = wire(from, to, key);
+            return <g key={key}><path className="ai" d={p.line} /><path className="ai" d={p.head} /></g>;
+          })}
           {linking && boxes.get(linking.from) && <path className="tmp" d={wire(boxes.get(linking.from)!, linking.over ? boxes.get(linking.over)! : { x: linking.x, y: linking.y, w: 1, h: 1 }, 'tmp').line} />}
         </svg>
-        {items.map((i) => <BoardCard key={i.id} item={i} project={project} selected={selected === i.id || linking?.over === i.id} fresh={fresh === i.id} onDropped={() => op('board_remove', { id: i.id }, workspace.id).catch(failed)} />)}
+        {items.map((i) => <BoardCard key={i.id} item={i} ws={spaceOf(i)} from={originOf(spaceOf(i))} project={project} selected={selected === i.id || linking?.over === i.id} fresh={fresh === i.id} onDropped={() => op('board_remove', { id: i.id }, workspace.id).catch(failed)} />)}
         {drafts.map((d, i) => <DraftView key={d.id} draft={d} project={project} x={origins[i]!} selected={linking?.over || selected} />)}
         {pins.map((p) => (
           <button type="button" key={p.comment.id} className={`cpin${p.comment.data.resolved ? ' done' : ''}`} style={{ left: p.left, top: p.top }}

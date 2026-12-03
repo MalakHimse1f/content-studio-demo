@@ -5,7 +5,7 @@ import type { Doc } from '@studio/shared/domain';
 import { useChoice, useTask } from '../lib/ask.ts';
 import { go } from '../lib/route.ts';
 import { IC, Icon } from '../ui/icons.tsx';
-import { goTo, usePiece, useView } from './piece.ts';
+import { goTo, usePiece, useView, wanted } from './piece.ts';
 import { makeDrafts, sendBoard } from './send.ts';
 
 export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace'>; projectId: string }) {
@@ -31,7 +31,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
   const spot = drafts.find((d) => d.id === here);
   const jump = (ws: string) => { setMenu(''); goTo(projectId, ws); };
   const ready = Boolean(choice.provider) && !busy;
-  const another = () => { setMenu(''); void makeDrafts(workspace.id, projectId, choice, 1, instruction.trim()); setInstruction(''); };
+  const another = () => { setMenu(''); wanted.add(projectId); void makeDrafts(workspace.id, projectId, choice, 1, instruction.trim()); setInstruction(''); };
   return (
     <div className="studio-head" ref={root}>
       <div className="crumb2"><button onClick={() => go('backlog')}>Backlog</button><i /><b title={project.data.title}>{project.data.title}</b></div>

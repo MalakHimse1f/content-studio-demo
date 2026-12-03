@@ -50,12 +50,12 @@ export const readPeer = (peer: Doc<'peer'>) => ({
 
 export const learnVoice = (account: Doc<'account'>) => ({
   label: account.data.type === 'person' ? 'Learn their voice from their posts' : 'Learn the voice from its posts',
-  text: `Read several of ${account.data.name}'s own recent posts (account ${account.id}; use its handles with account_scan and capture_url). Write how ${account.data.type === 'person' ? 'they sound' : 'it sounds'} in a few specific sentences into the account's voice with account_save, quoting only lines you read. Save any rule that should hold with note_save (voiceKind, accountId ${account.id}). If you can't read the posts, say so and change nothing.`,
+  text: `Read several of ${account.data.name}'s own recent posts (account ${account.id}; use the handles on the account with account_scan and capture_url). Write how ${account.data.type === 'person' ? 'they sound' : 'it sounds'} in a few specific sentences into the account's voice with account_save, quoting only lines you read. Save any rule that should hold with note_save (voiceKind, accountId ${account.id}). If you can't read the posts, say so and change nothing.`,
 });
 
 export const checkNumbers = (account: Doc<'account'>) => ({
   label: 'Check follower counts',
-  text: `Look up the current follower counts for ${account.data.name} (account ${account.id}) on each of its platforms and update them with account_save, saying in source where and when each was read. Leave any you can't read as they are and say which.`,
+  text: `Look up the current follower counts for ${account.data.name} (account ${account.id}) on each platform listed and update them with account_save, saying in source where and when each was read. Leave any you can't read as they are and say which.`,
 });
 
 export const learnFormat = (workspace: Doc<'workspace'>) => ({

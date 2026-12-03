@@ -238,6 +238,8 @@ export const coreOps: Op[] = [
       const byAgent = ctx.actor.type !== 'user';
       if (byAgent && (current.kind === 'estimate' || current.kind === 'record' || current.kind === 'suggestion')) throw new StoreError('invalid', 'Approvals and client records can only be changed by the user.');
       if (byAgent && (current.kind === 'strategy' || current.kind === 'proposal')) throw new StoreError('invalid', 'Only the person changes the strategy. Propose it with strategy_propose.');
+      const placed = current.data as { author?: string; edited?: boolean; sent?: boolean };
+      if (byAgent && (current.kind === 'boardItem' || current.kind === 'connector') && (placed.author === 'user' || (placed.edited && !placed.sent))) throw new StoreError('invalid', 'That is the person’s own. Only they take it back.');
       // A note's scope decides which workspace holds it, so the two are restored together.
       const scope = current.kind === 'note' ? (past.data as { scope: string }).scope : null;
       const home = scope === 'everyone' ? { workspaceId: null } : scope === 'workspace' && !current.workspaceId ? { workspaceId: workspaceOf(ctx) } : {};

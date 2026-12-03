@@ -1,32 +1,52 @@
-// The pane beside a piece: what it is, its parts, the comments still open and what it learned from.
+// The pane beside a piece: its drafts, the comments still open, the facts still to fill in, what it opens
+// with and what it learned from.
+import { useState } from 'react';
+
 import type { Doc } from '@studio/shared/domain';
+import { op } from '../lib/api.ts';
 import { compact } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
 import { useStudio } from '../lib/store.ts';
 import { figures } from '../idea/figures.ts';
 import { nameOf, Thumb } from '../research/Thumb.tsx';
+import { failed, toast } from '../shell/Toasts.tsx';
 import { goTo, usePiece } from './piece.ts';
+
+/** The [bracketed gaps] left in the drafts, with the drafts each one is in. */
+function gaps(drafts: Doc<'draft'>[]) {
+  const found = new Map<string, Doc<'draft'>[]>();
+  for (const draft of drafts) {
+    const d = draft.data;
+    const words = [d.caption, d.body, ...d.frames.flatMap((f) => [f.headline, f.sub, f.picture]), ...(d.video?.shots.flatMap((s) => [s.sees, s.voice, s.onScreen]) ?? []), ...Object.values(d.video?.continuity ?? {})];
+    for (const gap of new Set(words.join('\n').match(/\[[^\][\n]{2,60}\]/g) ?? [])) found.set(gap, [...(found.get(gap) ?? []), draft]);
+  }
+  return [...found];
+}
 
 export function PieceDetail({ project }: { project: Doc<'project'> }) {
   const piece = usePiece(project.workspaceId!, project.id);
   const docs = useStudio((s) => s.docs);
   const { idea, drafts, comments } = piece;
+  const [leaving, setLeaving] = useState('');
   const open = comments.filter((c) => !c.data.resolved);
+  const missing = gaps(drafts);
   const where = (target: string) => drafts.find((d) => d.id === target || d.data.frames.some((f) => f.id === target) || d.data.video?.shots.some((s) => s.id === target));
+  const remove = (draft: Doc<'draft'>) => op('draft_remove', { id: draft.id }, draft.workspaceId)
+    .then(() => { setLeaving(''); goTo(project.id, 'board'); toast(`Removed draft ${draft.data.label}`); }).catch(failed);
   return (
     <div className="idea-d">
-      {idea && (
-        <section className="in-sec">
-          <h4>Opens with</h4>
-          <p className="hookline">{idea.data.hook}</p>
-          <p>{idea.data.angle}</p>
-        </section>
-      )}
       {drafts.length > 0 && (
         <section className="in-sec">
           <h4>Drafts<span>text only</span></h4>
           <ul className="parts">
-            {drafts.map((d) => <li key={d.id}><button type="button" onClick={() => goTo(project.id, d.id)}><b>Draft {d.data.label}</b><small>{d.data.note || d.data.frames[0]?.headline || d.data.video?.shots[0]?.sees}</small></button></li>)}
+            {drafts.map((d) => (
+              <li key={d.id} className="part-w">
+                <button type="button" onClick={() => goTo(project.id, d.id)}><b>Draft {d.data.label}</b><small>{d.data.note || d.data.frames[0]?.headline || d.data.video?.shots[0]?.sees}</small></button>
+                {leaving === d.id
+                  ? <span className="part-ask"><button type="button" className="btn sm" onClick={() => void remove(d)}>Remove draft {d.data.label}</button><button type="button" className="lk" onClick={() => setLeaving('')}>Keep it</button></span>
+                  : <button type="button" className="lk part-x" onClick={() => setLeaving(d.id)}>Remove</button>}
+              </li>
+            ))}
           </ul>
         </section>
       )}
@@ -39,6 +59,24 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
               return <li key={c.id}><button type="button" onClick={() => goTo(project.id, draft?.id ?? 'board')}><b>{draft ? `Draft ${draft.data.label}` : 'Board'}</b><small>{c.data.messages.at(-1)?.text}</small></button></li>;
             })}
           </ul>
+        </section>
+      )}
+      {missing.length > 0 && (
+        <section className="in-sec">
+          <h4>To fill in<span>{missing.length}</span></h4>
+          <p>The agent left these blank rather than make them up. Tell it the answers below.</p>
+          <ul className="parts gaps">
+            {missing.map(([gap, inside]) => (
+              <li key={gap}><button type="button" onClick={() => goTo(project.id, inside[0]!.id)}><b>{gap.slice(1, -1)}</b><small>Draft {inside.map((d) => d.data.label).join(', ')}</small></button></li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {idea && (
+        <section className="in-sec">
+          <h4>Opens with</h4>
+          <p className="hookline">{idea.data.hook}</p>
+          <p>{idea.data.angle}</p>
         </section>
       )}
       {idea && idea.data.inspiredBy.length > 0 && (

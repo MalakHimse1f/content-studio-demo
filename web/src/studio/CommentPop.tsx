@@ -2,10 +2,10 @@
 import { useState, type CSSProperties, type FormEvent } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
-import { Dots } from '../agent/Activity.tsx';
+import { Dots, LiveStatus } from '../agent/Activity.tsx';
 import { useChoice, useThread } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
-import { useStudio } from '../lib/store.ts';
+import { useDocs, useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 
@@ -25,11 +25,16 @@ export function CommentPop({ workspace, project, target, thread, style, onMade, 
   const place = `project:${project.id}`;
   const [choice] = useChoice(workspace.id, place);
   const agent = useThread(workspace.id, place);
-  const busy = useStudio((s) => Boolean(agent && s.activity.get(agent.id)));
+  const activity = useStudio((s) => (agent ? s.activity.get(agent.id) : undefined));
+  const label = useStudio((s) => s.providers.find((p) => p.id === (agent?.data.provider ?? choice.provider))?.label ?? 'The agent');
+  const turns = useDocs('message', workspace.id);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const messages = thread?.data.messages ?? [];
-  const waiting = busy && messages.at(-1)?.by === 'user';
+  // Dots only when the model is thinking or writing about this comment; otherwise say what is really happening.
+  const unanswered = messages.at(-1)?.by === 'user' ? messages.at(-1)!.text : '';
+  const running = turns.filter((m) => m.data.threadId === agent?.id && m.data.role === 'user' && !m.data.queued).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1);
+  const mine = Boolean(running?.data.parts.some((p) => p.type === 'text' && p.text.includes(unanswered.slice(0, 100))));
   const say = (words: string) => {
     if (!words.trim() || sending) return;
     setSending(true);
@@ -59,7 +64,13 @@ export function CommentPop({ workspace, project, target, thread, style, onMade, 
               <p>{m.text}</p>
             </div>
           ))}
-          {waiting && <div className="msg"><i className="av ai"><Icon svg={IC.ai} /></i><b>Agent</b><p><Dots /></p></div>}
+          {unanswered && activity && (
+            <div className="msg"><i className="av ai"><Icon svg={IC.ai} /></i><b>Agent</b>
+              {!mine ? <p className="soft">Next in line</p>
+                : activity.state === 'thinking' || activity.state === 'writing' ? <p aria-label={`${label} is ${activity.state}`}><Dots /></p>
+                  : <div className="cp-live"><LiveStatus activity={activity} agent={label} /></div>}
+            </div>
+          )}
         </div>
       )}
       <div className="cp-f">

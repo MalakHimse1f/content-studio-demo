@@ -16,7 +16,7 @@ export function usePiece(workspaceId: string, projectId: string) {
     const mine = <T extends { data: { projectId: string } }>(list: T[]) => list.filter((d) => d.data.projectId === projectId);
     const board = mine(items);
     const lines = mine(connectors);
-    const added = board.filter((i) => i.data.author === 'user' && !i.data.sent);
+    const added = board.filter((i) => !i.data.sent && (i.data.author === 'user' || i.data.edited) && (i.data.title.trim() || i.data.text.trim() || i.data.url || i.data.media || i.data.refId));
     const drawn = lines.filter((c) => c.data.author === 'user' && !c.data.sent && !added.some((i) => i.id === c.data.from || i.id === c.data.to));
     return {
       project,
@@ -47,6 +47,8 @@ function put(projectId: string, view: View) {
 
 export const useView = (projectId: string) => useSyncExternalStore(subscribe, () => views.get(projectId) ?? NOWHERE);
 export const goTo = (projectId: string, ws: string) => put(projectId, { ws, goal: { ws, n: (views.get(projectId)?.goal?.n ?? 0) + 1 } });
+/** Pieces where the person asked for another draft, so the canvas takes them to it when it lands. */
+export const wanted = new Set<string>();
 export const arrived = (projectId: string, ws: string) => {
   const view = views.get(projectId) ?? NOWHERE;
   if (view.ws !== ws) put(projectId, { ...view, ws });

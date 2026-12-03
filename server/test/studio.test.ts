@@ -162,6 +162,49 @@ test('drafts are checked against the kind of piece, labelled in turn, and keep t
   assert.equal(studio.store.list('connector', ws).filter((c) => c.data.projectId === project).length, 0);
 });
 
+test('what the person changes or puts on a draft stays theirs, and stays with that draft', async () => {
+  const { ws, project } = await piece('Wherry');
+  let card = '';
+  let frame = '';
+  let draftId = '';
+  during = async (use) => {
+    const added = (await use('board_add', { projectId: project, items: [{ kind: 'brief', title: 'The oar', text: 'For people who row.' }, { kind: 'format', title: 'Hook', text: 'The split blade.' }] })).result;
+    card = added[1].id;
+    const saved = (await use('draft_save', { projectId: project, draft: { frames: [{ headline: 'Split', picture: 'A split blade.' }, { headline: 'Mended', picture: 'The same blade, mended.' }] } })).result;
+    draftId = saved.id;
+    frame = saved.frames[1].id;
+    const note = (await use('board_add', { projectId: project, items: [{ kind: 'sticky', text: 'Check the grain here.', about: frame }] })).result[0];
+    assert.equal(note.space, draftId, 'a note about a frame goes on that draft');
+    assert.ok(note.y > 700, 'under the frames, not over them');
+  };
+  await op('board_build', { projectId: project }, ws);
+  await studio.agents.settled(studio.store.list('thread', ws).find((t) => t.data.place === `project:${project}`)!.id);
+
+  await op('board_change', { id: card, text: 'Open on the crack, close.' }, ws);
+  assert.equal(studio.store.get('boardItem', card).data.edited, true);
+  during = async (use) => {
+    assert.match((await use('board_change', { id: card, text: 'Something else.' })).text, /haven.t sent/);
+    assert.match((await use('board_remove', { id: card })).text, /haven.t sent/);
+    assert.match((await use('restore', { id: card, rev: 1 })).text, /person.s own|Only they|waiting/);
+  };
+  await op('drafts_make', { projectId: project, count: 1 }, ws);
+  await studio.agents.settled(studio.store.list('thread', ws).find((t) => t.data.place === `project:${project}`)!.id);
+  assert.equal(studio.store.get('boardItem', card).data.text, 'Open on the crack, close.');
+
+  const blank = (await op('board_add', { projectId: project, items: [{ kind: 'sticky' }] }, ws)).result[0].id;
+  during = async () => {};
+  assert.equal((await op('board_send', { projectId: project }, ws)).result.sent, 1, 'the reworded card goes; the blank sticky does not');
+  assert.match(asked, /they reworded your format/);
+  assert.equal(studio.store.get('boardItem', blank).data.sent, false);
+
+  const mine = (await op('board_add', { projectId: project, items: [{ kind: 'sticky', text: 'Keep the varnish smell in.', space: draftId, x: 40, y: 800 }] }, ws)).result[0].id;
+  await op('comment_ask', { projectId: project, anchor: { kind: 'frame', targetId: frame, x: null, y: null, t: null }, text: 'Closer.' }, ws);
+  await op('draft_remove', { id: draftId }, ws);
+  assert.equal(studio.store.get('boardItem', mine).data.space, 'board', 'the person’s note moves to the board');
+  assert.equal(studio.store.list('boardItem', ws).filter((i) => i.data.space === draftId).length, 0);
+  assert.ok(studio.store.list('comment', ws).every((c) => c.data.resolved), 'comments on what was removed are closed');
+});
+
 test('a video draft needs shots that run in order within its length', async () => {
   const { ws, project } = await piece('Reel');
   studio.store.write({ type: 'user' }, 'Made it a video', (w) => w.update('project', project, { format: 'short_video' }));

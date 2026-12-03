@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 
 import { boardItem, comment, draft, id, type Data, type Doc } from '@studio/shared/domain';
+import { placeInDraft } from '@studio/shared/draftLayout';
 import { FORMAT_LABEL, isVideoFormat, PLATFORM_LABEL } from '@studio/shared/labels';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { defineOp, patchOf, type Op, type OpContext } from './registry.ts';
@@ -100,6 +101,7 @@ const addable = z.object({
   media: id.nullable().default(null),
   url: z.string().max(1000).default(''),
   about: id.optional().describe('The thing on this board or draft it is about; it is placed there and connected to it.'),
+  space: z.string().max(80).optional().describe('For a sticky, note, reference or link that sits on a draft: that draft id. Leave it out; `about` sets it.'),
   x: z.number().min(-4000).max(12000).optional(),
   y: z.number().min(-4000).max(12000).optional(),
 });
@@ -122,6 +124,16 @@ function checkItem(ctx: OpContext, workspaceId: string, item: z.infer<typeof add
   tooLong(kind, item.text);
   if ((kind === 'brief' || kind === 'format') && !(item.title.trim() && item.text.trim())) throw new StoreError('invalid', `A ${kind} card needs a title and its text.`);
 }
+
+/** Only the loose things go on a draft; the cards that make up a board stay on the board. */
+const LOOSE: Kind[] = ['sticky', 'note', 'reference', 'link'];
+
+/** The draft a connector end belongs to, if it is a draft or part of one. */
+const draftOf = (drafts: Array<Doc<'draft'>>, target: string) => drafts.find((d) => d.id === target || d.data.frames.some((f) => f.id === target) || d.data.video?.shots.some((s) => s.id === target));
+
+/** An agent may not take back or write over what the person has put their own words to. */
+const theirs = (item: Doc<'boardItem'>) => item.data.edited && !item.data.sent;
+const HELD = 'They changed this and haven’t sent it to you yet. Leave it as they wrote it and answer with a sticky of your own (board_add with about).';
 
 const frameInput = z.object({
   id: id.optional().describe('Keep the id of a frame you are changing.'),
@@ -149,15 +161,18 @@ const draftFields = patchOf(draft.omit({ projectId: true, label: true, frames: t
 });
 
 /** The words on a draft are looked at before they are built from, so an agent keeps each to what a frame can show. */
-function tooMuch(next: Data<'draft'>) {
-  const over = (what: string, words: string, max: number) => {
-    if (words.length > max) throw new StoreError('invalid', `${what} stays under ${max} characters; this is ${words.length}.`);
+function tooMuch(next: Data<'draft'>, before: Data<'draft'> | undefined) {
+  const over = (what: string, words: string, max: number, was: string | undefined) => {
+    if (words.length > max && words !== was) throw new StoreError('invalid', `${what} stays under ${max} characters; this is ${words.length}.`);
   };
-  for (const f of next.frames) over('A frame’s picture', f.picture, next.frames.length > 1 ? 320 : 480);
+  for (const f of next.frames) over('A frame’s picture', f.picture, next.frames.length > 1 ? 300 : 480, before?.frames.find((b) => b.id === f.id)?.picture);
   for (const s of next.video?.shots ?? []) {
-    over(`What the shot “${s.part}” shows`, s.sees, 260);
-    over(`The camera for “${s.part}”`, s.camera, 120);
+    const was = before?.video?.shots.find((b) => b.id === s.id);
+    over(`What the shot “${s.part}” shows`, s.sees, 260, was?.sees);
+    over(`The camera for “${s.part}”`, s.camera, 120, was?.camera);
+    over(`The voice line of “${s.part}”`, s.voice, 220, was?.voice);
   }
+  for (const [key, words] of Object.entries(next.video?.continuity ?? {})) over(`continuity.${key}`, words, 300, before?.video?.continuity[key as 'light']);
 }
 
 const PICTURED = ['image_post', 'carousel', 'meme', 'story', 'ad'];
@@ -186,6 +201,7 @@ const letter = (taken: string[]) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').find(
 
 function dropEnds(w: Writer, project: Doc<'project'>, gone: Set<string>) {
   for (const line of w.list('connector', project.workspaceId)) if (line.data.projectId === project.id && (gone.has(line.data.from) || gone.has(line.data.to))) w.remove(line.id);
+  for (const said of w.list('comment', project.workspaceId)) if (said.data.projectId === project.id && !said.data.resolved && gone.has(said.data.anchor.targetId)) w.update('comment', said.id, { resolved: true });
 }
 
 const projectName = (p: Doc<'project'>) => `“${p.data.title}” (project ${p.id}, ${FORMAT_LABEL[p.data.format].toLowerCase()} for ${PLATFORM_LABEL[p.data.platform]})`;
@@ -222,7 +238,7 @@ export const studioOps: Op[] = [
       return {
         ...brief(project), workspaceId: project.workspaceId,
         idea: idea ? brief(idea) : null,
-        board: inProject(ctx, 'boardItem', project).map(({ id, data: d }) => ({ id, kind: d.kind, author: d.author, title: d.title, text: d.text, refId: d.refId, media: d.media, url: d.url })),
+        board: inProject(ctx, 'boardItem', project).map(({ id, data: d }) => ({ id, kind: d.kind, author: d.author, space: d.space, title: d.title, text: d.text, refId: d.refId, media: d.media, url: d.url, changedByThem: d.edited, unsent: !d.sent })),
         connectors: inProject(ctx, 'connector', project).map(({ id, data: d }) => ({ id, from: d.from, to: d.to, author: d.author })),
         drafts: inProject(ctx, 'draft', project).map(brief),
         comments: inProject(ctx, 'comment', project).map(brief),
@@ -241,16 +257,29 @@ export const studioOps: Op[] = [
       const stray = input.items.find((i) => i.about && !known.has(i.about));
       if (stray) throw new StoreError('invalid', `There is nothing with id ${stray.about} in this piece.`);
       const here = inProject(ctx, 'boardItem', project);
+      const drafts = inProject(ctx, 'draft', project);
+      const spaces = input.items.map((item) => {
+        const near = item.about ? here.find((i) => i.id === item.about)?.data.space ?? draftOf(drafts, item.about)?.id : undefined;
+        const space = item.space ?? near ?? 'board';
+        if (space !== 'board' && !drafts.some((d) => d.id === space)) throw new StoreError('invalid', `There is no draft ${space} in this piece.`);
+        if (space !== 'board' && !LOOSE.includes(item.kind)) throw new StoreError('invalid', `A ${item.kind} card belongs on the board; only stickies, notes, references and links go on a draft.`);
+        return space;
+      });
       if (input.items.some((i) => i.kind === 'brief') && (here.some((i) => i.data.kind === 'brief') || input.items.filter((i) => i.kind === 'brief').length > 1)) throw new StoreError('conflict', 'This board already has its brief. Change it with board_change.');
-      const taken: Array<Box & { id: string }> = here.map((i) => ({ id: i.id, x: i.data.x, y: i.data.y, w: i.data.w, h: i.data.h }));
+      const taken: Array<Box & { id: string; space: string }> = here.map((i) => ({ id: i.id, space: i.data.space, x: i.data.x, y: i.data.y, w: i.data.w, h: i.data.h }));
       const author = isAgent(ctx) ? 'agent' : 'user';
       return ctx.store.write(ctx.actor, `Added to the board of “${project.data.title}”`, (w) => {
-        const added = input.items.map(({ about, x, y, ...item }) => {
-          const target = taken.find((t) => t.id === about);
+        const added = input.items.map(({ about, x, y, space: _asked, ...item }, n) => {
+          const space = spaces[n]!;
+          const there = taken.filter((t) => t.space === space);
+          const target = there.find((t) => t.id === about);
           const size = sizeOf(item.kind, item.title, item.text);
-          const box = x !== undefined && y !== undefined ? { x, y, ...size } : placeFor(item.kind, taken, target, size);
-          const doc = w.create('boardItem', { ...item, ...box, projectId: project.id, author, sent: author === 'agent' }, { workspaceId });
-          taken.push({ id: doc.id, ...box });
+          const on = drafts.find((d) => d.id === space);
+          const box = x !== undefined && y !== undefined ? { x, y, ...size }
+            : on && !target ? placeInDraft(on.data, about ?? on.id, there, size)
+              : placeFor(item.kind, there, target, size);
+          const doc = w.create('boardItem', { ...item, ...box, space, projectId: project.id, author, sent: author === 'agent' }, { workspaceId });
+          taken.push({ id: doc.id, space, ...box });
           if (about) w.create('connector', { projectId: project.id, from: doc.id, to: about, author, sent: author === 'agent' }, { workspaceId });
           return brief(doc);
         });
@@ -262,16 +291,20 @@ export const studioOps: Op[] = [
   defineOp({
     name: 'board_change', title: 'Change something on a board',
     description: 'Changes the words on a board card, or moves it. Words the user wrote are theirs: answer them with a sticky of your own instead of rewriting them.',
-    input: z.object({ id, rev: z.number().int().optional(), title: z.string().max(300).optional(), text: z.string().max(4000).optional(), x: z.number().min(-4000).max(12000).optional(), y: z.number().min(-4000).max(12000).optional(), w: z.number().min(40).max(1600).optional(), h: z.number().min(20).max(1600).optional() }),
+    input: z.object({ id, rev: z.number().int().optional(), title: z.string().max(300).optional(), text: z.string().max(4000).optional(), x: z.number().min(-4000).max(12000).optional(), y: z.number().min(-4000).max(12000).optional(), w: z.number().min(40).max(1600).optional(), h: z.number().min(20).max(1600).optional(), space: z.string().max(80).optional() }),
     run: (ctx, { id: itemId, rev, ...patch }) => {
       const current = ctx.store.get('boardItem', itemId);
+      if (patch.space !== undefined && patch.space !== current.data.space && patch.space !== 'board') {
+        if (!LOOSE.includes(current.data.kind) || ctx.store.find('draft', patch.space)?.data.projectId !== current.data.projectId) throw new StoreError('invalid', 'Only stickies, notes, references and links can go on a draft of this piece.');
+      }
       const reworded = (patch.title !== undefined && patch.title !== current.data.title) || (patch.text !== undefined && patch.text !== current.data.text);
       if (reworded && isAgent(ctx) && current.data.author === 'user') throw new StoreError('invalid', 'The user wrote that. Answer it with a sticky of your own (board_add with about).');
+      if (reworded && isAgent(ctx) && theirs(current)) throw new StoreError('invalid', HELD);
       if (reworded && isAgent(ctx)) tooLong(current.data.kind, patch.text ?? '');
       // Longer words make a taller card; the studio keeps its size true so new things land clear of it.
       const size = reworded && patch.h === undefined ? { h: sizeOf(current.data.kind, patch.title ?? current.data.title, patch.text ?? current.data.text).h } : {};
       return ctx.store.write(ctx.actor, reworded ? 'Edited the board' : 'Moved something on the board', (w) =>
-        brief(w.update('boardItem', itemId, { ...patch, ...size, ...(reworded && !isAgent(ctx) ? { sent: false } : {}) }, { rev })));
+        brief(w.update('boardItem', itemId, { ...patch, ...size, ...(reworded && !isAgent(ctx) ? { sent: false, edited: current.data.author === 'agent' } : {}) }, { rev })));
     },
   }),
   defineOp({
@@ -280,6 +313,7 @@ export const studioOps: Op[] = [
     run: (ctx, input) => {
       const current = ctx.store.get('boardItem', input.id);
       if (isAgent(ctx) && current.data.author === 'user') throw new StoreError('invalid', 'Only the user removes what they put on the board.');
+      if (isAgent(ctx) && theirs(current)) throw new StoreError('invalid', HELD);
       const project = ctx.store.get('project', current.data.projectId);
       return ctx.store.write(ctx.actor, 'Removed something from a board', (w) => {
         dropEnds(w, project, new Set([current.id]));
@@ -313,7 +347,7 @@ export const studioOps: Op[] = [
   }),
   defineOp({
     name: 'draft_save', title: 'Write a draft',
-    description: 'Creates a draft of a piece (omit id; it is labelled A, B, C) or changes one (pass id; only what you pass changes, and lists are replaced whole, so send every frame or shot, keeping the ids of those you keep). Image posts and carousels use `frames` plus `caption`; videos use `video` plus `caption`; articles use `body`. Be concrete and brief: a carousel frame’s picture under 320 characters (480 for a single image), a shot’s `sees` under 260 and `camera` under 120; what repeats across shots belongs in `video.continuity`. Text only: this makes no pictures or video.',
+    description: 'Creates a draft of a piece (omit id; it is labelled A, B, C) or changes one (pass id; only what you pass changes, and lists are replaced whole, so send every frame or shot, keeping the ids of those you keep). Image posts and carousels use `frames` plus `caption`; videos use `video` plus `caption`; articles use `body`. Be concrete and brief: a carousel frame’s picture under 300 characters (480 for a single image); a shot’s `sees` under 260, `camera` under 120 and `voice` under 220; what repeats across shots belongs in `video.continuity`, each entry under 300. Text only: this makes no pictures or video.',
     input: z.object({ projectId: id.optional(), id: id.optional(), rev: z.number().int().optional(), draft: draftFields }),
     run: (ctx, input) => {
       const current = input.id ? ctx.store.get('draft', input.id) : null;
@@ -335,7 +369,7 @@ export const studioOps: Op[] = [
       if (!parsed.success) throw new StoreError('invalid', parsed.error.issues.slice(0, 6).map((i) => `draft.${i.path.join('.')}: ${i.message}`).join('; '));
       const next = parsed.data;
       checkDraft(ctx, project, next);
-      if (isAgent(ctx) && (given.frames || given.video)) tooMuch(next);
+      if (isAgent(ctx) && (given.frames || given.video)) tooMuch(next, current?.data);
       return ctx.store.write(ctx.actor, current ? `Changed draft ${next.label}` : `Wrote draft ${next.label} of “${project.data.title}”`, (w) => {
         const doc = current ? w.update('draft', current.id, next, { rev: input.rev }) : w.create('draft', next, { workspaceId: project.workspaceId });
         if (current) {
@@ -357,6 +391,19 @@ export const studioOps: Op[] = [
       const left = inProject(ctx, 'draft', project).length - 1;
       return ctx.store.write(ctx.actor, `Removed draft ${current.data.label}`, (w) => {
         dropEnds(w, project, new Set([current.id, ...current.data.frames.map((f) => f.id), ...(current.data.video?.shots.map((s) => s.id) ?? [])]));
+        // What stood on the draft: the person's own moves to the board, the agent's goes with it.
+        const stood = w.list('boardItem', project.workspaceId).filter((i) => i.data.projectId === project.id && i.data.space === current.id);
+        const onBoard = w.list('boardItem', project.workspaceId).filter((i) => i.data.projectId === project.id && i.data.space === 'board').map((i) => i.data);
+        for (const item of stood) {
+          if (item.data.author !== 'user') {
+            dropEnds(w, project, new Set([item.id]));
+            w.remove(item.id);
+            continue;
+          }
+          const box = placeFor(item.data.kind, onBoard, undefined, { w: item.data.w, h: item.data.h });
+          onBoard.push({ ...item.data, ...box });
+          w.update('boardItem', item.id, { space: 'board', x: box.x, y: box.y });
+        }
         w.remove(current.id);
         if (!left && project.data.stage === 'draft') w.update('project', project.id, { stage: 'board' });
         return { removed: current.id };
@@ -377,6 +424,8 @@ export const studioOps: Op[] = [
       const doc = ctx.store.write(ctx.actor, 'Commented', (w) => current
         ? w.update('comment', current.id, { messages: [...current.data.messages, message], resolved: false })
         : w.create('comment', { projectId: project.id, anchor, messages: [message], sent: true }, { workspaceId: project.workspaceId }));
+      const card = ctx.store.find('boardItem', anchor.targetId);
+      if (card && !card.data.sent) ctx.store.write(ctx.actor, 'Sent a card with a comment', (w) => w.update('boardItem', card.id, { sent: true }));
       const on = [anchor.kind, anchor.targetId, anchor.t === null ? '' : `at ${anchor.t}s`, anchor.x === null || anchor.y === null ? '' : `at ${Math.round(anchor.x * 100)}% across, ${Math.round(anchor.y * 100)}% down`].filter(Boolean).join(' ');
       ask(ctx, project, input.about ? `On ${input.about}: ${message.text}` : message.text,
         `A comment (${doc.id}) on ${on} in ${projectName(project)}: "${message.text}"\nRead project_get. Make the change it asks for (draft_save, board_change or board_add), then answer with comment_reply on ${doc.id} in a sentence or two saying what changed. If it asks for something the team notes or locked strategy rule out, don't do it: say which and offer what would work. Make no pictures or video.`, input);
@@ -426,13 +475,14 @@ export const studioOps: Op[] = [
     run: (ctx, input) => {
       const project = ctx.store.get('project', input.projectId);
       const items = inProject(ctx, 'boardItem', project);
-      const fresh = items.filter((i) => i.data.author === 'user' && !i.data.sent);
+      // Something placed and left blank says nothing yet.
+      const fresh = items.filter((i) => !i.data.sent && (i.data.author === 'user' || i.data.edited) && (i.data.title.trim() || i.data.text.trim() || i.data.url || i.data.media || i.data.refId));
       const lines = inProject(ctx, 'connector', project).filter((c) => c.data.author === 'user' && !c.data.sent);
       if (!fresh.length && !lines.length) throw new StoreError('invalid', 'Nothing has changed since you last sent.');
       const all = inProject(ctx, 'connector', project);
       const about = (itemId: string) => all.flatMap((c) => (c.data.from === itemId ? [c.data.to] : c.data.to === itemId ? [c.data.from] : []));
       const said = [
-        ...fresh.map((i) => `- ${i.data.kind} ${i.id}: ${JSON.stringify([i.data.title, i.data.text, i.data.url].filter(Boolean).join(' · ') || '(a picture)')}${about(i.id).length ? ` (about ${about(i.id).join(', ')})` : ''}`),
+        ...fresh.map((i) => `- ${i.data.edited ? 'they reworded your ' : ''}${i.data.kind} ${i.id}${i.data.space === 'board' ? '' : ` on draft ${i.data.space}`}: ${JSON.stringify([i.data.title, i.data.text, i.data.url].filter(Boolean).join(' · ') || (i.data.media ? '(a picture)' : '(from the Library)'))}${about(i.id).length ? ` (about ${about(i.id).join(', ')})` : ''}`),
         ...lines.filter((c) => !fresh.some((i) => i.id === c.data.from || i.id === c.data.to)).map((c) => `- connected ${c.data.from} to ${c.data.to}`),
       ];
       // A connector from something new is part of that one change.

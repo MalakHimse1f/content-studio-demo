@@ -272,3 +272,19 @@ Gemini's review of this slice ("mostly meets", results/slice-5-gemini.md) and wh
   carousel drafts, video drafts, a sticky sent and answered, and a comment answered in place.
 - Not built: media, reordering or adding slides by hand, version history and restore on the canvas,
   campaign and document canvases, scores.
+
+Gemini's review of this slice ("mostly meets", results/slice-6-gemini.md) and what was done:
+- Notes now live in the space they were put on: the board or one draft. They travel with a draft, an
+  agent's note about a frame lands under it, and neither pushes the drafts aside.
+- A card the person rewords is theirs until it is sent: it counts in Send to agent, and an agent can't
+  rewrite, remove or roll it back first. Commenting on a card hands it over.
+- Picture notes, voice lines and "stays the same" can be commented on and connected; comment pins sit
+  where they were clicked; Library sheets are wired to the frames that use them.
+- Typing dots in a comment show only while the model is thinking or writing about that comment.
+- Kept ideas have an Open button. The side nav folds in the studio. Drafts can be removed from the side
+  panel (comments on them close; the person's notes move to the board). Bracketed gaps are listed under
+  To fill in.
+- Also fixed: empty notes, Ctrl+S while typing, incoming changes selecting text mid-sentence, the camera
+  jumping to a second draft, an agent's restore of the person's items, and the narrow layout hiding the
+  message box under the canvas and the deck.
+- Not taken yet: editing continuity, camera and hashtags in place.

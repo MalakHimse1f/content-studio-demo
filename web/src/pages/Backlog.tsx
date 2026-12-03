@@ -68,11 +68,14 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
           {kept.map((c) => {
             const piece = projects.find((p) => p.data.conceptId === c.id);
             return (
-              <button type="button" key={c.id} className={`irow${selected === c.id ? ' sel' : ''}`} onClick={() => open(c.id, selected)}>
-                <span className="fi"><Icon svg={formatIcon(c.data.format)} /></span>
-                <span><b>{c.data.title}</b><small>{made(c)}</small></span>
-                <i className="tag">{piece ? STAGE_LABEL[piece.data.stage] : 'Kept'}</i>
-              </button>
+              <div className="irow-w" key={c.id}>
+                <button type="button" className={`irow${selected === c.id ? ' sel' : ''}`} onClick={() => open(c.id, selected)} onDoubleClick={() => piece && go('project', piece.id)}>
+                  <span className="fi"><Icon svg={formatIcon(c.data.format)} /></span>
+                  <span><b>{c.data.title}</b><small>{made(c)}</small></span>
+                  <i className="tag">{piece ? STAGE_LABEL[piece.data.stage] : 'Kept'}</i>
+                </button>
+                {piece && <button type="button" className="btn sm" onClick={() => go('project', piece.id)} aria-label={`Open ${c.data.title} in the studio`}>Open</button>}
+              </div>
             );
           })}
         </section>

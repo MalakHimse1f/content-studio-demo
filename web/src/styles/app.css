@@ -781,15 +781,28 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .vshot .vb small{font:400 10.5px/1.35 var(--mono);color:var(--t3)}
 /* Long words never cover the next thing: they're cut short where they stand and open on hover or while editing. */
 .canvas.studio .inote.over{width:240px}
-.canvas.studio :is(.inote .tx,.vshot .sees,.vshot .vb small,.vsay .edit,.bsame .bb p):not([data-editing]){display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
-.canvas.studio .inote.over .tx{-webkit-line-clamp:8}
+.canvas.studio :is(.inote .tx,.vshot .sees,.vshot .vb small,.vsay .edit):not([data-editing]){display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
+.canvas.studio .inote.over .tx{-webkit-line-clamp:11}
 .canvas.studio .inote .tx{-webkit-line-clamp:16}
-.canvas.studio .vshot .sees{-webkit-line-clamp:7}
+.canvas.studio .vshot .sees{-webkit-line-clamp:10}
 .canvas.studio .vshot .vb small{-webkit-line-clamp:3}
-.canvas.studio .vsay .edit{-webkit-line-clamp:5}
-.canvas.studio .bsame .bb p{-webkit-line-clamp:2}
-.canvas.studio :is(.inote,.vshot,.vsay,.bsame):is(:hover,:focus-within){z-index:30}
-.canvas.studio :is(.inote,.vshot,.vsay,.bsame):is(:hover,:focus-within) :is(.tx,.sees,.vb small,.edit,.bb p){-webkit-line-clamp:unset}
+.canvas.studio .vsay .edit{-webkit-line-clamp:9}
+.canvas.studio :is(.inote,.vshot,.vsay):is(:hover,:focus-within){z-index:30}
+.canvas.studio :is(.inote,.vshot,.vsay):is(:hover,:focus-within) :is(.tx,.sees,.vb small,.edit){-webkit-line-clamp:unset}
+.canvas.studio .bnote{min-width:150px}
+.cpop .msg .soft{color:var(--t3)}
+.cpop .msg .cp-live{grid-column:2;min-width:0}
+.irow-w{display:flex;align-items:center;gap:8px}
+.irow-w>.irow{flex:1;min-width:0}
+.shell.navc .nav-ws .mk{display:grid;place-items:center}
+.shell.navc .nav-ws>svg{display:none}
+/* On a narrow screen the pane under a canvas or the deck keeps to its name and the box to say something in. */
+@container app (max-width:760px){
+.shell.making{grid-template-rows:minmax(0,1fr) 236px}
+.shell:is(.making,.deciding) .ctx-h :is(p,.tries,.ctx-spend){display:none}
+.shell:is(.making,.deciding) .ctx-h{padding-top:10px;padding-bottom:8px}
+.shell:is(.making,.deciding) .ctx-h h3{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
 .vshot.sel{outline:1.5px solid #000;outline-offset:4px}
 .vline{position:absolute;height:20px;border-top:1.5px solid #222}
 .vline span{position:absolute;top:5px;font:400 10.5px var(--mono);color:var(--t2)}
@@ -814,8 +827,13 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .studio-empty p{color:var(--t2);line-height:1.45}
 .studio-empty small{color:var(--t3);font-size:11.5px}
 .parts{list-style:none;padding:0;display:flex;flex-direction:column;gap:2px}
-.parts button{display:flex;flex-direction:column;gap:1px;width:100%;text-align:left;padding:7px 8px;margin:0 -8px;box-sizing:content-box;border-radius:8px}
-.parts button:hover{background:var(--f1)}
+.parts li>button:first-child{display:flex;flex-direction:column;gap:1px;width:100%;text-align:left;padding:7px 8px;margin:0 -8px;box-sizing:content-box;border-radius:8px}
+.parts li>button:first-child:hover{background:var(--f1)}
+.parts .part-w{display:flex;flex-wrap:wrap;align-items:flex-start;column-gap:14px}
+.parts .part-w>button:first-child{flex:1;width:auto;min-width:0}
+.parts .part-x{margin-top:7px;font-size:12px;color:var(--t3)}
+.parts .part-ask{display:flex;align-items:center;gap:12px;width:100%;padding:2px 0 6px;font-size:12px}
+.parts.gaps b{font-family:var(--mono);font-weight:500;font-size:11.5px}
 .parts b{font-size:12.5px;font-weight:600}
 .parts small{font-size:12px;color:var(--t2);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 @container app (max-width:760px){.studio-head .hmid .stg{display:none}.canvas .tools kbd{display:none}.canvas .tools{max-width:calc(100% - 12px);overflow-x:auto}.canvas .tl-pct{display:none}}

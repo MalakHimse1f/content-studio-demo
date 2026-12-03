@@ -21,19 +21,19 @@ export function Editable({ value, onSave, fresh = false, onEmpty, lines = true, 
   useLayoutEffect(() => {
     if (fresh) setEditing(true);
   }, [fresh]);
+  // What arrives from elsewhere is shown, but never over words being typed.
+  useLayoutEffect(() => {
+    if (!editing && box.current) box.current.textContent = value;
+  }, [editing, value]);
   useLayoutEffect(() => {
     const el = box.current;
-    if (!el) return;
-    if (!editing) {
-      el.textContent = value;
-      return;
-    }
+    if (!el || !editing) return;
     el.focus({ preventScroll: true });
     const range = document.createRange();
     range.selectNodeContents(el);
     getSelection()?.removeAllRanges();
     getSelection()?.addRange(range);
-  }, [editing, value]);
+  }, [editing]);
   const done = () => {
     if (!editing) return;
     setEditing(false);
@@ -45,6 +45,8 @@ export function Editable({ value, onSave, fresh = false, onEmpty, lines = true, 
     if (next && next !== value) onSave?.(next);
   };
   const key = (e: KeyboardEvent) => {
+    // Send (Ctrl+S) is the canvas's to answer, even mid-sentence.
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') return;
     e.stopPropagation();
     if (e.key === 'Escape') cancelled.current = true;
     if (e.key === 'Escape' || (e.key === 'Enter' && (!lines || !e.shiftKey))) {

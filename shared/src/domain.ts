@@ -276,6 +276,8 @@ export const boardItem = z.object({
   media: id.nullable().default(null),
   url: text(1000).default(''),
   sent: z.boolean().default(false),
+  /** The person reworded a card an agent made; until it is sent, the agent leaves it as they left it. */
+  edited: z.boolean().default(false),
 });
 
 export const connector = z.object({

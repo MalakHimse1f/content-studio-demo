@@ -33,7 +33,8 @@ A kept idea opens as a piece. The first time, your agent puts its board together
 unfolds, the posts it learned from and a sticky for each finding. Add your own stickies, notes,
 pictures, links and Library sheets, draw lines to what they're about, then **Send to agent** (Ctrl+S).
 **Make drafts** writes carousel slides, single posts, video shot timelines (with what stays the same
-across shots) or written pieces. Comment on any spot and the agent answers there.
+across shots) or written pieces. Comment on any spot and the agent answers there. Anything it couldn't
+confirm is left in [brackets] and listed beside the piece under **To fill in**.
 
 Drafts are words only: the studio doesn't make pictures or video yet. Keys: V select, S sticky,
 T note, L connect, C comment, A add, 0 show everything, + and − zoom.

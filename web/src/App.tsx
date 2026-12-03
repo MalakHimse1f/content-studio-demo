@@ -70,7 +70,7 @@ export function App() {
   const screen = route.page === 'backlog' || route.page === 'brand' || route.page === 'deck' ? route.page : `${route.page}/${route.id}`;
   return (
     <div className="app">
-      <div className={`shell live${route.page === 'agents' ? ' solo' : ''}${route.page === 'deck' ? ' deciding' : ''}`}>
+      <div className={`shell live${route.page === 'agents' ? ' solo' : ''}${route.page === 'deck' ? ' deciding' : ''}${route.page === 'project' ? ' navc making' : ''}`}>
         <Nav workspace={current} route={route} onLearning={() => setLearning(true)} />
         <main className="mainc">
           <Header workspace={current} route={route} />
