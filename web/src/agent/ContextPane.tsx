@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent }
 
 import type { Doc } from '@studio/shared/domain';
 import { playbooksFor } from '@studio/shared/playbooks';
+import { draftStrategy, lockedStrategy, openProposal } from '@studio/shared/strategy';
 import { formatGap } from '@studio/shared/research';
 import { monthCommitted } from '@studio/shared/spending';
 import { IdeaDetail } from '../idea/IdeaDetail.tsx';
@@ -29,6 +30,9 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
   const captures = useDocs('capture', workspace.id);
   const sheets = useDocs('libraryItem', workspace.id);
   const playbooks = useDocs('playbook', workspace.id);
+  const strategies = useDocs('strategy', workspace.id);
+  const proposals = useDocs('proposal', workspace.id);
+  const peers = useDocs('peer', workspace.id);
   const estimates = useDocs('estimate', workspace.id);
   const activity = useStudio((s) => (thread ? s.activity.get(thread.id) : undefined));
   const thing = useStudio((s) => s.docs.get(place.split(':')[1] ?? '') ?? null);
@@ -42,7 +46,8 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
   const gap = thing?.kind === 'recipe' ? formatGap((thing as Doc<'recipe'>).data, (id) => captures.find((c) => c.id === id)?.data) : '';
   const book = place.startsWith('library:how-') ? playbooksFor(playbooks, workspace.id).find((b) => b.key === place.slice('library:how-'.length)) : undefined;
   const canDraw = Boolean(providers.find((p) => p.id === choice.provider)?.abilities.includes('Makes images'));
-  const context = contextFor(place, workspace, thing, { gap, canDraw, book });
+  const strategy = { locked: lockedStrategy(strategies), draft: draftStrategy(strategies), proposal: openProposal(proposals) };
+  const context = contextFor(place, workspace, thing, { gap, canDraw, book, strategy });
 
   const all = useMemo(() => {
     if (!thread) return [];
@@ -51,8 +56,10 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
     return requests(allMessages.filter((m) => m.data.threadId === thread.id), [
       ...notes.filter((n) => here(n) && (n.data.active || n.data.proposed)),
       ...concepts.filter(here), ...recipes.filter(here), ...suggestions.filter(here), ...sheets.filter(here), ...playbooks.filter(here),
+      // On the Brand page these are right there on the page.
+      ...(place.startsWith('brand') ? [] : [...strategies.filter(here), ...proposals.filter(here), ...peers.filter(here)]),
     ]);
-  }, [allMessages, notes, concepts, recipes, suggestions, sheets, playbooks, thread?.id, thing?.id, book?.doc?.id]);
+  }, [allMessages, notes, concepts, recipes, suggestions, sheets, playbooks, strategies, proposals, peers, place, thread?.id, thing?.id, book?.doc?.id]);
 
   // What is shown open: work under way or not yet seen, anything still waiting on the person, and what is next in line.
   const read = all.filter((r) => !r.queued);

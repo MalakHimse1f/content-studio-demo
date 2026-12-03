@@ -47,24 +47,34 @@ export const strategy = z.object({
   locked: z.boolean().default(false),
   lockedAt: iso.nullable().default(null),
   goal: text(1000),
-  pillars: z.array(z.object({ name: text(120), share: z.number().min(0).max(100), note: text(600).default('') })),
+  pillars: z.array(z.object({ name: text(120), share: z.number().min(0).max(100), note: text(600).default(''), why: text(900).default('') })),
   cadence: z.array(z.object({ accountId: id, platform, perWeek: z.number().min(0).max(70), formats: z.array(format).default([]), reason: text(600).default('') })).default([]),
   roles: z.array(z.object({ accountId: id, text: text(600) })).default([]),
+  /** What this version changed, and who asked for it. */
+  changeNote: text(600).default(''),
+  askedBy: z.enum(['', 'you', 'research']).default(''),
+  /** Drafted by an agent that had been reading the web, until the person locks it. */
+  fromWeb: z.boolean().default(false),
+  threadId: id.nullable().default(null),
+  threadAt: iso.default(''),
 });
 
 export const proposal = z.object({
   summary: text(600),
-  changes: z.array(z.object({ kind: z.enum(['add', 'remove', 'rewrite']), what: text(600), reason: text(900), effect: text(600).default('') })),
+  changes: z.array(z.object({ kind: z.enum(['add', 'remove', 'rewrite']), what: text(600), reason: text(900), effect: text(600).default(''), captureIds: z.array(id).default([]) })),
   next: strategy,
   status: z.enum(['open', 'applied', 'discarded']).default('open'),
+  /** The locked version it was written against. */
+  base: z.number().int().min(1),
+  origin: z.enum(['asked', 'research']).default('asked'),
+  appliedVersion: z.number().int().nullable().default(null),
+  fromWeb: z.boolean().default(false),
+  threadId: id.nullable().default(null),
+  threadAt: iso.default(''),
 });
 
-export const voiceRule = z.object({
-  kind: z.enum(['rule', 'avoid', 'prefer', 'good_example', 'bad_example']),
-  text: text(1000),
-  accountId: id.nullable().default(null),
-  source: text(300).default(''),
-});
+/** How a note about the voice is meant. Empty for any other note. */
+export const VOICE_KINDS = ['', 'rule', 'prefer', 'avoid', 'good_example', 'bad_example'] as const;
 
 export const peer = z.object({
   kind: z.enum(['competitor', 'creator']),
@@ -73,9 +83,20 @@ export const peer = z.object({
   handle: text(120).default(''),
   url: text(300).default(''),
   audience: z.number().min(0).nullable().default(null),
+  audienceFrom: text(200).default(''),
+  /** Posts a week, only when it was counted, with what it was counted from. */
+  perWeek: z.number().min(0).max(200).nullable().default(null),
+  basis: text(200).default(''),
   summary: text(1500).default(''),
   worksForThem: z.array(text(300)).default([]),
+  /** For creators: how their work looks and sounds, and why it fits this audience. */
+  style: text(600).default(''),
+  fit: text(600).default(''),
   captureIds: z.array(id).default([]),
+  /** The person picked this creator to borrow structure from. */
+  inUse: z.boolean().default(false),
+  threadId: id.nullable().default(null),
+  threadAt: iso.default(''),
 });
 
 /** Evidence read from a real source. Numbers and quotes are written by the capture tools, not typed by an agent. */
@@ -395,6 +416,11 @@ export const note = z.object({
   text: text(1500),
   original: text(2000).default(''),
   source: text(300).default(''),
+  voiceKind: z.enum(VOICE_KINDS).default(''),
+  /** A voice note about one person who posts, not the whole workspace. */
+  accountId: id.nullable().default(null),
+  /** The turned-down idea this was learned from. */
+  conceptId: id.nullable().default(null),
   /** Where an agent saved it from, so the receipt can be shown and undone there. */
   threadId: id.nullable().default(null),
   threadAt: iso.default(''),
@@ -528,7 +554,7 @@ export const message = z.object({
 });
 
 export const KINDS = {
-  workspace, account, strategy, proposal, voiceRule, peer, capture, recipe, run, trend, concept, project,
+  workspace, account, strategy, proposal, peer, capture, recipe, run, trend, concept, project,
   boardItem, connector, draft, version, comment, estimate, job, libraryItem, note, suggestion, playbook, slot, checkin,
   plan, record, thread, message,
 } as const;

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL, STAGE_LABEL } from '@studio/shared/labels';
 import { timesUsual } from '@studio/shared/research';
+import { draftStrategy } from '@studio/shared/strategy';
 import { Decide } from '../idea/Decide.tsx';
 import { FirstAsk } from '../idea/FirstAsk.tsx';
 import { Strip } from '../idea/Sketch.tsx';
@@ -53,6 +54,7 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
   const reading = useDocs('capture', workspace.id).filter((c) => c.data.status === 'reading').length;
   const task = useTask(workspace.id, 'backlog');
   const [turned, setTurned] = useState(false);
+  const unlocked = draftStrategy(useDocs('strategy', workspace.id).filter((s) => s.workspaceId === workspace.id));
 
   const idea = findIdeas(workspace);
   const site = readSite(workspace);
@@ -74,6 +76,12 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
       <div className="pg-h">
         <div><h1>Backlog</h1><p className="doc-l">Ideas for {name}, from first spark to posted.</p></div>
       </div>
+      {unlocked && (
+        <div className="nextup">
+          <div><b>Your strategy is drafted</b><span>Read it and lock it, and ideas are pitched inside it.</span></div>
+          <button type="button" className="btn pri" onClick={() => go('brand')}>Read the strategy</button>
+        </div>
+      )}
       {empty && !ready && (
         <div className="nextup lead">
           <div><b>Connect an agent</b><span>Claude, ChatGPT or Gemini, on your own subscription. It does the research and the writing.</span></div>

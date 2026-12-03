@@ -49,7 +49,7 @@ export function App() {
       : thing?.kind === 'libraryItem' && thing.workspaceId === current.id ? <Sheet key={thing.id} workspace={current} item={thing as Doc<'libraryItem'>} />
       : <Library workspace={current} />
     )
-    : route.page === 'brand' ? <Brand workspace={current} />
+    : route.page === 'brand' ? <Brand workspace={current} selected={route.id} />
     : route.page === 'research' ? (
       thing?.kind === 'recipe' && thing.workspaceId === current.id ? <Format workspace={current} format={thing as Doc<'recipe'>} />
       : route.id ? <Source workspace={current} id={route.id} /> : <Research workspace={current} />
@@ -57,7 +57,7 @@ export function App() {
     : <Backlog workspace={current} selected={route.id} onLearning={() => setLearning(true)} />;
   const place = placeOf(route);
   // Opening an idea selects it on the backlog, so the list stays where it was.
-  const screen = route.page === 'backlog' ? 'backlog' : `${route.page}/${route.id}`;
+  const screen = route.page === 'backlog' || route.page === 'brand' ? route.page : `${route.page}/${route.id}`;
   return (
     <div className="app">
       <div className={`shell live${route.page === 'agents' ? ' solo' : ''}`}>

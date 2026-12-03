@@ -17,6 +17,7 @@ import { agentOps } from './ops/agents.ts';
 import { coreOps } from './ops/core.ts';
 import { formatOps } from './ops/formats.ts';
 import { ideaOps } from './ops/ideas.ts';
+import { brandOps } from './ops/brand.ts';
 import { libraryOps } from './ops/library.ts';
 import { playbookOps } from './ops/playbooks.ts';
 import { researchOps } from './ops/research.ts';
@@ -32,7 +33,7 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
   const media = new Media(store, config.mediaDir);
   const hub = new Hub();
   const tokens = new Tokens(config.agentToken);
-  const registry = new Registry().add(...coreOps, ...agentOps, ...researchOps, ...ideaOps, ...formatOps, ...libraryOps, ...playbookOps);
+  const registry = new Registry().add(...coreOps, ...agentOps, ...researchOps, ...ideaOps, ...formatOps, ...libraryOps, ...playbookOps, ...brandOps);
   registry.add(...suggestionOps(registry));
   let port = () => config.port;
   const agents = new AgentManager({

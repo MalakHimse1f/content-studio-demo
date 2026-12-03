@@ -208,3 +208,20 @@ Not taken: ending approval when the person swaps a picture themselves (they are 
 saw it); expiring requests made before this fix (only existed on test copies).
 
 Not re-reviewed: this last round of fixes goes to the panel with the next slice.
+
+## Slice 4b: Brand
+
+- One page in the prototype's order (accounts, strategy, voice, competitors, creators), then the
+  studio's own About, notes and spending, with chips that jump to each.
+- The strategy follows the prototype: drafted, locked by the person, changed only by a proposal they
+  apply. The proposal view also shows what would really differ, computed from the two versions, so a
+  summary can't say less than it does. Research may suggest unasked at most once in 30 days.
+- No scores or predicted percentages are made up. Applying starts an agent re-check of waiting ideas.
+- Voice rules are the existing team notes with a kind and, optionally, one person, so there is one
+  place agents learn from and the same OK step applies.
+- Competitors and creators record only what was read; agent-written numbers must say their source.
+- A live Gemini run showed Gemini refuses the whole tool list if any choice is an empty string. Fixed,
+  with a test over every tool.
+- A real Gemini Neon High draft wrote paragraphs into the cards. Pillar notes, reasons and competitor findings now have length limits in the tools; the evidence sits in `why` behind "Why these". A second real run kept to them.
+
+Reviewers from here on: Gemini Neon High only, at the user's instruction (2026-12-03), until lifted.

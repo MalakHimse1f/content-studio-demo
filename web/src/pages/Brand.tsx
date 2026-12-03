@@ -1,23 +1,31 @@
-// Who this workspace is for. Fields the person is not editing follow along when an agent changes them.
-import { useState, type FormEvent } from 'react';
+// Who this workspace is for: one page, top to bottom, with a way to jump to each part.
+// Fields the person is not editing follow along when an agent changes them.
+import { useEffect, useState, type FormEvent } from 'react';
 
 import type { Data, Doc } from '@studio/shared/domain';
+import { Offered } from '../agent/SavedNote.tsx';
+import { Suggested } from '../agent/Suggested.tsx';
+import { Accounts } from '../brand/Accounts.tsx';
+import { Peers } from '../brand/Peers.tsx';
+import { Strategy } from '../brand/Strategy.tsx';
 import { useTask } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
-import { readSite } from '../lib/tasks.ts';
 import { useDocs } from '../lib/store.ts';
+import { readSite } from '../lib/tasks.ts';
 import { NoteRow } from '../shell/Learning.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { Voice } from './Voice.tsx';
 import { Kind } from './WorkspaceForm.tsx';
-import { Offered } from '../agent/SavedNote.tsx';
-import { Suggested } from '../agent/Suggested.tsx';
 
 const GROUPS: Array<[Data<'note'>['topic'], string]> = [
   ['facts', 'Facts to get right'], ['taste', 'Taste'], ['visual', 'Look'], ['video', 'Video'], ['process', 'How you work'], ['other', 'Everything else'],
 ];
 
-export function Brand({ workspace }: { workspace: Doc<'workspace'> }) {
+const SECTIONS = [['accounts', 'Accounts'], ['strategy', 'Strategy'], ['voice', 'Voice'], ['competitors', 'Competitors'], ['creators', 'Creators'], ['about', 'About'], ['spending', 'Spending']] as const;
+
+const jump = (id: string) => document.getElementById(`b-${id}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+
+export function Brand({ workspace, selected }: { workspace: Doc<'workspace'>; selected: string }) {
   const data = workspace.data;
   const [edits, setEdits] = useState<Partial<Data<'workspace'>>>({});
   const [saving, setSaving] = useState(false);
@@ -46,11 +54,16 @@ export function Brand({ workspace }: { workspace: Doc<'workspace'> }) {
       .catch(failed)
       .finally(() => setSaving(false));
   };
+  // Arriving from elsewhere with something picked brings it into view.
+  useEffect(() => {
+    if (selected) requestAnimationFrame(() => document.getElementById(`b-${selected}`)?.scrollIntoView({ block: 'nearest' }));
+  }, [selected]);
   return (
-    <div className="doc-in">
-      <div className="pg-h"><div><h1>{data.name}</h1><p className="doc-l">What every agent knows before it writes a word.</p></div></div>
+    <div className="doc-in brandpage">
+      <div className="pg-h"><div><h1>{data.name}</h1><p className="doc-l">Who posts, what it is for and how it sounds. Every agent reads this before it writes.</p></div></div>
+      <nav className="lchips" aria-label="On this page">{SECTIONS.map(([id, label]) => <button type="button" key={id} className="chip" onClick={() => jump(id)}>{label}</button>)}</nav>
       {offered.length + asked.length > 0 && (
-        <section className="sec">
+        <section className="bsec">
           <h2>Waiting for your OK <i className="tag">{offered.length + asked.length}</i></h2>
           <div className="offers">
             {asked.map((s) => <Suggested key={s.id} asked={s} />)}
@@ -59,27 +72,51 @@ export function Brand({ workspace }: { workspace: Doc<'workspace'> }) {
           {offered.length > 1 && <button type="button" className="btn sm task" onClick={() => void keepAll()}>Keep all {offered.length}</button>}
         </section>
       )}
-      <form className="sec" onSubmit={save}>
-        <h2>Basics</h2>
-        <label className="field"><span>Name</span><input className="nin" value={now.name} onChange={(e) => edit({ name: e.target.value })} maxLength={120} required /></label>
-        <Kind value={now.kind} onChange={(kind) => edit({ kind })} />
-        <label className="field"><span>Website <em>optional</em></span><input className="nin" value={now.website} onChange={(e) => edit({ website: e.target.value })} maxLength={300} placeholder="No website yet is fine" inputMode="url" /></label>
-        {site && !('website' in edits) && <button type="button" className="btn sm task" disabled={!task.ready || task.busy} onClick={() => task.run(site.label, site.text)}>{site.label}</button>}
-        <label className="field"><span>What they do, who it’s for, what makes them different</span><textarea className="nin area" value={now.about} onChange={(e) => edit({ about: e.target.value })} maxLength={4000} rows={6} /></label>
-        <label className="field short"><span>Time zone</span><input className="nin" value={now.timezone} onChange={(e) => edit({ timezone: e.target.value })} maxLength={60} /></label>
+      <section className="bsec" id="b-accounts">
+        <h2>Accounts</h2>
+        <Accounts workspace={workspace} selected={selected} />
+      </section>
+      <section className="bsec" id="b-strategy">
+        <h2>Strategy</h2>
+        <p>Once locked, it changes only when you apply a change.</p>
+        <Strategy workspace={workspace} />
+      </section>
+      <section className="bsec" id="b-voice">
+        <h2>Voice</h2>
+        <p>Checked on every idea, draft and fix.</p>
+        <Voice workspace={workspace} notes={notes.filter((n) => n.data.topic === 'voice')} />
+      </section>
+      <section className="bsec" id="b-competitors">
+        <h2>Competitors</h2>
+        <Peers workspace={workspace} kind="competitor" selected={selected} />
+      </section>
+      <section className="bsec" id="b-creators">
+        <h2>Creators</h2>
+        <p>Borrow how they build a piece, never their footage or words.</p>
+        <Peers workspace={workspace} kind="creator" selected={selected} />
+      </section>
+      <form className="bsec" id="b-about" onSubmit={save}>
+        <h2>About</h2>
+        <div className="form">
+          <label className="field"><span>Name</span><input className="nin" value={now.name} onChange={(e) => edit({ name: e.target.value })} maxLength={120} required /></label>
+          <Kind value={now.kind} onChange={(kind) => edit({ kind })} />
+          <label className="field"><span>Website <em>optional</em></span><input className="nin" value={now.website} onChange={(e) => edit({ website: e.target.value })} maxLength={300} placeholder="No website yet is fine" inputMode="url" /></label>
+          {site && !('website' in edits) && <button type="button" className="btn sm task" disabled={!task.ready || task.busy} onClick={() => task.run(site.label, site.text)}>{site.label}</button>}
+          <label className="field"><span>What they do, who it’s for, what makes them different</span><textarea className="nin area" value={now.about} onChange={(e) => edit({ about: e.target.value })} maxLength={4000} rows={6} /></label>
+          <label className="field short"><span>Time zone</span><input className="nin" value={now.timezone} onChange={(e) => edit({ timezone: e.target.value })} maxLength={60} /></label>
+        </div>
         <button hidden />
       </form>
-      <Voice workspace={workspace} notes={notes.filter((n) => n.data.topic === 'voice')} />
       {GROUPS.map(([topic, title]) => {
         const group = notes.filter((n) => n.data.topic === topic);
         return group.length > 0 && (
-          <section className="sec" key={topic}>
+          <section className="bsec" key={topic}>
             <h2>{title}</h2>
             <div className="notes">{group.map((n) => <NoteRow key={n.id} note={n} workspace={workspace} />)}</div>
           </section>
         );
       })}
-      <form className="sec" onSubmit={save}>
+      <form className="bsec" id="b-spending" onSubmit={save}>
         <h2>Spending</h2>
         <p>Paid images, video and audio always ask you first. A monthly limit stops anything that would pass it.</p>
         <div className="field-row">

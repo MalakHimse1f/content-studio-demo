@@ -40,12 +40,25 @@ Once an agent has read the web, what it wants every future agent to remember wai
 (unless it is your own words), and changes to the workspace, accounts, client statuses, your decisions
 and anything it wants removed wait for one tap from you.
 
+## Brand
+
+One page per client: the accounts that post, the strategy, how they sound, competitors and creators.
+
+An agent drafts strategy v1 and you **lock** it. After that nothing changes it but you: ask for a
+change (or an agent suggests one from research, at most once a month) and it arrives as a proposal
+showing exactly what would differ, with a reason for each change. Apply it as the next version or
+discard it. Applying has an agent re-check the ideas still waiting. Every version stays in History.
+
+Voice rules, words and examples are notes every agent reads, for the whole client or one person.
+Competitors and creators show only what was read: a follower count or posting rate an agent records
+has to say where it came from.
+
 ## Library
 
 Sheets for characters, products, places, the brand kit and references: each shows the views it
 still lacks, and the words every prompt repeats for it. Drop photos in, or ask an agent. Codex and
 Antigravity can be asked to make missing views with their own image tools (not yet tried end to end);
-Claude writes the prompts for you.
+an agent without one uses a connected image tool once you OK the cost, or writes the prompts for you.
 
 **Playbooks** say how images, video, multi-shot video, creator-style video, motion graphics,
 carousels, writing and sheets get made. Agents read them before making anything. Open one and say

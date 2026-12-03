@@ -2,7 +2,7 @@
 import type { Doc } from '@studio/shared/domain';
 
 /** Things a request left behind, each shown where it was asked. */
-export type Saved = Doc<'note'> | Doc<'concept'> | Doc<'recipe'> | Doc<'suggestion'> | Doc<'libraryItem'> | Doc<'playbook'>;
+export type Saved = Doc<'note'> | Doc<'concept'> | Doc<'recipe'> | Doc<'suggestion'> | Doc<'libraryItem'> | Doc<'playbook'> | Doc<'strategy'> | Doc<'proposal'> | Doc<'peer'>;
 export type Result = Doc<'message'> | Saved;
 export type Request = { id: string; asked: Doc<'message'> | null; results: Result[]; queued: boolean; at: string; latest: string };
 
@@ -45,6 +45,11 @@ export function outcome(request: Request): string {
   if (book) return `Playbook changed: ${book.data.title}`;
   const sheet = request.results.find((r) => r.kind === 'libraryItem') as Doc<'libraryItem'> | undefined;
   if (sheet) return `Sheet: ${sheet.data.name}`;
+  const proposed = request.results.find((r) => r.kind === 'proposal') as Doc<'proposal'> | undefined;
+  if (proposed) return `Strategy change: ${proposed.data.summary}`;
+  if (request.results.some((r) => r.kind === 'strategy')) return 'Strategy drafted';
+  const watched = request.results.filter((r) => r.kind === 'peer') as Doc<'peer'>[];
+  if (watched.length) return watched.length === 1 ? `Read ${watched[0]!.data.name}` : `Added ${watched.length} to watch`;
   const note = request.results.find((r) => r.kind === 'note') as Doc<'note'> | undefined;
   if (note) return `${note.data.proposed ? 'Waiting for your OK' : 'Saved'}: ${note.data.text}`;
   const said = request.results.flatMap((r) => (r.kind === 'message' && (r as Doc<'message'>).data.role === 'agent' ? [words(r as Doc<'message'>)] : []))

@@ -3,7 +3,7 @@ import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, LIBRARY_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import type { Playbook } from '@studio/shared/playbooks';
 import { missingViews } from '@studio/shared/sheets';
-import { breakDown, checkSheet, describeSheet, findIdeas, findSources, learnFormat, makeViews, sheetsFromSite, tryPlaybook } from '../lib/tasks.ts';
+import { checkNumbers, learnVoice, readPeer, breakDown, checkSheet, describeSheet, findIdeas, findSources, learnFormat, makeViews, sheetsFromSite, tryPlaybook } from '../lib/tasks.ts';
 
 /** `run` asks an agent straight away; `learning` opens what agents know. */
 export type Action = { label: string } & ({ kind: 'run'; text: string } | { kind: 'learning' });
@@ -20,6 +20,8 @@ type Extra = {
   canDraw?: boolean;
   /** The playbook on screen. */
   book?: Playbook;
+  /** Where the strategy stands. */
+  strategy?: { locked: Doc<'strategy'> | null; draft: Doc<'strategy'> | null; proposal: Doc<'proposal'> | null };
 };
 
 const ASKS: Record<string, string> = {
@@ -33,7 +35,7 @@ const ASKS: Record<string, string> = {
   sheets: 'e.g. add a back view to product sheets',
 };
 
-export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Doc | null, { gap = '', canDraw = false, book }: Extra = {}): Context {
+export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Doc | null, { gap = '', canDraw = false, book, strategy }: Extra = {}): Context {
   const name = workspace.data.name;
   if (book) {
     return {
@@ -121,13 +123,38 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
       actions: [run(findSources(workspace)), run(learnFormat(workspace))],
     };
   }
-  if (place === 'brand') {
+  if (thing?.kind === 'account') {
+    const account = thing as Doc<'account'>;
+    return {
+      eyebrow: account.data.type === 'brand' ? 'Brand account' : 'Person',
+      title: account.data.name,
+      blurb: account.data.platforms.length ? 'Say what to change, or have the posts read.' : 'Add a platform and handle, and its posts can be read.',
+      placeholder: 'Say what to change about this account',
+      actions: account.data.platforms.length ? [run(learnVoice(account)), run(checkNumbers(account))] : [],
+    };
+  }
+  if (thing?.kind === 'peer') {
+    const peer = thing as Doc<'peer'>;
+    return {
+      eyebrow: peer.data.kind === 'creator' ? 'Creator' : 'Competitor',
+      title: peer.data.name,
+      blurb: 'Ask what they do well, or have more of their posts read.',
+      placeholder: `Ask about ${peer.data.name}`,
+      actions: [run(readPeer(peer))],
+    };
+  }
+  if (place.startsWith('brand')) {
+    const { locked, draft, proposal } = strategy ?? { locked: null, draft: null, proposal: null };
+    const standing = proposal ? 'A strategy change is waiting for your answer.'
+      : locked ? `Strategy v${locked.data.version} is locked. Only you can change it.`
+      : draft ? 'Strategy v1 is drafted. Read it, then lock it.'
+      : 'No strategy yet. Everything saved here is read before anything gets written.';
     return {
       eyebrow: 'Brand',
       title: name,
-      blurb: 'Everything saved here is read before anything gets written.',
-      placeholder: 'Say what to add or fix',
-      actions: [run({ label: 'Find what’s missing', text: `Look at what the studio knows about ${name} and tell me, shortly, the three most useful things still missing.` }), remember],
+      blurb: standing,
+      placeholder: locked ? 'Ask for a change, or add something' : draft ? 'Say what to change in the draft' : 'Say what to add or fix',
+      actions: [run({ label: 'Find what’s missing', text: `Look at what the studio knows about ${name} (workspace_overview, strategy_get, notes_list, peer_list) and tell me, shortly, the three most useful things still missing.` }), remember],
     };
   }
   return {

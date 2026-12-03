@@ -50,7 +50,7 @@ export function Suggested({ asked }: { asked: Doc<'suggestion'> }) {
         );
       })()}
       {wanted === 'playbook_save' && (['title', 'purpose'] as const).map((key) => (book && input[key] && input[key] !== book[key] ? <div className="wording" key={key}><small>{key === 'title' ? 'Name' : 'What it covers'}</small><Changes before={book[key]} after={String(input[key])} /></div> : null))}
-      {wanted === 'playbook_save' && <Changes before={book?.body ?? ''} after={String(input.body ?? '')} />}
+      {wanted === 'playbook_save' && <Changes before={book?.body ?? ''} after={String(input.body ?? '')} first={8} />}
       <span>It has been reading the web, so this waits for you.</span>
       <div className="acts">
         <button type="button" className="btn sm pri" disabled={sending} onClick={() => decide(true)}>Yes, do it</button>

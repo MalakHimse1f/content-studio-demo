@@ -30,6 +30,8 @@ function describe(op: string, title: string, input: Input, target: Input | undef
     case 'note_remove': return say(`Delete the note ${it}`);
     case 'note_save': return say(`Stop following the note ${it}`);
     case 'account_remove': return say(`Remove the account ${it}`);
+    case 'peer_remove': return say(`Stop watching ${it}`);
+    case 'peer_save': return say(input.peer?.inUse === false ? `Stop borrowing from ${it}` : `Use ${target ? it : quoted(input.peer)} as inspiration`, listed(input.peer));
     case 'account_save': return say(input.id ? `Change the account ${it}` : 'Add an account', listed(input.account));
     case 'workspace_update': return say(`Change the details of ${it}`, listed(input.patch));
     case 'record_set': return say(`Mark ${it} ${String(input.status).replace('_', ' ')}`, listed({ recipient: input.recipient, channel: input.channel, note: input.note }));
@@ -47,7 +49,7 @@ export function suggest(ctx: OpContext, op: { name: string; title: string }, inp
   const targetId: string | undefined = input.targetId ?? input.id;
   const target = targetId ? ctx.store.any(targetId) : null;
   if (targetId && !target) throw new StoreError('not_found', `There is nothing with id ${targetId}.`);
-  if (op.name === 'restore' && target && ['estimate', 'record', 'suggestion'].includes(target.kind)) throw new StoreError('invalid', 'Approvals and client records can only be changed by the user.');
+  if (op.name === 'restore' && target && ['estimate', 'record', 'suggestion', 'strategy', 'proposal'].includes(target.kind)) throw new StoreError('invalid', 'Approvals, client records and the strategy can only be changed by the user.');
   const home = target ? (target.kind === 'workspace' ? target.id : target.workspaceId) : (input.workspaceId as string | undefined);
   const workspaceId = (ctx.threadId ? ctx.workspaceId : home) ?? ctx.workspaceId;
   const same = JSON.stringify(input);

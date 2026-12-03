@@ -13,9 +13,54 @@ export function readSite(workspace: Doc<'workspace'>) {
   };
 }
 
+export const draftPlan = (workspace: Doc<'workspace'>) => ({
+  label: 'Draft the strategy',
+  text: `Draft strategy v1 for ${workspace.data.name}. Read workspace_overview, the team notes, concepts_list and peer_list. Where competitors haven't been studied, scan two or three of the most relevant accounts (account_scan) and read their best posts (capture_url) first. Save it with strategy_draft: one goal, three or four pillars with shares adding to 100, a cadence each account can keep up, with the reason for each line, and each account's role. If no accounts are listed, add them with account_save only from what the website or I have stated. Use no number you didn't read or that I didn't give. Finish with two sentences on what I should check before locking it.`,
+});
+
+export const changePlan = (workspace: Doc<'workspace'>, wanted: string) => ({
+  label: `Change the strategy: ${wanted}`,
+  text: `I want this changed in the strategy for ${workspace.data.name}: ${wanted}\nRead strategy_get and the team notes, check what you need against real posts, then put the smallest change that does it in front of me with strategy_propose, each change with its reason. If you think it is a mistake, say why in one sentence and still propose it.`,
+});
+
+export const recheckIdeas = (version: number, count: number) => ({
+  label: `Check ${count === 1 ? 'the waiting idea' : `the ${count} waiting ideas`} against v${version}`,
+  text: `Strategy v${version} was just applied. Read it with strategy_get, then go through the ideas still waiting for a decision (concepts_list, status new). Where one fits less well now, or better, revise its strength and risks with concept_save and say why in its risks. Don't decide any of them. Finish with one sentence on which fit best.`,
+});
+
+export const findAccounts = (workspace: Doc<'workspace'>) => {
+  const site = workspace.data.website.trim();
+  return site ? { label: 'Find them from the website', text: `Look through ${site} for the social accounts ${workspace.data.name} posts from, and add them with account_save: only handles the site itself links to, with follower counts only where you read them (say where in source). Say shortly what you could not find.` } : null;
+};
+
+export const findCompetitors = (workspace: Doc<'workspace'>) => ({
+  label: 'Find competitors',
+  text: `Find three competitors of ${workspace.data.name} that post content. For each, scan the account (account_scan), read its strongest recent post (capture_url), and save it with peer_save (kind competitor): handle, platform, follower count and posting rate only as read, with where they came from, a one-line summary of their approach, what works for them, and the captureIds. Finish with one sentence on the gap they leave.`,
+});
+
+export const findCreators = (workspace: Doc<'workspace'>) => ({
+  label: 'Find creators',
+  text: `Find three independent creators whose audience overlaps with ${workspace.data.name}'s and whose work is worth borrowing structure from. Scan each (account_scan), read one strong post (capture_url) and save it with peer_save (kind creator): handle, platform, follower count as read with where it came from, their style, why their audience fits, and the captureIds. Say shortly what you could not check.`,
+});
+
+export const readPeer = (peer: Doc<'peer'>) => ({
+  label: `Read ${peer.data.name}’s latest posts`,
+  text: `Study ${peer.data.name} (peer ${peer.id}): scan the account (account_scan), read its two strongest recent posts (capture_url, capture_frames, capture_analyze), and update it with peer_save: what works for them, a one-line summary, posting rate and follower count only as read, and the captureIds. Finish with the one thing worth learning from them.`,
+});
+
+export const learnVoice = (account: Doc<'account'>) => ({
+  label: account.data.type === 'person' ? 'Learn their voice from their posts' : 'Learn the voice from its posts',
+  text: `Read several of ${account.data.name}'s own recent posts (account ${account.id}; use its handles with account_scan and capture_url). Write how it sounds in a few specific sentences into the account's voice with account_save, quoting only lines you read. Save any rule that should hold with note_save (voiceKind, accountId ${account.id}). If you can't read its posts, say so and change nothing.`,
+});
+
+export const checkNumbers = (account: Doc<'account'>) => ({
+  label: 'Check follower counts',
+  text: `Look up the current follower counts for ${account.data.name} (account ${account.id}) on each of its platforms and update them with account_save, saying in source where and when each was read. Leave any you can't read as they are and say which.`,
+});
+
 export const findIdeas = (workspace: Doc<'workspace'>) => ({
   label: 'Find ideas',
-  text: `Find three content ideas for ${workspace.data.name} that are worth making. First read the team notes, concepts_list, captures_list and any formats already learned (read kind recipe). Then research what is working right now for businesses and creators like this: scan at least three accounts, including a direct competitor, for posts far above their usual, read the best with capture_url, look at their frames and comments, and save a breakdown of each with capture_analyze. Where several share a shape, save it as a format with recipe_save. For each idea write several openings, drop any that another business could post just as well, keep the strongest as the hook and two or three others in altHooks. Save each with concept_save, citing what it borrows. Put anything only the person can answer in that idea's questions. Finish with two sentences on what you found, including anything you could not read.`,
+  text: `Find three content ideas for ${workspace.data.name} that are worth making. First read the strategy (strategy_get), the team notes, concepts_list, captures_list and any formats already learned (read kind recipe). Then research what is working right now for businesses and creators like this: scan at least three accounts, including a direct competitor, for posts far above their usual, read the best with capture_url, look at their frames and comments, and save a breakdown of each with capture_analyze. Where several share a shape, save it as a format with recipe_save. For each idea write several openings, drop any that another business could post just as well, keep the strongest as the hook and two or three others in altHooks. Save each with concept_save, citing what it borrows. Put anything only the person can answer in that idea's questions. Finish with two sentences on what you found, including anything you could not read.`,
 });
 
 export const learnFormat = (workspace: Doc<'workspace'>) => ({

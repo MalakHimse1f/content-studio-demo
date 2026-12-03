@@ -1,5 +1,5 @@
 // Everything agents have been told to remember, in the person's hands.
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
 import { op } from '../lib/api.ts';
@@ -8,7 +8,7 @@ import { useDocs } from '../lib/store.ts';
 import { IC, Icon } from '../ui/icons.tsx';
 import { failed } from './Toasts.tsx';
 
-export function NoteRow({ note, workspace }: { note: Doc<'note'>; workspace: Doc<'workspace'> }) {
+export function NoteRow({ note, workspace, lead = '', from }: { note: Doc<'note'>; workspace: Doc<'workspace'>; lead?: string; from?: ReactNode }) {
   const [editing, setEditing] = useState<{ text: string; rev: number } | null>(null);
   const everyone = note.data.scope === 'everyone';
   const save = () => op('note_save', { id: note.id, text: editing!.text }, workspace.id).then(() => setEditing(null)).catch(failed);
@@ -28,12 +28,12 @@ export function NoteRow({ note, workspace }: { note: Doc<'note'>; workspace: Doc
   }
   return (
     <div className="note-row">
-      <p>{note.data.text}</p>
+      <p>{lead && <b>{lead}</b>}{note.data.text}</p>
       <div className="note-meta">
-        <span>{everyone ? 'Everyone' : workspace.data.name} · {note.createdBy === 'you' ? 'you' : note.createdBy} · {ago(note.createdAt)}</span>
+        <span>{from ?? <>{everyone ? 'Everyone' : workspace.data.name} · {note.createdBy === 'you' ? 'you' : note.createdBy} · {ago(note.createdAt)}</>}</span>
         <span className="note-acts">
           <button type="button" className="lk" onClick={() => setEditing({ text: note.data.text, rev: note.rev })}>Edit</button>
-          <button type="button" className="lk" onClick={() => op('note_save', { id: note.id, scope: everyone ? 'workspace' : 'everyone', workspaceId: workspace.id }, workspace.id).catch(failed)}>{everyone ? `Only ${workspace.data.name}` : 'Apply to all'}</button>
+          {!note.data.accountId && <button type="button" className="lk" onClick={() => op('note_save', { id: note.id, scope: everyone ? 'workspace' : 'everyone', workspaceId: workspace.id }, workspace.id).catch(failed)}>{everyone ? `Only ${workspace.data.name}` : 'Apply to all'}</button>}
           <button type="button" className="lk" onClick={() => op('note_remove', { id: note.id }, workspace.id).catch(failed)}>Remove</button>
         </span>
       </div>

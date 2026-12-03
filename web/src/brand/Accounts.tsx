@@ -1,0 +1,119 @@
+// The brand's own account and the people who post for it.
+import { useState, type FormEvent } from 'react';
+
+import { PLATFORMS, type Data, type Doc } from '@studio/shared/domain';
+import { PLATFORM_LABEL } from '@studio/shared/labels';
+import { useTask } from '../lib/ask.ts';
+import { op } from '../lib/api.ts';
+import { compact, initials } from '../lib/format.ts';
+import { go } from '../lib/route.ts';
+import { useDocs } from '../lib/store.ts';
+import { findAccounts } from '../lib/tasks.ts';
+import { failed } from '../shell/Toasts.tsx';
+
+type Account = Data<'account'>;
+type Platform = Account['platforms'][number];
+
+const BLANK: Account = { type: 'brand', name: '', role: '', platforms: [], voice: '', voiceRef: null };
+const platformRow = (): Platform => ({ platform: 'instagram', handle: '', url: '', audience: null, unit: 'followers', source: '' });
+
+function AccountForm({ workspace, account, onDone }: { workspace: Doc<'workspace'>; account: Doc<'account'> | null; onDone: () => void }) {
+  const [was] = useState<Account>(account?.data ?? BLANK);
+  const [now, setNow] = useState<Account>(was);
+  const [saving, setSaving] = useState(false);
+  const set = (patch: Partial<Account>) => setNow((n) => ({ ...n, ...patch }));
+  const row = (i: number, patch: Partial<Platform>) => set({ platforms: now.platforms.map((p, j) => (j === i ? { ...p, ...patch } : p)) });
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    // A number typed here is the person's own, unless they say where it came from.
+    const platforms = now.platforms.map((p) => (p.audience !== null && !p.source.trim() ? { ...p, source: 'you' } : p));
+    const next = { ...now, name: now.name.trim(), platforms };
+    // Only what was edited is sent, so an agent's change to the rest in the meantime stays.
+    const changed = Object.fromEntries(Object.entries(next).filter(([k, v]) => !account || JSON.stringify(v) !== JSON.stringify(was[k as keyof Account])));
+    setSaving(true);
+    op<{ id: string }>('account_save', { workspaceId: workspace.id, ...(account ? { id: account.id } : {}), account: changed }, workspace.id)
+      .then((saved) => { onDone(); go('brand', saved.id); })
+      .catch(failed)
+      .finally(() => setSaving(false));
+  };
+  return (
+    <form className="form acct-form" onSubmit={save}>
+      <div className="chips" role="radiogroup" aria-label="Kind of account">
+        {(['brand', 'person'] as const).map((t) => <button type="button" key={t} role="radio" aria-checked={now.type === t} className={`chip${now.type === t ? ' on' : ''}`} onClick={() => set({ type: t })}>{t === 'brand' ? 'The brand' : 'A person'}</button>)}
+      </div>
+      <div className="field-row">
+        <label className="field grow"><span>Name</span><input className="nin" value={now.name} onChange={(e) => set({ name: e.target.value })} maxLength={120} required autoFocus /></label>
+        <label className="field grow"><span>Role <em>optional</em></span><input className="nin" value={now.role} onChange={(e) => set({ role: e.target.value })} maxLength={120} placeholder={now.type === 'person' ? 'Founder, roaster' : 'Main account'} /></label>
+      </div>
+      {now.platforms.map((p, i) => (
+        <div className="plat-row" key={i}>
+          <select className="nin" value={p.platform} onChange={(e) => row(i, { platform: e.target.value as Platform['platform'] })} aria-label="Platform">{PLATFORMS.map((x) => <option key={x} value={x}>{PLATFORM_LABEL[x]}</option>)}</select>
+          <input className="nin" value={p.handle} onChange={(e) => row(i, { handle: e.target.value })} placeholder="@handle" aria-label="Handle" maxLength={120} />
+          <input className="nin" type="number" min={0} value={p.audience ?? ''} onChange={(e) => row(i, { audience: e.target.value === '' ? null : Math.max(0, Number(e.target.value)), source: '' })} placeholder="Followers" aria-label="Followers" />
+          <button type="button" className="lk" onClick={() => set({ platforms: now.platforms.filter((_, j) => j !== i) })}>Remove</button>
+        </div>
+      ))}
+      <button type="button" className="btn sm task" onClick={() => set({ platforms: [...now.platforms, platformRow()] })}>Add a platform</button>
+      <label className="field"><span>How {now.type === 'person' ? 'they sound' : 'it sounds'} <em>optional, an agent can learn it from posts</em></span><textarea className="nin area" rows={3} value={now.voice} onChange={(e) => set({ voice: e.target.value })} maxLength={4000} /></label>
+      <div className="form-f">
+        <button className="btn sm pri" disabled={saving || !now.name.trim()}>Save</button>
+        <button type="button" className="lk" onClick={onDone}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+export function Accounts({ workspace, selected }: { workspace: Doc<'workspace'>; selected: string }) {
+  const accounts = useDocs('account', workspace.id).filter((a) => a.workspaceId === workspace.id)
+    .sort((a, b) => Number(b.data.type === 'brand') - Number(a.data.type === 'brand'));
+  const [editing, setEditing] = useState('');
+  const [removing, setRemoving] = useState('');
+  const task = useTask(workspace.id, 'brand');
+  const find = findAccounts(workspace);
+  const picked = accounts.find((a) => a.id === selected);
+  const remove = (id: string) => op('account_remove', { id }, workspace.id).then(() => { setRemoving(''); go('brand'); }).catch(failed);
+  const finding = find !== null && task.doing(find.label);
+
+  return (
+    <>
+      {accounts.length > 0 && (
+        <div className="agr">
+          {accounts.map((a) => (
+            <button type="button" key={a.id} id={`b-${a.id}`} className={`acard${a.id === selected ? ' sel' : ''}`} aria-pressed={a.id === selected} onClick={() => { setEditing(''); setRemoving(''); go('brand', a.id === selected ? '' : a.id); }}>
+              <span className="acard-h"><i className={`av${a.data.type === 'brand' ? ' f' : ''}`}>{initials(a.data.name)}</i><span><b>{a.data.name}</b><small>{a.data.role || (a.data.type === 'brand' ? 'Brand account' : 'Person')}</small></span></span>
+              <span className="plats">
+                {a.data.platforms.map((p, i) => <span key={i}><span>{PLATFORM_LABEL[p.platform]}{p.handle && ` · ${p.handle}`}</span>{p.audience !== null && <b title={`${p.unit}, from ${p.source || 'an unknown source'}`}>{compact(p.audience)}</b>}</span>)}
+                {!a.data.platforms.length && <span><span>No platforms yet</span></span>}
+              </span>
+              <span className="tag vtag">{a.data.voice ? 'Voice written' : 'No voice yet'}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {picked && editing !== picked.id && (
+        <div className="acct-open">
+          {picked.data.voice && <p>{picked.data.voice}</p>}
+          {picked.data.platforms.some((p) => p.audience !== null) && <small>Follower counts: {picked.data.platforms.filter((p) => p.audience !== null).map((p) => `${PLATFORM_LABEL[p.platform]} from ${p.source || 'an unknown source'}`).join('; ')}</small>}
+          <div>
+            <button type="button" className="btn sm" onClick={() => setEditing(picked.id)}>Edit {picked.data.name}</button>
+            {removing === picked.id
+              ? <><button type="button" className="lk" onClick={() => void remove(picked.id)}>Yes, remove it</button><button type="button" className="lk" onClick={() => setRemoving('')}>Keep it</button></>
+              : <button type="button" className="lk" onClick={() => setRemoving(picked.id)}>Remove</button>}
+          </div>
+        </div>
+      )}
+      {editing === 'new' && <AccountForm workspace={workspace} account={null} onDone={() => setEditing('')} />}
+      {picked && editing === picked.id && <AccountForm key={picked.id} workspace={workspace} account={picked} onDone={() => setEditing('')} />}
+      {finding && <i className="bar-load" role="status" aria-label="Looking for accounts" />}
+      {editing !== 'new' && (accounts.length === 0 ? (
+        <div className="nextup">
+          <div><b>Who posts?</b><span>The brand’s own account, and anyone who posts for it.</span></div>
+          <div className="nextup-a">
+            <button type="button" className="btn pri" onClick={() => setEditing('new')}>Add an account</button>
+            {find && <button type="button" className="btn" disabled={!task.ready || task.busy} onClick={() => { go('brand'); void task.run(find.label, find.text); }}>{find.label}</button>}
+          </div>
+        </div>
+      ) : <button type="button" className="btn sm task" onClick={() => { go('brand'); setEditing('new'); }}>Add an account</button>)}
+    </>
+  );
+}
