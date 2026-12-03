@@ -1,0 +1,449 @@
+// The studio: one board and its drafts for each piece being made. The person and agents work on the
+// same things. Agents say what belongs on a board and what it is about; the studio decides where it sits.
+import { randomBytes } from 'node:crypto';
+import { z } from 'zod';
+
+import { boardItem, comment, draft, id, type Data, type Doc } from '@studio/shared/domain';
+import { FORMAT_LABEL, isVideoFormat, PLATFORM_LABEL } from '@studio/shared/labels';
+import { now, StoreError, type Writer } from '../store/store.ts';
+import { defineOp, patchOf, type Op, type OpContext } from './registry.ts';
+
+type Item = Data<'boardItem'>;
+type Kind = Item['kind'];
+type Box = { x: number; y: number; w: number; h: number };
+
+/** How wide each kind is drawn, and the least height it takes. */
+const SIZE: Record<Kind, { w: number; h: number }> = {
+  brief: { w: 310, h: 200 }, format: { w: 206, h: 120 }, inspiration: { w: 190, h: 410 }, sheet: { w: 210, h: 250 },
+  guide: { w: 240, h: 130 }, palette: { w: 220, h: 110 }, reference: { w: 172, h: 245 }, link: { w: 230, h: 100 },
+  sticky: { w: 176, h: 140 }, note: { w: 280, h: 40 },
+};
+/** Lines some words take when about `fit` characters go on one. */
+const lines = (words: string, fit: number) => (words ? words.split('\n').reduce((n, part) => n + Math.max(1, Math.ceil(part.length / fit)), 0) : 0);
+/** The room a card takes once its words are on it. Slightly generous, so nothing lands on top of it. */
+export function sizeOf(kind: Kind, title = '', text = ''): { w: number; h: number } {
+  const { w, h } = SIZE[kind];
+  const tall = kind === 'brief' ? 70 + lines(title, 34) * 19 + lines(text, 46) * 17
+    : kind === 'format' ? 40 + lines(title, 20) * 19 + lines(text, 26) * 19
+    : kind === 'sticky' ? 48 + lines(text, 21) * 19
+    : kind === 'note' ? 10 + lines(text, 32) * 22
+    : kind === 'sheet' ? h + Math.min(3, lines(text, 32)) * 17
+    : kind === 'guide' ? 66 + Math.min(6, lines(text, 36)) * 17
+    : h;
+  return { w, h: Math.min(1600, Math.max(h, tall)) };
+}
+/** Where each kind of thing starts, and which way a second one goes. */
+const HOME: Record<Kind, { x: number; y: number; across: boolean }> = {
+  brief: { x: 0, y: 0, across: false }, format: { x: 420, y: 0, across: true }, inspiration: { x: 420, y: 270, across: true },
+  sticky: { x: 0, y: 350, across: false }, sheet: { x: 420, y: 610, across: true }, guide: { x: 0, y: 900, across: true },
+  palette: { x: 270, y: 900, across: true }, reference: { x: 520, y: 900, across: true }, link: { x: 220, y: 350, across: false },
+  note: { x: 0, y: 1160, across: true },
+};
+const GAP = 28;
+/** Longest the words an agent puts on each kind of card may run: a board is read at a glance. */
+const STICKY_MAX = 240;
+const AGENT_MAX: Partial<Record<Kind, number>> = { brief: 700, format: 220, inspiration: 120, sheet: 140, sticky: STICKY_MAX };
+const tooLong = (kind: Kind, text: string) => {
+  const max = AGENT_MAX[kind];
+  if (max && text.length > max) throw new StoreError('invalid', kind === 'sticky' ? `A sticky holds one finding, under ${max} characters.` : `The text on a ${kind} card stays under ${max} characters; this is ${text.length}. Say the one thing that matters.`);
+};
+
+const overlaps = (a: Box, b: Box) => a.x < b.x + b.w + GAP / 2 && b.x < a.x + a.w + GAP / 2 && a.y < b.y + b.h + GAP / 2 && b.y < a.y + a.h + GAP / 2;
+
+/** A free spot: beside what it is about (over the top row, under anything else), else at the kind's own place. */
+export function placeFor(kind: Kind, taken: Box[], about?: Box, size: { w: number; h: number } = SIZE[kind]): Box {
+  const home = HOME[kind];
+  const free = (box: Box) => !taken.some((t) => overlaps(box, t));
+  if (about) {
+    const under = { x: about.x, y: about.y + about.h + GAP, ...size };
+    const over = { x: about.x, y: about.y - size.h - GAP, ...size };
+    const near = (about.y <= 0 ? [over, under] : [under, over]).find(free);
+    if (near) return near;
+  }
+  const box = about ? { x: about.x, y: about.y + about.h + GAP, ...size } : { x: home.x, y: home.y, ...size };
+  for (let i = 0; i < 300; i++) {
+    const hit = taken.find((t) => overlaps(box, t));
+    if (!hit) break;
+    // A row grows to the right; something hanging into it from above pushes it down instead.
+    if (!about && home.across && hit.y >= box.y - 1) box.x = hit.x + hit.w + GAP;
+    else box.y = hit.y + hit.h + GAP;
+  }
+  return box;
+}
+
+const short = (prefix: string) => `${prefix}_${randomBytes(4).toString('hex')}`;
+const brief = (doc: Doc) => ({ id: doc.id, rev: doc.rev, ...(doc.data as object) });
+const isAgent = (ctx: OpContext) => ctx.actor.type !== 'user';
+
+const inProject = <K extends 'boardItem' | 'connector' | 'draft' | 'comment'>(ctx: OpContext, kind: K, project: Doc<'project'>): Doc<K>[] =>
+  ctx.store.list(kind, project.workspaceId).filter((d) => (d.data as { projectId: string }).projectId === project.id) as Doc<K>[];
+
+/** Anything a connector may end on: a thing on the board, or a frame or shot of a draft. */
+function ends(ctx: OpContext, project: Doc<'project'>): Set<string> {
+  return new Set([
+    ...inProject(ctx, 'boardItem', project).map((d) => d.id),
+    ...inProject(ctx, 'draft', project).flatMap((d) => [d.id, ...d.data.frames.map((f) => f.id), ...(d.data.video?.shots.map((s) => s.id) ?? [])]),
+  ]);
+}
+
+function sheetIn(ctx: OpContext, workspaceId: string, refId: string) {
+  const sheet = ctx.store.find('libraryItem', refId);
+  if (!sheet || sheet.workspaceId !== workspaceId) throw new StoreError('invalid', `${refId} is not a sheet in this workspace's Library (see library_list).`);
+  return sheet;
+}
+
+const addable = z.object({
+  kind: boardItem.shape.kind,
+  title: z.string().max(300).default(''),
+  text: z.string().max(4000).default(''),
+  refId: id.nullable().default(null).describe('inspiration: a captureId. sheet or guide: a Library item id.'),
+  media: id.nullable().default(null),
+  url: z.string().max(1000).default(''),
+  about: id.optional().describe('The thing on this board or draft it is about; it is placed there and connected to it.'),
+  x: z.number().min(-4000).max(12000).optional(),
+  y: z.number().min(-4000).max(12000).optional(),
+});
+
+/** What one new thing needs before it can go on the board. */
+function checkItem(ctx: OpContext, workspaceId: string, item: z.infer<typeof addable>) {
+  const { kind } = item;
+  if (kind === 'inspiration') {
+    const source = item.refId ? ctx.store.find('capture', item.refId) : null;
+    if (!source || source.workspaceId !== workspaceId) throw new StoreError('invalid', 'An inspiration card needs refId: the captureId of a post read in this workspace.');
+  }
+  if (kind === 'sheet' && !item.refId) throw new StoreError('invalid', 'A sheet card needs refId: a Library item id (see library_list).');
+  if ((kind === 'sheet' || kind === 'guide') && item.refId) sheetIn(ctx, workspaceId, item.refId);
+  if (item.media && !ctx.media.find(item.media)) throw new StoreError('invalid', 'That file is not in the studio. Add it first.');
+  if (item.url && !/^https?:\/\//i.test(item.url)) throw new StoreError('invalid', 'Links start with http:// or https://.');
+  if (kind === 'reference' && !item.media && !item.url) throw new StoreError('invalid', 'A reference needs a picture or a link.');
+  if (kind === 'link' && !item.url) throw new StoreError('invalid', 'A link needs its url.');
+  if (!isAgent(ctx)) return;
+  if ((kind === 'sticky' || kind === 'note') && !item.text.trim()) throw new StoreError('invalid', 'Say something on it.');
+  tooLong(kind, item.text);
+  if ((kind === 'brief' || kind === 'format') && !(item.title.trim() && item.text.trim())) throw new StoreError('invalid', `A ${kind} card needs a title and its text.`);
+}
+
+const frameInput = z.object({
+  id: id.optional().describe('Keep the id of a frame you are changing.'),
+  headline: z.string().max(300).default(''),
+  sub: z.string().max(500).default(''),
+  picture: z.string().max(900).default('').describe('What the picture shows, concretely enough to make or shoot it.'),
+  refIds: z.array(id).max(8).default([]).describe('Library items the picture must be made from.'),
+});
+const shotInput = z.object({
+  id: id.optional(), part: z.string().max(60), from: z.number().min(0), to: z.number().min(0), sees: z.string().min(1).max(800),
+  camera: z.string().max(400).default(''), onScreen: z.string().max(300).default(''), voice: z.string().max(600).default(''),
+  startFrame: z.string().max(500).default(''), endFrame: z.string().max(500).default(''), chain: z.boolean().default(false), refIds: z.array(id).max(8).default([]),
+});
+const video = draft.shape.video.unwrap().unwrap();
+const draftFields = patchOf(draft.omit({ projectId: true, label: true, frames: true, video: true })).extend({
+  frames: z.array(frameInput).max(30).optional(),
+  video: z.object({
+    aspect: z.enum(['9:16', '1:1', '4:5', '16:9']).default('9:16'),
+    durationSec: z.number().min(1).max(1200),
+    music: z.string().max(400).default(''),
+    style: z.enum(['ugc', 'brand', 'motion']).default('brand'),
+    continuity: z.object(Object.fromEntries(Object.keys(video.shape.continuity.shape).map((k) => [k, z.string().max(k === 'characters' || k === 'products' || k === 'places' ? 1200 : 600).default('')])) as Record<keyof typeof video.shape.continuity.shape, z.ZodDefault<z.ZodString>>),
+    shots: z.array(shotInput).min(1).max(60),
+  }).nullable().optional(),
+});
+
+/** The words on a draft are looked at before they are built from, so an agent keeps each to what a frame can show. */
+function tooMuch(next: Data<'draft'>) {
+  const over = (what: string, words: string, max: number) => {
+    if (words.length > max) throw new StoreError('invalid', `${what} stays under ${max} characters; this is ${words.length}.`);
+  };
+  for (const f of next.frames) over('A frame’s picture', f.picture, next.frames.length > 1 ? 320 : 480);
+  for (const s of next.video?.shots ?? []) {
+    over(`What the shot “${s.part}” shows`, s.sees, 260);
+    over(`The camera for “${s.part}”`, s.camera, 120);
+  }
+}
+
+const PICTURED = ['image_post', 'carousel', 'meme', 'story', 'ad'];
+const WRITTEN = ['blog_post', 'newsletter'];
+
+/** What a draft of this kind of piece needs before it is one. */
+function checkDraft(ctx: OpContext, project: Doc<'project'>, next: Data<'draft'>) {
+  const { format } = project.data;
+  if (format === 'carousel' && next.frames.length < 2) throw new StoreError('invalid', 'A carousel draft needs a frame for each slide.');
+  if (PICTURED.includes(format) && !next.frames.length) throw new StoreError('invalid', 'This draft needs at least one frame saying what the picture is.');
+  if (isVideoFormat(format) && !next.video) throw new StoreError('invalid', 'A video draft needs `video`: its length, what stays the same throughout (continuity), and the shots.');
+  if (WRITTEN.includes(format) && !next.body.trim()) throw new StoreError('invalid', 'Write the piece itself in `body`.');
+  if (format === 'text_post' && !(next.caption.trim() || next.body.trim())) throw new StoreError('invalid', 'Write the post in `caption`.');
+  for (const used of [...next.frames.flatMap((f) => f.refIds), ...(next.video?.shots.flatMap((s) => s.refIds) ?? [])]) sheetIn(ctx, project.workspaceId!, used);
+  if (!next.video) return;
+  let end = 0;
+  for (const shot of next.video.shots) {
+    if (shot.to <= shot.from) throw new StoreError('invalid', `The shot “${shot.part}” ends before it starts.`);
+    if (shot.from < end - 0.05) throw new StoreError('invalid', `Shots run one after another; “${shot.part}” starts before the one before it ends.`);
+    end = shot.to;
+  }
+  if (end > next.video.durationSec + 0.5) throw new StoreError('invalid', `The shots run to ${end}s but the video is ${next.video.durationSec}s.`);
+}
+
+const letter = (taken: string[]) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').find((l) => !taken.includes(l)) ?? 'Z';
+
+function dropEnds(w: Writer, project: Doc<'project'>, gone: Set<string>) {
+  for (const line of w.list('connector', project.workspaceId)) if (line.data.projectId === project.id && (gone.has(line.data.from) || gone.has(line.data.to))) w.remove(line.id);
+}
+
+const projectName = (p: Doc<'project'>) => `“${p.data.title}” (project ${p.id}, ${FORMAT_LABEL[p.data.format].toLowerCase()} for ${PLATFORM_LABEL[p.data.platform]})`;
+
+const choice = {
+  provider: z.enum(['claude', 'codex', 'antigravity']).optional(),
+  model: z.string().max(80).optional(),
+  effort: z.string().max(30).optional(),
+};
+type Choice = { provider?: 'claude' | 'codex' | 'antigravity'; model?: string; effort?: string };
+
+/** Hands the agent working on this piece something to do, in the piece's own place. */
+const ask = (ctx: OpContext, project: Doc<'project'>, label: string, text: string, { provider, model, effort }: Choice) =>
+  ctx.agents.send({ workspaceId: project.workspaceId, place: `project:${project.id}`, attachments: [], text, label: label.slice(0, 300), provider, model, effort });
+
+const boardTask = (p: Doc<'project'>) => `Put together the board for ${projectName(p)}. Read project_get, the idea it came from, strategy_get, the team notes, library_list and the sources the idea borrows from (capture_get, capture_frames). Then add to the board with board_add, text only, make no pictures or video:
+- one brief card: the idea, who it is for, the angle and what makes it worth stopping for, in a few short lines;
+- format cards, in order, for how it unfolds (Hook, Promise, Delivery, Payoff; for a carousel one per slide role; for an image post the hook and the caption idea), each with what happens and its timing if it moves;
+- an inspiration card for each source it borrows from;
+- a sheet card for every person, product or place in the Library it needs, and a guide card if there are brand guidelines;
+- two to four stickies, one finding each, from research you actually read, each with \`about\` set to the card it informs.
+If something it needs is missing from the Library, say so in a sticky rather than inventing it. Finish with one sentence on what is on the board.`;
+
+const draftTask = (p: Doc<'project'>, count: number, instruction: string) => `Write ${count === 1 ? 'one more draft' : `${count} drafts that differ in a real way`} of ${projectName(p)}${instruction ? `. What they want from it: ${instruction}` : ''}. Read project_get (the board, their stickies and notes), the team notes, strategy_get, library_list and the playbooks that apply (playbook_get: writing, and ${isVideoFormat(p.data.format) ? 'video and multi-shot' : 'carousels or images'}). Save each with draft_save: text only, make no pictures or video. Say in \`note\` what this draft tries, in a few words. ${isVideoFormat(p.data.format) ? 'Give video.continuity in full (who, what product, where, light, wardrobe, voice), so every shot can be made to match, and mark `chain` on shots that must continue from the one before.' : 'For each frame say concretely what the picture shows and list the Library sheets it must be made from in refIds.'} Words a person would actually post: no filler, no hashtag piles. Never write that something was done, tested, measured, bought or said unless the studio shows it was: if the piece depends on it, leave a [bracketed gap] and say in your last sentence what they need to confirm or actually do. Finish with one sentence on how the drafts differ.`;
+
+export const studioOps: Op[] = [
+  defineOp({
+    name: 'project_get', title: 'Open a piece', readOnly: true,
+    description: 'One piece in full: the idea it came from, everything on its board (who wrote each thing), the connectors, the drafts and the comments. A sticky or note connected to something is about that thing.',
+    input: z.object({ id }),
+    run: (ctx, input) => {
+      const project = ctx.store.get('project', input.id);
+      const idea = project.data.conceptId ? ctx.store.find('concept', project.data.conceptId) : null;
+      return {
+        ...brief(project), workspaceId: project.workspaceId,
+        idea: idea ? brief(idea) : null,
+        board: inProject(ctx, 'boardItem', project).map(({ id, data: d }) => ({ id, kind: d.kind, author: d.author, title: d.title, text: d.text, refId: d.refId, media: d.media, url: d.url })),
+        connectors: inProject(ctx, 'connector', project).map(({ id, data: d }) => ({ id, from: d.from, to: d.to, author: d.author })),
+        drafts: inProject(ctx, 'draft', project).map(brief),
+        comments: inProject(ctx, 'comment', project).map(brief),
+      };
+    },
+  }),
+  defineOp({
+    name: 'board_add', title: 'Add to a board',
+    description: `Puts things on a piece's board. Kinds: brief, format (one card per part, in order), inspiration (refId = captureId), sheet and guide (refId = Library item), reference (a picture or link), palette, link, sticky (one finding, under ${STICKY_MAX} characters) and note. Keep cards short: a brief under ${AGENT_MAX.brief} characters, a format card under ${AGENT_MAX.format} (its timing goes in the title, not repeated in the text), an inspiration card under ${AGENT_MAX.inspiration} (only what to borrow; the post’s figures are already shown on it). Set \`about\` to connect it to what it concerns. Leave x and y out; the studio places it. When answering a sticky of theirs, add your own sticky with \`about\` set to it.`,
+    input: z.object({ projectId: id, items: z.array(addable).min(1).max(30) }),
+    run: (ctx, input) => {
+      const project = ctx.store.get('project', input.projectId);
+      const workspaceId = project.workspaceId!;
+      for (const item of input.items) checkItem(ctx, workspaceId, item);
+      const known = ends(ctx, project);
+      const stray = input.items.find((i) => i.about && !known.has(i.about));
+      if (stray) throw new StoreError('invalid', `There is nothing with id ${stray.about} in this piece.`);
+      const here = inProject(ctx, 'boardItem', project);
+      if (input.items.some((i) => i.kind === 'brief') && (here.some((i) => i.data.kind === 'brief') || input.items.filter((i) => i.kind === 'brief').length > 1)) throw new StoreError('conflict', 'This board already has its brief. Change it with board_change.');
+      const taken: Array<Box & { id: string }> = here.map((i) => ({ id: i.id, x: i.data.x, y: i.data.y, w: i.data.w, h: i.data.h }));
+      const author = isAgent(ctx) ? 'agent' : 'user';
+      return ctx.store.write(ctx.actor, `Added to the board of “${project.data.title}”`, (w) => {
+        const added = input.items.map(({ about, x, y, ...item }) => {
+          const target = taken.find((t) => t.id === about);
+          const size = sizeOf(item.kind, item.title, item.text);
+          const box = x !== undefined && y !== undefined ? { x, y, ...size } : placeFor(item.kind, taken, target, size);
+          const doc = w.create('boardItem', { ...item, ...box, projectId: project.id, author, sent: author === 'agent' }, { workspaceId });
+          taken.push({ id: doc.id, ...box });
+          if (about) w.create('connector', { projectId: project.id, from: doc.id, to: about, author, sent: author === 'agent' }, { workspaceId });
+          return brief(doc);
+        });
+        if (project.data.stage === 'todo') w.update('project', project.id, { stage: 'board' });
+        return added;
+      });
+    },
+  }),
+  defineOp({
+    name: 'board_change', title: 'Change something on a board',
+    description: 'Changes the words on a board card, or moves it. Words the user wrote are theirs: answer them with a sticky of your own instead of rewriting them.',
+    input: z.object({ id, rev: z.number().int().optional(), title: z.string().max(300).optional(), text: z.string().max(4000).optional(), x: z.number().min(-4000).max(12000).optional(), y: z.number().min(-4000).max(12000).optional(), w: z.number().min(40).max(1600).optional(), h: z.number().min(20).max(1600).optional() }),
+    run: (ctx, { id: itemId, rev, ...patch }) => {
+      const current = ctx.store.get('boardItem', itemId);
+      const reworded = (patch.title !== undefined && patch.title !== current.data.title) || (patch.text !== undefined && patch.text !== current.data.text);
+      if (reworded && isAgent(ctx) && current.data.author === 'user') throw new StoreError('invalid', 'The user wrote that. Answer it with a sticky of your own (board_add with about).');
+      if (reworded && isAgent(ctx)) tooLong(current.data.kind, patch.text ?? '');
+      // Longer words make a taller card; the studio keeps its size true so new things land clear of it.
+      const size = reworded && patch.h === undefined ? { h: sizeOf(current.data.kind, patch.title ?? current.data.title, patch.text ?? current.data.text).h } : {};
+      return ctx.store.write(ctx.actor, reworded ? 'Edited the board' : 'Moved something on the board', (w) =>
+        brief(w.update('boardItem', itemId, { ...patch, ...size, ...(reworded && !isAgent(ctx) ? { sent: false } : {}) }, { rev })));
+    },
+  }),
+  defineOp({
+    name: 'board_remove', title: 'Remove from a board', description: 'Takes a card or sticky off a board. Only the user removes their own.',
+    input: z.object({ id }),
+    run: (ctx, input) => {
+      const current = ctx.store.get('boardItem', input.id);
+      if (isAgent(ctx) && current.data.author === 'user') throw new StoreError('invalid', 'Only the user removes what they put on the board.');
+      const project = ctx.store.get('project', current.data.projectId);
+      return ctx.store.write(ctx.actor, 'Removed something from a board', (w) => {
+        dropEnds(w, project, new Set([current.id]));
+        w.remove(current.id);
+        return { removed: current.id };
+      });
+    },
+  }),
+  defineOp({
+    name: 'board_connect', title: 'Connect two things',
+    description: 'Draws a connector from a sticky, note, sheet or reference to the card, frame or shot it concerns.',
+    input: z.object({ projectId: id, from: id, to: id }),
+    run: (ctx, input) => {
+      const project = ctx.store.get('project', input.projectId);
+      const known = ends(ctx, project);
+      if (!known.has(input.from) || !known.has(input.to) || input.from === input.to) throw new StoreError('invalid', 'Connect two different things in this piece.');
+      const already = inProject(ctx, 'connector', project).find((c) => (c.data.from === input.from && c.data.to === input.to) || (c.data.from === input.to && c.data.to === input.from));
+      if (already) return brief(already);
+      const author = isAgent(ctx) ? 'agent' : 'user';
+      return ctx.store.write(ctx.actor, 'Connected two things', (w) => brief(w.create('connector', { ...input, author, sent: author === 'agent' }, { workspaceId: project.workspaceId })));
+    },
+  }),
+  defineOp({
+    name: 'board_disconnect', title: 'Remove a connector', description: 'Removes a connector. Only the user removes theirs.',
+    input: z.object({ id }),
+    run: (ctx, input) => {
+      const current = ctx.store.get('connector', input.id);
+      if (isAgent(ctx) && current.data.author === 'user') throw new StoreError('invalid', 'Only the user removes a connector they drew.');
+      return ctx.store.write(ctx.actor, 'Removed a connector', (w) => (w.remove(input.id), { removed: input.id }));
+    },
+  }),
+  defineOp({
+    name: 'draft_save', title: 'Write a draft',
+    description: 'Creates a draft of a piece (omit id; it is labelled A, B, C) or changes one (pass id; only what you pass changes, and lists are replaced whole, so send every frame or shot, keeping the ids of those you keep). Image posts and carousels use `frames` plus `caption`; videos use `video` plus `caption`; articles use `body`. Be concrete and brief: a carousel frame’s picture under 320 characters (480 for a single image), a shot’s `sees` under 260 and `camera` under 120; what repeats across shots belongs in `video.continuity`. Text only: this makes no pictures or video.',
+    input: z.object({ projectId: id.optional(), id: id.optional(), rev: z.number().int().optional(), draft: draftFields }),
+    run: (ctx, input) => {
+      const current = input.id ? ctx.store.get('draft', input.id) : null;
+      const projectId = current?.data.projectId ?? input.projectId;
+      if (!projectId) throw new StoreError('invalid', 'Say which piece: pass projectId.');
+      const project = ctx.store.get('project', projectId);
+      const given = input.draft;
+      const keep = (known: string[], prefix: string) => <T extends { id?: string }>(part: T) => ({ ...part, id: part.id && known.includes(part.id) ? part.id : short(prefix) });
+      const others = inProject(ctx, 'draft', project);
+      const merged = {
+        ...current?.data,
+        ...given,
+        projectId,
+        label: current?.data.label ?? letter(others.map((d) => d.data.label)),
+        ...(given.frames ? { frames: given.frames.map(keep(current?.data.frames.map((f) => f.id) ?? [], 'fr')) } : {}),
+        ...(given.video ? { video: { ...given.video, shots: given.video.shots.map(keep(current?.data.video?.shots.map((s) => s.id) ?? [], 'sh')) } } : {}),
+      };
+      const parsed = draft.safeParse(merged);
+      if (!parsed.success) throw new StoreError('invalid', parsed.error.issues.slice(0, 6).map((i) => `draft.${i.path.join('.')}: ${i.message}`).join('; '));
+      const next = parsed.data;
+      checkDraft(ctx, project, next);
+      if (isAgent(ctx) && (given.frames || given.video)) tooMuch(next);
+      return ctx.store.write(ctx.actor, current ? `Changed draft ${next.label}` : `Wrote draft ${next.label} of “${project.data.title}”`, (w) => {
+        const doc = current ? w.update('draft', current.id, next, { rev: input.rev }) : w.create('draft', next, { workspaceId: project.workspaceId });
+        if (current) {
+          const kept = new Set([...doc.data.frames.map((f) => f.id), ...(doc.data.video?.shots.map((s) => s.id) ?? [])]);
+          dropEnds(w, project, new Set([...current.data.frames.map((f) => f.id), ...(current.data.video?.shots.map((s) => s.id) ?? [])].filter((p) => !kept.has(p))));
+        }
+        if (project.data.stage === 'todo' || project.data.stage === 'board') w.update('project', project.id, { stage: 'draft' });
+        else w.update('project', project.id, {});
+        return brief(doc);
+      });
+    },
+  }),
+  defineOp({
+    name: 'draft_remove', title: 'Remove a draft', guarded: true, description: 'Deletes a draft that is no longer wanted.',
+    input: z.object({ id }),
+    run: (ctx, input) => {
+      const current = ctx.store.get('draft', input.id);
+      const project = ctx.store.get('project', current.data.projectId);
+      const left = inProject(ctx, 'draft', project).length - 1;
+      return ctx.store.write(ctx.actor, `Removed draft ${current.data.label}`, (w) => {
+        dropEnds(w, project, new Set([current.id, ...current.data.frames.map((f) => f.id), ...(current.data.video?.shots.map((s) => s.id) ?? [])]));
+        w.remove(current.id);
+        if (!left && project.data.stage === 'draft') w.update('project', project.id, { stage: 'board' });
+        return { removed: current.id };
+      });
+    },
+  }),
+  defineOp({
+    name: 'comment_ask', title: 'Comment', personOnly: true,
+    description: 'A comment on something in a piece. The agent answers it straight away.',
+    input: z.object({ projectId: id, commentId: id.optional(), anchor: comment.shape.anchor.optional(), about: z.string().max(200).default(''), text: z.string().min(1).max(2000), ...choice }),
+    run: (ctx, input) => {
+      const project = ctx.store.get('project', input.projectId);
+      const current = input.commentId ? ctx.store.get('comment', input.commentId) : null;
+      if (current && current.data.projectId !== project.id) throw new StoreError('invalid', 'That comment belongs to another piece.');
+      const anchor = current?.data.anchor ?? input.anchor;
+      if (!anchor) throw new StoreError('invalid', 'Say what the comment is on.');
+      const message = { by: 'user' as const, at: now(), text: input.text.trim() };
+      const doc = ctx.store.write(ctx.actor, 'Commented', (w) => current
+        ? w.update('comment', current.id, { messages: [...current.data.messages, message], resolved: false })
+        : w.create('comment', { projectId: project.id, anchor, messages: [message], sent: true }, { workspaceId: project.workspaceId }));
+      const on = [anchor.kind, anchor.targetId, anchor.t === null ? '' : `at ${anchor.t}s`, anchor.x === null || anchor.y === null ? '' : `at ${Math.round(anchor.x * 100)}% across, ${Math.round(anchor.y * 100)}% down`].filter(Boolean).join(' ');
+      ask(ctx, project, input.about ? `On ${input.about}: ${message.text}` : message.text,
+        `A comment (${doc.id}) on ${on} in ${projectName(project)}: "${message.text}"\nRead project_get. Make the change it asks for (draft_save, board_change or board_add), then answer with comment_reply on ${doc.id} in a sentence or two saying what changed. If it asks for something the team notes or locked strategy rule out, don't do it: say which and offer what would work. Make no pictures or video.`, input);
+      return brief(doc);
+    },
+  }),
+  defineOp({
+    name: 'comment_reply', title: 'Answer a comment', agentOnly: true,
+    description: 'Answers a comment, saying shortly what you changed or why not. Set resolved when what was asked is done.',
+    input: z.object({ commentId: id, text: z.string().min(1).max(1000), resolved: z.boolean().optional() }),
+    run: (ctx, input) => {
+      const current = ctx.store.get('comment', input.commentId);
+      return ctx.store.write(ctx.actor, 'Answered a comment', (w) => brief(w.update('comment', current.id, { messages: [...current.data.messages, { by: 'agent', at: now(), text: input.text }], ...(input.resolved === undefined ? {} : { resolved: input.resolved }) })));
+    },
+  }),
+  defineOp({
+    name: 'comment_resolve', title: 'Resolve a comment', description: 'Marks a comment dealt with, or opens it again.',
+    input: z.object({ commentId: id, resolved: z.boolean() }),
+    run: (ctx, input) => ctx.store.write(ctx.actor, input.resolved ? 'Resolved a comment' : 'Reopened a comment', (w) => brief(w.update('comment', input.commentId, { resolved: input.resolved }))),
+  }),
+  defineOp({
+    name: 'board_build', title: 'Build the board', personOnly: true,
+    description: 'Has an agent assemble the board of a piece from its idea, its sources and the Library. Text only.',
+    input: z.object({ projectId: id, ...choice }),
+    run: (ctx, input) => {
+      const project = ctx.store.get('project', input.projectId);
+      ask(ctx, project, 'Put the board together', boardTask(project), input);
+      return ctx.store.write(ctx.actor, `Started the board of “${project.data.title}”`, (w) => brief(w.update('project', project.id, { boardBuilt: true, ...(project.data.stage === 'todo' ? { stage: 'board' as const } : {}) })));
+    },
+  }),
+  defineOp({
+    name: 'drafts_make', title: 'Make drafts', personOnly: true,
+    description: 'Has an agent write drafts from the board. Text only, so it costs nothing beyond the agent.',
+    input: z.object({ projectId: id, count: z.number().int().min(1).max(3).default(2), instruction: z.string().max(400).default(''), ...choice }),
+    run: (ctx, input) => {
+      const project = ctx.store.get('project', input.projectId);
+      const instruction = input.instruction.trim();
+      const label = instruction ? `New draft: ${instruction}` : input.count === 1 ? 'Write another draft' : `Make ${input.count} drafts`;
+      ask(ctx, project, label, draftTask(project, input.count, instruction), input);
+      return { asked: true };
+    },
+  }),
+  defineOp({
+    name: 'board_send', title: 'Send changes to the agent', personOnly: true,
+    description: 'Hands the agent every sticky, note, reference and connector added or edited since the last send.',
+    input: z.object({ projectId: id, ...choice }),
+    run: (ctx, input) => {
+      const project = ctx.store.get('project', input.projectId);
+      const items = inProject(ctx, 'boardItem', project);
+      const fresh = items.filter((i) => i.data.author === 'user' && !i.data.sent);
+      const lines = inProject(ctx, 'connector', project).filter((c) => c.data.author === 'user' && !c.data.sent);
+      if (!fresh.length && !lines.length) throw new StoreError('invalid', 'Nothing has changed since you last sent.');
+      const all = inProject(ctx, 'connector', project);
+      const about = (itemId: string) => all.flatMap((c) => (c.data.from === itemId ? [c.data.to] : c.data.to === itemId ? [c.data.from] : []));
+      const said = [
+        ...fresh.map((i) => `- ${i.data.kind} ${i.id}: ${JSON.stringify([i.data.title, i.data.text, i.data.url].filter(Boolean).join(' · ') || '(a picture)')}${about(i.id).length ? ` (about ${about(i.id).join(', ')})` : ''}`),
+        ...lines.filter((c) => !fresh.some((i) => i.id === c.data.from || i.id === c.data.to)).map((c) => `- connected ${c.data.from} to ${c.data.to}`),
+      ];
+      // A connector from something new is part of that one change.
+      const count = said.length;
+      ask(ctx, project, count === 1 ? 'Sent 1 change on the board' : `Sent ${count} changes on the board`,
+        `Their changes to ${projectName(project)} since they last sent:\n${said.join('\n')}\nRead project_get. A sticky or note connected to something is about that thing. Change what each one points at (draft_save, board_change on your own cards, board_add), answer each of their stickies with a short sticky of yours with \`about\` set to it, and finish with a short list of what you did. If something needs new pictures or video, say so; make none now.`, input);
+      ctx.store.write(ctx.actor, 'Sent board changes', (w) => {
+        for (const i of fresh) w.update('boardItem', i.id, { sent: true });
+        for (const c of lines) w.update('connector', c.id, { sent: true });
+      });
+      return { sent: count };
+    },
+  }),
+];

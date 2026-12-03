@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
+import { wasRead } from '@studio/shared/research';
 import { LiveStatus } from '../agent/Activity.tsx';
 import { useThread } from '../lib/ask.ts';
 import { isToday, narrowDeck, useResearch } from '../lib/research.ts';
@@ -18,7 +19,8 @@ function Patterns({ trends, ideas }: { trends: Doc<'trend'>[]; ideas: Doc<'conce
       {trends.map((t) => {
         const from = ideas.filter((c) => c.data.trendId === t.id);
         const open = from.filter((c) => c.data.status === 'new').length;
-        const body = <>{t.data.name}<small>{[t.data.direction === 'steady' ? '' : t.data.direction, from.length ? count(from.length, 'idea') : `${t.data.captureIds.length} posts`].filter(Boolean).join(' · ')}</small></>;
+        const standing = open ? `${open} to decide` : from.length ? 'all decided' : `${t.data.captureIds.length} posts`;
+        const body = <>{t.data.name}<small>{[t.data.direction === 'steady' ? '' : t.data.direction, standing].filter(Boolean).join(' · ')}</small></>;
         return open
           ? <button type="button" key={t.id} title={t.data.note} onClick={() => { narrowDeck(t.id); go('deck'); }}>{body}</button>
           : <span key={t.id} title={t.data.note}>{body}</span>;
@@ -47,12 +49,15 @@ export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>
     const ended = runs.find((r) => r.id === watched.current);
     watched.current = '';
     const writing = document.activeElement instanceof HTMLTextAreaElement && document.activeElement.value !== '';
-    if (ended?.data.status === 'done' && !writing && ideas.some((c) => c.data.runId === ended.id && c.data.status === 'new')) go('deck');
+    if (ended?.data.status === 'done' && !writing && ideas.some((c) => c.data.runId === ended.id && c.data.status === 'new')) {
+      narrowDeck('');
+      go('deck');
+    }
   }, [running?.id]);
 
   if (running) {
     const since = running.data.startedAt;
-    const read = captures.filter((c) => c.data.status === 'read' && c.createdAt >= since).length;
+    const read = captures.filter((c) => wasRead(c.data) && c.createdAt >= since).length;
     const studied = captures.filter((c) => c.data.analysis && c.updatedAt >= since).length;
     const found = trends.filter((t) => t.data.runId === running.id);
     const pitched = ideas.filter((c) => c.data.runId === running.id);

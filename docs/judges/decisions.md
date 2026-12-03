@@ -248,3 +248,27 @@ Gemini's review of this slice ("mostly meets", results/slice-4b-gemini.md) and w
   characters and the pillar has its own field.
 - Not built yet: re-scoring after a rejection (cards flag ones close to a rejected idea instead),
   scheduled or automatic runs.
+
+Gemini's review of this slice ("mostly meets", results/slice-5-gemini.md) and what was done:
+- The pane beside the deck now leads with what the idea learned from, with each source's read figures,
+  and no longer repeats the card or its buttons.
+- The card stack shows again, a pattern filter no longer outlives the deck, research pills count what
+  is still to decide, Try again goes through the research run, and undo can't race a swipe.
+- Not taken: holding changes to a Brand entry in use even from an agent that has read nothing on the
+  web. The app-wide rule stays: a change is held for the person once the agent has read the web.
+
+## Slice 6: the studio, board and drafts
+
+- Follows the prototype's studio (SPEC §10): one canvas per piece, the board then each draft in its
+  own space. The Media stage is shown and switched off until it exists.
+- Agents say what belongs on a board and what it is about; the studio decides where it sits and sizes
+  each card from its words. The first real Gemini board overlapped itself, so cards, frames and shots
+  now have word limits for agents, and long text of the person's own is cut short until hovered.
+- Agents may not write that something was done, tested or said unless the studio shows it. The first
+  real carousel draft described a four-day photo test that never happened; later drafts left bracketed
+  gaps and said what to confirm or film.
+- The canvas never zooms out past readable on its own; Fit shows everything.
+- Checked headlessly with real Gemini Neon High runs in the made-up Corner Loaf workspace: two boards,
+  carousel drafts, video drafts, a sticky sent and answered, and a comment answered in place.
+- Not built: media, reordering or adding slides by hand, version history and restore on the canvas,
+  campaign and document canvases, scores.

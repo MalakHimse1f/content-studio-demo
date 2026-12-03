@@ -73,6 +73,16 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
       actions: site ? [run(site)] : [],
     };
   }
+  if (thing?.kind === 'project') {
+    const piece = (thing as Doc<'project'>).data;
+    return {
+      eyebrow: `${PLATFORM_LABEL[piece.platform]} ${FORMAT_LABEL[piece.format].toLowerCase()}`,
+      title: piece.title,
+      blurb: piece.stage === 'draft' ? 'Comment on anything, or say what to change.' : 'Add stickies and lines on the board, then send them.',
+      placeholder: 'Say what to change on this piece',
+      actions: [run({ label: 'Check it against the brand', text: `Read project ${thing.id}, strategy_get, the team notes and library_list. Say, shortly, anything on its board or drafts that breaks the voice, the strategy or what is on a sheet, and add one sticky on each (board_add with about). Change nothing else.` })],
+    };
+  }
   if (thing?.kind === 'concept') {
     const idea = (thing as Doc<'concept'>).data;
     return {
@@ -128,7 +138,7 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
     return {
       eyebrow: account.data.type === 'brand' ? 'Brand account' : 'Person',
       title: account.data.name,
-      blurb: account.data.platforms.length ? 'Say what to change, or have the posts read.' : 'Add a platform and handle, and its posts can be read.',
+      blurb: account.data.platforms.length ? 'Say what to change, or have the posts read.' : `Add a platform and handle, and ${account.data.type === 'person' ? 'their' : 'its'} posts can be read.`,
       placeholder: 'Say what to change about this account',
       actions: account.data.platforms.length ? [run(learnVoice(account)), run(checkNumbers(account))] : [],
     };

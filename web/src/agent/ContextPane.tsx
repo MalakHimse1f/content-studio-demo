@@ -7,6 +7,7 @@ import { draftStrategy, lockedStrategy, openProposal } from '@studio/shared/stra
 import { formatGap } from '@studio/shared/research';
 import { monthCommitted } from '@studio/shared/spending';
 import { IdeaDetail } from '../idea/IdeaDetail.tsx';
+import { PieceDetail } from '../studio/PieceDetail.tsx';
 import { send, useChoice, useThread } from '../lib/ask.ts';
 import { useResearch } from '../lib/research.ts';
 import { op } from '../lib/api.ts';
@@ -94,8 +95,10 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
     if (a.kind === 'research') return void research.start();
     send(workspace.id, place, choice, { label: a.label, text: a.text }).catch(failed);
   };
+  // Research is retried as research, so what it finds is counted with the run.
+  const asRun = research.runs.find((r) => r.data.messageId === current?.asked?.id);
   const retry = current?.asked
-    ? () => void send(workspace.id, place, choice, { text: current.asked!.data.prompt || words(current.asked), label: current.asked!.data.prompt ? words(current.asked) : undefined }).catch(failed)
+    ? asRun ? () => void research.start(asRun.data.prompt, asRun.data.trigger === 'agent' ? 'button' : asRun.data.trigger) : () => void send(workspace.id, place, choice, { text: current.asked!.data.prompt || words(current.asked), label: current.asked!.data.prompt ? words(current.asked) : undefined }).catch(failed)
     : undefined;
   const drop = (e: DragEvent) => {
     e.preventDefault();
@@ -143,6 +146,7 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
         <div ref={end} />
         {queued.map((r) => <RequestView key={r.id} request={r} workspace={workspace} agent={agent} />)}
         {thing?.kind === 'concept' && <IdeaDetail idea={thing as Doc<'concept'>} />}
+        {thing?.kind === 'project' && <PieceDetail project={thing as Doc<'project'>} />}
         {earlier.length > 0 && <Earlier key={place} list={earlier} workspace={workspace} agent={agent} />}
       </div>
       <AskBox

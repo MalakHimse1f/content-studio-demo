@@ -1,0 +1,194 @@
+// A piece's board and drafts: the person and an agent work on the same things, and neither tramples the other.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+
+import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
+import { createStudio, type Studio } from '../src/app.ts';
+import { placeFor, sizeOf } from '../src/ops/studio.ts';
+
+type Use = (name: string, args: Record<string, unknown>) => Promise<{ ok: boolean; text: string; result: any }>;
+/** What the pretend agent does during its next turn, and what it was asked. */
+let during: ((use: Use) => Promise<void>) | null = null;
+let asked = '';
+
+const connect = async (key: string) => {
+  const client = new Client({ name: 'agent', version: '1' });
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { authorization: `Bearer ${key}` } } }));
+  const use: Use = async (name, args) => {
+    const reply = await client.callTool({ name, arguments: args }) as { isError?: boolean; content: Array<{ text?: string }> };
+    const text = reply.content[0]?.text ?? '';
+    return { ok: !reply.isError, text, result: reply.isError ? null : JSON.parse(text) };
+  };
+  return { client, use };
+};
+
+const agent: AgentDriver = {
+  id: 'claude', label: 'Claude',
+  probe: async () => ({ state: 'ready', detail: '', version: '1', models: [{ id: 'm1', label: 'M1', efforts: ['low'], defaultEffort: 'low' }], defaultModel: 'm1', abilities: [], connectors: [] }),
+  async open(spec: SessionSpec) {
+    return {
+      alive: true, resumed: false,
+      turn: async (input) => {
+        asked = input.text;
+        const work = during;
+        during = null;
+        if (work) {
+          const { client, use } = await connect(spec.mcp.key);
+          try {
+            await work(use);
+          } finally {
+            await client.close();
+          }
+        }
+        return { reason: 'done' };
+      },
+      interrupt: async () => {}, configure: async () => true, close: async () => {},
+    };
+  },
+};
+
+let studio: Studio;
+let base: string;
+let home: string;
+
+const op = async (name: string, input: unknown, workspaceId: string | null) => {
+  const response = await fetch(`${base}/api/op/${name}`, { method: 'POST', headers: { cookie: `studio_${studio.port()}=${studio.config.webToken}`, 'x-studio': '1', 'content-type': 'application/json' }, body: JSON.stringify({ input, workspaceId }) });
+  return await response.json() as { ok: boolean; result?: any; error?: string };
+};
+
+/** A workspace with one kept carousel idea, and the piece it became. */
+async function piece(name: string) {
+  const ws = (await op('workspace_create', { name }, null)).result.id as string;
+  const idea = (await op('concept_save', { idea: { platform: 'instagram', format: 'carousel', title: `${name}: mending a split gunwale`, topic: 'repairs', hook: 'That crack is not the end of it.', angle: 'Show the repair.', sketch: { kind: 'slides', lines: [{ label: '1', text: 'The crack' }] } } }, ws)).result;
+  await op('concept_decide', { id: idea.id, decision: 'keep' }, ws);
+  const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!;
+  return { ws, project: project.id };
+}
+
+/** Runs one agent turn in a piece's place, doing `work` with the studio's tools. */
+async function turn(ws: string, project: string, work: (use: Use) => Promise<void>) {
+  during = work;
+  const { threadId } = (await op('agent_ask', { text: 'Go on.', place: `project:${project}`, workspaceId: ws }, ws)).result;
+  await studio.agents.settled(threadId);
+  assert.equal(during, null);
+}
+
+before(async () => {
+  home = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-test-'));
+  studio = await createStudio({ home, port: 0, drivers: [agent] });
+  base = `http://127.0.0.1:${await studio.listen()}`;
+});
+after(async () => {
+  await studio.close();
+  fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+});
+
+test('things are placed clear of each other, and beside what they are about', () => {
+  const long = sizeOf('format', 'Delivery (14–34 s)', 'x'.repeat(220));
+  assert.ok(long.h > sizeOf('format', 'Hook', 'Short.').h, 'more words, a taller card');
+  const first = placeFor('format', [], undefined, { w: 206, h: 340 });
+  const second = placeFor('format', [first], undefined, long);
+  assert.ok(second.x >= first.x + first.w);
+  // A card hanging into the next row pushes that row's first thing down, not off to the side.
+  const source = placeFor('inspiration', [first, second]);
+  assert.ok(source.x === first.x && source.y >= first.y + first.h);
+  // Stickies about the top row sit over it; a second one about the same card goes under what is there.
+  const over = placeFor('sticky', [first, second, source], second);
+  assert.ok(over.x === second.x && over.y + over.h < second.y);
+  const under = placeFor('sticky', [first, second, source, over], second);
+  assert.ok(under.x === second.x && under.y >= second.y + second.h);
+});
+
+test('an agent builds the board, answers a sticky without rewriting it, and only sees changes once', async () => {
+  const { ws, project } = await piece('Fernway');
+  let during_build = '';
+  during = async (use) => {
+    during_build = asked;
+    const added = (await use('board_add', { projectId: project, items: [{ kind: 'brief', title: 'The repair', text: 'For owners who think a crack ends a canoe.' }, { kind: 'format', title: 'Hook', text: 'The crack, close.' }] })).result;
+    assert.ok((await use('board_add', { projectId: project, items: [{ kind: 'sticky', text: 'Repair posts that open on damage did better.', about: added[1].id }] })).ok);
+    assert.match((await use('board_add', { projectId: project, items: [{ kind: 'brief', title: 'Again', text: 'A second brief.' }] })).text, /already has its brief/);
+    assert.match((await use('board_add', { projectId: project, items: [{ kind: 'sticky', text: 'x'.repeat(300) }] })).text, /one finding/);
+    assert.match((await use('board_add', { projectId: project, items: [{ kind: 'format', title: 'Payoff', text: 'x'.repeat(400) }] })).text, /under 220 characters/);
+    assert.match((await use('board_add', { projectId: project, items: [{ kind: 'sheet', refId: 'lib_nope' }] })).text, /not a sheet/);
+  };
+  await op('board_build', { projectId: project }, ws);
+  await studio.agents.settled(studio.store.list('thread', ws).find((t) => t.data.place === `project:${project}`)!.id);
+  assert.match(during_build, /Put together the board/);
+  assert.equal(studio.store.get('project', project).data.stage, 'board');
+  assert.equal(studio.store.list('boardItem', ws).filter((i) => i.data.projectId === project).length, 3);
+  assert.equal(studio.store.list('connector', ws).filter((c) => c.data.projectId === project).length, 1);
+
+  assert.match((await op('board_send', { projectId: project }, ws)).error!, /Nothing has changed/);
+  const hook = studio.store.list('boardItem', ws).find((i) => i.data.title === 'Hook')!.id;
+  const mine = (await op('board_add', { projectId: project, items: [{ kind: 'sticky', text: 'Open on my hands instead.', about: hook }] }, ws)).result[0];
+  during = async (use) => {
+    assert.match(asked, new RegExp(`${mine.id}.*Open on my hands instead.*about ${hook}`));
+    assert.match((await use('board_change', { id: mine.id, text: 'Rewritten' })).text, /user wrote that/);
+    assert.match((await use('board_remove', { id: mine.id })).text, /Only the user/);
+    assert.ok((await use('board_add', { projectId: project, items: [{ kind: 'sticky', text: 'Hook now opens on your hands.', about: mine.id }] })).ok);
+  };
+  assert.equal((await op('board_send', { projectId: project }, ws)).result.sent, 1);
+  await studio.agents.settled(studio.store.list('thread', ws).find((t) => t.data.place === `project:${project}`)!.id);
+  assert.equal(during, null);
+  assert.match((await op('board_send', { projectId: project }, ws)).error!, /Nothing has changed/);
+  await op('board_change', { id: mine.id, text: 'Open on my hands and the glue.' }, ws);
+  assert.equal(studio.store.get('boardItem', mine.id).data.sent, false);
+  await op('board_remove', { id: mine.id }, ws);
+  assert.equal(studio.store.list('connector', ws).some((c) => c.data.from === mine.id || c.data.to === mine.id), false);
+});
+
+test('drafts are checked against the kind of piece, labelled in turn, and keep their frames’ ids', async () => {
+  const { ws, project } = await piece('Loaf');
+  const frames = [{ headline: 'The crack', picture: 'A split gunwale, close, window light.' }, { headline: 'The fix', picture: 'Clamps on the glued split.' }];
+  await turn(ws, project, async (use) => {
+    assert.match((await use('draft_save', { projectId: project, draft: { frames: frames.slice(0, 1) } })).text, /each slide/);
+    assert.match((await use('draft_save', { projectId: project, draft: { frames: [{ ...frames[0], refIds: ['lib_nope'] }, frames[1]] } })).text, /not a sheet/);
+    const a = (await use('draft_save', { projectId: project, draft: { note: 'Damage first', caption: 'It can be mended.', frames } })).result;
+    const b = (await use('draft_save', { projectId: project, draft: { note: 'Result first', frames } })).result;
+    assert.deepEqual([a.label, b.label], ['A', 'B']);
+    assert.ok((await use('board_connect', { projectId: project, from: a.frames[1].id, to: a.frames[0].id })).ok);
+    const changed = (await use('draft_save', { id: a.id, draft: { frames: [a.frames[0], { headline: 'A new ending', picture: 'The canoe back on the water.' }] } })).result;
+    assert.equal(changed.frames[0].id, a.frames[0].id);
+    assert.notEqual(changed.frames[1].id, a.frames[1].id);
+    assert.equal(changed.caption, 'It can be mended.');
+  });
+  assert.equal(studio.store.get('project', project).data.stage, 'draft');
+  // A connector to a frame that is gone goes with it.
+  assert.equal(studio.store.list('connector', ws).filter((c) => c.data.projectId === project).length, 0);
+});
+
+test('a video draft needs shots that run in order within its length', async () => {
+  const { ws, project } = await piece('Reel');
+  studio.store.write({ type: 'user' }, 'Made it a video', (w) => w.update('project', project, { format: 'short_video' }));
+  const shot = (part: string, from: number, to: number) => ({ part, from, to, sees: 'Hands on the hull.' });
+  const video = (shots: unknown[]) => ({ durationSec: 12, continuity: { characters: 'The builder, grey apron.' }, shots });
+  await turn(ws, project, async (use) => {
+    assert.match((await use('draft_save', { projectId: project, draft: { caption: 'x' } })).text, /needs `video`/);
+    assert.match((await use('draft_save', { projectId: project, draft: { video: video([shot('Hook', 0, 4), shot('Payoff', 3, 8)]) } })).text, /before the one before/);
+    assert.match((await use('draft_save', { projectId: project, draft: { video: video([shot('Hook', 0, 20)]) } })).text, /video is 12s/);
+    assert.ok((await use('draft_save', { projectId: project, draft: { video: video([shot('Hook', 0, 4), shot('Payoff', 4, 12)]) } })).ok);
+  });
+});
+
+test('a comment is answered in place, and only the person can start work', async () => {
+  const { ws, project } = await piece('Notes');
+  during = async (use) => {
+    const id = /A comment \((\S+)\)/.exec(asked)![1]!;
+    assert.ok((await use('comment_reply', { commentId: id, text: 'Shortened it.', resolved: true })).ok);
+  };
+  const made = (await op('comment_ask', { projectId: project, anchor: { kind: 'project' }, text: 'Shorter, please.' }, ws)).result;
+  await studio.agents.settled(studio.store.list('thread', ws).find((t) => t.data.place === `project:${project}`)!.id);
+  const thread = studio.store.get('comment', made.id).data;
+  assert.deepEqual([thread.messages.map((m) => m.by), thread.resolved], [['user', 'agent'], true]);
+
+  const { client } = await connect(studio.config.agentToken);
+  const names = (await client.listTools()).tools.map((t) => t.name);
+  for (const name of ['board_build', 'drafts_make', 'board_send', 'comment_ask']) assert.equal(names.includes(name), false);
+  for (const name of ['project_get', 'board_add', 'draft_save', 'comment_reply']) assert.ok(names.includes(name));
+  await client.close();
+});

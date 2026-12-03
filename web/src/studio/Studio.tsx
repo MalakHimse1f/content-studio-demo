@@ -1,0 +1,70 @@
+// A piece in the studio. The first time it opens, the agent puts its board together; from there the
+// person and the agent work on the same canvas.
+import { useEffect, useRef } from 'react';
+
+import type { Doc } from '@studio/shared/domain';
+import { LiveStatus } from '../agent/Activity.tsx';
+import { useChoice, useThread } from '../lib/ask.ts';
+import { go } from '../lib/route.ts';
+import { useStudio } from '../lib/store.ts';
+import { Canvas } from './Canvas.tsx';
+import { usePiece } from './piece.ts';
+import { buildBoard } from './send.ts';
+
+/** Pieces already being asked for, so opening one twice doesn't ask twice. */
+const asked = new Set<string>();
+
+export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; projectId: string }) {
+  const piece = usePiece(workspace.id, projectId);
+  const place = `project:${projectId}`;
+  const [choice] = useChoice(workspace.id, place);
+  const thread = useThread(workspace.id, place);
+  const activity = useStudio((s) => (thread ? s.activity.get(thread.id) : undefined));
+  const agent = useStudio((s) => s.providers.find((p) => p.id === (thread?.data.provider ?? choice.provider))?.label ?? 'The agent');
+  const { project, idea, board, drafts } = piece;
+  const nothing = board.length === 0 && drafts.length === 0;
+  const starting = useRef(false);
+
+  // The first time a kept idea is opened, its board is put together without being asked for.
+  const first = Boolean(project && nothing && !project.data.boardBuilt && project.data.conceptId);
+  useEffect(() => {
+    if (!first || !choice.provider || starting.current || asked.has(projectId)) return;
+    starting.current = true;
+    asked.add(projectId);
+    void buildBoard(workspace.id, projectId, choice).finally(() => asked.delete(projectId));
+  }, [first, choice.provider]);
+
+  if (!project) {
+    return (
+      <div className="doc-in">
+        <div className="empty"><h2>That piece isn’t here</h2><p>It may have been removed.</p><button type="button" className="btn" onClick={() => go('backlog')}>Back to the backlog</button></div>
+      </div>
+    );
+  }
+  return (
+    <div className="studio-page">
+      <Canvas key={project.id} workspace={workspace} piece={{ ...piece, project }} />
+      {nothing && (
+        <div className="studio-empty" role="status">
+          <h2>{activity ? 'Putting the board together' : project.data.title}</h2>
+          {activity ? (
+            <>
+              <p>Reading the sources, then laying out the brief, the format and what it should be made from. Text only.</p>
+              <LiveStatus activity={activity} agent={agent} />
+            </>
+          ) : (
+            <>
+              <p>{idea?.data.hook ?? 'Nothing is on the board yet.'}</p>
+              <div className="form-f">
+                {choice.provider
+                  ? <button type="button" className="btn pri" onClick={() => void buildBoard(workspace.id, project.id, choice)}>{project.data.boardBuilt ? 'Try again' : 'Put the board together'}</button>
+                  : <button type="button" className="btn pri" onClick={() => go('agents')}>Connect an agent</button>}
+              </div>
+              <small>Or press S and start with your own sticky.</small>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

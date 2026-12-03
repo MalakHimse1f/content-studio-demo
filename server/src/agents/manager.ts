@@ -665,6 +665,8 @@ export class AgentManager {
       live.notes = new Map(notes.map((n) => [n.id, this.#told(n)]));
       live.playbooks = new Map(this.#playbooks(thread.workspaceId).map((p) => [p.key, versionOf(p)]));
       live.turnedDown = new Set(this.#turnedDown(thread.workspaceId).map((c) => c.id));
+      // A new session has not been told how the accounts sound.
+      live.voices = '';
       return { session, fresh: true };
     } catch (error) {
       issued.revoke();
@@ -768,7 +770,7 @@ export class AgentManager {
       const doc = this.#deps.store.any(id);
       if (doc?.kind === 'project') {
         const p = (doc as Doc<'project'>).data;
-        return `The user has the project "${p.title}" open (id ${doc.id}, ${p.format} for ${p.platform}, stage: ${p.stage}).`;
+        return `The user has the piece "${p.title}" open (project ${doc.id}, ${p.format} for ${p.platform}, stage: ${p.stage}). Read project_get before changing it. Drafts change with draft_save, the board with board_add and board_change; their own stickies stay as they wrote them.`;
       }
       if (doc?.kind === 'account') return `The user is on the Brand page with the account "${(doc as Doc<'account'>).data.name}" selected (id ${doc.id}). Change it with account_save.`;
       if (doc?.kind === 'peer') {

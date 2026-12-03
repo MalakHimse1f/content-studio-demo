@@ -42,7 +42,7 @@ function Face({ idea, flags, onLike }: { idea: Idea; flags: string[]; onLike?: (
       <div className="cb">
         <div className="ck">
           <span>{trend ? [trend.data.name, trend.data.direction === 'steady' ? '' : trend.data.direction].filter(Boolean).join(' · ') : PLATFORM_LABEL[c.platform]}</span>
-          <span>{[account?.data.name, trend ? PLATFORM_LABEL[c.platform] : ''].filter(Boolean).join(' · ')}</span>
+          <span className="who">{[account?.data.name, trend ? PLATFORM_LABEL[c.platform] : ''].filter(Boolean).join(' · ')}</span>
         </div>
         <h3 className="ct">{c.title}</h3>
         <p className="hookline">{c.hook}</p>
@@ -51,7 +51,7 @@ function Face({ idea, flags, onLike }: { idea: Idea; flags: string[]; onLike?: (
           {sources.slice(0, 3).map((s) => <button type="button" key={s.id} onClick={() => go('research', s.id)} title={nameOf(s)}><Thumb source={s} /></button>)}
           <span><b>{STRENGTH[c.strength]}</b><small>{sources.length ? `Learned from ${sources.length} ${sources.length === 1 ? 'source' : 'sources'}${best >= 1.5 ? ` · best ${best}× usual` : ''}` : 'No source yet'}</small></span>
         </div>
-        {c.whyNow.length > 0 && <div className="cwhy"><h5>Why now</h5><ul>{c.whyNow.slice(0, 3).map((w) => <li key={w}>{w}</li>)}</ul></div>}
+        {c.whyNow.length > 0 && <div className="cwhy"><h5>Why now</h5><ul>{c.whyNow.slice(0, 2).map((w) => <li key={w}>{w}</li>)}</ul></div>}
         {(flags.length > 0 || c.pillar) && <div className="cflags">{[c.pillar, ...flags].filter(Boolean).map((f) => <span className="tag" key={f}>{f}</span>)}</div>}
         {onLike && <button type="button" className="lk like" onClick={onLike}>More like this</button>}
       </div>
@@ -68,9 +68,12 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
   const [came, setCame] = useState<Gone | null>(null);
   const [why, setWhy] = useState('');
   const [only, setOnly] = useState(deckTrend);
+  // The filter is handed over on the way in and goes no further, so it can't hide ideas later.
+  useEffect(() => () => narrowDeck(''), []);
+  const everything = () => { narrowDeck(''); setOnly(''); };
   const [asking, setAsking] = useState(false);
   const [drag, setDrag] = useState<number | null>(null);
-  const start = useRef({ x: 0, at: 0, lastX: 0, lastAt: 0, speed: 0 });
+  const start = useRef({ x: 0, y: 0, at: 0, lastX: 0, lastAt: 0, speed: 0 });
 
   const done = new Set(history.map((h) => h.id));
   const narrowed = only ? trends.find((t) => t.id === only) : undefined;
@@ -85,6 +88,8 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
 
   // The pane beside the deck follows the card in front.
   useEffect(() => {
+    // A card brought back by Undo is on its way into the list; don't move off it before it lands.
+    if (came?.id === selected && !open.some((c) => c.id === came.id)) return;
     if (front && front.id !== selected) swap('deck', front.id);
   }, [front?.id, selected]);
 
@@ -92,7 +97,8 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
   const empty = !front && !research.running;
   useEffect(() => {
     if (!empty || why) return;
-    const wait = setTimeout(() => go('backlog'), history.length ? 2200 : 0);
+    // Nothing to decide on arrival: swap, so Back doesn't land here again.
+    const wait = setTimeout(() => (history.length ? go('backlog') : swap('backlog')), history.length ? 2200 : 0);
     return () => clearTimeout(wait);
   }, [empty, why]);
 
@@ -151,7 +157,7 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
   const grab = (e: Drag<HTMLElement>) => {
     if (e.button !== 0 || (e.target as HTMLElement).closest('button, a')) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    start.current = { x: e.clientX, at: e.timeStamp, lastX: e.clientX, lastAt: e.timeStamp, speed: 0 };
+    start.current = { x: e.clientX, y: e.clientY, at: e.timeStamp, lastX: e.clientX, lastAt: e.timeStamp, speed: 0 };
     setDrag(0);
   };
   const move = (e: Drag<HTMLElement>) => {
@@ -160,7 +166,10 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
     if (e.timeStamp > s.lastAt) s.speed = (e.clientX - s.lastX) / (e.timeStamp - s.lastAt);
     s.lastX = e.clientX;
     s.lastAt = e.timeStamp;
-    setDrag(e.clientX - s.x);
+    const across = e.clientX - s.x;
+    // Mostly up or down is someone scrolling, not deciding.
+    if (drag === 0 && (Math.abs(across) < 8 || Math.abs(across) < Math.abs(e.clientY - s.y))) return;
+    setDrag(across);
   };
   const release = (e: Drag<HTMLElement>) => {
     if (drag === null) return;
@@ -179,7 +188,7 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
       idea.data.questions.length ? `${idea.data.questions.length === 1 ? 'A question' : `${idea.data.questions.length} questions`} for you` : '',
     ].filter(Boolean);
   };
-  const like = (idea: Idea) => void research.start(`Two or three more ideas like “${idea.data.title}” (idea ${idea.id}), each different enough to stand as its own piece`.slice(0, 600), 'ask');
+  const like = (idea: Idea) => void (everything(), research.start(`Two or three more ideas like “${idea.data.title}” (idea ${idea.id}), each different enough to stand as its own piece`.slice(0, 600), 'ask'));
   const run = front?.data.runId ? research.runs.find((r) => r.id === front.data.runId) : undefined;
   const kept = history.filter((h) => h.kept).length;
 
@@ -191,12 +200,12 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
             <h2>{run && !run.data.prompt ? 'Today’s ideas' : 'Ideas to decide'}</h2>
             <p>{front ? <><b>{history.length + 1} of {total}</b>{run ? ` · researched ${ago(run.data.startedAt)}` : ''}</> : `${history.length} decided`}</p>
           </div>
-          {!asking && <button type="button" className="btn sm" disabled={!research.ready || research.busy} onClick={() => setAsking(true)}>Ask for ideas</button>}
+          {!asking && <button type="button" className="btn sm" disabled={!research.ready || research.busy} onClick={() => { everything(); setAsking(true); }}>Ask for ideas</button>}
         </div>
         <div className="dk-x">
           {asking && <AskIdeas workspaceId={workspace.id} onDone={() => setAsking(false)} />}
           {research.running && <div className="ask-run" role="status"><i />Researching. New ideas land at the back. <button type="button" className="lk" onClick={() => go('backlog')}>Watch</button></div>}
-          {narrowed && <span className="fchip">{narrowed.data.name}<button type="button" aria-label="Show every idea" onClick={() => { narrowDeck(''); setOnly(''); }}><Icon svg={IC.x} /></button></span>}
+          {narrowed && <span className="fchip">{narrowed.data.name}<button type="button" aria-label="Show every idea" onClick={everything}><Icon svg={IC.x} /></button></span>}
         </div>
         <div className="ticks" aria-hidden="true">
           {history.map((h) => <i key={h.id} className={h.kept ? 'acc' : 'rej'} />)}

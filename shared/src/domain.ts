@@ -221,7 +221,7 @@ export const concept = z.object({
   /** The subject or claim in a few words, so the same point isn't pitched twice in other words. */
   topic: text(200).default(''),
   /** The strategy pillar it serves, by name. */
-  pillar: text(60).default(''),
+  pillar: text(120).default(''),
   /** Other ways to open it. */
   altHooks: z.array(text(300)).max(4).default([]),
   /** What only the person can answer, asked on the idea itself. */

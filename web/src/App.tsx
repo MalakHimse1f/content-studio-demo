@@ -16,6 +16,7 @@ import { Playbook } from './pages/Playbook.tsx';
 import { Sheet } from './pages/Sheet.tsx';
 import { Research } from './pages/Research.tsx';
 import { Source } from './pages/Source.tsx';
+import { Studio } from './studio/Studio.tsx';
 import { Welcome } from './pages/Welcome.tsx';
 import { Header } from './shell/Header.tsx';
 import { Learning } from './shell/Learning.tsx';
@@ -58,6 +59,7 @@ export function App() {
     )
     : route.page === 'brand' ? <Brand workspace={current} selected={route.id} />
     : route.page === 'deck' ? <Deck workspace={current} selected={route.id} />
+    : route.page === 'project' ? <Studio workspace={current} projectId={route.id} />
     : route.page === 'research' ? (
       thing?.kind === 'recipe' && thing.workspaceId === current.id ? <Format workspace={current} format={thing as Doc<'recipe'>} />
       : route.id ? <Source workspace={current} id={route.id} /> : <Research workspace={current} />
@@ -68,7 +70,7 @@ export function App() {
   const screen = route.page === 'backlog' || route.page === 'brand' || route.page === 'deck' ? route.page : `${route.page}/${route.id}`;
   return (
     <div className="app">
-      <div className={`shell live${route.page === 'agents' ? ' solo' : ''}`}>
+      <div className={`shell live${route.page === 'agents' ? ' solo' : ''}${route.page === 'deck' ? ' deciding' : ''}`}>
         <Nav workspace={current} route={route} onLearning={() => setLearning(true)} />
         <main className="mainc">
           <Header workspace={current} route={route} />
