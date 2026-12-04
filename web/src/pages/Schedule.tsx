@@ -23,6 +23,10 @@ import { Pop } from '../ui/Pop.tsx';
 type Slot = Doc<'slot'>;
 type Account = Doc<'account'>;
 type OpenArticle = (slotId: string, source: HTMLButtonElement) => void;
+function openSlot(id: string, selected: boolean, source: HTMLButtonElement, article?: OpenArticle) {
+  if (article) article(id, source);
+  go('schedule', selected && !article ? '' : id);
+}
 type Tone = 'you' | 'set' | 'done';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -117,7 +121,7 @@ export function Schedule({ workspace, selected, onArticleSelect }: { workspace: 
             <h2>Needs you{needs.length > 0 && <em>{needs.length}</em>}</h2>
             {needs.length ? (
               <ul className="need-l">
-                {needs.map((n) => <NeedRow key={`${n.kind}-${n.id}`} need={n} account={n.project ? account(n.project.data.accountId) : undefined} zone={zone} selected={'slot' in n && selected === n.slot.id} listens={pasteTo === n.id} />)}
+                {needs.map((n) => <NeedRow key={`${n.kind}-${n.id}`} need={n} account={n.project ? account(n.project.data.accountId) : undefined} zone={zone} selected={'slot' in n && selected === n.slot.id} listens={pasteTo === n.id} onArticleSelect={onArticleSelect} />)}
               </ul>
             ) : (
               <p className="sc-calm">{next ? <>All caught up. Next out: <b>{project(next.data.projectId)?.data.title ?? 'a post'}</b>, {fullIn(next.data.at, zone)}.</> : 'All caught up.'}</p>
@@ -186,12 +190,8 @@ function AgendaRow({ slot, project, account, state, zone, selected, onArticleSel
   const was = slot.data.previous?.at ?? moved?.from;
   return (
     <li>
-      <button type="button" className={`ag-r${selected ? ' sel' : ''}${posted ? ' out' : ''}`} aria-current={selected || undefined} onClick={(e) => {
-        if (onArticleSelect && project?.data.format === 'blog_post') {
-          onArticleSelect(slot.id, e.currentTarget);
-          go('schedule', slot.id);
-        } else go('schedule', selected ? '' : slot.id);
-      }}>
+      <button type="button" className={`ag-r${selected ? ' sel' : ''}${posted ? ' out' : ''}`} aria-current={selected || undefined}
+        onClick={(e) => openSlot(slot.id, selected, e.currentTarget, project?.data.format === 'blog_post' ? onArticleSelect : undefined)}>
         <span className="ag-tm">{timeIn(posted ? slot.data.postedAt ?? slot.data.at : slot.data.at, zone)}</span>
         <span className="fi"><Icon svg={formatIcon(project?.data.format ?? 'image_post')} /></span>
         <span className="ag-t"><b>{project?.data.title ?? 'A removed piece'}</b><small>{about}{timed ? <em title={was ? `Was ${fullIn(was, zone)}` : undefined}>{timed.endsWith('agent') && <Icon svg={IC.spark} />}{timed}</em> : null}</small></span>
@@ -202,12 +202,15 @@ function AgendaRow({ slot, project, account, state, zone, selected, onArticleSel
 }
 
 /** One thing that waits on the person, said plainly, with the buttons that settle it. */
-function NeedRow({ need: n, account, zone, selected, listens }: { need: Need; account: Account | undefined; zone: string; selected: boolean; listens: boolean }) {
+function NeedRow({ need: n, account, zone, selected, listens, onArticleSelect }: { need: Need; account: Account | undefined; zone: string; selected: boolean; listens: boolean; onArticleSelect?: OpenArticle }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [sending, setSending] = useState(false);
   const ws = (n.kind === 'time' ? n.project : n.slot).workspaceId!;
   const title = n.project?.data.title ?? 'A removed piece';
-  const open = () => (n.kind === 'time' ? go('project', n.project.id) : go('schedule', selected ? '' : n.slot.id));
+  const open = (source: HTMLButtonElement) => {
+    if (n.kind === 'time') return go('project', n.project.id);
+    openSlot(n.slot.id, selected, source, n.project?.data.format === 'blog_post' ? onArticleSelect : undefined);
+  };
   const run = (name: string, input: Record<string, unknown>, then?: () => void) => {
     setSending(true);
     op(name, input, ws).then(then).catch(failed).finally(() => setSending(false));
@@ -249,7 +252,7 @@ function NeedRow({ need: n, account, zone, selected, listens }: { need: Need; ac
     <li className={`need${selected ? ' sel' : ''}`} data-kind={n.kind}>
       <span className="fi"><Icon svg={formatIcon(format)} /></span>
       <div className="need-t">
-        <button type="button" onClick={open}>{title}</button>
+        <button type="button" aria-current={selected || undefined} onClick={(e) => open(e.currentTarget)}>{title}</button>
         <small><span className="mk you"><i aria-hidden="true" />{label}</span>{account ? <span>{account.data.name}</span> : null}</small>
         <p>{line}</p>
         {why && <p className="need-why">{why}</p>}

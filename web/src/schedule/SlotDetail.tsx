@@ -62,6 +62,7 @@ export function SlotDetail({ slot }: { slot: Slot }) {
 
   return (
     <div className="idea-d slotd">
+      {article && <section className="in-sec"><ArticleHandoff article={article} title={project.data.title} /></section>}
       <section className="in-sec">
         <h4>{posted ? 'Went out' : 'Goes out'}<span>{posted ? 'marked by you' : d.by === 'agent' ? 'time picked by the agent' : 'time set by you'}</span></h4>
         <p className="slot-when">{fullIn(posted ? d.postedAt! : d.at, zone)}</p>
@@ -87,7 +88,7 @@ export function SlotDetail({ slot }: { slot: Slot }) {
 
       <section className="in-sec">
         <h4>{isArticle ? 'The article' : 'The post'}<span>{FORMAT_LABEL[project.data.format]}{version ? ` · ${version.data.label}` : ''}</span></h4>
-        {article && <><ArticleHandoff article={article} title={project.data.title} /><ArticleDocument article={article} /></>}
+        {article && <ArticleDocument article={article} />}
         {version?.data.disclosure && <p className="lb-warn" role="note"><b>Before you post</b>{version.data.disclosure}</p>}
         {files.length > 0 && (
           <button type="button" className="slot-files" onClick={see} aria-label="See it as a post">

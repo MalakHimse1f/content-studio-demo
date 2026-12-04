@@ -12,6 +12,7 @@
 .article-actions{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
 .article-page .article-actions{justify-content:flex-end}
 .btn.article-download{max-width:100%;min-height:28px;height:auto;padding-block:5px;white-space:normal;text-align:center}
+.article-download[aria-disabled=true]{opacity:.55;cursor:wait}
 .article-editor{background:var(--paper);border:1px solid var(--bd);border-radius:14px;padding:18px}
 .article-editor fieldset{min-inline-size:0;border:0;margin:0;padding:0;display:grid;gap:12px}
 .article-editor label{display:grid;gap:5px;font-size:12px;font-weight:600;min-width:0}

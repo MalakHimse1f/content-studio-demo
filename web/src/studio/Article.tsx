@@ -30,6 +30,7 @@ export function ArticleHandoff({ article, title }: { article: Article; title: st
   const handoff = useMemo(() => articleExport(article, (id) => media.get(id)?.mime), [article, media]);
   const [busy, setBusy] = useState(false);
   const take = async () => {
+    if (busy) return;
     setBusy(true);
     try {
       await downloadArticle(handoff, article.headline || title);
@@ -42,7 +43,7 @@ export function ArticleHandoff({ article, title }: { article: Article; title: st
   return (
     <div className="article-actions">
       <button type="button" className="btn sm" title={handoff.paths.size ? 'Copy Markdown with relative image paths. The ZIP includes the images.' : undefined} onClick={() => void copy(handoff.markdown, 'Copied the article Markdown.')}><Icon svg={IC.copy} />Copy Markdown</button>
-      <button type="button" className="btn sm pri article-download" disabled={busy} onClick={() => void take()}><Icon svg={IC.dl} />{busy ? 'Preparing download…' : handoff.paths.size ? 'Download Markdown and images (.zip)' : 'Download Markdown'}</button>
+      <button type="button" className="btn sm pri article-download" aria-disabled={busy || undefined} onClick={() => void take()}><Icon svg={IC.dl} />{busy ? 'Preparing download…' : handoff.paths.size ? 'Download Markdown and images (.zip)' : 'Download Markdown'}</button>
     </div>
   );
 }
