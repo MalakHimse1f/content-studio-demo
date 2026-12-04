@@ -783,6 +783,8 @@ function atGrid(g: Float32Array, uu: number, vv: number): number {
 const FRONT = 1, FRONT_EDGE = 4, FRONT_EDGE2 = 5, RING = 2, RING2 = 3;
 /** Pixels outside the screen whose green spill is taken out: only the few next to its edge. */
 const SPILL_REACH = 4;
+/** How deep into a finger the green it reflects is still taken out, fading with depth. */
+const RIM = 6;
 
 /**
  * Paints one frame of the recording into the screen of one frame of the clip, in place.
@@ -934,6 +936,12 @@ export function paint(bg: Picture, quad: Quad, rec: Picture[], opts: PaintOption
       }
       soft[i] = sum / wsum;
     }
+    // A finger lit by the screen keeps an olive rim deeper than the mix: how much to take out there.
+    let at = 0, end = 0;
+    const around = (i: number) => { const x = i % bw; return [x > 0 ? i - 1 : -1, x < bw - 1 ? i + 1 : -1, i - bw, i + bw]; };
+    const reach = (k: number, w: number) => { if (k >= 0 && k < count && mark[k] === FRONT && soft[k] === 0 && w > 0.01) { soft[k] = w; queue[end++] = k; } };
+    for (let i = 0; i < count; i++) if (mark[i] === FRONT_EDGE || mark[i] === FRONT_EDGE2) for (const k of around(i)) reach(k, 1);
+    while (at < end) { const j = queue[at++]!; for (const k of around(j)) reach(k, soft[j]! - 1 / RIM); }
   }
 
   const level = Math.floor(lod), blend = lod - level;
@@ -953,7 +961,12 @@ export function paint(bg: Picture, quad: Quad, rec: Picture[], opts: PaintOption
       const outside = qa[i] === 0;
       // Only a pixel green enough to count as the screen is filled; anything else just loses its spill.
       if (outside && (edge[i]! <= -SPILL_REACH || lost || !key || ga[i] === 0)) { if (edge[i]! > -SPILL_REACH) data[p + 1] = bgG; continue; }
-      if (m === FRONT) continue;
+      if (m === FRONT) {
+        const over = lost || soft[i] === 0 ? 0 : (G0 - (R0 + B0) / 2) * soft[i]!;
+        // Green above what red and blue carry goes, with a little of its light kept. Skin is untouched.
+        if (over > 0) { data[p] = Math.min(255, Math.round(R0 + over * 0.2)); data[p + 1] = Math.round(G0 - over); data[p + 2] = Math.min(255, Math.round(B0 + over * 0.2)); }
+        continue;
+      }
       const uu = u[i]!, vv = v[i]!;
       const rx = uu * top.w, ry = vv * top.h;
       let a = qa[i]!;
@@ -979,7 +992,7 @@ export function paint(bg: Picture, quad: Quad, rec: Picture[], opts: PaintOption
         fr = R0 - a * atGrid(key![0]!, uu, vv); fg = G0 - a * atGrid(key![1]!, uu, vv); fb = B0 - a * atGrid(key![2]!, uu, vv);
         fr = fr < 0 ? 0 : fr; fg = fg < 0 ? 0 : fg; fb = fb < 0 ? 0 : fb;
         // Right against the green, a little more: the edge's own colour, never a green one.
-        const cap = m === FRONT_EDGE || m === RING ? Math.max((fr + fb) / 2, Math.min(fr, fb)) : Math.max(fr, fb);
+        const cap = m === FRONT_EDGE || m === FRONT_EDGE2 || m === RING ? Math.max((fr + fb) / 2, Math.min(fr, fb)) : Math.max(fr, fb);
         if (fg > cap) fg = cap;
       }
       if (a <= 0) { data[p] = Math.round(fr); data[p + 1] = Math.round(unmix ? fg : bgG); data[p + 2] = Math.round(fb); continue; }
