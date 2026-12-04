@@ -1,11 +1,11 @@
-// The "..." on a card or a row.
+// The "..." on a card or a row, or the chevron half of a split button.
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 import { IC, Icon } from './icons.tsx';
 
 export type Item = { label: string; icon: string; run: () => void; apart?: boolean };
 
-export function Menu({ about, items }: { about: string; items: Item[] }) {
+export function Menu({ about, items, trigger }: { about: string; items: Item[]; trigger?: { className: string; icon: string; label: string } }) {
   const [open, setOpen] = useState(false);
   const [up, setUp] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -41,7 +41,7 @@ export function Menu({ about, items }: { about: string; items: Item[] }) {
 
   return (
     <div className="kmenu" ref={box} onKeyDown={keys}>
-      <button type="button" ref={button} className={`kmenu-b${open ? ' on' : ''}`} aria-label={`Actions for ${about}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><Icon svg={IC.more} /></button>
+      <button type="button" ref={button} className={`${trigger?.className ?? 'kmenu-b'}${open ? ' on' : ''}`} aria-label={trigger?.label ?? `Actions for ${about}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><Icon svg={trigger?.icon ?? IC.more} /></button>
       {open && (
         <div className={`kmenu-l${up ? ' up' : ''}`} role="menu" ref={list}>
           {items.map((item) => (

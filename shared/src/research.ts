@@ -84,3 +84,23 @@ export const sameSource = (a: Source, b: Source) =>
 /** The removed source a read post came from, if any. */
 export const droppedSource = (dropped: Source[], capture: { account: string; platform: string }) =>
   capture.account ? dropped.find((d) => sameSource(d, { name: capture.account, handle: capture.account, platform: capture.platform })) : undefined;
+
+/** The agent's closing report, split at its "## " headings; anything before the first one is "What happened". */
+export function reportSections(text: string): Array<{ title: string; body: string }> {
+  const out: Array<{ title: string; body: string }> = [];
+  let at = { title: 'What happened', body: '' };
+  for (const line of text.split('\n')) {
+    const head = /^#{1,4}\s+(.+?)\s*#*$/.exec(line.trim());
+    if (head) { if (at.body.trim()) out.push(at); at = { title: head[1]!.replace(/[*_`]/g, ''), body: '' }; }
+    else at.body += `${line}\n`;
+  }
+  if (at.body.trim()) out.push(at);
+  return out.map((s) => ({ ...s, body: s.body.trim() }));
+}
+
+/** A report as one plain line for a card: no markdown marks, the first sentence, cut short with "…". */
+export function gist(text: string, most = 140): string {
+  const plainText = text.replace(/^#{1,6}\s+.*$/gm, '').replace(/^\s*(?:[-*+>]|\d+[.)])\s+/gm, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
+  const first = /^.+?[.!?](?=\s|$)/.exec(plainText)?.[0] ?? plainText;
+  return first.length > most ? `${first.slice(0, most - 1).replace(/\s+\S*$/, '')}…` : first;
+}

@@ -28,6 +28,15 @@ export function endRun(w: Writer, workspaceId: string | null, messageId: string,
 const EACH = 'For each idea write several openings, drop any that another business could post just as well, keep the strongest as the hook and two or three others in altHooks. Save each with concept_save, citing what it borrows and carrying the trendId of the pattern it uses and the pillar it serves. Put anything only the person can answer in that idea’s questions.';
 const STUDY = 'Read the best with capture_url, look at their frames and comments, and save a breakdown of each with capture_analyze. Where several share a shape, save it as a format with recipe_save. Whenever two or more posts show the same thing working, save the pattern with trend_save as soon as you see it, before you pitch.';
 
+/** How a run ends: the card shows the first sentence and opens the rest in sections, so it is written for the person, short. */
+export const REPORT = [
+  'Finish with a short report for the person, in plain words and these sections, each under its own "## " heading, with short bullet points:',
+  '## What happened: start with one sentence saying how many ideas of each type concept_save accepted (never count a refused one), and if any type came back short or empty, why. Name any link or image you could not read.',
+  '## What I found and why it wasn’t enough: only when a type came back short or empty: the accounts and posts you read and why none was good enough to pitch from.',
+  '## Sources: the accounts you read, and the ones you added to their list.',
+  '## What would help next time: only when something came back short: what they could give or change.',
+].join('\n');
+
 export type Steer = { prompt: string; links: string[]; images: number };
 /** Who the brand already watches, and who the person removed. */
 export type Sources = { listed: Array<{ kind: 'competitor' | 'creator'; name: string }>; dropped: string[] };
@@ -71,7 +80,7 @@ export function research(name: string, asks: Ask[], steer: Steer, sources: Sourc
     'Every idea cites at least one real post you read in inspiredBy, and how that post did against its account’s usual (account_scan). Never save an idea of a type you found no real example for.',
     `${EACH} Every idea must serve a pillar, account and format the locked strategy allows, if one is locked.`,
     'When concept_save refuses an idea, it was not saved: read why, then pitch a different one (another post or angle) until you have the number asked for or no real example is left.',
-    'Finish with a short report: how many ideas of each type concept_save accepted (never count a refused one), which accounts you read and which you added to their list, why any type came back short or empty, and any link or image you could not read.',
+    REPORT,
   ].filter(Boolean).join('\n');
 }
 

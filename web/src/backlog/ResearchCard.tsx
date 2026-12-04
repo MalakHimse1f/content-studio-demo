@@ -1,64 +1,98 @@
-// The top of the backlog: where research stands, and the one thing to do about it.
-import { useEffect, useRef } from 'react';
+// The top of the backlog: where research stands in a headline and a line, what came back per type, and the next step.
+// Anything longer opens from Show more, laid out in sections.
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
-import { progressInWords, progressOf, unreadLinks, wasRead } from '@studio/shared/research';
+import { TYPE_LABEL } from '@studio/shared/posts';
+import { gist, progressInWords, progressOf, reportSections, unreadLinks, wasRead } from '@studio/shared/research';
 import { LiveStatus } from '../agent/Activity.tsx';
+import { Markdown } from '../agent/Markdown.tsx';
 import { useThread } from '../lib/ask.ts';
+import { ago } from '../lib/format.ts';
 import { isToday, narrowDeck, useResearch } from '../lib/research.ts';
 import { go } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
+import { formatIcon, Icon } from '../ui/icons.tsx';
+import { Pop } from '../ui/Pop.tsx';
 import { openGenerate } from './Generate.tsx';
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const names = (all: string[]) => (all.length > 4 ? `${all.slice(0, 4).join(', ')} and ${all.length - 4} more` : all.join(', '));
+const names = (all: string[]) => (all.length > 3 ? `${all.slice(0, 3).join(', ')} and ${all.length - 3} more` : all.join(', '));
+type Progress = ReturnType<typeof progressOf>;
 
-/** Whose posts a run read and which accounts it added to the brand's sources, with the list a click away. */
-function Sources({ run, captures, peers }: { run: Doc<'run'>; captures: Doc<'capture'>[]; peers: Doc<'peer'>[] }) {
-  const within = (at: string) => at >= run.data.startedAt && (!run.data.finishedAt || at <= run.data.finishedAt);
-  const who = [...new Set(captures.filter((c) => wasRead(c.data) && within(c.createdAt)).map((c) => c.data.account).filter(Boolean))];
-  const added = peers.filter((p) => within(p.createdAt)).map((p) => p.data.name);
-  if (!who.length && !added.length) return null;
+/** What came back per type: a dot for each idea asked for, filled as they are saved. */
+function Got({ progress }: { progress: Progress }) {
+  if (!progress.length) return null;
   return (
-    <p>
-      {who.length > 0 && `Read posts by ${names(who)}. `}
-      {added.length > 0 && `Added to your sources: ${names(added)}. `}
-      <button type="button" className="lk" onClick={() => go('brand')}>See or change sources</button>
-    </p>
-  );
-}
-
-function Patterns({ trends, ideas }: { trends: Doc<'trend'>[]; ideas: Doc<'concept'>[] }) {
-  if (!trends.length) return null;
-  return (
-    <div className="rc-tr">
-      {trends.map((t) => {
-        const from = ideas.filter((c) => c.data.trendId === t.id);
-        const open = from.filter((c) => c.data.status === 'new').length;
-        const standing = open ? `${open} to decide` : from.length ? 'all decided' : `${t.data.captureIds.length} posts`;
-        const body = <>{t.data.name}<small>{[t.data.direction === 'steady' ? '' : t.data.direction, standing].filter(Boolean).join(' · ')}</small></>;
-        return open
-          ? <button type="button" key={t.id} title={t.data.note} onClick={() => { narrowDeck(t.id); go('deck'); }}>{body}</button>
-          : <span key={t.id} title={t.data.note}>{body}</span>;
+    <ul className="rc-got" aria-label="Ideas per type">
+      {progress.map((p) => {
+        const wanted = Math.max(p.count, p.made);
+        return (
+          <li key={p.type} className={p.made >= wanted ? 'full' : p.made ? 'part' : 'none'} aria-label={`${TYPE_LABEL[p.type]}: ${p.made} of ${wanted}`}>
+            <Icon svg={formatIcon(p.type)} /><span>{TYPE_LABEL[p.type]}</span>
+            <i aria-hidden="true">{Array.from({ length: wanted }, (_, n) => <em key={n} className={n < p.made ? 'on' : ''} />)}</i>
+          </li>
+        );
       })}
-    </div>
+    </ul>
   );
 }
 
-/** Per type: saved against wanted. */
-const progressLine = (run: Doc<'run'>, ideas: Doc<'concept'>[]) => progressInWords(progressOf(run.data, ideas.filter((c) => c.data.runId === run.id)));
+/** Who a run read and who it added, from what was saved while it ran. */
+function sourcesOf(run: Doc<'run'>, captures: Doc<'capture'>[], peers: Doc<'peer'>[]) {
+  const within = (at: string) => at >= run.data.startedAt && (!run.data.finishedAt || at <= run.data.finishedAt);
+  const read = captures.filter((c) => wasRead(c.data) && within(c.createdAt));
+  return { read, who: [...new Set(read.map((c) => c.data.account).filter(Boolean))], added: peers.filter((p) => within(p.createdAt)).map((p) => p.data.name) };
+}
 
-export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>; ideas: Doc<'concept'>[] }) {
+/** The whole story of a run, in sections: the agent's report as it wrote it, then what the studio itself saw. */
+function Details({ run, progress, sources, unread, anchor, onClose }: {
+  run: Doc<'run'>; progress: Progress; sources: ReturnType<typeof sourcesOf>; unread: string[]; anchor: HTMLElement; onClose: () => void;
+}) {
+  const failed = run.data.status === 'failed';
+  const sections = failed ? [] : reportSections(run.data.summary);
+  const has = (title: string) => sections.some((s) => s.title.toLowerCase() === title.toLowerCase());
+  return (
+    <Pop anchor={anchor} title={failed ? 'Research didn’t finish' : 'How research went'} sub={`${ago(run.data.startedAt)} · ${progressInWords(progress)}`} onClose={onClose} width={460}>
+      <div className="rc-more">
+        {failed && <section><h4>What happened</h4><p>{run.data.summary.trim() || 'The agent stopped on an error.'}</p></section>}
+        {failed && <section><h4>What was saved</h4><p>{progress.some((p) => p.made) ? `${progressInWords(progress)}. They stay on your backlog.` : 'No ideas were saved before it stopped.'}</p></section>}
+        {sections.map((s) => <section key={s.title}><h4>{s.title}</h4><Markdown text={s.body} /></section>)}
+        {!has('Sources') && (sources.who.length > 0 || sources.added.length > 0) && (
+          <section><h4>Sources</h4><ul>
+            {sources.who.length > 0 && <li>Read posts by {names(sources.who)}</li>}
+            {sources.added.length > 0 && <li>Added to your list: {sources.added.join(', ')}</li>}
+          </ul></section>
+        )}
+        {unread.length > 0 && <section><h4>Couldn’t read</h4><ul>{unread.map((l) => <li key={l}><a className="lk" href={l} target="_blank" rel="noreferrer">{l}</a></li>)}</ul></section>}
+      </div>
+      <div className="fly-a">
+        <button type="button" className="btn sm" onClick={() => { onClose(); go('brand'); }}>See or change sources</button>
+        <button type="button" className="btn sm pri" data-first onClick={onClose}>Done</button>
+      </div>
+    </Pop>
+  );
+}
+
+function Card({ live, title, line, more, children, actions }: { live?: boolean; title: string; line: ReactNode; more?: ReactNode; children?: ReactNode; actions: ReactNode }) {
+  return (
+    <section className={`rcard rc2${live ? ' live' : ''}`} aria-label={live ? 'Research in progress' : 'Research'}>
+      <div className="rc-t" role={live ? 'status' : undefined}><h2>{title}</h2><p>{line}</p>{more}</div>
+      {children}
+      <div className="rc-ft">{actions}</div>
+    </section>
+  );
+}
+
+export function ResearchCard({ workspace, ideas, connected }: { workspace: Doc<'workspace'>; ideas: Doc<'concept'>[]; connected: boolean }) {
   const research = useResearch(workspace.id);
   const captures = useDocs('capture', workspace.id);
   const peers = useDocs('peer', workspace.id).filter((p) => p.workspaceId === workspace.id);
-  const trends = useDocs('trend', workspace.id).filter((t) => t.workspaceId === workspace.id);
   const thread = useThread(workspace.id, 'backlog');
   const activity = useStudio((s) => (thread ? s.activity.get(thread.id) : undefined));
   const agent = useStudio((s) => s.providers.find((p) => p.id === thread?.data.provider)?.label ?? 'The agent');
+  const [more, setMore] = useState<HTMLElement | null>(null);
   const { running, runs } = research;
-  const today = runs.filter((r) => isToday(r.data.startedAt));
-  const ran = new Set(today.map((r) => r.id));
   const undecided = ideas.filter((c) => c.data.status === 'new');
 
   // Research watched to the end opens its ideas by itself, unless the person is in the middle of writing.
@@ -74,73 +108,92 @@ export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>
     }
   }, [running?.id]);
   const review = () => { narrowDeck(''); go('deck'); };
+  const generate = (e: { currentTarget: HTMLElement }) => openGenerate(workspace.id, e.currentTarget);
 
-  if (running) {
-    const since = running.data.startedAt;
-    const fresh = undecided.filter((c) => c.data.runId === running.id).length;
-    const read = captures.filter((c) => wasRead(c.data) && c.createdAt >= since).length;
-    const studied = captures.filter((c) => c.data.analysis && c.updatedAt >= since).length;
-    const found = trends.filter((t) => t.data.runId === running.id);
-    const pitched = ideas.filter((c) => c.data.runId === running.id);
+  if (!running && !connected) {
     return (
-      <section className="rcard live" aria-label="Research in progress">
-        <div className="rc-h">
-          <div className="rc-t" role="status"><h2>{running.data.firstIdea ? 'Finding your first idea' : 'Finding ideas'}</h2><p>{running.data.prompt || 'Reading what is working right now, then pitching from it.'}<span className="rc-as"> Saved so far: {progressLine(running, ideas)}.</span></p></div>
-          <div className="rc-a">
-            <button type="button" className="btn sm" onClick={research.stop}>Stop</button>
-            {fresh > 0 && <button type="button" className="btn sm pri" onClick={review}>Review {fresh} so far</button>}
-          </div>
-        </div>
-        <div className="rc-read">
-          <div><b>{read}</b><span>{read === 1 ? 'post read' : 'posts read'}</span></div>
-          <div><b>{studied}</b><span>broken down</span></div>
-          <div><b>{found.length}</b><span>{found.length === 1 ? 'pattern' : 'patterns'}</span></div>
-          <div><b>{pitched.length}</b><span>{pitched.length === 1 ? 'idea' : 'ideas'}</span></div>
-        </div>
-        <Patterns trends={found} ideas={pitched} />
-        <div className="rc-why"><Sources run={running} captures={captures} peers={peers} /></div>
-        {activity ? <LiveStatus activity={activity} agent={agent} /> : <i className="bar-load" />}
-      </section>
+      <Card title="Connect an agent to find ideas" line="Claude, ChatGPT or Gemini, on your own subscription. It does the research and the writing."
+        actions={<button type="button" className="btn sm pri" onClick={() => go('agents')}>Connect an agent</button>} />
     );
   }
 
-  const last = today[0];
-  if (!last && !undecided.length) return null;
-  const todays = ideas.filter((c) => c.data.runId && ran.has(c.data.runId));
-  const fromLast = last ? ideas.filter((c) => c.data.runId === last.id) : [];
-  const kept = todays.filter((c) => c.data.status === 'accepted').length;
-  const refused = todays.filter((c) => c.data.status === 'rejected').length;
-  const read = last ? captures.filter((c) => wasRead(c.data) && c.createdAt >= last.data.startedAt && (!last.data.finishedAt || c.createdAt <= last.data.finishedAt)) : [];
-  const short = last ? progressOf(last.data, fromLast).filter((p) => p.made < p.count) : [];
-  const unread = last ? unreadLinks(last.data.links, captures.map((c) => c.data)) : [];
-  const broke = last && last.data.status !== 'done';
-  const nothing = last?.data.status === 'done' && !fromLast.length;
-  const [title, line] = broke
-    ? ['Research stopped', last.data.status === 'stopped' ? 'You stopped it. What it saved is kept.' : `${last.data.summary.trim() || 'The agent stopped on an error.'} What it saved is kept.`]
-    : nothing ? ['Research finished without new ideas', read.length ? `It read ${count(read.length, 'post')} and saved no idea from ${read.length === 1 ? 'it' : 'them'}.` : 'It found no post it could read.']
-    : undecided.length ? [`${count(undecided.length, 'idea')} to decide`, todays.length ? 'See what each idea learned from.' : 'These ideas are ready to review.']
-    : [`Today: ${count(todays.length, 'idea')}, ${kept} kept, ${refused} turned down`, 'Your reasons are read before the next run.'];
-  // What the agent said about it matters when something came back short.
-  const report = last && !broke && (nothing || short.length > 0) ? last.data.summary.trim() : '';
-  return (
-    <section className="rcard">
-      <div className="rc-h">
-        <div className="rc-t"><h2>{title}</h2><p>{line}</p></div>
-        <div className="rc-a">
-          {last && (broke || nothing) && <button type="button" className="btn sm" onClick={() => research.again(last)} disabled={!research.ready}>Try again</button>}
-          {nothing && <button type="button" className="btn sm" onClick={(e) => openGenerate(workspace.id, e.currentTarget)}>Change types</button>}
-          {undecided.length > 0 && <button type="button" className="btn sm pri" onClick={review}>Review {undecided.length === 1 ? 'it' : `all ${undecided.length}`}</button>}
-        </div>
-      </div>
-      {last && (
-        <div className="rc-why">
-          {last.data.asks.length > 0 && <p>Saved {progressLine(last, ideas)}.</p>}
-          <Sources run={last} captures={captures} peers={peers} />
-          {report && <p>The agent said: “{report}”</p>}
-          {unread.map((l) => <p key={l}>Couldn’t read <a className="lk" href={l} target="_blank" rel="noreferrer">{l}</a>. Research carried on without it.</p>)}
-        </div>
-      )}
-      <Patterns trends={trends.filter((t) => t.data.runId && ran.has(t.data.runId))} ideas={todays} />
-    </section>
-  );
+  if (running) {
+    const mine = ideas.filter((c) => c.data.runId === running.id);
+    const fresh = mine.filter((c) => c.data.status === 'new').length;
+    const { who } = sourcesOf(running, captures, peers);
+    return (
+      <Card live title={running.data.prompt ? 'Finding ideas you asked for' : 'Finding ideas'}
+        line={who.length ? `Reading ${names(who)}.` : 'Looking for what works in your niche.'}
+        actions={<>
+          <button type="button" className="btn sm" onClick={research.stop}>Stop</button>
+          {fresh > 0 && <button type="button" className="btn sm pri" onClick={review}>Review {fresh} so far</button>}
+        </>}>
+        <Got progress={progressOf(running.data, mine)} />
+        {activity ? <LiveStatus activity={activity} agent={agent} /> : <i className="bar-load" />}
+      </Card>
+    );
+  }
+
+  const last = runs.find((r) => isToday(r.data.startedAt));
+  if (!last) {
+    if (!undecided.length) return null;
+    return <Card title={`${count(undecided.length, 'idea')} to decide`} line="From earlier research." actions={<button type="button" className="btn sm pri" onClick={review}>Review</button>} />;
+  }
+
+  const mine = ideas.filter((c) => c.data.runId === last.id);
+  const progress = progressOf(last.data, mine);
+  const asked = progress.reduce((n, p) => n + p.count, 0);
+  const short = progress.filter((p) => p.made < p.count);
+  const sources = sourcesOf(last, captures, peers);
+  const unread = unreadLinks(last.data.links, captures.map((c) => c.data));
+  const fresh = mine.filter((c) => c.data.status === 'new').length;
+  const earlier = undecided.length - fresh;
+  const report = last.data.summary.trim();
+  // One line: what happened, or for a short run the agent's reasons, since the counts are already in the dots.
+  const parts = reportSections(report);
+  const said = gist(parts[0]?.body ?? report);
+  const why = gist((parts.find((s) => /why/i.test(s.title)) ?? parts[0])?.body ?? report);
+  const showMore = (report || unread.length > 0 || sources.who.length > 0) && <button type="button" className="lk rc-sm" onClick={(e) => setMore(more ? null : e.currentTarget)} aria-expanded={Boolean(more)}>Show more</button>;
+  const details = more && <Details run={last} progress={progress} sources={sources} unread={unread} anchor={more} onClose={() => setMore(null)} />;
+  const reviewButton = undecided.length > 0 && <button type="button" className="btn sm pri" onClick={review}>Review{undecided.length > 1 ? ` ${undecided.length}` : ''}</button>;
+  const kept = mine.length ? `${count(mine.length, 'idea')} kept.` : 'Nothing was saved.';
+
+  let card: ReactNode;
+  if (last.data.status === 'stopped') {
+    card = (
+      <Card title="Research stopped" line={`You stopped it. ${kept}`}
+        actions={<><button type="button" className={`btn sm${reviewButton ? '' : ' pri'}`} onClick={generate}>Generate again</button>{reviewButton}</>}>
+        <Got progress={progress} />
+      </Card>
+    );
+  } else if (last.data.status !== 'done') {
+    card = (
+      <Card title="Research didn’t finish" line={`${gist(report || 'The agent stopped on an error.', 110)} ${kept}`}
+        more={showMore} actions={<button type="button" className="btn sm pri" disabled={!research.ready} onClick={() => research.again(last)}>Try again</button>}>
+        <Got progress={progress} />
+      </Card>
+    );
+  } else if (!mine.length) {
+    card = (
+      <Card title="No new ideas this time" line={said || (sources.read.length ? `It read ${count(sources.read.length, 'post')}; none did better than usual.` : 'It found no post it could read.')}
+        more={showMore} actions={<><button type="button" className="btn sm" onClick={generate}>Change types</button><button type="button" className="btn sm pri" disabled={!research.ready} onClick={() => research.again(last)}>Try again</button></>}>
+        <Got progress={progress} />
+      </Card>
+    );
+  } else if (short.length) {
+    card = (
+      <Card title={`${mine.length} of ${asked} ideas found`} line={`${short.map((p) => TYPE_LABEL[p.type]).join(', ')} came back short.${why ? ` ${why}` : ''}`}
+        more={showMore} actions={reviewButton}>
+        <Got progress={progress} />
+      </Card>
+    );
+  } else {
+    card = (
+      <Card title={`${count(mine.length, 'new idea')}`} line={fresh ? `Ready to decide${earlier > 0 ? `, with ${count(earlier, 'earlier idea')}` : ''}.` : 'All decided. Your reasons are read before the next run.'}
+        more={showMore} actions={reviewButton}>
+        <Got progress={progress} />
+      </Card>
+    );
+  }
+  return <>{card}{details}</>;
 }

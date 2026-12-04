@@ -9,7 +9,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 import { cannotRead, POST_TYPES, typeOf, typesFor } from '@studio/shared/posts';
-import { deckOrder, progressInWords, progressOf, sameAddress, unreadLinks } from '@studio/shared/research';
+import { deckOrder, gist, progressInWords, progressOf, reportSections, sameAddress, unreadLinks } from '@studio/shared/research';
 import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
 import { research } from '../src/ops/runs.ts';
 import { createStudio, type Studio } from '../src/app.ts';
@@ -104,6 +104,14 @@ test('the deck starts with the newest run, older undecided ideas after it', () =
   assert.deepEqual(order.map((c) => c.id), ['b1', 'b2', 'a', 'old']);
 });
 
+test('the agent report is laid out in sections and said in one plain line on the card', () => {
+  const report = 'I saved no text posts. The posts I read were all ads.\n\n## What I found and why it wasn’t enough\n- **Posts I read:** Randy (14 reactions)\n- [Counter Culture](https://x.com) posts job ads\n\n## What would help next time\n1. Two LinkedIn links';
+  assert.deepEqual(reportSections(report).map((s) => s.title), ['What happened', 'What I found and why it wasn’t enough', 'What would help next time']);
+  assert.equal(gist(report), 'I saved no text posts.');
+  assert.equal(gist('- **Posts I read:** Randy and [Counter Culture](https://x.com) posts'), 'Posts I read: Randy and Counter Culture posts');
+  assert.equal(gist('word '.repeat(60), 30).length <= 30, true);
+});
+
 test('progress counts ideas per type against what was asked, and unread links are named', () => {
   const run = { asks: [{ type: 'text_post', note: '', count: 2 }, { type: 'short_video', note: '', count: 1 }], formats: [] } as never;
   assert.deepEqual(progressOf(run, [{ data: { format: 'ugc_video' } }, { data: { format: 'text_post' } }] as never), [{ type: 'text_post', count: 2, made: 1 }, { type: 'short_video', count: 1, made: 1 }]);
@@ -129,7 +137,7 @@ test('types, numbers and notes are kept per brand; steering goes to the agent fo
   assert.match(last.text, /seenFormat/);
   assert.match(last.text, /playbooks_list/);
   assert.match(last.text, /Never save an idea of a type you found no real example for/);
-  assert.match(last.text, /why any type came back short or empty/);
+  assert.match(last.text, /if any type came back short or empty, why/);
   assert.equal(last.attachments, 1);
   const brand = studio.store.get('workspace', ws).data;
   assert.deepEqual(brand.postTypes, ['text_post', 'carousel']);
@@ -220,7 +228,7 @@ test('research finds its own sources for every type, and the list is a start, no
   assert.match(short, /They removed Loud Beans: never read, cite or add them again/);
   const full = research('Kiln', text, { prompt: '', links: [], images: 0 }, { listed: [...listed, { kind: 'creator', name: 'A' }, { kind: 'creator', name: 'B' }], dropped: [] });
   assert.match(full, /Also look beyond the list/);
-  assert.match(full, /which accounts you read and which you added/);
+  assert.match(full, /## What I found and why it wasn’t enough/);
 });
 
 test('sources research found say why; one the person removed is never added or cited again', async () => {

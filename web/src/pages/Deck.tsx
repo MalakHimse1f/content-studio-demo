@@ -87,9 +87,9 @@ function Settled({ idea, workspace }: { idea: Idea; workspace: Doc<'workspace'> 
         </div>
         <div className="stack"><article className="ccard" data-pos="0" style={{ cursor: 'auto' }}><Face idea={idea} flags={[]} live /></article></div>
         <div className="dk-foot">
-          <div className="dk-b">
-            {undoable && <button type="button" className="btn" disabled={busy} onClick={reopen}><Icon svg={IC.undo} /> {kept ? 'Undo keep' : 'Bring back'}</button>}
+          <div className="dk-b end">
             <button type="button" className="btn" onClick={() => go('backlog')}>Back to Backlog</button>
+            {undoable && <button type="button" className={`btn${kept ? '' : ' pri'}`} disabled={busy} onClick={reopen}><Icon svg={IC.undo} /> {kept ? 'Undo keep' : 'Bring back'}</button>}
             {kept && project && <button type="button" className="btn pri" onClick={() => go('project', project.id)}>Open in studio</button>}
           </div>
         </div>

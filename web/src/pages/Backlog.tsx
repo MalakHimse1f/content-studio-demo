@@ -6,11 +6,11 @@ import { CampaignList } from '../campaign/CampaignList.tsx';
 import { openGenerate } from '../backlog/Generate.tsx';
 import { ResearchCard } from '../backlog/ResearchCard.tsx';
 import { useTask } from '../lib/ask.ts';
-import { useResearch } from '../lib/research.ts';
 import { go } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { readSite } from '../lib/tasks.ts';
 import { formatIcon, IC, Icon } from '../ui/icons.tsx';
+import { Menu } from '../ui/Menu.tsx';
 
 export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'workspace'>; selected: string; onLearning: () => void }) {
   const name = workspace.data.name;
@@ -22,20 +22,18 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
   const task = useTask(workspace.id, 'backlog');
   const unlocked = draftStrategy(useDocs('strategy', workspace.id).filter((s) => s.workspaceId === workspace.id));
 
-  const research = useResearch(workspace.id);
   const site = readSite(workspace);
   const empty = concepts.length === 0;
 
   const known = [workspace.data.about, ...notes.slice(-3).reverse().map((n) => n.data.text)].filter(Boolean);
-  const beginning = empty && research.runs.length === 0;
 
   return (
     <div className="doc-in bl">
       <div className="pg-h">
         <div><h1>Backlog</h1><p className="doc-l">Ideas for {name}, from first spark to posted.</p></div>
-        <div className="bl-act">
-          {!beginning && <button type="button" className="btn sm" onClick={() => go('campaign')}><Icon svg={formatIcon('campaign')} />New campaign</button>}
-          <button type="button" className="btn sm pri" data-generate onClick={(e) => openGenerate(workspace.id, e.currentTarget)}><Icon svg={IC.spark} />Generate ideas</button>
+        <div className="split">
+          <button type="button" className="btn pri" data-generate onClick={(e) => openGenerate(workspace.id, e.currentTarget)}><Icon svg={IC.spark} />Generate ideas</button>
+          <Menu about="Generate ideas" trigger={{ className: 'btn pri split-c', icon: IC.chev, label: 'More ways to start' }} items={[{ label: 'New campaign', icon: formatIcon('campaign'), run: () => go('campaign') }]} />
         </div>
       </div>
       {unlocked && (
@@ -44,13 +42,7 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
           <button type="button" className="btn sm" onClick={() => go('brand', 'strategy')}>Read the strategy</button>
         </div>
       )}
-      {empty && !ready && (
-        <div className="bl-note lead">
-          <span><b>Connect an agent.</b> Claude, ChatGPT or Gemini, on your own subscription. It does the research and the writing.</span>
-          <button type="button" className="btn sm" onClick={() => go('agents')}>Connect</button>
-        </div>
-      )}
-      <ResearchCard workspace={workspace} ideas={concepts} />
+      <ResearchCard workspace={workspace} ideas={concepts} connected={ready} />
       <CampaignList workspace={workspace} />
       {(!empty || projects.length > 0) && <Ideas key={workspace.id} workspace={workspace} selected={selected} />}
       {empty && (known.length > 0 || site) && (
