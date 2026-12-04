@@ -20,6 +20,15 @@ const SECRET_LINE = new RegExp(
   'i',
 );
 
+/**
+ * A command or address a person is asked to allow: a signed address keeps everything but its signature,
+ * so they can still see which file goes where. Anything else that looks like a secret goes as usual.
+ * @param {unknown} text
+ */
+export function redactAsk(text) {
+  return redact(String(text ?? '').replace(/(https?:\/\/[^\s"'<>?]+\?)[^\s"'<>]+/g, '$1[signature hidden]'));
+}
+
 /** @param {unknown} text */
 export function redact(text) {
   return String(text ?? '')

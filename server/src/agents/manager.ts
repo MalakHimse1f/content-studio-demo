@@ -18,7 +18,7 @@ import { endReview } from '../ops/review.ts';
 import { endRun } from '../ops/runs.ts';
 import { endMaking } from '../ops/versions.ts';
 import { newId, StoreError, type Store } from '../store/store.ts';
-import { redact } from '../util/redact.js';
+import { redact, redactAsk } from '../util/redact.js';
 import { Titles } from './titles.ts';
 import { answered, askedKey, inWords, repeatQuestion, repeatRefusal, sentBefore, turnEnded, unused, unusedNote } from './charges.ts';
 import { coversServer, isBatchTool, sameName } from './paid.ts';
@@ -699,7 +699,7 @@ export class AgentManager {
     // A fresh look only reads. Anything that needs a yes is beyond it, so the person isn't asked.
     if (!reply || live.stopping || store.get('thread', threadId).data.aside) return Promise.resolve(false);
     const askId = newId('ask');
-    const part = { type: 'ask' as const, askId, title: redact(ask.title).slice(0, 600), detail: redact(ask.detail).slice(0, 3000), ...(ask.plain ? { plain: true } : {}), state: 'waiting' as const };
+    const part = { type: 'ask' as const, askId, title: redact(ask.title).slice(0, 600), detail: redactAsk(ask.detail).slice(0, 3000), ...(ask.plain ? { plain: true } : {}), state: 'waiting' as const };
     return new Promise((resolve) => {
       live.asks.set(askId, (state) => {
         live.asks.delete(askId);

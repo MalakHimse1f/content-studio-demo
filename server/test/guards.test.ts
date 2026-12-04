@@ -6,6 +6,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 
 import { bareName, toolCost, unclearAsk } from '../src/agents/paid.ts';
+import { redactAsk } from '../src/util/redact.js';
 import { roomForOneMore, worstCase } from '@studio/shared/spending';
 import { createStudio, type Studio } from '../src/app.ts';
 
@@ -62,4 +63,10 @@ test('the most an estimate can spend counts every call at the dearest price', ()
   assert.ok(!roomForOneMore({ ...base, calls: 2 }));
   assert.ok(!roomForOneMore({ ...base, calls: 1, spent: 15 }));
   assert.ok(!roomForOneMore({ ...base, ceiling: null }));
+});
+
+test('a signed upload address shows where a file goes, without its signature', () => {
+  const upload = 'curl -X PUT --data-binary @media/m_1.png "https://files.example.com/a.png';
+  const shown = redactAsk([`${upload}?X-Amz-Signature=abc&token=xyz"`, 'export TOKEN=1 authorization: bearer abc'].join('\n'));
+  assert.equal(shown, [`${upload}?[signature hidden]"`, '[redacted]'].join('\n'));
 });
