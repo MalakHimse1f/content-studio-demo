@@ -9,6 +9,18 @@ export const TOPICS: Array<[Topic, string]> = [['taste', 'Taste'], ['voice', 'Vo
 export const topicName = (topic: Topic) => TOPICS.find(([t]) => t === topic)![1];
 export const VOICE_NAME: Record<Data<'note'>['voiceKind'], string> = { '': '', rule: 'Rule', prefer: 'Word to use', avoid: 'Never', good_example: 'Sounds right', bad_example: 'Sounds wrong' };
 
+/** A title in the note's own words until an agent writes one: its first sentence, cut short at a word. */
+export function ownTitle(text: string): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  if (!flat) return 'Empty note';
+  const first = flat.match(/^.+?[.!?](?=\s|$)/)?.[0] ?? flat;
+  const plain = first.replace(/[.!]$/, '');
+  if (plain.length <= 64) return plain;
+  const cut = plain.slice(0, 62);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), 40)).replace(/[\s,;:(—-]+$/, '')}…`;
+}
+export const titleOf = (note: Note) => note.data.title || ownTitle(note.data.text);
+
 /** "Everyone", the client, or the client and the one account it is about. */
 export function useScope() {
   const docs = useStudio((s) => s.docs);

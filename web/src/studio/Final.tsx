@@ -7,6 +7,7 @@ import { op } from '../lib/api.ts';
 import { go } from '../lib/route.ts';
 import { useDocs } from '../lib/store.ts';
 import { useFinal } from '../schedule/tasks.ts';
+import { MovedNote, pieceSlot, useMoved } from '../schedule/moved.tsx';
 import { fullIn, zoneOf } from '../schedule/when.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
@@ -22,32 +23,48 @@ export const isFinalStep = (ws: string) => ws === 'final' || ws.startsWith('fina
 /** The Final step, looking at one version, or at a draft that is words only. */
 export const finalWs = (id: string) => `final:${id}`;
 
-export function finalOf(ws: string, project: Project, drafts: Draft[], versions: Version[]) {
+/** The version that stands as the piece's final: the approved one, or the one that went out. */
+export function useFinalVersion(project: Project | null, versions: Version[]) {
+  const slot = pieceSlot(useDocs('slot', project?.workspaceId ?? undefined), project?.id ?? '');
+  const id = project?.data.finalVersionId ?? (slot?.data.status === 'posted' ? slot.data.versionId : null);
+  return { final: versions.find((v) => v.id === id), posted: slot?.data.status === 'posted' };
+}
+
+export function finalOf(ws: string, project: Project, drafts: Draft[], versions: Version[], finalId: string | null = project.data.finalVersionId) {
   const asked = ws.slice('final:'.length);
   const draftAsked = drafts.find((d) => d.id === asked);
   const version = versions.find((v) => v.id === asked)
     ?? (draftAsked ? versions.find((v) => v.id === draftAsked.data.showing) : undefined)
-    ?? (draftAsked ? undefined : versions.find((v) => v.id === project.data.finalVersionId) ?? versions.at(-1));
+    ?? (draftAsked ? undefined : versions.find((v) => v.id === finalId) ?? versions.at(-1));
   return { version, draft: drafts.find((d) => d.id === version?.data.draftId) ?? draftAsked ?? drafts[0] };
 }
 
-/** What an approved piece still waits for. */
-export function Approved({ project, workspace }: { project: Project; workspace: Doc<'workspace'> }) {
-  const slot = useDocs('slot', workspace.id).find((s) => s.data.projectId === project.id && s.data.status !== 'skipped');
+/** What an approved piece still waits for. `brief` is the Final step, where the pane beside it already shows the
+ * time and the way to the schedule: only what is left to do here stays. */
+export function Approved({ project, workspace, brief = false, onReopen }: { project: Project; workspace: Doc<'workspace'>; brief?: boolean; onReopen?: () => void }) {
+  const slot = pieceSlot(useDocs('slot', workspace.id), project.id);
   const posted = slot?.data.status === 'posted';
+  const moved = useMoved(slot);
   const [sending, setSending] = useState(false);
   const zone = zoneOf(workspace);
   const mark = () => {
     setSending(true);
     op('slot_posted', { id: slot?.id ?? project.id }, workspace.id).then(() => toast('Marked posted. Add the link on the schedule.')).catch(failed).finally(() => setSending(false));
   };
+  const when = posted ? `It went out ${fullIn(slot!.data.postedAt ?? slot!.data.at, zone)}.`
+    : slot ? `${slot.data.status === 'proposed' ? 'A time is waiting for your yes:' : 'Goes out'} ${fullIn(slot.data.at, zone)}.` : 'Ready to schedule and post.';
+  const canMark = !posted && Boolean(slot || project.data.finalVersionId);
   return (
     <div className="approved">
-      <div className="fin"><Icon svg={IC.okb} /><span><b>{posted ? 'Posted.' : 'Approved.'}</b> {posted ? `It went out ${fullIn(slot!.data.postedAt ?? slot!.data.at, zone)}.` : slot ? `${slot.data.status === 'proposed' ? 'A time is waiting for your yes:' : 'Goes out'} ${fullIn(slot.data.at, zone)}.` : 'Ready to schedule and post.'}</span></div>
-      <div className="tries">
-        {!posted && <button type="button" className="btn sm" disabled={sending} onClick={mark}>Mark as posted</button>}
-        <button type="button" className="btn sm pri" onClick={() => go('schedule', slot?.id ?? '')}>{posted ? 'See how it did' : slot ? 'See it on the schedule' : 'Schedule it'}</button>
-      </div>
+      <div className="fin"><Icon svg={IC.okb} /><span><b>{posted ? 'Posted.' : 'Approved.'}</b> {brief ? '' : when}</span></div>
+      {!brief && !posted && <MovedNote moved={moved} zone={zone} />}
+      {(!brief || canMark || onReopen) && (
+        <div className="tries">
+          {onReopen && <button type="button" className="btn sm" onClick={onReopen}>Reopen the piece</button>}
+          {canMark && <button type="button" className={`btn sm${brief ? ' pri' : ''}`} disabled={sending} onClick={mark}>Mark as posted</button>}
+          {!brief && <button type="button" className="btn sm pri" onClick={() => go('schedule', slot?.id ?? '')}>{posted ? 'See how it did' : slot ? 'See it on the schedule' : 'Schedule it'}</button>}
+        </div>
+      )}
     </div>
   );
 }
@@ -58,6 +75,15 @@ function Words({ workspace, project, draft }: { workspace: Doc<'workspace'>; pro
   const { open } = useChecks(project, draft, null);
   const [anyway, setAnyway] = useState(false);
   const written = draft.data.body.trim();
+  const posted = pieceSlot(useDocs('slot', workspace.id), project.id)?.data.status === 'posted';
+  if (posted || project.data.finalVersionId) {
+    return (
+      <div className="final-words">
+        <div className="fw-post">{written || 'Nothing is written yet.'}</div>
+        <div className="fw-act"><Approved project={project} workspace={workspace} brief /></div>
+      </div>
+    );
+  }
   return (
     <div className="final-words">
       <div className="fw-post">{written || 'Nothing is written yet.'}</div>
@@ -73,7 +99,8 @@ function Words({ workspace, project, draft }: { workspace: Doc<'workspace'>; pro
 }
 
 export function FinalStep({ workspace, project, drafts, versions }: { workspace: Doc<'workspace'>; project: Project; drafts: Draft[]; versions: Version[] }) {
-  const { version, draft } = finalOf(useView(project.id).ws, project, drafts, versions);
+  const { final } = useFinalVersion(project, versions);
+  const { version, draft } = finalOf(useView(project.id).ws, project, drafts, versions, final?.id ?? null);
   if (!draft) return null;
   if (!version) return <Words key={draft.id} workspace={workspace} project={project} draft={draft} />;
   return <Open workspace={workspace} project={project} drafts={drafts} versions={versions} version={version} draft={draft} inline={{ pick: (id) => goTo(project.id, finalWs(id)) }} />;

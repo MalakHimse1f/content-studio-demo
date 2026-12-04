@@ -14,6 +14,7 @@ import { IC, Icon } from '../ui/icons.tsx';
 import { usePastedPicture, useScreenshot } from './screenshot.ts';
 import { SetTime } from './SetTime.tsx';
 import { findTime } from './tasks.ts';
+import { MovedNote, useMoved } from './moved.tsx';
 import { fromWall, fullIn, offsetWords, wallIn, zoneOf } from './when.ts';
 
 type Slot = Doc<'slot'>;
@@ -33,6 +34,7 @@ export function SlotDetail({ slot }: { slot: Slot }) {
   const [moving, setMoving] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const zone = zoneOf(workspace);
+  const moved = useMoved(slot);
   if (!project) return null;
   const d = slot.data;
   const posted = d.status === 'posted';
@@ -53,7 +55,7 @@ export function SlotDetail({ slot }: { slot: Slot }) {
       <section className="in-sec">
         <h4>{posted ? 'Went out' : 'Goes out'}<span>{posted ? 'marked by you' : d.by === 'agent' ? 'time picked by the agent' : 'time set by you'}</span></h4>
         <p className="slot-when">{fullIn(posted ? d.postedAt! : d.at, zone)}</p>
-        {was && <p className="slot-was">Moved by the agent from <s>{fullIn(was.at, zone)}</s></p>}
+        {was ? <p className="slot-was">Moved by the agent from <s>{fullIn(was.at, zone)}</s></p> : <MovedNote moved={moved} zone={zone} />}
         {!posted && d.reason && <p>{d.reason}</p>}
         {d.status === 'proposed' && <p className="lb-warn" role="note"><b>Waiting for your yes</b>{was?.by === 'user' ? 'You set a time. The agent suggests this one instead.' : 'You asked to approve times before they count.'}</p>}
         {moving ? (

@@ -10,8 +10,8 @@ import { useStudio } from '../lib/store.ts';
 import { Canvas } from './Canvas.tsx';
 import { editedDraft } from './edit.ts';
 import { EditView } from './EditView.tsx';
-import { FinalStep, isFinalStep } from './Final.tsx';
-import { usePiece, useView } from './piece.ts';
+import { FinalStep, finalWs, isFinalStep, useFinalVersion } from './Final.tsx';
+import { arrived, usePiece, useView } from './piece.ts';
 import { buildBoard } from './send.ts';
 import { useVersions } from './versions.ts';
 
@@ -32,6 +32,11 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
   const version = versions.find((v) => v.id === edited?.data.showing);
   const nothing = board.length === 0 && drafts.length === 0;
   const starting = useRef(false);
+  // A finished piece opens where it stands: approved, or posted.
+  const { final } = useFinalVersion(project, versions);
+  useEffect(() => {
+    if (!at && final) arrived(projectId, finalWs(final.id));
+  }, [projectId, final?.id]);
 
   // The first time a kept idea is opened, its board is put together without being asked for.
   const first = Boolean(project && nothing && !project.data.boardBuilt && project.data.conceptId);

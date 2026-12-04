@@ -8,13 +8,15 @@ import { go } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { SetTime } from './SetTime.tsx';
+import { MovedNote, pieceSlot, useMoved } from './moved.tsx';
 import { findTime } from './tasks.ts';
 import { fullIn, zoneOf } from './when.ts';
 
 export function PieceSlot({ project }: { project: Doc<'project'> }) {
   const ws = project.workspaceId!;
   const workspace = useStudio((s) => s.docs.get(ws) as Doc<'workspace'> | undefined);
-  const slot = useDocs('slot', ws).filter((s) => s.data.projectId === project.id && s.data.status !== 'skipped').sort((a, b) => b.data.at.localeCompare(a.data.at))[0];
+  const slot = pieceSlot(useDocs('slot', ws), project.id);
+  const moved = useMoved(slot);
   const task = useTask(ws, `project:${project.id}`);
   const [setting, setSetting] = useState(false);
   const zone = zoneOf(workspace);
@@ -26,6 +28,7 @@ export function PieceSlot({ project }: { project: Doc<'project'> }) {
       {slot ? (
         <>
           <p className="slot-when">{fullIn(slot.data.postedAt ?? slot.data.at, zone)}</p>
+          {!slot.data.previous && <MovedNote moved={moved} zone={zone} />}
           {slot.data.status !== 'posted' && slot.data.reason && <p>{slot.data.reason}</p>}
           <div className="tries"><button type="button" className="btn sm pri" onClick={() => go('schedule', slot.id)}>{slot.data.status === 'posted' ? 'See how it did' : 'Open to post it'}</button></div>
         </>

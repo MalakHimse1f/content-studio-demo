@@ -3,7 +3,7 @@
 import { z } from 'zod';
 
 import { id, type Data } from '@studio/shared/domain';
-import { PLATFORM_LABEL, PLATFORM_UNIT } from '@studio/shared/labels';
+import { askedText } from '@studio/shared/asked';
 import { now, StoreError } from '../store/store.ts';
 import { defineOp, type Op, type OpContext, type Registry } from './registry.ts';
 
@@ -14,27 +14,6 @@ const quoted = (data: Input | undefined) => {
   return `\u201c${label.length > 90 ? `${label.slice(0, 89)}\u2026` : label}\u201d`;
 };
 
-const NAMES: Input = { voice: 'How they sound', type: 'Kind', worksForThem: 'What works', captureIds: 'Posts read', audienceFrom: 'Count from', perWeek: 'Posts a week', basis: 'Counted from', fit: 'Why them', platforms: 'Platforms' };
-const labelOf = (key: string) => NAMES[key] ?? key.replace(/([A-Z])/g, ' $1').toLowerCase().replace(/^./, (c) => c.toUpperCase());
-
-/** One value as a person would read it, never as code. */
-function plain(key: string, value: any): string {
-  if (key === 'captureIds') return String(value.length);
-  if (key === 'platform') return PLATFORM_LABEL[value as keyof typeof PLATFORM_LABEL] ?? String(value);
-  if (key === 'platforms') {
-    return value.map((p: Input) => `\n  ${plain('platform', p.platform)}${p.handle ? ` ${p.handle}` : ''}${typeof p.audience === 'number' ? `, ${p.audience.toLocaleString('en-US')} ${PLATFORM_UNIT[p.platform as keyof typeof PLATFORM_UNIT] ?? 'followers'} (from ${p.source})` : ''}`).join('');
-  }
-  if (Array.isArray(value)) return value.map((v) => plain('', v)).join('; ');
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-  if (value && typeof value === 'object') return Object.entries(value).filter(([, v]) => v !== '' && v !== null).map(([k, v]) => `${labelOf(k).toLowerCase()} ${plain(k, v)}`).join(', ');
-  return String(value);
-}
-
-const listed = (given: Input = {}) => Object.entries(given)
-  .filter(([k, v]) => v !== undefined && v !== null && v !== '' && k !== 'inUse' && !(Array.isArray(v) && !v.length))
-  .map(([k, v]) => `${labelOf(k)}: ${plain(k, v)}`)
-  .join('\n').slice(0, 1500);
-
 /** What is being asked, in the words the person reads above the button. */
 function describe(op: string, title: string, input: Input, target: Input | undefined): { summary: string; detail: string } {
   const it = quoted(target);
@@ -42,9 +21,9 @@ function describe(op: string, title: string, input: Input, target: Input | undef
   switch (op) {
     case 'concept_decide': return say(`${input.decision === 'keep' ? 'Keep' : input.decision === 'reject' ? 'Turn down' : 'Reopen'} ${it}`, input.reason);
     case 'concept_remove': return say(`Delete the idea ${it}`);
-    case 'slot_posted': return say(input.undo ? `Take the posted mark off ${it}` : `Mark ${it} as posted`, listed({ at: input.at, url: input.url }));
+    case 'slot_posted': return say(input.undo ? `Take the posted mark off ${it}` : `Mark ${it} as posted`, askedText(op, input));
     case 'slot_remove': return say(`Take ${it} off the schedule`);
-    case 'plan_save': return say('Change how often an account posts', listed({ platform: input.platform, perWeek: input.perWeek, reason: input.reason }));
+    case 'plan_save': return say('Change how often an account posts', askedText(op, input));
     case 'draft_remove': return say(`Remove draft ${target?.label ?? ''}`.trim(), target?.note);
     case 'recipe_remove': return say(`Remove the format ${it}`);
     case 'capture_remove': return say(`Remove the source ${it}`);
@@ -52,10 +31,10 @@ function describe(op: string, title: string, input: Input, target: Input | undef
     case 'note_save': return say(`Stop following the note ${it}`);
     case 'account_remove': return say(`Remove the account ${it}`);
     case 'peer_remove': return say(`Stop watching ${it}`);
-    case 'peer_save': return say(input.peer?.inUse === false ? `Stop borrowing from ${it}` : `Use ${target ? it : quoted(input.peer)} as inspiration`, listed(input.peer));
-    case 'account_save': return say(input.id ? `Change the account ${it}` : 'Add an account', listed(input.account));
-    case 'workspace_update': return say(`Change the details of ${it}`, listed(input.patch));
-    case 'record_set': return say(`Mark ${it} ${String(input.status).replace('_', ' ')}`, listed({ recipient: input.recipient, channel: input.channel, note: input.note }));
+    case 'peer_save': return say(input.peer?.inUse === false ? `Stop borrowing from ${it}` : `Use ${target ? it : quoted(input.peer)} as inspiration`, askedText(op, input));
+    case 'account_save': return say(input.id ? `Change the account ${it}` : 'Add an account', askedText(op, input));
+    case 'workspace_update': return say(`Change the details of ${it}`, askedText(op, input));
+    case 'record_set': return say(`Mark ${it} ${String(input.status).replace(/_/g, ' ')}`, askedText(op, input));
     case 'restore': return say(`Put ${it} back to an earlier version`);
     case 'library_save': return say(`Change the sheet ${it}`);
     case 'library_remove': return say(`Remove the sheet ${it}`);

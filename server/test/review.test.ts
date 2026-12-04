@@ -112,6 +112,30 @@ test('a figure is backed only by the same kind of figure', () => {
   assert.deepEqual(at('Hour 96, day 4, slide 5.'), []);
 });
 
+test('saying you did something yourselves is flagged unless a picture in it is your own', () => {
+  const rules = { phrases: [], never: [], evidence: '' };
+  const at = (text: string, version?: { items: Array<{ own: boolean; media: string | null }> }, filmed = false) =>
+    tellsIn([{ place: 'caption', label: 'Caption', text }], { ...rules, filmed }, version as never).map((t) => t.key);
+  const story = 'We left one Corner Loaf on a plain kitchen counter from Wednesday evening pickup to Sunday evening and checked it at the same hours.';
+  assert.deepEqual(at(story), ['did:we left one corner'], 'over drawn pictures, or none');
+  assert.deepEqual(at(story, { items: [{ own: false, media: 'm_drawn' }] }), ['did:we left one corner'], 'drawn or generated pictures back nothing');
+  assert.deepEqual(at(story, { items: [{ own: true, media: 'm_theirs' }] }), [], 'their own photo is in it');
+  assert.deepEqual(at(story, undefined, true), [], 'their own picture is on the board');
+  assert.deepEqual(at('I sliced the loaf on day four.'), ['did:i sliced the loaf']);
+  assert.deepEqual(at('Both of us then weighed every bag.'), ['did:both of us then weighed every bag']);
+  // Ordinary sentences: what they do every day, an instruction, someone else, nothing done to a thing.
+  for (const plain of [
+    'We bake every morning at five.',
+    'Leave one on the counter and check it on day four.',
+    'Our bakers checked in early today.',
+    'We left nothing out of this one.',
+    'We kept it simple this week.',
+    'Which day is yours? Save the week.',
+  ]) assert.deepEqual(at(plain), [], plain);
+  // A test claim is the older rule's, and is not said twice.
+  assert.deepEqual(at('We tested it for a week.'), ['claim:we tested it for']);
+});
+
 test('what the rules flag follows the team’s notes and evidence, and waving a flag teaches agents why', async () => {
   const { ws, project, draft } = await piece('Gunwale', 'Unlock the artisanal 43% fix. We tested it for a week.');
   await must('note_save', { workspaceId: ws, scope: 'workspace', voiceKind: 'avoid', text: 'artisanal' }, ws);

@@ -3,14 +3,19 @@ import { noteRev, type Doc } from '@studio/shared/domain';
 import { op } from '../lib/api.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
-import { provenance, topicName, useScope, useTitleAgent, type Note } from './about.ts';
+import { provenance, titleOf, topicName, useScope, useTitleAgent, type Note } from './about.ts';
 import { useDecision } from './decide.ts';
 import { Menu, type Item } from '../ui/Menu.tsx';
 
 export function Title({ note }: { note: Note }) {
   if (note.data.title) return <>{note.data.title}</>;
-  if (note.data.titling === 'writing') return <span className="ncard-none">Writing title <span className="dots" aria-hidden="true"><i /><i /><i /></span></span>;
-  return <span className="ncard-none">{note.data.titling === 'queued' ? 'Title queued' : 'Untitled note'}</span>;
+  // Until an agent titles it, the note's own words stand in, and the wait is shown beside them.
+  return (
+    <>
+      {titleOf(note)}
+      {note.data.titling === 'writing' && <span className="ncard-none" aria-label="Writing a title"> <span className="dots" aria-hidden="true"><i /><i /><i /></span></span>}
+    </>
+  );
 }
 
 export function Card({ note, workspace, on, onOpen, onEdit, onDelete }: {
@@ -24,7 +29,7 @@ export function Card({ note, workspace, on, onOpen, onEdit, onDelete }: {
   const everyone = note.data.scope === 'everyone';
   // What would replace something, or doesn't fit on the card, is read in full before it is kept.
   const review = Boolean(note.data.replaces) || note.data.text.length > 160 || changed;
-  const name = note.data.title || 'untitled note';
+  const name = titleOf(note);
   const items: Item[] = [
     { label: 'Edit note', icon: IC.pencil, run: () => onEdit() },
     ...(note.data.accountId ? [] : [{ label: everyone ? `Only ${workspace.data.name}` : 'Apply to all', icon: IC.people, run: () => onEdit(everyone ? 'workspace' : 'everyone') }]),

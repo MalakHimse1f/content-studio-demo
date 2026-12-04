@@ -5,11 +5,12 @@ import { createPortal } from 'react-dom';
 
 import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
-import { aspectOf, behindWords, CUT, cutState, drawnForPhoto, PIXELS, placesOf, postedGaps, slotOf, stillMissing, stillShots, stillWords } from '@studio/shared/media';
+import { aspectOf, behindWords, CUT, cutState, drawnForPhoto, madeWithWords, PIXELS, placesOf, postedGaps, slotOf, stillMissing, stillShots, stillWords } from '@studio/shared/media';
 import { useChoice } from '../lib/ask.ts';
 import { useFinal } from '../schedule/tasks.ts';
 import { op } from '../lib/api.ts';
-import { useStudio } from '../lib/store.ts';
+import { useDocs, useStudio } from '../lib/store.ts';
+import { pieceSlot } from '../schedule/moved.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 import { Checks, useChecks } from './Checks.tsx';
@@ -138,6 +139,9 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
   const waiting = useWaiting(workspace.id);
   const drawing = useDrawing(workspace.id);
   const state = stateOf(version, draft, project, waiting.has(version.id), drawing.has(version.id));
+  // A piece that went out is finished, whether or not a final was ever picked for it.
+  const posted = pieceSlot(useDocs('slot', workspace.id), project.id)?.data.status === 'posted';
+  const done = state === 'final' || posted;
   const docs = useStudio((s) => s.docs);
   const media = useStudio((s) => s.media);
   const [choice] = useChoice(workspace.id, `project:${project.id}`);
@@ -205,14 +209,14 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
   const missing = stillMissing(draft.data, version.data);
   const files = shownFiles(version, draft);
   const cut = hasEdit(draft) ? cutState(draft.data, version.data) : 'whole';
-  const stale = state !== 'final' && cut === 'behind';
+  const stale = !done && cut === 'behind';
   // A video made of shots is posted as one file.
-  const unjoined = hasEdit(draft) && state !== 'final' && cut === 'none' && !missing.length;
-  const stills = state === 'final' ? [] : stillShots(draft.data, version.data, (m) => media.get(m)?.mime);
+  const unjoined = hasEdit(draft) && !done && cut === 'none' && !missing.length;
+  const stills = done ? [] : stillShots(draft.data, version.data, (m) => media.get(m)?.mime);
   const joining = useJoin(version);
-  const behind = state === 'final' ? [] : behindWords(draft.data, version.data);
+  const behind = done ? [] : behindWords(draft.data, version.data);
   const drawn = drawnForPhoto(draft.data, version.data);
-  const blanks = state === 'final' ? [] : postedGaps(draft.data, version.data).all;
+  const blanks = done ? [] : postedGaps(draft.data, version.data).all;
   const checks = useChecks(project, draft, version);
   const numbered = (of: Array<{ number: number }>) => (of.length === 1 ? `Slide ${of[0]!.number}` : of.length === slides ? 'Every slide' : `Slides ${of.map((s) => s.number).join(', ')}`);
   /** What is worth a second press before this is made the final. */
@@ -229,7 +233,8 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
   const remarking = draft.data.video ? `at ${shownAt.toFixed(1)}s` : pictures.length > 1 ? `on slide ${Math.min(slide, pictures.length - 1) + 1}` : 'on the picture';
   const items = version.data.items.filter((i) => i.media);
   const sheets = [...new Set(items.flatMap((i) => i.refIds))].flatMap((id) => (docs.get(id) as Doc<'libraryItem'> | undefined)?.data.name ?? []);
-  const tools = [...new Set([...items.map((i) => (i.own ? 'Your own files' : i.tool)), ...version.data.madeWith].filter(Boolean))];
+  // Said in plain words, also for versions made before the studio translated tool names.
+  const tools = madeWithWords([...items.map((i) => (i.own ? 'Your own files' : i.tool)), ...version.data.madeWith]);
   const text = words(version.data.caption, version.data.hashtags);
   const name = `${project.data.title.slice(0, 60).replace(/[^\w -]+/g, '')} ${version.data.label}`.trim();
   const edit = () => { void showVersion(version); if (!inline) preview(project.id, null); goTo(project.id, hasEdit(draft) ? editOf(draft.id) : draft.id); };
@@ -264,7 +269,7 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
       <aside className="lb-side">
         <section className="in-sec">
           <div className="in-k"><span>Version {version.data.label} · {at + 1} of {versions.length}</span></div>
-          <h3>{stateWords(state, version, draft)}</h3>
+          <h3>{posted ? 'Posted' : stateWords(state, version, draft)}</h3>
           {version.data.note && <p>{version.data.note}</p>}
           {missing.length > 0 && state !== 'making' && <p>Still empty: {missing.map((p) => p.label.toLowerCase()).join(', ')}.</p>}
         </section>
@@ -301,13 +306,13 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
             <button type="button" className="btn sm" disabled={!choice.provider || state === 'making'} onClick={() => { void makeMedia(draft, choice, { versionId: version.id, places: stills.map((s) => s.id), moving: true }); edit(); }}>Make {stills.length === 1 ? 'it' : 'them'} move</button>
           </div>
         )}
-        {drawn.length > 0 && state !== 'final' && (
+        {drawn.length > 0 && !done && (
           <div className="lb-warn" role="note"><b>Drawn, not photographed</b>{numbered(drawn)} {drawn.length === 1 ? 'was' : 'were'} planned as {drawn.length === 1 ? 'a photograph' : 'photographs'}. Check the words don’t say otherwise.
             <button type="button" className="btn sm" disabled={!choice.provider || state === 'making'} onClick={() => remake(drawn, 'Make these as photographs, as their picture notes describe.')}>Make {drawn.length === 1 ? 'it' : 'them'} as {drawn.length === 1 ? 'a photograph' : 'photographs'}</button>
           </div>
         )}
         {!missing.length && state !== 'making' && (
-          <Checks key={version.id} project={project} draft={draft} version={version} lookable={!unjoined} notYet="Join the shots into one video first." onSent={close} settled={state === 'final'} onPick={turnTo} />
+          <Checks key={version.id} project={project} draft={draft} version={version} lookable={!unjoined} notYet="Join the shots into one video first." onSent={close} settled={done} onPick={turnTo} />
         )}
         {(sheets.length > 0 || tools.length > 0) && section('Made with', (
           <ul className="lb-made">{sheets.map((s) => <li key={s}>{s}</li>)}{tools.map((t) => <li key={t}>{t}</li>)}</ul>
@@ -318,22 +323,22 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
             <button className="btn sm" disabled={!choice.provider || !remark.trim()}>Send</button>
           </form>
         ))}
-        {(files.length > 0 || text || state === 'final' || !inline) && (
+        {(files.length > 0 || text || !inline) && (
           <section className="in-sec lb-also">
             <div className="tries">
-              {state !== 'final' && (leaving
+              {!done && (leaving
                 ? <span className="part-ask"><button type="button" className="lk" onClick={() => setLeaving(false)}>Keep it</button><button type="button" className="btn sm" onClick={() => void op('version_remove', { id: version.id }, workspace.id).then(close).catch(failed)}>Remove {version.data.label}</button></span>
                 : <button type="button" className="lk lb-rm" onClick={() => setLeaving(true)}>Remove this version</button>)}
               {files.length > 0 && <button type="button" className="btn sm" onClick={() => download(files, name, (id) => media.get(id)?.mime ?? '')}><Icon svg={IC.dl} />{files.length > 1 ? `Download ${files.length} files` : 'Download'}</button>}
               {text && <button type="button" className="btn sm" onClick={() => void copy(text, 'Copied the caption')}><Icon svg={IC.copy} />Copy caption</button>}
-              {state === 'final' && <button type="button" className="btn sm" onClick={() => void pickFinal({ versionId: null })}>Reopen the piece</button>}
-              {state === 'final' && <button type="button" className="btn sm" onClick={edit}>{hasEdit(draft) ? 'Open the edit' : 'Edit on canvas'}</button>}
+              {!inline && state === 'final' && !posted && <button type="button" className="btn sm" onClick={() => void pickFinal({ versionId: null })}>Reopen the piece</button>}
+              {!inline && done && <button type="button" className="btn sm" onClick={edit}>{hasEdit(draft) ? 'Open the edit' : 'Edit on canvas'}</button>}
             </div>
           </section>
         )}
         <div className="lb-foot">
-          {state === 'final' ? (
-            <Approved project={project} workspace={workspace} />
+          {done ? (
+            <Approved project={project} workspace={workspace} brief={Boolean(inline)} onReopen={state === 'final' && !posted ? () => void pickFinal({ versionId: null }) : undefined} />
           ) : (
             <>
               <p role={anyway ? 'alert' : undefined}>{missing.length ? 'It can be approved once nothing is empty.' : unjoined ? (joining.error || 'Join the shots into one video, then approve it.') : anyway && doubt ? `${doubt.why} Press again to approve it anyway.` : 'Approving it finishes the piece, ready to schedule.'}</p>

@@ -42,7 +42,7 @@ export function useChecks(project: Project, draft: Draft | undefined, version: V
   return useMemo(() => {
     const waved = new Set(project.data.waved.map((w) => w.key));
     const placeLabel = (place: string) => (place === 'caption' ? 'Caption' : place === 'body' ? 'The text' : draft ? placesOf(draft.data).find((p) => p.id === place)?.label ?? 'The whole piece' : 'The whole piece');
-    const tells: Flag[] = rules && draft ? tellsIn(postedWords(draft.data, version?.data), rules).filter((t) => !waved.has(t.key))
+    const tells: Flag[] = rules && draft ? tellsIn(postedWords(draft.data, version?.data), rules, version?.data).filter((t) => !waved.has(t.key))
       .map((t) => ({ id: t.id, key: t.key, place: t.place, label: t.label, said: t.why, fix: '', quote: t.quote, serious: false })) : [];
     const look = draft ? reviews.filter((r) => r.data.draftId === draft.id && r.data.versionId === (version?.id ?? null)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null : null;
     const stale = Boolean(look && draft && look.data.status === 'done' && look.data.mark !== lookMark(draft.data, version?.data));

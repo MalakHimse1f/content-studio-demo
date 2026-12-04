@@ -1,4 +1,6 @@
 // Each agent on this computer: whether it can work, what it brings, and what to do if it cannot.
+import { useState } from 'react';
+
 import type { ProviderInfo } from '@studio/shared/protocol';
 import { STATE } from '../lib/agents.ts';
 import { op } from '../lib/api.ts';
@@ -27,6 +29,7 @@ function Card({ agent, full, isDefault }: { agent: ProviderInfo; full: boolean; 
   const ready = agent.state === 'ready';
   const command = FIX[agent.id][agent.state];
   const on = agent.connectors.filter((c) => c.on).length;
+  const [tools, setTools] = useState(false);
   return (
     <section className={`acard ag-${agent.state}`}>
       <div className="acard-h">
@@ -49,16 +52,23 @@ function Card({ agent, full, isDefault }: { agent: ProviderInfo; full: boolean; 
       )}
       {full && ready && agent.abilities.length > 0 && <div className="abil">{agent.abilities.map((a) => <span key={a} className="tag">{a}</span>)}</div>}
       {full && ready && agent.connectors.length > 0 && (
-        <details className="conns">
-          <summary>Its own tools <em>{on ? `${on} on` : 'all off'}</em></summary>
-          <p>Switch on what it may use inside the studio. Anything that charges money still asks you first.</p>
-          {agent.connectors.map((c) => (
-            <label key={c.name}>
-              <input type="checkbox" checked={c.on} onChange={(e) => op('agents_prefs', { connector: { provider: agent.id, name: c.name, on: e.target.checked } }).catch(failed)} />
-              <span>{c.name.replace(/^claude\.ai /, '')}</span>
-            </label>
-          ))}
-        </details>
+        <div className="conns">
+          <div className="conns-h">
+            <span>Its own tools <em>{on ? `${on} on` : 'all off'}</em></span>
+            <button type="button" className="btn sm" aria-expanded={tools} onClick={() => setTools(!tools)}>{tools ? 'Done' : 'Choose'}</button>
+          </div>
+          {tools && (
+            <>
+              <p>Switch on what it may use inside the studio. Anything that charges money still asks you first.</p>
+              {agent.connectors.map((c) => (
+                <label key={c.name}>
+                  <input type="checkbox" checked={c.on} onChange={(e) => op('agents_prefs', { connector: { provider: agent.id, name: c.name, on: e.target.checked } }).catch(failed)} />
+                  <span>{c.name.replace(/^claude\.ai /, '')}</span>
+                </label>
+              ))}
+            </>
+          )}
+        </div>
       )}
     </section>
   );

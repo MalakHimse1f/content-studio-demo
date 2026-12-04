@@ -1,9 +1,17 @@
 import { useMemo } from 'react';
 
-import { useDocs } from './store.ts';
+import type { Doc } from '@studio/shared/domain';
+import { useDocs, useStudio } from './store.ts';
+
+/** One thing waiting on the person, said as they would say it, with where it is answered. */
+export type Waiting = { key: string; place: string; workspaceId: string | null; what: string; about: string };
+
+const PAGE: Record<string, string> = { backlog: 'Backlog', brand: 'Brand', schedule: 'Schedule', research: 'Research', library: 'Library', knowledge: 'What agents know', records: 'Records', deck: 'Ideas to decide' };
+const cut = (text: string, n = 70) => (text.length > n ? `${text.slice(0, n - 1).trimEnd()}…` : text);
 
 /** Things waiting on the person: a permission question, a spend to approve, or something to OK. */
-export function useWaiting() {
+export function useWaiting(): Waiting[] {
+  const docs = useStudio((s) => s.docs);
   const threads = useDocs('thread');
   const estimates = useDocs('estimate');
   const notes = useDocs('note');
@@ -13,23 +21,52 @@ export function useWaiting() {
   const checkins = useDocs('checkin');
   const slots = useDocs('slot');
   return useMemo(() => {
+    const titleOf = (id: string | null | undefined): string => {
+      const doc = id ? docs.get(id) : undefined;
+      if (!doc) return '';
+      if (doc.kind === 'slot') return titleOf((doc as Doc<'slot'>).data.projectId);
+      const data = doc.data as Record<string, unknown>;
+      return String(data.title || data.name || data.text || '');
+    };
+    /** Where something is answered, by the name of what is there. */
+    const placeName = (place: string) => {
+      const [page = 'backlog', id = ''] = place.split(':');
+      if (page === 'brand' && id === 'strategy') return 'Brand · strategy';
+      return cut(titleOf(id) || PAGE[page] || 'The studio', 60);
+    };
     const open = estimates.filter((e) => e.data.status === 'waiting');
     const offered = suggestions.filter((s) => s.data.status === 'open');
-    const spend = new Set([...open.map((e) => e.data.threadId), ...offered.map((o) => o.data.threadId)]);
-    return [
-      ...threads.filter((t) => t.data.status === 'waiting' || spend.has(t.id)).map((t) => ({ key: t.id, place: t.data.place, workspaceId: t.workspaceId })),
-      // An agent connected from outside asks from nowhere in the studio, so it waits on the Backlog.
-      ...open.filter((e) => !e.data.threadId).map((e) => ({ key: e.id, place: 'backlog', workspaceId: e.workspaceId })),
-      // Without a client it applies to all of them, and shows on whichever Brand page is open.
-      ...offered.filter((o) => !o.data.threadId).map((o) => ({ key: o.id, place: 'brand', workspaceId: o.workspaceId })),
-      // A note to keep or discard is answered on its own page.
-      ...notes.filter((n) => n.data.proposed).map((n) => ({ key: n.id, place: `knowledge:${n.id}`, workspaceId: n.workspaceId })),
-      // A drafted strategy to lock, or a change to answer.
-      ...strategies.filter((d) => !d.data.locked).map((d) => ({ key: d.id, place: 'brand:strategy', workspaceId: d.workspaceId })),
-      // A time to approve, numbers read from a screenshot to check, or a check-in that has come due.
-      ...slots.filter((s) => s.data.status === 'proposed').map((s) => ({ key: s.id, place: `schedule:${s.id}`, workspaceId: s.workspaceId })),
-      ...checkins.filter((c) => c.data.status === 'review' || (c.data.status === 'waiting' && Date.parse(c.data.dueAt) <= Date.now())).map((c) => ({ key: c.id, place: `schedule:${c.data.slotId}`, workspaceId: c.workspaceId })),
-      ...proposals.filter((p) => p.data.status === 'open').map((p) => ({ key: p.id, place: p.data.origin === 'research' ? 'brand:strategy' : 'brand:proposal', workspaceId: p.workspaceId })),
-    ];
-  }, [threads, estimates, notes, suggestions, proposals, strategies, slots, checkins]);
+    const out: Waiting[] = [];
+    for (const t of threads) {
+      const cost = open.find((e) => e.data.threadId === t.id);
+      const asked = offered.find((o) => o.data.threadId === t.id);
+      if (t.data.status !== 'waiting' && !cost && !asked) continue;
+      const what = cost ? `A cost to approve: ${cut(cost.data.title, 60)}` : asked ? `${cut(asked.data.summary, 70)}?` : 'An agent is asking before it goes on';
+      out.push({ key: t.id, place: t.data.place, workspaceId: t.workspaceId, what, about: placeName(t.data.place) });
+    }
+    // An agent connected from outside asks from nowhere in the studio, so it waits on the Backlog.
+    for (const e of open.filter((e) => !e.data.threadId)) out.push({ key: e.id, place: 'backlog', workspaceId: e.workspaceId, what: `A cost to approve: ${cut(e.data.title, 60)}`, about: titleOf(e.data.projectId) || 'From an agent outside the app' });
+    // Without a client it applies to all of them, and shows on whichever Brand page is open.
+    for (const o of offered.filter((o) => !o.data.threadId)) out.push({ key: o.id, place: 'brand', workspaceId: o.workspaceId, what: `${cut(o.data.summary, 70)}?`, about: 'Brand' });
+    // A note to keep or discard is answered on its own page.
+    for (const n of notes.filter((n) => n.data.proposed)) out.push({ key: n.id, place: `knowledge:${n.id}`, workspaceId: n.workspaceId, what: 'A note to keep or discard', about: cut(n.data.title || n.data.text) });
+    // A drafted strategy to lock, or a change to answer.
+    for (const d of strategies.filter((d) => !d.data.locked)) out.push({ key: d.id, place: 'brand:strategy', workspaceId: d.workspaceId, what: `Strategy v${d.data.version} to read and lock`, about: 'Brand' });
+    // A time to approve, numbers read from a screenshot to check, or a check-in that has come due.
+    for (const s of slots.filter((s) => s.data.status === 'proposed')) out.push({ key: s.id, place: `schedule:${s.id}`, workspaceId: s.workspaceId, what: 'A time to say yes to', about: cut(titleOf(s.data.projectId)) });
+    for (const c of checkins.filter((c) => c.data.status === 'review' || (c.data.status === 'waiting' && Date.parse(c.data.dueAt) <= Date.now()))) {
+      out.push({ key: c.id, place: `schedule:${c.data.slotId}`, workspaceId: c.workspaceId, what: c.data.status === 'review' ? 'Numbers to check' : 'A check-in is due: add a screenshot', about: cut(titleOf(c.data.slotId)) });
+    }
+    for (const p of proposals.filter((p) => p.data.status === 'open')) out.push({ key: p.id, place: p.data.origin === 'research' ? 'brand:strategy' : 'brand:proposal', workspaceId: p.workspaceId, what: 'A change to the strategy to answer', about: cut(p.data.summary) });
+    return out;
+  }, [docs, threads, estimates, notes, suggestions, proposals, strategies, slots, checkins]);
+}
+
+/** What is waiting, by client: the one open first, then the rest; what applies to every client last. */
+export function byClient(waiting: Waiting[], workspaces: Doc<'workspace'>[], current: string) {
+  const groups = new Map<string, Waiting[]>();
+  for (const w of waiting) groups.set(w.workspaceId ?? '', [...(groups.get(w.workspaceId ?? '') ?? []), w]);
+  const name = (id: string) => (id ? workspaces.find((w) => w.id === id)?.data.name ?? 'A removed client' : 'Every client');
+  return [...groups].map(([id, items]) => ({ id, name: name(id), items }))
+    .sort((a, b) => Number(b.id === current) - Number(a.id === current) || Number(a.id === '') - Number(b.id === '') || a.name.localeCompare(b.name));
 }

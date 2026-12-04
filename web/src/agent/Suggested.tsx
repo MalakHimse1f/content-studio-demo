@@ -2,11 +2,15 @@
 import { useState } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
+import { askedLines } from '@studio/shared/asked';
 import { playbooksFor } from '@studio/shared/playbooks';
 import { op } from '../lib/api.ts';
 import { useDocs } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { Changes } from '../ui/Changes.tsx';
+
+// These are fully described by their lines; their stored text may predate the plain wording.
+const KNOWN = new Set(['peer_save', 'account_save', 'workspace_update', 'slot_posted', 'plan_save', 'record_set']);
 
 export function Suggested({ asked }: { asked: Doc<'suggestion'> }) {
   const { summary, detail, status, actor } = asked.data;
@@ -20,6 +24,8 @@ export function Suggested({ asked }: { asked: Doc<'suggestion'> }) {
   const wording = wanted === 'library_save' && sheet ? Object.entries((input.item ?? {}) as Record<string, unknown>) : [];
   const said = (value: unknown) => (Array.isArray(value) ? value.map((s: { name: string; value: string }) => `${s.name}: ${s.value}`).join('\n') : typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value ?? ''));
   const label: Record<string, string> = { kind: 'Kind', name: 'Name', promptText: 'In every prompt', labelText: 'Label text', description: 'Notes', specs: 'Details', isAi: 'Made with AI', url: 'Link' };
+  // Worked out again from what was asked, so older requests read as plainly as new ones.
+  const lines = askedLines(wanted, input);
   if (status !== 'open') {
     return <div className="saved"><b>{status === 'done' ? 'Done, with your OK' : 'You said no'}</b><p>{summary}</p></div>;
   }
@@ -31,10 +37,15 @@ export function Suggested({ asked }: { asked: Doc<'suggestion'> }) {
     <div className="saved offered">
       <b>{who.charAt(0).toUpperCase() + who.slice(1)} asks</b>
       <p>{summary}?</p>
-      {detail && !wording.length && <p className="lines">{detail}</p>}
+      {lines.length > 0 && !wording.length && (
+        <dl className="asked">
+          {lines.map((l, i) => <div key={i}><dt>{l.label}</dt><dd>{l.link ? <a href={l.link} target="_blank" rel="noreferrer">{l.value}</a> : l.value}</dd></div>)}
+        </dl>
+      )}
+      {!lines.length && detail && !wording.length && !KNOWN.has(wanted) && <p className="lines">{detail}</p>}
       {wording.map(([key, value]) => {
         const was = said(sheet?.data[key as keyof Doc<'libraryItem'>['data']]);
-        return was === said(value) ? null : <div className="wording" key={key}><small>{label[key] ?? key}</small><Changes before={was} after={said(value)} /></div>;
+        return was === said(value) ? null : <div className="wording" key={key}><small>{label[key] ?? key.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())}</small><Changes before={was} after={said(value)} /></div>;
       })}
       {wanted === 'library_picture' && (() => {
         const on = sheet?.data.media ?? [];

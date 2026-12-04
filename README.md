@@ -47,8 +47,9 @@ final**.
 
 - Graphics, charts, lettering and motion graphics are drawn in code and rendered on your computer,
   free. Brand font files can be added and used.
-- Photographs come from your agent's own image tool (Codex, Antigravity) on your subscription (not
-  yet tried end to end). Anything that costs credits shows you the price first.
+- Photographs come from your agent's own image tool (Codex, Antigravity) on your subscription (tried
+  once with Codex on the sample carousel: five photographs that stayed consistent, with flaws still to
+  fix; Antigravity not yet tried). Anything that costs credits shows you the price first.
 - A video made of shots gets an **Edit** step: the shots in order on a time line, with their words,
   voice and music. Trim (by dragging a shot's edge), reframe, reword or swap a shot there, comment on
   a spot in the picture or on the sound, or say what should change; the agent is told what you have

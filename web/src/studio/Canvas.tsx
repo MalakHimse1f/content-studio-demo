@@ -26,7 +26,11 @@ const kept = new Map<string, Cam>();
 const MIN = 0.15;
 const MAX = 2.4;
 /** The furthest the studio zooms out on its own: below this the hand-written cards can't be read. */
-const READABLE = 0.6;
+const READABLE = 0.8;
+/** The least room left between cards the studio placed. */
+const SETTLE = 12;
+/** What the tool bar covers along the bottom of the canvas. */
+const TOOLBAR = 92;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
@@ -121,9 +125,12 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
     if (!rect || !el) return;
     const W = el.clientWidth;
     const H = el.clientHeight - (versions.length ? 116 : 0);
-    const k = clamp(Math.min((W - 110) / (rect.w + 40), (H - 170) / (rect.h + 40)), whole ? MIN : Math.min(READABLE, (W - 40) / 330), 1);
+    // Room between the labels at the top and the tool bar at the bottom, so nothing opens hidden under it.
+    const top = 62;
+    const room = H - top - TOOLBAR;
+    const k = clamp(Math.min((W - 110) / (rect.w + 40), room / (rect.h + 40)), whole ? MIN : Math.min(READABLE, (W - 40) / 330), 1);
     const left = rect.w * k > W - 90 ? 55 : (W - rect.w * k) / 2;
-    setCam({ x: left - rect.x * k, y: Math.max((H - rect.h * k) / 2 - 10, 62) - rect.y * k, k, anim });
+    setCam({ x: left - rect.x * k, y: top + Math.max((room - rect.h * k) / 2, 0) - rect.y * k, k, anim });
   };
 
   const here = view.ws && spaces.includes(view.ws) ? view.ws : (drafts[0]?.id ?? 'board');
@@ -336,8 +343,32 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
     return () => { removeEventListener('keydown', key); removeEventListener('paste', paste); };
   });
 
-  const items = moved ? board.map((i) => (i.id === moved.id ? { ...i, data: { ...i.data, x: moved.x, y: moved.y } } : i)) : board;
   const spaceOf = (item: Doc<'boardItem'>) => (drafts.some((d) => d.id === item.data.space) ? item.data.space : 'board');
+  /** Where the studio put a card was worked out before its words were drawn, so a card that grew can sit on another.
+   * Measured, what an agent placed moves down until it is clear; what the person placed stays where they put it. */
+  function settle(): Map<string, number> {
+    const out = new Map<string, number>();
+    const ids = new Set(board.map((i) => i.id));
+    const fixed: Box[] = [...boxes].filter(([key]) => !ids.has(key) && !key.startsWith('empty:')).map(([, b]) => b);
+    const sized = board.flatMap((i) => {
+      const b = boxes.get(i.id);
+      return b ? [{ i, box: { x: originOf(spaceOf(i)) + i.data.x, y: i.data.y, w: b.w, h: b.h } }] : [];
+    });
+    const placed = (i: Doc<'boardItem'>) => i.data.author === 'agent' && moved?.id !== i.id;
+    fixed.push(...sized.filter((s) => !placed(s.i)).map((s) => (moved?.id === s.i.id ? { ...s.box, x: originOf(spaceOf(s.i)) + moved.x, y: moved.y } : s.box)));
+    const hits = (a: Box, b: Box) => a.x < b.x + b.w + SETTLE && b.x < a.x + a.w + SETTLE && a.y < b.y + b.h + SETTLE && b.y < a.y + a.h + SETTLE;
+    for (const { i, box } of sized.filter((s) => placed(s.i)).sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x)) {
+      const at = { ...box };
+      for (let n = 0; n < 200; n++) {
+        const hit = fixed.find((t) => hits(at, t));
+        if (!hit) break;
+        at.y = hit.y + hit.h + SETTLE * 2;
+      }
+      if (at.y !== box.y) out.set(i.id, at.y - box.y);
+      fixed.push(at);
+    }
+    return out;
+  }
   const boardRight = Math.max(0, ...board.filter((i) => spaceOf(i) === 'board').map((i) => i.data.x + (boxes.get(i.id)?.w ?? i.data.w)));
   const origins = draftOrigins(drafts, boardRight);
   /** Where a space begins: things on a draft are kept relative to it, so they travel with it. */
@@ -345,6 +376,9 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
     const i = drafts.findIndex((d) => d.id === ws);
     return i < 0 ? 0 : origins[i]!;
   }
+  const nudges = settle();
+  const items = board.map((i) => (moved && i.id === moved.id ? { ...i, data: { ...i.data, x: moved.x, y: moved.y } }
+    : nudges.has(i.id) ? { ...i, data: { ...i.data, y: i.data.y + nudges.get(i.id)! } } : i));
 
   const wire = (from: Box, to: Box, seed: string) => {
     const [x1, y1] = edge(from, to.x + to.w / 2, to.y + to.h / 2);
@@ -417,6 +451,17 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
           })}
           {linking && boxes.get(linking.from) && <path className="tmp" d={wire(boxes.get(linking.from)!, linking.over ? boxes.get(linking.over)! : { x: linking.x, y: linking.y, w: 1, h: 1 }, 'tmp').line} />}
         </svg>
+        {drafts.length > 0 && !board.some((i) => spaceOf(i) === 'board') && (
+          // An empty board still has a place, so the Board step shows it and not a draft.
+          <div className="bempty" data-bid="empty:board" data-ws="board" style={{ left: 0, top: 0 }}>
+            <h3>The board is empty</h3>
+            <p>Stickies, notes, pictures, links and Library sheets for this piece go here.</p>
+            <div className="acts">
+              <button type="button" className="btn sm" onClick={() => setAdding(true)}>Add…</button>
+              <button type="button" className="btn sm pri" onClick={() => setTool('stk')}>Add a sticky</button>
+            </div>
+          </div>
+        )}
         {items.map((i) => <BoardCard key={i.id} item={i} ws={spaceOf(i)} from={originOf(spaceOf(i))} project={project} selected={selected === i.id || linking?.over === i.id} fresh={fresh === i.id} onDropped={() => op('board_remove', { id: i.id }, workspace.id).catch(failed)} />)}
         {drafts.map((d, i) => <DraftView key={d.id} draft={d} project={project} x={origins[i]!} selected={linking?.over || selected} />)}
         {pins.map((p) => (

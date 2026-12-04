@@ -25,7 +25,7 @@ export function tellsFor(ctx: OpContext, project: Project, draft: Draft, version
     strategies: ctx.store.list('strategy', ws), checkins: ctx.store.list('checkin', ws), boardItems: ctx.store.list('boardItem', ws), comments: ctx.store.list('comment', ws),
   });
   const waved = new Set(ctx.store.get('project', project.id).data.waved.map((w) => w.key));
-  return tellsIn(postedWords(draft.data, version?.data), rules).filter((t) => !waved.has(t.key));
+  return tellsIn(postedWords(draft.data, version?.data), rules, version?.data).filter((t) => !waved.has(t.key));
 }
 
 /** The same, said to the agent that is writing. */

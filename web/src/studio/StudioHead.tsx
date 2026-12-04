@@ -8,7 +8,7 @@ import { go } from '../lib/route.ts';
 import { useStudio } from '../lib/store.ts';
 import { toast } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
-import { finalOf, finalWs, isFinalStep } from './Final.tsx';
+import { finalOf, finalWs, isFinalStep, useFinalVersion } from './Final.tsx';
 import { editedDraft, editOf, hasEdit } from './edit.ts';
 import { goTo, usePiece, useView, wanted } from './piece.ts';
 import { makeDrafts, sendBoard } from './send.ts';
@@ -40,14 +40,14 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
     return () => removeEventListener('pointerdown', away, true);
   }, [menu]);
   const { project, drafts, board, unsent } = piece;
+  const { final } = useFinalVersion(project, versions);
   if (!project) return <div className="crumb2"><button onClick={() => go('backlog')}>Backlog</button></div>;
 
-  const final = versions.find((v) => v.id === project.data.finalVersionId);
   const stage = final ? 3 : versions.length ? 2 : drafts.length ? 1 : 0;
   const here = view.ws || drafts[0]?.id || 'board';
   const finishing = isFinalStep(here);
   const edited = editedDraft(here, drafts);
-  const spot = finishing ? finalOf(here, project, drafts, versions).draft : edited ?? drafts.find((d) => d.id === here);
+  const spot = finishing ? finalOf(here, project, drafts, versions, final?.id ?? null).draft : edited ?? drafts.find((d) => d.id === here);
   const jump = (ws: string) => { setMenu(''); goTo(projectId, ws); };
   const viewing = finishing ? 3 : edited ? 2 : here === 'board' ? 0 : 1;
   const step = (i: number) => `${(i === 3 ? Boolean(final) : stage > i) ? 'done' : ''}${viewing === i ? ' on' : ''}`.trim();

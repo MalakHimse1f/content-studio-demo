@@ -495,3 +495,13 @@ Review of the idea cards (Opus, read only) and what changed:
 - Walked in a headless browser against a stand-in bucket, and the end-to-end check re-run against the
   real R2 test bucket, including a file deleted there.
 
+## After the v1 panel
+
+- A claim of having done something with real things ("we sliced the loaf") is flagged unless a
+  picture in the piece, or on its board, is the person's own.
+- Another client's thing is never shown as the current one's: the page says whose it is and offers
+  the switch.
+- On a phone the side pane is a sheet opened on demand.
+- The owner's own studio is connected to a private R2 bucket with a token limited to it; checked by
+  writing, reading and removing a small file. The test bucket and token are deleted. The sample is
+  not connected.

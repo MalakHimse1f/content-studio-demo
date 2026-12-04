@@ -6,6 +6,7 @@ import { ContextPane } from './agent/ContextPane.tsx';
 import { useStudio, useDocs } from './lib/store.ts';
 import { go, placeOf, swap, useRoute } from './lib/route.ts';
 import { useWorkspace } from './lib/workspace.ts';
+import { Elsewhere } from './shell/Elsewhere.tsx';
 import { Agents } from './pages/Agents.tsx';
 import { Backlog } from './pages/Backlog.tsx';
 import { Backup } from './pages/Backup.tsx';
@@ -28,17 +29,26 @@ import { Header } from './shell/Header.tsx';
 import { Nav } from './shell/Nav.tsx';
 import { useSidebar } from './shell/sidebar.ts';
 import { Toasts, useOutsideChanges } from './shell/Toasts.tsx';
+import { IC, Icon } from './ui/icons.tsx';
 
 export function App() {
   const ready = useStudio((s) => s.ready);
   const problem = useStudio((s) => s.problem);
   const connected = useStudio((s) => s.connected);
-  const route = useRoute();
+  const asked = useRoute();
   const { current } = useWorkspace();
-  const thing = useStudio((s) => s.docs.get(route.id));
+  const found = useStudio((s) => s.docs.get(asked.id));
+  const docs = useStudio((s) => s.docs);
+  // Something of another client is never shown as if it were this one's: the page says whose it is instead.
+  const elsewhere = found && found.kind !== 'workspace' && found.workspaceId && current && found.workspaceId !== current.id && asked.page !== 'records'
+    ? (docs.get(found.workspaceId) as Doc<'workspace'> | undefined) ?? null : null;
+  const route = elsewhere ? { page: asked.page === 'project' ? 'backlog' : asked.page, id: '' } : asked;
+  const thing = elsewhere ? undefined : found;
   const workspaces = useDocs('workspace');
   const playbooks = useDocs('playbook');
   const [welcomed, setWelcomed] = useState(true);
+  // On a phone the pane is a sheet, opened when it is wanted and closed again on the next screen.
+  const [paneAt, setPaneAt] = useState('');
   const sidebar = useSidebar(route);
   useOutsideChanges();
 
@@ -57,7 +67,8 @@ export function App() {
 
   const book = route.page === 'library' && route.id.startsWith('how-') ? playbooksFor(playbooks, current.id).find((b) => `how-${b.key}` === route.id) : undefined;
   const page =
-    route.page === 'agents' ? <Agents />
+    elsewhere && found ? <Elsewhere thing={found} owner={elsewhere} back={route.page} />
+    : route.page === 'agents' ? <Agents />
     : route.page === 'backup' ? <Backup />
     : route.page === 'library' ? (
       book ? <Playbook key={book.key} workspace={current} book={book} />
@@ -76,6 +87,8 @@ export function App() {
     )
     : <Backlog workspace={current} selected={route.id} onLearning={() => go('knowledge')} />;
   const place = placeOf(route);
+  const paneKey = `${current.id}/${place}`;
+  const paneOpen = paneAt === paneKey;
   // Opening an idea selects it on the backlog, so the list stays where it was. The schedule does the same.
   const screen = ['backlog', 'brand', 'deck', 'knowledge', 'schedule'].includes(route.page) ? route.page : `${route.page}/${route.id}`;
   // What agents know has no pane to ask from: the right side is the note being read, or nothing.
@@ -83,7 +96,7 @@ export function App() {
   const alone = route.page === 'agents' || route.page === 'backup' || (route.page === 'knowledge' && !note);
   return (
     <div className="app">
-      <div className={`shell live${alone ? ' solo' : ''}${note ? ' reading' : ''}${route.page === 'deck' ? ' deciding' : ''}${route.page === 'project' ? ' making' : ''}${sidebar.folded ? ' navc' : ''}${sidebar.over ? ' navo' : ''}`}>
+      <div className={`shell live${alone ? ' solo' : ''}${note ? ' reading' : ''}${route.page === 'deck' ? ' deciding' : ''}${route.page === 'project' ? ' making' : ''}${sidebar.folded ? ' navc' : ''}${sidebar.over ? ' navo' : ''}${paneOpen ? ' paneo' : ''}`}>
         <Nav workspace={current} route={route} folded={sidebar.folded} onFold={sidebar.toggle} />
         {sidebar.over && <div className="nav-veil" aria-hidden="true" />}
         <main className="mainc">
@@ -96,9 +109,14 @@ export function App() {
         {note && <Reader note={note} workspace={current} />}
         {route.page !== 'agents' && route.page !== 'backup' && route.page !== 'knowledge' && (
           <aside className="right ctxpane" aria-label="About this">
+            <button type="button" className="pane-x" onClick={() => setPaneAt('')}><span>About this</span><span className="lk">Close</span></button>
             <ContextPane key={`${current.id}/${place}`} workspace={current} place={place} onLearning={() => go('knowledge', 'add-taste')} />
           </aside>
         )}
+        {route.page !== 'agents' && route.page !== 'backup' && route.page !== 'knowledge' && !paneOpen && (
+          <button type="button" className="pane-tab" onClick={() => setPaneAt(paneKey)}><Icon svg={IC.spark} /><span>About this</span></button>
+        )}
+        {paneOpen && <div className="pane-veil" aria-hidden="true" onClick={() => setPaneAt('')} />}
       </div>
       <Watch />
       {!connected && <div className="offline" role="status">Reconnecting to the studio…</div>}

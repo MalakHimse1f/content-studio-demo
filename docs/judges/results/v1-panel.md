@@ -45,3 +45,24 @@ speech-to-text on by default.
 - Reading an insights screenshot: all seven numbers read exactly in 14 s; it flagged that they
   couldn't belong to that post, given an earlier check-in.
 - "Let an agent pick": a time saved in 32 s with its reason, what it rested on, and the after-post steps.
+
+## After the panel: fixes to the visible defects (Claude Opus, medium)
+
+Fixed: the brand approval card, untitled knowledge cards, another client's sheet opening, the Board
+step showing a draft, posted pieces asking for approval, moved times not saying so, the doubled Final
+panes and clipped buttons, board overlap and zoom, the phone side pane, the word check missing "we
+left one loaf" over drawn pictures, raw tool names, "Waiting for you", the triangle expanders and the
+two left-hand buttons. The panel has not looked again.
+
+Still open from the table: real video and UGC proof, the campaign workflow, an outside agent
+connecting, research on Instagram and TikTok, sample Library sheets.
+
+## First real photographs (Codex, on the subscription, copy of the sample)
+
+"Make them as photographs" on the sample carousel took about 7.5 minutes and made five photographs
+with the window, counter, board and loaf holding across them. The app said to turn on the AI label
+and the caption says the pictures are generated. Not good enough to post yet:
+
+- The second slide stayed a drawing and clashes with the photographs.
+- Small tells: a flat-sided loaf, mustard like beads, a spray over bread already toasted.
+- A headline sits on the food, and the lettering ignores the brand type the drawn slide uses.

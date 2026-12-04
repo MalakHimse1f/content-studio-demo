@@ -119,13 +119,24 @@ export function Estimate({ id }: { id: string }) {
   );
 }
 
+/** The agent's own words about what went wrong, shown when asked for. */
+function SaidInFull({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="lk said" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide what it said' : 'What it said'}</button>
+      {open && <pre>{text}</pre>}
+    </>
+  );
+}
+
 export function Problem({ part, agent, retry }: { part: Extract<Part, { type: 'error' }>; agent: string; retry?: () => void }) {
   const title = part.kind === 'sign_in' ? `${agent} needs you to sign in again` : part.kind === 'limit' ? `${agent} has hit its usage limit` : 'That didn’t finish';
   return (
     <div className="agbox problem">
       <b>{title}</b>
       <span>{part.kind === 'limit' ? 'Pick another agent below, then try again. It carries on from here.' : part.text.split('\n')[0]!.slice(0, 300)}</span>
-      {part.text.length > 0 && <details><summary>What it said</summary><pre>{part.text}</pre></details>}
+      {part.text.length > 0 && <SaidInFull text={part.text} />}
       {(retry || part.kind === 'sign_in') && (
         <div className="r2">
           {part.kind === 'sign_in' && <button type="button" className="btn sm" onClick={() => go('agents')}>Open Agents</button>}

@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { noteRev, type Doc } from '@studio/shared/domain';
 import { AddNote, EditNote } from '../knowledge/NoteForm.tsx';
 import { Card } from '../knowledge/Card.tsx';
-import { matches, settled, TOPICS, useNotes, useScope, useTitleAgent, type Note, type Topic } from '../knowledge/about.ts';
+import { matches, settled, titleOf, TOPICS, useNotes, useScope, useTitleAgent, type Note, type Topic } from '../knowledge/about.ts';
 import { op } from '../lib/api.ts';
 import { go, swap } from '../lib/route.ts';
 import { useStudio } from '../lib/store.ts';
@@ -40,7 +40,7 @@ function DeleteNote({ note, workspaceId, onClose }: { note: Note; workspaceId: s
     <div className="modal" onPointerDown={(e) => e.target === e.currentTarget && onClose(false)}>
       <div className="modal-c kdel" role="alertdialog" aria-modal="true" aria-labelledby="kdel-t" onKeyDown={holdFocus}>
         <h2 id="kdel-t">Delete this note?</h2>
-        <p><b>{note.data.title || 'Untitled note'}</b></p>
+        <p><b>{titleOf(note)}</b></p>
         <p>Agents will stop using it.</p>
         <div className="kf-a">
           <button type="button" className="btn sm" ref={cancel} onClick={() => onClose(false)}>Cancel</button>

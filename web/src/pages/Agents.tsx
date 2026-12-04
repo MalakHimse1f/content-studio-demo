@@ -16,6 +16,7 @@ export function Agents() {
   const outside = useStudio((s) => s.outside);
   const [info, setInfo] = useState<Record<(typeof OUTSIDE)[number]['id'], string> | null>(null);
   const [tab, setTab] = useState<(typeof OUTSIDE)[number]['id']>('claude');
+  const [shown, setShown] = useState('');
   useEffect(() => {
     op<NonNullable<typeof info>>('agents_connect_info').then(setInfo).catch(failed);
   }, []);
@@ -41,9 +42,12 @@ export function Agents() {
                 <i className={`st ${outside ? 'ready' : 'missing'}`} />
                 {outside ? `${outside.name} was here ${ago(outside.at)}` : 'Nothing has connected from outside yet'}
               </span>
-              <button className="btn sm pri" onClick={() => copy(info[tab])}>{current.what}</button>
+              <span className="acts">
+                <button type="button" className="btn sm" aria-expanded={shown === tab} onClick={() => setShown(shown === tab ? '' : tab)}>{shown === tab ? 'Hide it' : 'Show it'}</button>
+                <button className="btn sm pri" onClick={() => copy(info[tab])}>{current.what}</button>
+              </span>
             </div>
-            <details className="conns" key={tab}><summary>Show it</summary><Command text={info[tab]} /></details>
+            {shown === tab ? <Command text={info[tab]} /> : null}
           </>
         ) : <i className="bar-load" />}
       </section>

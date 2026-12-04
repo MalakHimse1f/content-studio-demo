@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { cutShot, videoEdit, type Data, type Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
-import { aspectOf, CUT, cutSettings, cutState, PIXELS, placesOf, placesToMake, slotOf, stillMissing, unfilledShots, type Place } from '@studio/shared/media';
+import { aspectOf, CUT, cutSettings, cutState, madeWithWords, PIXELS, placesOf, placesToMake, slotOf, stillMissing, unfilledShots, type Place } from '@studio/shared/media';
 import { MOST_SECONDS } from '../media/making.ts';
 import { KNOWN_FONTS } from '../media/render.ts';
 import { StoreError, type Writer } from '../store/store.ts';
@@ -145,12 +145,7 @@ const describe = (version: Doc<'version'>, places: Place[]) => places.map((p) =>
 
 const SHOPTALK = /\b\d{3,4}\s?[x×]\s?\d{3,4}\b|\b(html|css|svg|fps)\b|\b(graphic|motion)_render\b/i;
 
-/** What a person would call the tools used: the studio's own actions are one thing to them, or nothing. */
-export const madeWithWords = (named: string[]) => [...new Set(named.flatMap((name) => {
-  const tool = name.replace(/^mcp__studio__/, '').trim();
-  if (/^(graphic_render|motion_render)$|^drawn in code/i.test(tool)) return ['Drawn in code'];
-  return /^(media|version|project|library|playbook|job|fonts|clip|video)_[a-z_]+$/.test(tool) ? [] : [tool];
-}))];
+export { madeWithWords };
 
 /** The rules for making media, the same wherever it is asked for. */
 export const MAKING_RULES = `How each place gets made:

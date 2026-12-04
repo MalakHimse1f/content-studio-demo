@@ -64,6 +64,10 @@ function phrase(words: string): RegExp {
 }
 
 const CLAIM = /\b(?:I|we)(?:['’]ve| have)?\s+(?:just\s+|actually\s+)?(tried|tested|measured|photographed|filmed|compared|timed|surveyed|interviewed)\b[^.!?\n]{0,60}/i;
+/** Something done with the hands, said in the first person and in the past, to a real thing: "we left one loaf
+ * on the counter", "I sliced the loaf". It is only believable over pictures the person took themselves. */
+const DID_VERBS = 'left|stored|baked|cooked|checked|sliced|weighed|tasted|wrapped|toasted|froze|reheated|poured|counted|sampled|tracked|logged|recorded';
+const DID = new RegExp(`\\b(?:I|we|both of us|the two of us)(?:['’]ve| have)?\\s+(?:(?:just|actually|then|also|each|both|all|first|really)\\s+)*(${DID_VERBS})\\s+(?:(?:a|an|the|one|two|three|four|five|six|our|my|it|them|this|that|these|those|every|each|some|half)\\b|\\d)[^.!?\\n]{0,60}`, 'i');
 const PEOPLE = 'customers?|people|clients?|users?|buyers?|members?|orders?|reviews?|sales|followers?|subscribers?|families|businesses';
 /** Figures a reader takes as fact: money, shares, multiples, crowds and anything large. */
 const NUMBER = new RegExp(`(?<![\\p{L}\\p{N}.])(?:[$€£]\\s?\\d+(?:,\\d{3})*(?:\\.\\d+)?|\\d+(?:\\.\\d+)?\\s?(?:%|percent\\b)|\\d+ out of \\d+|\\d+(?:\\.\\d+)?(?:[x×](?![\\p{L}\\p{N}])| times (?:more|faster|better|longer|as)\\b)|\\d[\\d,]*\\+? (?:${PEOPLE})\\b|\\d{1,3}(?:,\\d{3})+|\\d{4,})`, 'giu');
@@ -103,9 +107,16 @@ export type TellRules = {
   never: string[];
   /** Everything read or told, for checking numbers against. */
   evidence: string;
+  /** The person put pictures of their own on the piece's board. */
+  filmed?: boolean;
 };
 
-export function tellsIn(words: Words[], rules: TellRules): Tell[] {
+/** Whether anything in a version is the person's own file: a photo or clip they took. */
+export const ownPictures = (version?: Pick<Version, 'items'> | null) => Boolean(version?.items.some((i) => i.own && i.media));
+
+/** `version` is what the words go out with: a claim of having done something needs a picture the person took. */
+export function tellsIn(words: Words[], rules: TellRules, version?: Pick<Version, 'items'> | null): Tell[] {
+  const filmed = Boolean(rules.filmed) || ownPictures(version);
   const found = new Map<string, Tell>();
   const add = (key: string, at: Words, quote: string, why: string) => {
     const id = `${key.slice(0, 300)}@${at.place}`;
@@ -122,6 +133,12 @@ export function tellsIn(words: Words[], rules: TellRules): Tell[] {
       const words = flat(claim[0]).split(/\s+/);
       const verb = words.findIndex((w) => w.startsWith(flat(claim[1]!)));
       add(`claim:${words.slice(0, verb + 3).join(' ').replace(/[,;:]+$/, '')}`, at, claim[0].trim(), 'It says something happened. Post it only if it did.');
+    }
+    const did = filmed ? null : DID.exec(at.text);
+    if (did && !(claim && claim.index === did.index)) {
+      const words = flat(did[0]).split(/\s+/);
+      const verb = words.findIndex((w) => w === flat(did[1]!));
+      add(`did:${words.slice(0, verb + 3).join(' ').replace(/[,;:]+$/, '')}`, at, did[0].trim(), 'It says you did this yourselves, but no picture in it is one you took. Post it only if it happened, ideally with your own photo of it.');
     }
     for (const [figure] of at.text.matchAll(NUMBER)) {
       if (/^(?:19|20)\d\d$/.test(figure)) continue;
@@ -181,6 +198,7 @@ export function rulesFor(project: Doc<'project'>, docs: TellDocs): TellRules {
       return quoted.length ? quoted : whole.length <= 60 ? [whole] : [];
     }).map((t) => t.trim()).filter((t) => t.length >= 3),
     evidence: evidence.join('\n'),
+    filmed: here(docs.boardItems).some((i) => i.data.projectId === project.id && i.data.author === 'user' && Boolean(i.data.media)),
   };
 }
 

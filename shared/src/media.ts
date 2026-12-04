@@ -228,3 +228,17 @@ img{display:block;width:100%;height:100%;object-fit:cover}
 .u{font-size:12px;line-height:1.35;margin-top:6px;text-wrap:pretty}
 </style><div id="s"><img src="${picture}" alt="">${headline || sub ? `<div class="ov">${headline ? `<div class="t">${escape(headline)}</div>` : ''}${sub ? `<div class="u">${escape(sub)}</div>` : ''}</div>` : ''}</div>`;
 }
+
+/** What a person would call the tools used: the studio's own actions are one thing to them, or nothing. A longer
+ * description of something already named ("Drawn in code (HTML, CSS and SVG) by ...") is the same thing. */
+export function madeWithWords(named: string[]): string[] {
+  const words = [...new Set(named.flatMap((name) => {
+    const tool = name.replace(/^mcp__studio__/, '').trim();
+    if (!tool) return [];
+    if (/^(graphic_render|motion_render)$|^drawn in code/i.test(tool)) return ['Drawn in code'];
+    if (/^(media|version|project|library|playbook|job|fonts|clip|video)_[a-z_]+$/.test(tool)) return [];
+    // Any other name written as code is said in words.
+    return [/^[a-z0-9]+(_[a-z0-9]+)+$/.test(tool) ? tool.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : tool];
+  }))];
+  return words.filter((w) => !words.some((o) => o !== w && w.toLowerCase().startsWith(o.toLowerCase())));
+}
