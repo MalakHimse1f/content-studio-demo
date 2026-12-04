@@ -55,11 +55,14 @@ remembered for the brand; until you make one, it follows the accounts and the lo
 then steer the run with words, a link or an image, or leave it empty and start. Every way to ask for
 ideas (the side pane, Strategy, the deck, **More like this** on a card) opens the same steps.
 
-Your agent reads competitors and creators, finds what is working in the niche and pitches the brand's
-own version of it. Every idea cites at least one real post and how it did against its account's usual,
-and names the format it came from. You watch the counts climb, then decide the ideas one card at a
-time: **Keep** (→), **Not for us** (←) or **Undo** (Z), by button, key or swipe. Turning one down asks
-why, and every agent reads your reasons before pitching again. Agents may start research with the
+Your agent finds its own sources: the brand's direct competitors and the creators its audience follows,
+added to the Brand page with why each was picked. Add your own there; remove one and research never uses
+it again. It reads their recent posts, finds what is working in the niche and pitches the brand's own
+version of it. Every idea cites at least one real post and how it did against its account's usual,
+and names the format it came from. You watch the counts climb and the accounts it reads, then decide the ideas one card at a
+time, newest run first: **Keep** (→), **Not for us** (←) or **Undo** (Z), by button, key or swipe. Turning one down asks
+why, and every agent reads your reasons before pitching again. Any idea in the table opens on its card;
+a decided one shows the decision, how to undo it and the next step. Agents may start research with the
 brand's types but can't change them, and any idea of another type is refused.
 
 ## Campaigns

@@ -1967,3 +1967,4 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .fly.low textarea.nin{height:auto}
 .rc-why{display:flex;flex-direction:column;gap:4px;font-size:12.5px;line-height:1.45;color:var(--t2)}
 .rc-why .lk{overflow-wrap:anywhere;color:inherit}
+.rc-why:empty{display:none}

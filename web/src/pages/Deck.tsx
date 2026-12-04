@@ -85,7 +85,7 @@ function Settled({ idea, workspace }: { idea: Idea; workspace: Doc<'workspace'> 
         <div className="dk-h">
           <div><h2>{kept ? 'You kept this idea' : 'You turned this down'}</h2><p>{said}{idea.data.decidedAt ? ` · ${ago(idea.data.decidedAt)}` : ''}</p></div>
         </div>
-        <div className="stack"><article className="ccard"><Face idea={idea} flags={[]} live /></article></div>
+        <div className="stack"><article className="ccard" data-pos="0" style={{ cursor: 'auto' }}><Face idea={idea} flags={[]} live /></article></div>
         <div className="dk-foot">
           <div className="dk-b">
             {undoable && <button type="button" className="btn" disabled={busy} onClick={reopen}><Icon svg={IC.undo} /> {kept ? 'Undo keep' : 'Bring back'}</button>}

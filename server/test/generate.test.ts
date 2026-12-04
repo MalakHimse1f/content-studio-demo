@@ -11,6 +11,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { cannotRead, POST_TYPES, typeOf, typesFor } from '@studio/shared/posts';
 import { deckOrder, progressInWords, progressOf, sameAddress, unreadLinks } from '@studio/shared/research';
 import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
+import { research } from '../src/ops/runs.ts';
 import { createStudio, type Studio } from '../src/app.ts';
 
 type Use = (name: string, args: Record<string, unknown>) => Promise<{ ok: boolean; text: string; result: any }>;
@@ -205,6 +206,51 @@ test('an agent can start research with the brand’s types but cannot change the
     await client.close();
   }
   assert.deepEqual(studio.store.get('workspace', ws).data.postTypes, ['image_post']);
+});
+
+test('research finds its own sources for every type, and the list is a start, not the limit', () => {
+  const text = [{ type: 'text_post' as const, note: '', count: 1 }];
+  const none = research('Kiln', text, { prompt: '', links: [], images: 0 });
+  assert.match(none, /saved no competitors or creators yet/);
+  assert.match(none, /Find the direct competitors and the people who post text in this niche .* yourself, at least three/);
+  assert.match(none, /peer_save .*fit: why you picked it/);
+  const listed = [{ kind: 'competitor' as const, name: 'Pale Roast' }];
+  const short = research('Kiln', [{ type: 'carousel', note: '', count: 2 }], { prompt: '', links: [], images: 0 }, { listed, dropped: ['Loud Beans'] });
+  assert.match(short, /competitors Pale Roast and no creators: read their recent posts\. Find the direct competitors and the creators and influencers its audience follows yourself/);
+  assert.match(short, /They removed Loud Beans: never read, cite or add them again/);
+  const full = research('Kiln', text, { prompt: '', links: [], images: 0 }, { listed: [...listed, { kind: 'creator', name: 'A' }, { kind: 'creator', name: 'B' }], dropped: [] });
+  assert.match(full, /Also look beyond the list/);
+  assert.match(full, /which accounts you read and which you added/);
+});
+
+test('sources research found say why; one the person removed is never added or cited again', async () => {
+  const ws = await workspace('Ember');
+  const theirs = source(ws, 'loudbeans');
+  const said: string[] = [];
+  during = async (use) => {
+    said.push((await use('peer_save', { peer: { kind: 'competitor', name: 'Loud Beans', handle: '@loudbeans', platform: 'tiktok' } })).text);
+    said.push((await use('peer_save', { peer: { kind: 'competitor', name: 'Loud Beans', handle: '@loudbeans', platform: 'tiktok', fit: 'Sells the same small-batch roasts to the same town.' } })).ok ? 'ok' : 'refused');
+    return 'done';
+  };
+  await must('research_start', { asks: [{ type: 'short_video', count: 1 }] }, ws).then(settle);
+  assert.match(said[0]!, /Say in peer\.fit why you picked Loud Beans/);
+  assert.equal(said[1], 'ok');
+  const peer = studio.store.list('peer', ws).find((p) => p.workspaceId === ws)!;
+  await must('peer_remove', { id: peer.id }, ws);
+  assert.deepEqual(studio.store.get('workspace', ws).data.droppedPeers.map((d) => d.name), ['Loud Beans']);
+  during = async (use) => {
+    said.push((await use('peer_save', { peer: { kind: 'creator', name: 'loudbeans', handle: 'LoudBeans', platform: 'tiktok', fit: 'Their audience brews at home.' } })).text);
+    said.push((await use('concept_save', { idea: idea('Roast day at full volume', 'ugc_video', { inspiredBy: [{ captureId: theirs, borrow: 'The loud open.' }], seenFormat: 'UGC talking head' }) })).text);
+    return 'done';
+  };
+  await must('research_start', {}, ws).then(settle);
+  assert.match(last.text, /They removed Loud Beans: never read, cite or add them again/);
+  assert.match(said[2]!, /They removed Loud Beans from the list/);
+  assert.match(said[3]!, /They removed Loud Beans from their sources/);
+  assert.equal(studio.store.list('peer', ws).filter((p) => p.workspaceId === ws).length, 0);
+  // The person can add it back, and then it is theirs to use again.
+  await must('peer_save', { peer: { kind: 'competitor', name: 'Loud Beans' } }, ws);
+  assert.deepEqual(studio.store.get('workspace', ws).data.droppedPeers, []);
 });
 
 test('a run that stops on an error keeps why, and what it saved', async () => {

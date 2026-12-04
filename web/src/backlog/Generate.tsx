@@ -125,13 +125,13 @@ function Generate({ workspace, anchor }: { workspace: Doc<'workspace'>; anchor: 
   const start = () => {
     if (!research.ready || sending) return;
     setSending(true);
-    const like = draft.like ? `More like “${draft.like.title}” (idea ${draft.like.id}), each different enough to stand as its own piece.` : '';
+    const like = draft.like ? `More like “${draft.like.title}”, each different enough to stand as its own piece.` : '';
     research.start({ asks, prompt: [draft.text.trim(), like].filter(Boolean).join(' ').slice(0, 600), links, images: draft.images.map((i) => i.id) })
       .then(() => {
         // The types stay with the brand; the steering was for this run only.
         drafts.set(workspace.id, { ...fresh(), types: draft.types, asks: draft.asks });
         closeGenerate();
-        if (location.hash !== '#/backlog' && location.hash !== '#/deck') go('backlog');
+        if (!/^#\/(backlog|deck)\b/.test(location.hash)) go('backlog');
       })
       .catch(failed)
       .finally(() => setSending(false));

@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { concept, id, type Data, type Doc } from '@studio/shared/domain';
 import { FORMATS_IN, typeOf, typesFor, typesInWords } from '@studio/shared/posts';
-import { formatGap } from '@studio/shared/research';
+import { droppedSource, formatGap } from '@studio/shared/research';
 import { sameIdea, stems, tooClose } from '@studio/shared/similar';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { capped, citable, strongestFor, type Strength } from './evidence.ts';
@@ -75,6 +75,12 @@ type Format = Data<'concept'>['format'];
 function checkType(ctx: OpContext, workspaceId: string, idea: Idea, run: Doc<'run'> | null, forCampaign: boolean) {
   const type = typeOf(idea.format);
   const wanted = (types: Format[]) => `Pitch it as one of those (format ${types.flatMap((t) => FORMATS_IN[t]!).join(', ')}), or pitch something else.`;
+  const { droppedPeers } = ctx.store.get('workspace', workspaceId).data;
+  for (const used of idea.inspiredBy) {
+    const source = ctx.store.find('capture', used.captureId);
+    const gone = source && droppedSource(droppedPeers, source.data);
+    if (gone) throw new StoreError('invalid', `They removed ${gone.name} from their sources. Don't cite its posts; pitch from another.`);
+  }
   if (!run) {
     if (forCampaign) return;
     const { types, chosen } = typesFor(ctx.store.get('workspace', workspaceId), ctx.store.list('account', workspaceId), ctx.store.list('strategy', workspaceId));

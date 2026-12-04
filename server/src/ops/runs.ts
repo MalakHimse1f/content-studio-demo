@@ -29,11 +29,27 @@ const EACH = 'For each idea write several openings, drop any that another busine
 const STUDY = 'Read the best with capture_url, look at their frames and comments, and save a breakdown of each with capture_analyze. Where several share a shape, save it as a format with recipe_save. Whenever two or more posts show the same thing working, save the pattern with trend_save as soon as you see it, before you pitch.';
 
 export type Steer = { prompt: string; links: string[]; images: number };
+/** Who the brand already watches, and who the person removed. */
+export type Sources = { listed: Array<{ kind: 'competitor' | 'creator'; name: string }>; dropped: string[] };
+
+/** Research finds its own sources: the list the person keeps is a start, never the limit. */
+export function sourcesAsk(sources: Sources, onlyText: boolean): string {
+  const named = (kind: 'competitor' | 'creator') => sources.listed.filter((p) => p.kind === kind).map((p) => p.name);
+  const [competitors, creators] = [named('competitor'), named('creator')];
+  const have = sources.listed.length
+    ? `Their list has ${competitors.length ? `competitors ${competitors.join(', ')}` : 'no competitors'} and ${creators.length ? `creators ${creators.join(', ')}` : 'no creators'}: read their recent posts.`
+    : 'They have saved no competitors or creators yet.';
+  const who = onlyText ? 'the direct competitors and the people who post text in this niche (founders, experts and creators on LinkedIn or X)' : 'the direct competitors and the creators and influencers its audience follows';
+  return [
+    `${have} ${sources.listed.length >= 3 ? `Also look beyond the list for ${who}.` : `Find ${who} yourself, at least three in all.`} Read their recent posts, and save each account you learned from with peer_save (kind, name, platform, handle, and fit: why you picked it, in one line).`,
+    sources.dropped.length ? `They removed ${sources.dropped.join(', ')}: never read, cite or add them again.` : '',
+  ].filter(Boolean).join(' ');
+}
 
 const wantedOf = (asks: Ask[]) => asks.map((a) => `${a.count} ${typesInWords([a.type])}${a.note ? ` (they want: “${a.note}”)` : ''}`).join('; ');
 
 /** What a research run asks of its agent. */
-export function research(name: string, asks: Ask[], steer: Steer): string {
+export function research(name: string, asks: Ask[], steer: Steer, sources: Sources = { listed: [], dropped: [] }): string {
   const types = asks.map((a) => a.type);
   const read = 'First read the strategy (strategy_get), the team notes, concepts_list (including why ideas were turned down, and never pitch what a reason ruled out), peer_list, captures_list and any formats already learned (read kind recipe).';
   const onlyText = types.length === 1 && types[0] === 'text_post';
@@ -44,16 +60,18 @@ export function research(name: string, asks: Ask[], steer: Steer): string {
   ].filter(Boolean);
   const like = steering.length ? ` Make ideas like what they pointed to, in ${name}’s own way, never a copy of it.` : '';
   const where = onlyText ? 'Then find the text posts working right now for people like the ones who post here.' : 'Then find what is working right now in this niche, for each type asked for: scan at least three accounts, including a direct competitor, for posts far above their usual.';
+  const find = sourcesAsk(sources, onlyText);
   return [
     `Find new ideas for ${name}: ${wantedOf(asks)}.`,
     typesAsk(types),
     `${read}${steering.length ? ` ${steering.join(' ')}${like}` : ''}`,
+    find,
     `${where} ${onlyText ? '' : STUDY}${wantsText(types) ? ` ${TEXT_STUDY}` : ''}`.trim(),
     `Make the content and formats you see working your own: each idea is ${name}’s original version of real posts you read, in their format (a motion graphic, a UGC style, a talking head, a viral trend, whatever it is), and names that format in seenFormat. Where a playbook covers that kind of content (playbooks_list), follow it as well.`,
     'Every idea cites at least one real post you read in inspiredBy, and how that post did against its account’s usual (account_scan). Never save an idea of a type you found no real example for.',
     `${EACH} Every idea must serve a pillar, account and format the locked strategy allows, if one is locked.`,
     'When concept_save refuses an idea, it was not saved: read why, then pitch a different one (another post or angle) until you have the number asked for or no real example is left.',
-    'Finish with a short report: how many ideas of each type concept_save accepted (never count a refused one), why any type came back short or empty, and any link or image you could not read.',
+    'Finish with a short report: how many ideas of each type concept_save accepted (never count a refused one), which accounts you read and which you added to their list, why any type came back short or empty, and any link or image you could not read.',
   ].filter(Boolean).join('\n');
 }
 
@@ -93,7 +111,11 @@ export const runOps: Op[] = [
       const prompt = input.prompt.trim();
       const links = [...new Set(input.links)];
       const sent = ctx.agents.send({
-        workspaceId, place: 'backlog', attachments: input.images, text: research(workspace.data.name, asks, { prompt, links, images: input.images.length }),
+        workspaceId, place: 'backlog', attachments: input.images,
+        text: research(workspace.data.name, asks, { prompt, links, images: input.images.length }, {
+          listed: ctx.store.list('peer', workspaceId).filter((p) => p.workspaceId === workspaceId).map((p) => ({ kind: p.data.kind, name: p.data.name })),
+          dropped: workspace.data.droppedPeers.map((d) => d.name),
+        }),
         label: prompt ? `Ideas: ${prompt}`.slice(0, 200) : `Ideas: ${typesInWords(asks.map((a) => a.type))}`.slice(0, 200),
         provider: input.provider, model: input.model, effort: input.effort,
       });

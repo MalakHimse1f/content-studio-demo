@@ -145,8 +145,9 @@ test('competitors and creators hold only what was read, and picking one is the p
   assert.match((await save({ kind: 'competitor', name: 'Pale Roast', perWeek: 3 })).text, /basis/);
   assert.match((await save({ kind: 'competitor', name: 'Pale Roast', captureIds: ['cap_none'] })).text, /no capture with id/);
   assert.match((await save({ kind: 'competitor', name: 'Pale Roast', audience: 31000, audienceFrom: 'account_scan on Dec 3' })).text, /not a tool name/);
-  const made = (await save({ kind: 'creator', name: 'Slow Barista', handle: '@slowbarista', platform: 'instagram' })).result;
-  assert.match((await save({ kind: 'creator', name: 'slow barista two', handle: 'SlowBarista', platform: 'instagram' })).text, /already listed/);
+  assert.match((await save({ kind: 'creator', name: 'Slow Barista', handle: '@slowbarista', platform: 'instagram' })).text, /why you picked Slow Barista/);
+  const made = (await save({ kind: 'creator', name: 'Slow Barista', handle: '@slowbarista', platform: 'instagram', fit: 'Her audience brews pour-over at home.' })).result;
+  assert.match((await save({ kind: 'creator', name: 'slow barista two', handle: 'SlowBarista', platform: 'instagram', fit: 'Same audience.' })).text, /already listed/);
   const typed = (await op('peer_save', { peer: { kind: 'competitor', name: 'Tidewater', audience: 900 } }, ws)).result;
   assert.equal(typed.audienceFrom, 'you');
   await use('peer_list', {});

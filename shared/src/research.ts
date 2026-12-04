@@ -74,3 +74,13 @@ export function deckOrder<T extends { createdAt: string; data: { runId?: string 
   const of = (c: T) => rank.get(c.data.runId ?? '') ?? rank.size;
   return [...ideas].sort((a, b) => of(a) - of(b) || a.createdAt.localeCompare(b.createdAt));
 }
+
+type Source = { name: string; handle?: string; platform?: string | null };
+const plain = (s = '') => s.trim().replace(/^@/, '').toLowerCase();
+/** One account, however its name or handle was written. */
+export const sameSource = (a: Source, b: Source) =>
+  (plain(a.name) !== '' && plain(a.name) === plain(b.name))
+  || Boolean(plain(a.handle) && plain(a.handle) === plain(b.handle) && (!a.platform || !b.platform || a.platform === b.platform));
+/** The removed source a read post came from, if any. */
+export const droppedSource = (dropped: Source[], capture: { account: string; platform: string }) =>
+  capture.account ? dropped.find((d) => sameSource(d, { name: capture.account, handle: capture.account, platform: capture.platform })) : undefined;

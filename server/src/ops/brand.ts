@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { id, peer, strategy, type Data, type Doc } from '@studio/shared/domain';
 import { TOOL_NAMES } from '@studio/shared/labels';
-import { wasRead } from '@studio/shared/research';
+import { sameSource, wasRead } from '@studio/shared/research';
 import { draftStrategy, lockedStrategy, openProposal, planProblem, planText, type Plan } from '@studio/shared/strategy';
 import { now, StoreError } from '../store/store.ts';
 import { citable } from './evidence.ts';
@@ -194,7 +194,7 @@ export const brandOps: Op[] = [
   }),
   defineOp({
     name: 'peer_save', title: 'Add or change a competitor or creator',
-    description: 'Create (pass kind and name) or change (pass id; only what you pass changes). Record only what you read: `captureIds` are posts you read from them; `perWeek` needs `basis` (what you counted, for example "18 posts, Sep to Nov"); `audience` needs `audienceFrom`. For competitors: summary (their strategy in a line) and worksForThem. For creators: style, and fit (why their audience overlaps).',
+    description: 'Create (pass kind and name) or change (pass id; only what you pass changes). Record only what you read: `captureIds` are posts you read from them; `perWeek` needs `basis` (what you counted, for example "18 posts, Sep to Nov"); `audience` needs `audienceFrom`. For competitors: summary (their strategy in a line), worksForThem, and fit (how they compete with this brand). For creators: style, and fit (why their audience overlaps). A new one you add always says in fit why you picked it. One the person removed can\'t be added again.',
     input: z.object({ ...maybeWorkspace, id: id.optional(), peer: patchOf(watched) }),
     run: (ctx, input) => {
       const current = input.id ? ctx.store.get('peer', input.id) : null;
@@ -222,19 +222,34 @@ export const brandOps: Op[] = [
         const source = ctx.store.get('capture', used);
         if (source.workspaceId !== ws || !wasRead(source.data)) throw new StoreError('invalid', `${used} is not a post that was read in this workspace.`);
       }
+      // Research finds sources on its own, so each says why it was picked; one the person removed stays out.
+      if (agent && !current && !next.fit.trim()) throw new StoreError('invalid', `Say in peer.fit why you picked ${next.name}: for a creator, why their audience overlaps; for a competitor, how it competes.`);
+      const workspace = ctx.store.get('workspace', ws);
+      const dropped = workspace.data.droppedPeers.find((d) => sameSource(d, next));
+      if (dropped && agent) throw new StoreError('invalid', `They removed ${dropped.name} from the list. Don't add, read or cite it again; find another.`);
       const same = (a: string) => a.trim().replace(/^@/, '').toLowerCase();
       const twin = inWorkspace(ctx, 'peer', ws).find((p) => p.id !== current?.id && p.data.kind === next.kind
         && (same(p.data.name) === same(next.name) || (next.handle && same(p.data.handle) === same(next.handle) && p.data.platform === next.platform)));
       if (twin) throw new StoreError('conflict', `${twin.data.name} is already listed (id ${twin.id}). Change that one.`);
       // Picking who to borrow from steers what gets made, so a stranger's page can't do it.
       if (!ctx.approved && readWeb(ctx) && next.inUse !== Boolean(current?.data.inUse)) return suggest(ctx, { name: 'peer_save', title: 'Use a creator as inspiration' }, input);
-      return ctx.store.write(ctx.actor, current ? `Updated ${next.name}` : `Added ${next.name}`, (w) =>
-        brief(current ? w.update('peer', current.id, next) : w.create('peer', next, { workspaceId: ws })));
+      return ctx.store.write(ctx.actor, current ? `Updated ${next.name}` : `Added ${next.name}`, (w) => {
+        // Added back by the person: no longer kept out.
+        if (dropped) w.update('workspace', ws, { droppedPeers: workspace.data.droppedPeers.filter((d) => d !== dropped) });
+        return brief(current ? w.update('peer', current.id, next) : w.create('peer', next, { workspaceId: ws }));
+      });
     },
   }),
   defineOp({
-    name: 'peer_remove', title: 'Stop watching', guarded: true, description: 'Removes a competitor or creator from the list.',
+    name: 'peer_remove', title: 'Stop watching', guarded: true, description: 'Removes a competitor or creator from the list. Research never adds, reads or cites it again.',
     input: z.object({ id }),
-    run: (ctx, input) => ctx.store.write(ctx.actor, 'Removed from the watch list', (w) => (w.get('peer', input.id), w.remove(input.id), { removed: input.id })),
+    run: (ctx, input) => ctx.store.write(ctx.actor, 'Removed from the watch list', (w) => {
+      const gone = w.get('peer', input.id);
+      const ws = w.get('workspace', gone.workspaceId!);
+      const { name, handle, platform } = gone.data;
+      w.update('workspace', ws.id, { droppedPeers: [...ws.data.droppedPeers.filter((d) => !sameSource(d, gone.data)), { name, handle, platform }].slice(-200) });
+      w.remove(input.id);
+      return { removed: input.id };
+    }),
   }),
 ];

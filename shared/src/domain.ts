@@ -28,6 +28,8 @@ export const workspace = z.object({
   postTypes: z.array(format).max(12).default([]),
   /** For each chosen type: how many ideas a run brings, and what the person wants from it. */
   typeAsks: z.record(z.string(), z.object({ note: text(300).default(''), count: z.number().int().min(1).max(5).default(1) })).default({}),
+  /** Competitors and creators the person removed: research never adds or cites them again. */
+  droppedPeers: z.array(z.object({ name: text(120), handle: text(120).default(''), platform: platform.nullable().default(null) })).max(200).default([]),
 });
 
 export const account = z.object({
@@ -95,6 +97,7 @@ export const peer = z.object({
   worksForThem: z.array(text(300)).default([]),
   /** For creators: how their work looks and sounds, and why it fits this audience. */
   style: text(600).default(''),
+  /** Why it was picked: for a creator, why their audience overlaps; for a competitor, how it competes. */
   fit: text(600).default(''),
   captureIds: z.array(id).default([]),
   /** The person picked this creator to borrow structure from. */

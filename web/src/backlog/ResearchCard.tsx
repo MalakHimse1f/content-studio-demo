@@ -11,8 +11,22 @@ import { useDocs, useStudio } from '../lib/store.ts';
 import { openGenerate } from './Generate.tsx';
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-/** Whose posts they were, for a line such as "It read 3 posts by maker1 and maker2". */
-const accounts = (read: Doc<'capture'>[]) => { const who = [...new Set(read.map((c) => c.data.account).filter(Boolean))].slice(0, 3); return who.length ? ` by ${who.join(', ')}` : ''; };
+const names = (all: string[]) => (all.length > 4 ? `${all.slice(0, 4).join(', ')} and ${all.length - 4} more` : all.join(', '));
+
+/** Whose posts a run read and which accounts it added to the brand's sources, with the list a click away. */
+function Sources({ run, captures, peers }: { run: Doc<'run'>; captures: Doc<'capture'>[]; peers: Doc<'peer'>[] }) {
+  const within = (at: string) => at >= run.data.startedAt && (!run.data.finishedAt || at <= run.data.finishedAt);
+  const who = [...new Set(captures.filter((c) => wasRead(c.data) && within(c.createdAt)).map((c) => c.data.account).filter(Boolean))];
+  const added = peers.filter((p) => within(p.createdAt)).map((p) => p.data.name);
+  if (!who.length && !added.length) return null;
+  return (
+    <p>
+      {who.length > 0 && `Read posts by ${names(who)}. `}
+      {added.length > 0 && `Added to your sources: ${names(added)}. `}
+      <button type="button" className="lk" onClick={() => go('brand')}>See or change sources</button>
+    </p>
+  );
+}
 
 function Patterns({ trends, ideas }: { trends: Doc<'trend'>[]; ideas: Doc<'concept'>[] }) {
   if (!trends.length) return null;
@@ -37,6 +51,7 @@ const progressLine = (run: Doc<'run'>, ideas: Doc<'concept'>[]) => progressInWor
 export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>; ideas: Doc<'concept'>[] }) {
   const research = useResearch(workspace.id);
   const captures = useDocs('capture', workspace.id);
+  const peers = useDocs('peer', workspace.id).filter((p) => p.workspaceId === workspace.id);
   const trends = useDocs('trend', workspace.id).filter((t) => t.workspaceId === workspace.id);
   const thread = useThread(workspace.id, 'backlog');
   const activity = useStudio((s) => (thread ? s.activity.get(thread.id) : undefined));
@@ -83,6 +98,7 @@ export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>
           <div><b>{pitched.length}</b><span>{pitched.length === 1 ? 'idea' : 'ideas'}</span></div>
         </div>
         <Patterns trends={found} ideas={pitched} />
+        <div className="rc-why"><Sources run={running} captures={captures} peers={peers} /></div>
         {activity ? <LiveStatus activity={activity} agent={agent} /> : <i className="bar-load" />}
       </section>
     );
@@ -101,7 +117,7 @@ export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>
   const nothing = last?.data.status === 'done' && !fromLast.length;
   const [title, line] = broke
     ? ['Research stopped', last.data.status === 'stopped' ? 'You stopped it. What it saved is kept.' : `${last.data.summary.trim() || 'The agent stopped on an error.'} What it saved is kept.`]
-    : nothing ? ['Research finished without new ideas', read.length ? `It read ${count(read.length, 'post')}${accounts(read)} and saved no idea from ${read.length === 1 ? 'it' : 'them'}.` : 'It found no post it could read.']
+    : nothing ? ['Research finished without new ideas', read.length ? `It read ${count(read.length, 'post')} and saved no idea from ${read.length === 1 ? 'it' : 'them'}.` : 'It found no post it could read.']
     : undecided.length ? [`${count(undecided.length, 'idea')} to decide`, todays.length ? 'See what each idea learned from.' : 'These ideas are ready to review.']
     : [`Today: ${count(todays.length, 'idea')}, ${kept} kept, ${refused} turned down`, 'Your reasons are read before the next run.'];
   // What the agent said about it matters when something came back short.
@@ -116,9 +132,10 @@ export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>
           {undecided.length > 0 && <button type="button" className="btn sm pri" onClick={review}>Review {undecided.length === 1 ? 'it' : `all ${undecided.length}`}</button>}
         </div>
       </div>
-      {last && (last.data.asks.length > 0 || unread.length > 0 || report) && (
+      {last && (
         <div className="rc-why">
           {last.data.asks.length > 0 && <p>Saved {progressLine(last, ideas)}.</p>}
+          <Sources run={last} captures={captures} peers={peers} />
           {report && <p>The agent said: “{report}”</p>}
           {unread.map((l) => <p key={l}>Couldn’t read <a className="lk" href={l} target="_blank" rel="noreferrer">{l}</a>. Research carried on without it.</p>)}
         </div>
