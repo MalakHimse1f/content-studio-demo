@@ -29,11 +29,22 @@ type Props = {
   decision: Waiting | null; onDecision: () => void;
 };
 
-/** Replies the person hasn't seen: finished agent messages newer than when this thing's chat was last open. */
-export function unreadOf(threads: Doc<'thread'>[], messages: Doc<'message'>[], working: (threadId: string) => boolean) {
-  const seen = new Map(threads.map((t) => [t.id, t.data.clearedAt]));
+// ponytail: kept per browser. History from before this browser first showed the chat counts as seen, so old replies never read as new.
+function chatSince(workspaceId: string) {
+  const key = `studio.chatSince.${workspaceId}`;
+  try {
+    let at = localStorage.getItem(key);
+    if (!at) localStorage.setItem(key, (at = new Date().toISOString()));
+    return at;
+  } catch { return ''; }
+}
+
+/** Replies the person hasn't seen: finished agent replies in this thing's chat, newer than when it was last open.
+ * Comment threads are left out: their replies show on the comment itself. */
+export function unreadOf(threads: Doc<'thread'>[], messages: Doc<'message'>[], working: (threadId: string) => boolean, since = '') {
+  const seen = new Map(threads.filter((t) => !t.data.aside).map((t) => [t.id, [t.data.clearedAt ?? '', since].sort().at(-1)!]));
   const mine = messages.filter((m) => m.data.role === 'agent' && seen.has(m.data.threadId) && !working(m.data.threadId)
-    && m.data.parts.some((p) => p.type === 'text' && p.text.trim()) && m.updatedAt > (seen.get(m.data.threadId) ?? ''));
+    && m.data.parts.some((p) => p.type === 'text' && p.text.trim()) && m.updatedAt > seen.get(m.data.threadId)!);
   return { count: mine.length, threads: [...new Set(mine.map((m) => m.data.threadId))] };
 }
 
@@ -51,7 +62,8 @@ export function Chat({ workspace, route, place, placeholder, decision, onDecisio
   const providers = useStudio((s) => s.providers);
   const [choice] = useChoice(workspace.id, place);
   const live = threads.map((t) => activity.get(t.id)).find(Boolean);
-  const unread = useMemo(() => unreadOf(threads, messages, (id) => activity.has(id)), [threads, messages, activity]);
+  const since = useMemo(() => chatSince(workspace.id), [workspace.id]);
+  const unread = useMemo(() => unreadOf(threads, messages, (id) => activity.has(id), since), [threads, messages, activity, since]);
   const agent = providers.find((p) => p.id === choice.provider)?.label ?? 'Agent';
 
   useEffect(() => {

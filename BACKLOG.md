@@ -55,8 +55,6 @@ All open work for Content Studio: the local web app that researches, plans and m
 
 | ID | Title | Type | Status |
 |---|---|---|---|
-| [CS-015](work/CS-015/) | Agent chat in its own popover, out of the side pane | UI refactor | In progress |
-| [CS-016](work/CS-016/) | Comment markers and arrow popovers on the canvas and the timeline | UI refactor | In progress |
 | [CS-010](work/CS-010/) | Read a person's own LinkedIn posts while signed in | Enhancement | Queued |
 | [CS-011](work/CS-011/) | Read X posts | Enhancement | Queued |
 | [CS-012](work/CS-012/) | First comment field for LinkedIn posts with links | Enhancement | Queued |
@@ -71,3 +69,5 @@ All open work for Content Studio: the local web app that researches, plans and m
 | [CS-008](work/CS-008/) | One feedback rail | Enhancement | Done |
 | [CS-009](work/CS-009/) | Comments on Board and Drafts | Enhancement | Done |
 | [CS-001](work/CS-001/) | Generate ideas on Backlog: a guided start, researched ideas in the Keep or Reject deck | UI refactor | Done |
+| [CS-015](work/CS-015/) | Agent chat in its own popover, out of the side pane | UI refactor | Done |
+| [CS-016](work/CS-016/) | Comment markers and arrow popovers on the canvas and the timeline | UI refactor | Done |
