@@ -11,6 +11,7 @@ import { useTick } from '../lib/now.ts';
 import { go } from '../lib/route.ts';
 import { useDocs } from '../lib/store.ts';
 import { needsOf, type Need } from '../schedule/needs.ts';
+import { useMoved } from '../schedule/moved.tsx';
 import { usePastedPicture, useScreenshot } from '../schedule/screenshot.ts';
 import { TimePop } from '../schedule/TimePop.tsx';
 import { addDays, dateIn, dayIn, fullIn, myZone, timeIn, weekdayIn, weekOf, zoneOf } from '../schedule/when.ts';
@@ -179,12 +180,15 @@ function Pips({ have, want }: { have: number; want: number }) {
 function AgendaRow({ slot, project, account, state, zone, selected }: { slot: Slot; project: Doc<'project'> | undefined; account: Account | undefined; state: ReturnType<typeof slotState>; zone: string; selected: boolean }) {
   const posted = slot.data.status === 'posted';
   const about = [PLATFORM_LABEL[slot.data.platform], project ? FORMAT_LABEL[project.data.format] : '', account?.data.name].filter(Boolean).join(' · ');
+  const moved = useMoved(slot);
+  const timed = posted ? '' : slot.data.previous ? 'moved by an agent' : moved ? `moved by ${moved.by === 'you' ? 'you' : 'an agent'}` : slot.data.by === 'agent' ? 'time by an agent' : '';
+  const was = slot.data.previous?.at ?? moved?.from;
   return (
     <li>
       <button type="button" className={`ag-r${selected ? ' sel' : ''}${posted ? ' out' : ''}`} aria-current={selected || undefined} onClick={() => go('schedule', selected ? '' : slot.id)}>
         <span className="ag-tm">{timeIn(posted ? slot.data.postedAt ?? slot.data.at : slot.data.at, zone)}</span>
         <span className="fi"><Icon svg={formatIcon(project?.data.format ?? 'image_post')} /></span>
-        <span className="ag-t"><b>{project?.data.title ?? 'A removed piece'}</b><small>{about}{slot.data.by === 'agent' && !posted ? <em><Icon svg={IC.spark} />{slot.data.previous ? 'moved by an agent' : 'time by an agent'}</em> : null}</small></span>
+        <span className="ag-t"><b>{project?.data.title ?? 'A removed piece'}</b><small>{about}{timed ? <em title={was ? `Was ${fullIn(was, zone)}` : undefined}>{timed.endsWith('agent') && <Icon svg={IC.spark} />}{timed}</em> : null}</small></span>
         <span className={`mk ${state.tone}`}><i aria-hidden="true" />{state.label}</span>
       </button>
     </li>

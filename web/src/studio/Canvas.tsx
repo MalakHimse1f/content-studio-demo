@@ -27,6 +27,8 @@ const MIN = 0.15;
 const MAX = 2.4;
 /** The furthest the studio zooms out on its own: below this the hand-written cards can't be read. */
 const READABLE = 0.8;
+/** A little smaller than that is still better than opening with the right-hand cards cut off. */
+const ALL_ACROSS = 0.62;
 /** The least room left between cards the studio placed. */
 const SETTLE = 12;
 /** What the tool bar covers along the bottom of the canvas. */
@@ -128,7 +130,9 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
     // Room between the labels at the top and the tool bar at the bottom, so nothing opens hidden under it.
     const top = 62;
     const room = H - top - TOOLBAR;
-    const k = clamp(Math.min((W - 110) / (rect.w + 40), room / (rect.h + 40)), whole ? MIN : Math.min(READABLE, (W - 40) / 330), 1);
+    const across = (W - 110) / (rect.w + 40);
+    const least = whole ? MIN : Math.min(READABLE, (W - 40) / 330, across >= ALL_ACROSS ? across : 1);
+    const k = clamp(Math.min(across, room / (rect.h + 40)), least, 1);
     const left = rect.w * k > W - 90 ? 55 : (W - rect.w * k) / 2;
     setCam({ x: left - rect.x * k, y: top + Math.max((room - rect.h * k) / 2, 0) - rect.y * k, k, anim });
   };

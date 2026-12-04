@@ -37,7 +37,8 @@ function Face({ idea, flags, live, onLike }: { idea: Idea; flags: string[]; live
     return source?.kind === 'capture' ? [{ source: source as Doc<'capture'>, borrow: i.borrow }] : [];
   });
   const best = Math.max(0, ...sources.map((s) => timesUsual(s.source.data) ?? 0));
-  const parts = c.sketch.kind === 'slides' ? `${c.sketch.lines.length} slides` : c.sketch.kind === 'shots' ? `${c.sketch.lines.length} shots` : '';
+  const count = c.sketch.lines.length;
+  const parts = c.sketch.kind === 'slides' ? `${count} ${count === 1 ? 'slide' : 'slides'}` : c.sketch.kind === 'shots' ? `${count} ${count === 1 ? 'shot' : 'shots'}` : '';
   return (
     <>
       {sources.length > 0 ? <Reel sources={sources} live={Boolean(live)} /> : (

@@ -40,7 +40,7 @@ export function Agents() {
             <div className="form-f">
               <span className="seen">
                 <i className={`st ${outside ? 'ready' : 'missing'}`} />
-                {outside ? `${outside.name} was here ${ago(outside.at)}` : 'Nothing has connected from outside yet'}
+                {outside ? `${outside.name} was here ${ago(outside.at)}` : 'Nothing has connected from outside since the studio started'}
               </span>
               <span className="acts">
                 <button type="button" className="btn sm" aria-expanded={shown === tab} onClick={() => setShown(shown === tab ? '' : tab)}>{shown === tab ? 'Hide it' : 'Show it'}</button>

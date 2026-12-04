@@ -74,9 +74,11 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
     // No receipt for the very thing on screen: the page shows it.
     const here = (d: { id: string; data: { threadId: string | null } }) => d.data.threadId === thread.id && d.id !== thing?.id && d.id !== book?.doc?.id;
     return requests(allMessages.filter((m) => m.data.threadId === thread.id), [
-      ...notes.filter((n) => here(n) && (n.data.active || n.data.proposed)),
+      // On the Brand page what waits for an OK is at the top of the page, so the pane doesn't repeat it.
+      ...notes.filter((n) => here(n) && (n.data.active || (n.data.proposed && !place.startsWith('brand')))),
       // A campaign's pieces are on the page beside it.
-      ...concepts.filter((c) => here(c) && !(thing?.kind === 'campaign' && c.data.campaignId === thing.id)), ...recipes.filter(here), ...suggestions.filter(here), ...sheets.filter(here), ...playbooks.filter(here),
+      ...concepts.filter((c) => here(c) && !(thing?.kind === 'campaign' && c.data.campaignId === thing.id)), ...recipes.filter(here),
+      ...suggestions.filter((s) => here(s) && !(place.startsWith('brand') && s.data.status === 'open')), ...sheets.filter(here), ...playbooks.filter(here),
       // On the Brand page these are right there on the page.
       ...(place.startsWith('brand') ? [] : [...strategies.filter(here), ...proposals.filter(here), ...peers.filter(here)]),
     ]);

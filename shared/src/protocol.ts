@@ -64,5 +64,6 @@ export type Snapshot = {
   media: MediaInfo[];
   providers: ProviderInfo[];
   prefs: AgentPrefs;
+  outside: { name: string; at: number } | null;
   activity: Activity[];
 };

@@ -92,6 +92,7 @@ async function load() {
     media: new Map(snapshot.media.map((m) => [m.id, m])),
     providers: snapshot.providers,
     prefs: snapshot.prefs,
+    outside: snapshot.outside,
     activity: new Map(snapshot.activity.map((a) => [a.threadId, a])),
   });
 }

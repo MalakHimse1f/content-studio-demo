@@ -96,6 +96,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
               <button type="button" className={here === 'board' ? 'on' : ''} onClick={() => jump('board')}><i /><span>Board</span><small>ideas and inputs</small></button>
               {drafts.map((d) => <button type="button" key={d.id} className={here === d.id ? 'on' : ''} onClick={() => jump(d.id)}><i /><span>Draft {d.data.label}</span><small>{d.data.note.slice(0, 30)}</small></button>)}
               {editable.map((d) => <button type="button" key={`e${d.id}`} className={edited?.id === d.id ? 'on' : ''} onClick={() => jump(editOf(d.id))}><i /><span>Edit {d.data.label}</span><small>shots, time line, sound</small></button>)}
+              <button type="button" className={`narrow-only${finishing ? ' on' : ''}`} disabled={!finishable} onClick={finish}><i /><span>Final</span><small>see it as a post</small></button>
               <button type="button" className="narrow-only" disabled={!ready} onClick={another}><i /><span>New draft</span><small>another take</small></button>
             </div>
           </div>

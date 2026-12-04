@@ -61,7 +61,7 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
   media.onAdd((info) => hub.publish({ type: 'media', media: info }));
   if (overrides.nameNotes) store.onCommit(({ actor, changes }) => { if (actor.type === 'agent' || actor.type === 'outside') agents.nameSoon(changes.flatMap((c) => (c.type === 'put' && c.doc.kind === 'note' ? [c.doc.id] : []))); });
 
-  const snapshot = (): Snapshot => ({ seq: store.seq(), docs: agents.overlay(store.all()), media: media.list(), providers: agents.providers(), prefs: agents.prefs(), activity: hub.activity() });
+  const snapshot = (): Snapshot => ({ seq: store.seq(), docs: agents.overlay(store.all()), media: media.list(), providers: agents.providers(), prefs: agents.prefs(), activity: hub.activity(), outside: hub.outside() });
 
   const routes = new Map<string, (body: any) => unknown>();
   const web = createHttpServer({ config, services, registry, tokens, hub, snapshot, routes });

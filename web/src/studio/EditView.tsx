@@ -182,7 +182,7 @@ function Timeline({ project, draft, version, locked, film, making, commenting, o
   const ticks = Array.from({ length: Math.floor(total) + 1 }, (_, i) => i);
   const spoken = times.flatMap((s) => { const line = edit.shots[s.id]?.sound; return line ? [{ ...s, line, long: media.get(line)?.durationSec ?? s.length }] : []; });
   const files = shownFiles(version, draft);
-  const summary = [`${times.length} shots`, edit.music ? 'music' : '', edit.voice || spoken.length ? 'voice and sound' : ''].filter(Boolean).join(' · ');
+  const summary = [`${times.length} ${times.length === 1 ? 'shot' : 'shots'}`, edit.music ? 'music' : '', edit.voice || spoken.length ? 'voice and sound' : ''].filter(Boolean).join(' · ');
   return (
     <div className="tline on" aria-label="Time line">
       <div className="tl-h">
