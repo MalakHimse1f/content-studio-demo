@@ -67,8 +67,10 @@ means it's put away. Only rows that wait on you get a filled button. Everything 
   format, title, account, status). This week includes what already went out this week, so the week
   reads as a whole. Each week header shows dots for posts against the plan ("3 of 5").
 - **Went out earlier** shows the last four, with a button to show the rest.
-- **Posting plan** sits at the bottom in one box: the per-account steppers, then "Times an agent
-  picks: Count at once / Ask me first" as a segmented control, then "Have an agent plan it".
+- **Posting plan** is a settings button in the header, beside the account picker. It opens the shared
+  popover (on a phone, a sheet from the bottom): the per-account steppers, then "Times an agent picks:
+  Count at once / Ask me first" as a segmented control, then "Have an agent plan it" on the right. It
+  follows the account picker, and it is no longer at the bottom of the page.
 - The Schedule count in the sidebar now uses the same list as "Needs you", so the number and the page
   agree. It now also counts approved pieces with no time and posts whose time passed.
 - In the side pane, the proposed-time buttons are shorter ("Keep yours", "Approve") so they fit

@@ -1,5 +1,6 @@
 // What goes out and when, across the accounts of one workspace. First what waits on you, each with the
-// button that settles it; then the weeks ahead, day by day; then what went out; then how often each account posts.
+// button that settles it; then the weeks ahead, day by day; then what went out. How often each account posts
+// sits behind the Posting plan button in the header.
 import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
@@ -16,6 +17,7 @@ import { addDays, dateIn, dayIn, fullIn, myZone, timeIn, weekdayIn, weekOf, zone
 import { failed, toast } from '../shell/Toasts.tsx';
 import { useKeptPlace } from '../ui/focus.ts';
 import { formatIcon, IC, Icon } from '../ui/icons.tsx';
+import { Pop } from '../ui/Pop.tsx';
 
 type Slot = Doc<'slot'>;
 type Account = Doc<'account'>;
@@ -55,6 +57,7 @@ export function Schedule({ workspace, selected }: { workspace: Doc<'workspace'>;
   const checkins = useDocs('checkin', ws).filter((c) => c.workspaceId === ws);
   const plans = useDocs('plan', ws).filter((p) => p.workspaceId === ws);
   const [more, setMore] = useState(false);
+  const [planAt, setPlanAt] = useState<HTMLElement | null>(null);
   const zone = zoneOf(workspace);
   const today = dayIn(Date.now(), zone);
   const week = weekOf(today);
@@ -81,13 +84,19 @@ export function Schedule({ workspace, selected }: { workspace: Doc<'workspace'>;
     <div className="doc-in sc">
       <div className="pg-h">
         <div><h1>Schedule</h1><p className="doc-l">You post by hand. The studio keeps the times, the files and what to do after.{zone !== myZone() ? ` Times are in ${zone}.` : ''}</p></div>
-        {accounts.length > 1 && (
-          <select className="nin sc-acct" value={only} onChange={(e) => setOnly(e.target.value)} aria-label="Show one account">
-            <option value="">Every account</option>
-            {(used.length ? used : accounts).map((a) => <option key={a.id} value={a.id}>{a.data.name}</option>)}
-          </select>
-        )}
+        <div className="sc-tools">
+          {accounts.length > 1 && (
+            <select className="nin sc-acct" value={only} onChange={(e) => setOnly(e.target.value)} aria-label="Show one account">
+              <option value="">Every account</option>
+              {(used.length ? used : accounts).map((a) => <option key={a.id} value={a.id}>{a.data.name}</option>)}
+            </select>
+          )}
+          <button type="button" className="btn sm sc-set" onClick={(e) => setPlanAt(planAt ? null : e.currentTarget)} aria-haspopup="dialog" aria-expanded={Boolean(planAt)}>
+            <Icon svg={IC.tune} />Posting plan
+          </button>
+        </div>
       </div>
+      {planAt && <Plan anchor={planAt} onClose={() => setPlanAt(null)} workspace={workspace} accounts={accounts.filter((a) => mine(a.id))} plans={plans} only={only ? account(only) : undefined} />}
 
       {nothing && only ? (
         <div className="kn-none">
@@ -150,8 +159,6 @@ export function Schedule({ workspace, selected }: { workspace: Doc<'workspace'>;
           )}
         </>
       )}
-
-      <Plan workspace={workspace} accounts={accounts.filter((a) => mine(a.id))} plans={plans} />
     </div>
   );
 }
@@ -271,8 +278,8 @@ function Screenshot({ checkin, slot, project, listens }: { checkin: Doc<'checkin
   );
 }
 
-/** How often each account posts, and whether an agent's time counts at once or waits for a yes. */
-function Plan({ workspace, accounts, plans }: { workspace: Doc<'workspace'>; accounts: Account[]; plans: Doc<'plan'>[] }) {
+/** How often each account posts, and whether an agent's time counts at once or waits for a yes. Opens from the header. */
+function Plan({ anchor, onClose, workspace, accounts, plans, only }: { anchor: HTMLElement; onClose: () => void; workspace: Doc<'workspace'>; accounts: Account[]; plans: Doc<'plan'>[]; only: Account | undefined }) {
   const task = useTask(workspace.id, 'schedule');
   const label = 'Plan how often each account posts';
   const asks = workspace.data.scheduling === 'ask';
@@ -283,9 +290,8 @@ function Plan({ workspace, accounts, plans }: { workspace: Doc<'workspace'>; acc
   const why = (before: string | undefined) => [yours, (before ?? '').replace(yours, '').trim()].filter(Boolean).join(' ').slice(0, 900);
   const set = (line: (typeof lines)[number], perWeek: number) => void op('plan_save', { accountId: line.account.id, platform: line.platform, perWeek, times: line.plan?.data.times ?? [], reason: why(line.plan?.data.reason) }, workspace.id).catch(failed);
   return (
-    <section className="sc-sec sc-plan" aria-label="Posting plan">
-      <h2>Posting plan</h2>
-      <div className="pl-box">
+    <Pop anchor={anchor} title="Posting plan" sub={only ? `For ${only.data.name}` : 'How often each account posts'} onClose={onClose} width={440} align="start">
+      <div className="pl" tabIndex={-1} data-first>
         {lines.length > 0 && (
           <ul>
             {lines.map((line) => {
@@ -317,13 +323,13 @@ function Plan({ workspace, accounts, plans }: { workspace: Doc<'workspace'>; acc
           </div>
         </div>
         {lines.length > 0 && (
-          <div className="pl-a">
+          <div className="fly-a">
             <button type="button" className="btn sm" disabled={!task.ready || task.busy} onClick={() => void task.run(label, `${label} for ${workspace.data.name}. Read schedule_get, strategy_get, the accounts and any confirmed check-ins. For each account and platform, save with plan_save how many posts a week it can keep up and which days and times, with a reason that says what it rests on: something you read, our own numbers, or a rule of thumb. Then say in two sentences what you are least sure of.`)}>
               <Icon svg={IC.spark} />{task.doing(label) ? 'Planning' : 'Have an agent plan it'}
             </button>
           </div>
         )}
       </div>
-    </section>
+    </Pop>
   );
 }
