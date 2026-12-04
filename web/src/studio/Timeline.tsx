@@ -42,7 +42,7 @@ export function Wave({ media }: { media: string }) {
 
 const across = (start: number, length: number, total: number) => ({ left: `calc(${(start / total) * 100}% + 1px)`, width: `calc(${(length / total) * 100}% - 2px)` }) as CSSProperties;
 
-export type Spot = (anchor: Pick<Anchor, 'targetId' | 'x' | 'y' | 't'>, about: string, at: { x: number; y: number }, commentId?: string) => void;
+export type Spot = (anchor: Pick<Anchor, 'targetId' | 'x' | 'y' | 't'>, about: string, commentId?: string) => void;
 type Trim = { id: string; side: 'l' | 'r'; x: number; seconds: number; from: number; clip: number | null; by: number };
 
 /** What dragging an edge of a shot makes of it. */
@@ -62,9 +62,12 @@ type Review = {
 };
 
 type Props = { project: Doc<'project'>; draft: Draft; version: Version; film: string | null; commenting: boolean }
-  & ({ review: Review; locked?: never; making?: never; onSpot?: never } | { review?: never; locked: boolean; making: boolean; onSpot: Spot });
+  & ({ review: Review; locked?: never; making?: never; onSpot?: never; pending?: never; opened?: never }
+    | { review?: never; locked: boolean; making: boolean; onSpot: Spot;
+      /** The moment of a comment being written, and the comment open now, if any. */
+      pending: number | null; opened: string | null });
 
-export function Timeline({ project, draft, version, film, commenting, review, locked, making, onSpot }: Props) {
+export function Timeline({ project, draft, version, film, commenting, review, locked, making, onSpot, pending = null, opened = null }: Props) {
   const editTimes = useShotTimes(draft, version);
   const times = review?.times ?? editTimes;
   const total = Math.max(review?.duration ?? lengthOf(times), 0.001);
@@ -99,7 +102,7 @@ export function Timeline({ project, draft, version, film, commenting, review, lo
     if (commenting && sound && onSpot) {
       const t = Math.round(timeAt(e.clientX) * 10) / 10;
       setHead(version.id, { t, playing: false, shot: '' });
-      return onSpot({ targetId: sound, x: null, y: null, t }, `the ${sound} of ${version.data.label}, at ${t}s`, { x: e.clientX, y: e.clientY });
+      return onSpot({ targetId: sound, x: null, y: null, t }, `the ${sound} of ${version.data.label}, at ${t}s`);
     }
     const edge = on.closest<HTMLElement>('[data-trim]')?.dataset.trim as Trim['side'] | undefined;
     if (edge && block) {
@@ -209,7 +212,12 @@ export function Timeline({ project, draft, version, film, commenting, review, lo
             {edit.music && <div className="blk aud" style={across(0, total, total)}><Wave media={edit.music} /><span>{media.get(edit.music)?.name} · {Math.round(edit.musicVolume * 100)}%{edit.voice || spoken.length ? ' · dips under the voice' : ''}</span></div>}
           </>, { 'data-sound': 'music', ...target(editable, (m) => changeEdit(version, { music: m })) })}
           {!sources && row('mixed', film && <div className="blk aud" style={across(0, total, total)}><span>Audio in the finished video</span></div>)}
-          {pins.map(({ c, at }, n) => <button type="button" key={c.id} className="cpin tl-pin" style={{ left: `${(at / total) * 100}%` }} title={c.data.messages.at(-1)?.text} aria-label={`Comment at ${Math.round(at * 10) / 10} seconds`} onClick={() => setHead(version.id, { t: at, playing: false, shot: times.some((s) => s.id === c.data.anchor.targetId) ? c.data.anchor.targetId : '' })}>{n + 1}</button>)}
+          {pins.map(({ c, at }, n) => <button type="button" key={c.id} className="cpin tl-pin" data-pin={c.id} aria-expanded={opened === c.id} style={{ left: `${(at / total) * 100}%` }} title={c.data.messages.at(-1)?.text} aria-label={`Comment ${n + 1}, at ${Math.round(at * 10) / 10} seconds`}
+            onClick={() => {
+              setHead(version.id, { t: at, playing: false, shot: times.some((s) => s.id === c.data.anchor.targetId) ? c.data.anchor.targetId : '' });
+              onSpot?.(c.data.anchor, c.data.about || `the moment at ${Math.round(at * 10) / 10}s`, c.id);
+            }}>{n + 1}</button>)}
+          {pending !== null && <i className="cpin tl-pin new" data-pin="new" style={{ left: `${(Math.min(pending, total) / total) * 100}%` }} aria-hidden="true"><Icon svg={IC.chat} /></i>}
           <div className="phd" style={{ left: `${(Math.min(t, total) / total) * 100}%` }} />
         </div>
       </div>

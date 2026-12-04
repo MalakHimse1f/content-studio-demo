@@ -702,6 +702,8 @@ export const comment = z.object({
     stage: z.enum(['board', 'drafts', 'edit', 'final']).optional(),
     /** Canvas card within the anchor, such as a shot's picture note. */
     card: text(100).optional(),
+    /** Where on that card the person clicked, as a share of its width and height. Its marker stays there. */
+    pin: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
     /** Field within the stable card or draft owner. */
     field: text(100).optional(),
     /** File displayed at a spot, or null when the artwork was still a placeholder. */

@@ -7,7 +7,8 @@ import { PLATFORM_LABEL } from '@studio/shared/labels';
 import { cutState, PIXELS, postedGaps, shotMedia, slotOf, stillShots, stillWords } from '@studio/shared/media';
 import { useChoice } from '../lib/ask.ts';
 import { useStudio } from '../lib/store.ts';
-import { CommentPop, type Target } from './CommentPop.tsx';
+import { useLeaving } from '../ui/ArrowPop.tsx';
+import { CommentPop, markerOf, type Target } from './CommentPop.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 import { Dock } from './Dock.tsx';
 import { bring, changeEdit, DRAG, headOf, putMedia, setHead, useHead, useJoin, useRunning } from './edit.ts';
@@ -109,7 +110,9 @@ export function EditView(props: Props) {
   const shown = times.find((s) => t < s.start + s.length) ?? times.at(-1);
   const shownNumber = times.findIndex((s) => s.id === shown?.id) + 1;
   const [commenting, setCommenting] = useState(false);
-  const [local, setPop] = useState<{ target: Target; style: CSSProperties } | null>(null);
+  const [local, setPop] = useState<{ target: Target } | null>(null);
+  const [composer, nextComposer] = useState(0);
+  const restore = useRef<HTMLElement | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const comments = useStudio((s) => s.docs);
   const view = useView(project.id);
@@ -117,7 +120,6 @@ export function EditView(props: Props) {
   const reached = goal?.comment && comments.get(goal.comment.id) as Doc<'comment'> | undefined;
   const pop = reached && goal?.comment ? {
     target: { commentId: reached.id, anchor: reached.data.anchor, about: goal.comment.about, bid: '' },
-    style: { right: 12, top: 60, maxWidth: 'calc(100% - 24px)' },
   } : local;
   const open = pop?.target.commentId ? (comments.get(pop.target.commentId) as Doc<'comment'> | undefined) ?? null : null;
   useEffect(() => { setCommenting(false); setPop(null); }, [version.id]);
@@ -130,22 +132,27 @@ export function EditView(props: Props) {
     setPop(null);
     setHead(version.id, { playing: false, shot: shot?.id ?? '', t: Math.min(moment, Math.max(total - 0.02, 0)) });
   }, [goal?.n, reached?.id]);
-  const spot: Spot = (anchor, about, at, commentId) => {
-    const box = root.current!.getBoundingClientRect();
-    const left = at.x - box.left + 18;
+  const spot: Spot = (anchor, about, commentId) => {
+    restore.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+    nextComposer((n) => n + 1);
     setCommenting(false);
-    setPop({
-      target: { commentId: commentId ?? null, anchor: { kind: 'time', versionId: version.id, stage: 'edit', ...anchor }, bid: '', about },
-      style: { left: Math.max(8, left + 316 > box.width - 8 ? at.x - box.left - 334 : left), top: Math.max(8, Math.min(at.y - box.top - 30, box.height - 360)) },
-    });
+    if (goal) closeComment(project.id, goal.n, false);
+    setPop({ target: { commentId: commentId ?? null, anchor: { kind: 'time', versionId: version.id, stage: 'edit', ...anchor }, bid: '', about } });
   };
   const frameClick = (e: Click) => {
     if (!commenting || !shown) return setHead(version.id, { playing: !playing });
     const r = e.currentTarget.getBoundingClientRect();
     const within = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * 1000) / 1000;
     const when = Math.round(headOf(version.id).t * 10) / 10;
-    spot({ targetId: shown.id, x: within((e.clientX - r.left) / r.width), y: within((e.clientY - r.top) / r.height), t: when }, `shot ${shownNumber} of ${version.data.label}, at ${when}s`, { x: e.clientX, y: e.clientY });
+    spot({ targetId: shown.id, x: within((e.clientX - r.left) / r.width), y: within((e.clientY - r.top) / r.height), t: when }, `shot ${shownNumber} of ${version.data.label}, at ${when}s`);
   };
+  // A comment being written shows its marker until the saved one stands in its place.
+  const [popped, leaving] = useLeaving(pop && { target: pop.target, thread: open, key: goal ? `goal:${goal.n}` : `local:${composer}` });
+  const closeLocal = () => {
+    setPop(null);
+    requestAnimationFrame(() => restore.current?.isConnected && restore.current.focus({ preventScroll: true }));
+  };
+  const fresh = popped && !(popped.target.commentId && comments.has(popped.target.commentId)) ? popped.target.anchor : null;
   const spots = old ? [] : [...comments.values()].flatMap((d) => {
     const c = d as Doc<'comment'>;
     return c.kind === 'comment' && c.data.anchor.versionId === version.id && c.data.anchor.targetId === shown?.id && c.data.anchor.x !== null && !c.data.resolved ? [c] : [];
@@ -180,8 +187,9 @@ export function EditView(props: Props) {
               <Preview draft={draft} version={version} t={t} playing={playing && !looking} film={film} />
               {!playing && !commenting && <span className="lb-pause"><Icon svg={IC.play} /></span>}
             </button>
-            {spots.map((c, n) => <button type="button" key={c.id} className="cpin" style={{ left: `${c.data.anchor.x! * 100}%`, top: `${c.data.anchor.y! * 100}%` }} aria-label={`Comment ${n + 1} on this shot`}
-              onClick={(e) => spot(c.data.anchor, `shot ${shownNumber} of ${version.data.label}`, { x: e.clientX, y: e.clientY }, c.id)}>{n + 1}</button>)}
+            {spots.map((c, n) => <button type="button" key={c.id} className="cpin" data-pin={c.id} aria-expanded={!leaving && popped?.target.commentId === c.id} style={{ left: `${c.data.anchor.x! * 100}%`, top: `${c.data.anchor.y! * 100}%` }} aria-label={`Comment ${n + 1} on this shot`}
+              onClick={() => spot(c.data.anchor, `shot ${shownNumber} of ${version.data.label}`, c.id)}>{n + 1}</button>)}
+            {fresh && fresh.x !== null && <i className="cpin new" data-pin="new" style={{ left: `${fresh.x * 100}%`, top: `${(fresh.y ?? 0) * 100}%` }} aria-hidden="true"><Icon svg={IC.chat} /></i>}
           </div>
           <div className="eunder">
             <span className="cap-u">{video.aspect} · {Math.round(total * 10) / 10} s · {PLATFORM_LABEL[project.data.platform]}</span>
@@ -203,9 +211,12 @@ export function EditView(props: Props) {
           </div>
         </div>
       </div>
-      <Timeline project={project} draft={draft} version={version} locked={locked} film={film} making={state === 'making'} commenting={commenting} onSpot={spot} />
-      {pop && <CommentPop key={goal?.n ?? pop.target.commentId ?? `${pop.target.anchor.targetId}${pop.target.anchor.t}`} workspace={workspace} project={project} target={pop.target} thread={open} style={pop.style}
-        onMade={(id) => { if (!goal) setPop({ ...pop, target: { ...pop.target, commentId: id } }); }} onClose={() => goal ? closeComment(project.id, goal.n) : setPop(null)} />}
+      <Timeline project={project} draft={draft} version={version} locked={locked} film={film} making={state === 'making'} commenting={commenting} onSpot={spot}
+        pending={fresh?.t ?? null} opened={leaving ? null : popped?.target.commentId ?? null} />
+      {popped && <CommentPop key={popped.key} workspace={workspace} project={project} target={popped.target} thread={popped.thread} leaving={leaving}
+        at={() => markerOf(root.current, popped.target.commentId) ?? markerOf(root.current, null)} within={() => root.current}
+        prefer={popped.target.anchor.x === null ? 'above' : 'below'}
+        onMade={(id) => { if (!goal) setPop((current) => current && { target: { ...current.target, commentId: id } }); }} onClose={() => goal ? closeComment(project.id, goal.n) : closeLocal()} />}
       <Dock project={project} drafts={drafts} versions={versions} />
       <Lightbox workspace={workspace} project={project} drafts={drafts} versions={versions} />
     </div>

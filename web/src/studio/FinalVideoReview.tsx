@@ -4,8 +4,9 @@ import type { Doc } from '@studio/shared/domain';
 import { finalReview, LANE_NAMES, reviewRange, type ReviewLane } from '@studio/shared/finalReview';
 import { CUT, slotOf } from '@studio/shared/media';
 import { useDocs, useStudio } from '../lib/store.ts';
+import { useLeaving } from '../ui/ArrowPop.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
-import { CommentPop, type Target } from './CommentPop.tsx';
+import { CommentPop, markerOf, type Target } from './CommentPop.tsx';
 import { useRunning } from './edit.ts';
 import { finalRange } from './feedbackAnchor.ts';
 import { closeComment, useView } from './piece.ts';
@@ -48,6 +49,7 @@ export function FinalVideoReview({ workspace, project, draft, version, show, see
   const forwarded = follow?.versionId === version.id && follow.cutId === cutId
     ? comments.find((c) => c.id === follow.commentId && c.data.projectId === project.id) : undefined;
   const [local, setPop] = useState<Target | null>(() => forwarded ? targetOf(forwarded) : null);
+  const [composer, nextComposer] = useState(0);
   const pop = reached && goal?.comment ? { ...targetOf(reached), about: goal.comment.about } : local;
   const thread = comments.find((c) => c.id === pop?.commentId) ?? null;
   const root = useRef<HTMLDivElement>(null);
@@ -162,6 +164,7 @@ export function FinalVideoReview({ workspace, project, draft, version, show, see
     restore.current = source;
     setCommenting(false);
     select(pick);
+    nextComposer((n) => n + 1);
     setPop({ commentId: null, anchor, about: finalRange(anchor), bid: '' });
   };
   const inspect = (comment: Comment, source: HTMLElement) => {
@@ -170,6 +173,7 @@ export function FinalVideoReview({ workspace, project, draft, version, show, see
     leaveMode();
     restore.current = source;
     if (matches(comment.data.anchor) && comment.data.anchor.review) seekTo(comment.data.anchor.review.start);
+    nextComposer((n) => n + 1);
     setPop(targetOf(comment));
   };
   const keyRow = (lane: ReviewLane, e: Key<HTMLDivElement>) => {
@@ -243,14 +247,18 @@ export function FinalVideoReview({ workspace, project, draft, version, show, see
   const percent = (s: number) => `${Math.max(0, Math.min(100, duration ? 100 * s / duration : 0))}%`;
   const span = (start: number, end: number) => ({ left: percent(start), width: percent(end - start) });
   const active = selection && reviewRange(selection.origin, selection.edge, duration);
+  // A comment being written is pinned at its moment until the saved one stands there.
+  const [popped, leaving] = useLeaving(pop && { target: pop, thread, key: goal ? `goal:${goal.n}` : `local:${composer}` });
+  const fresh = popped && !popped.thread && popped.target.anchor.review && matches(popped.target.anchor) ? popped.target.anchor.review : null;
   const marks = (lane: ReviewLane) => <>
     {active && selection.lane === lane && <i aria-hidden="true" className="fr-range selecting" style={span(active.start, active.end)} />}
+    {fresh?.lane === lane && <i className="cpin fr-pin new" data-pin="new" style={{ left: `clamp(10px, ${percent(fresh.start)}, calc(100% - 10px))` }} aria-hidden="true"><Icon svg={IC.chat} /></i>}
     {projectComments.map((c, i) => {
       const range = c.data.anchor.review;
       if (!matches(c.data.anchor) || range?.lane !== lane || c.data.resolved) return null;
       return <div key={c.id}>
         <i aria-hidden="true" className="fr-range" style={span(range.start, range.end)} />
-        <button type="button" className="cpin fr-pin" style={{ left: `clamp(10px, ${percent(range.start)}, calc(100% - 10px))` }}
+        <button type="button" className="cpin fr-pin" data-pin={c.id} aria-expanded={!leaving && popped?.target.commentId === c.id} style={{ left: `clamp(10px, ${percent(range.start)}, calc(100% - 10px))` }}
           title={c.data.messages[0]?.text} aria-label={`Comment ${i + 1} on ${finalRange(c.data.anchor)}`} onClick={(e) => inspect(c, e.currentTarget)}>{i + 1}</button>
       </div>;
     })}
@@ -292,11 +300,12 @@ export function FinalVideoReview({ workspace, project, draft, version, show, see
             {i + 1}. {finalRange(c.data.anchor)}{!c.data.anchor.review ? ' · Cut unknown' : !matches(c.data.anchor) ? ' · Original cut' : c.data.resolved ? ' · Resolved' : ''}
           </button>)}
         </div>}
-        {pop && <CommentPop docked key={goal?.n ?? pop.commentId ?? `${cutId}:${pop.anchor.t}`} workspace={workspace} project={project} target={pop} thread={thread} focusReply={!showingRevision}
-          onMade={(id) => setPop((current) => current === pop ? { ...pop, commentId: id } : current)} onClose={close}
+        {popped && <CommentPop key={popped.key} workspace={workspace} project={project} target={popped.target} thread={popped.thread} focusReply={!showingRevision} leaving={leaving}
+          at={() => markerOf(root.current, popped.target.commentId) ?? markerOf(root.current, null)} within={() => root.current} prefer="above"
+          onMade={(id) => setPop((current) => current && !current.commentId ? { ...current, commentId: id } : current)} onClose={close}
           onReview={(revision) => {
             if (revision.versionId === version.id) { pause(); seekTo(0); }
-            else if (pop.commentId) onReview({ ...revision, commentId: pop.commentId, restore: goal?.comment?.restore ?? follow?.restore });
+            else if (popped.target.commentId) onReview({ ...revision, commentId: popped.target.commentId, restore: goal?.comment?.restore ?? follow?.restore });
           }} />}
       </div>
     </div>

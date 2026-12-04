@@ -1093,7 +1093,6 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .fr-hint,.fr-comments{padding:7px 12px;border-top:1px solid var(--hair);font-size:11.5px;color:var(--t2)}
 .fr-comments{display:flex;gap:6px;overflow-x:auto}
 .fr-comments .chip{flex:none}
-.fr-dock .cpop{position:relative;width:min(560px,calc(100% - 24px));max-height:min(360px,65vh);margin:8px auto 12px;box-shadow:none}
 @container (max-width:320px){
   .fr-dock .tl-h{gap:5px;padding-inline:8px}
   .fr-dock .tl-h .icon-btn{flex:none;width:26px}
@@ -1987,3 +1986,32 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 
 /* The research card is a status surface, not a field: no ink outline while running. */
 .bl .rcard.rc2,.bl .rcard.rc2.live{border-color:var(--hair);background:var(--f1)}
+
+/* CS-016: comment markers, and the arrow popover that opens out of one and closes back into it */
+.apop{position:fixed;z-index:45;left:0;top:0;max-height:var(--apop-max,440px);opacity:0;transform:scale(.35);filter:blur(3px);transform-origin:50% 0;
+  transition:opacity .16s cubic-bezier(.4,0,1,1),transform .2s cubic-bezier(.4,0,.9,.55),filter .16s}
+.apop[data-side="below"]{transform-origin:var(--ax) -8px}
+.apop[data-side="above"]{transform-origin:var(--ax) calc(100% + 8px)}
+.apop.on{opacity:1;transform:none;filter:none;
+  transition:opacity .14s ease-out,transform .5s var(--spring),filter .2s ease-out;
+  transition:opacity .14s ease-out,transform .5s linear(0,.042,.143,.275,.415,.55,.672,.775,.858,.922,.969,1.001,1.022,1.033,1.038,1.038,1.035,1.03,1.025,1.02,1.015,1.01,1.007,1.004,1),filter .2s ease-out}
+.apop[inert]{pointer-events:none}
+.apop-arrow{position:absolute;left:calc(var(--ax) - 6px);width:12px;height:12px;background:var(--raised);border:1px solid var(--ink);transform:rotate(45deg);pointer-events:none}
+.apop[data-side="below"] .apop-arrow{top:-7px;border-right:0;border-bottom:0;border-radius:3px 0 0 0}
+.apop[data-side="above"] .apop-arrow{bottom:-7px;border-left:0;border-top:0;border-radius:0 0 3px 0}
+.apop[data-side="none"] .apop-arrow{display:none}
+.cpin{display:grid;place-items:center;padding:0;line-height:1;transform-origin:0 100%;transition:background .3s,color .3s,transform .35s var(--spring),box-shadow .2s}
+.cpin svg{width:12px;height:12px}
+.cpin:hover,.cpin[aria-expanded="true"]{transform:scale(1.15)}
+.cpin[aria-expanded="true"]{box-shadow:0 0 0 2px var(--on-ink),0 0 0 3.5px var(--ink),0 6px 14px -6px rgba(0,0,0,.6)}
+.cpin:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.cpin.new{pointer-events:none}
+/* On a track the marker stands on its moment: its point is the time. */
+.cpin.tl-pin,.cpin.fr-pin{margin:0;transform:translateX(-50%);border-radius:50%;transform-origin:50% 100%}
+.cpin.tl-pin:hover,.cpin.tl-pin[aria-expanded="true"],.cpin.fr-pin:hover,.cpin.fr-pin[aria-expanded="true"]{transform:translateX(-50%) scale(1.15)}
+.cpin.tl-pin::after,.cpin.fr-pin::after{content:"";position:absolute;left:50%;top:100%;width:1.5px;height:400px;margin-left:-.75px;background:var(--ink);opacity:.55;pointer-events:none}
+.cpin.done.tl-pin::after,.cpin.done.fr-pin::after{opacity:.25}
+.cpin.tl-pin,.cpin.fr-pin{animation-name:trackpop}
+@keyframes trackpop{from{transform:translateX(-50%) scale(0);opacity:0}}
+/* Markers on the canvas keep their size at any zoom, standing on the point they were made. */
+.world>.cpin{scale:var(--inv,1)}
