@@ -92,6 +92,18 @@ export function surelyAi(text: string, { dashes = false }: { dashes?: boolean } 
   return out;
 }
 
+const CALENDAR = new Set(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday', 'january', 'february', 'march', 'april', 'june', 'july', 'august', 'september', 'october', 'november', 'december']);
+
+/** A title With Every Main Word Capitalised (humanizer, headings). `names`: brands, people and products, which keep theirs. */
+export function titleCased(title: string, names: string[] = []): boolean {
+  const known = new Set(names.join(' ').toLowerCase().match(/[\p{L}]+/gu) ?? []);
+  // The first word of the title, and of whatever follows a colon, is capitalised either way.
+  const words = title.split(/[:?!.]/).flatMap((part) => (part.match(/[\p{L}][\p{L}'’]*/gu) ?? []).slice(1))
+    .map((w) => w.replace(/['’]s$/, ''))
+    .filter((w) => w.length >= 4 && !known.has(w.toLowerCase()) && !CALENDAR.has(w.toLowerCase()) && w !== w.toUpperCase());
+  return words.length >= 3 && words.filter((w) => /^\p{Lu}/u.test(w)).length >= words.length * 0.8;
+}
+
 /** Whether the person's own writing here uses long dashes, so theirs are left alone. */
 export const writesWithDashes = (captures: Doc<'capture'>[], notes: Doc<'note'>[]) =>
   captures.some((c) => c.data.ownBy && DASH.test(`${c.data.text}\n${c.data.caption}`))

@@ -2,7 +2,7 @@
 // the words. The person's own wording is never refused, and what already stands is not reopened.
 import type { Data } from '@studio/shared/domain';
 import { screenWords } from '@studio/shared/media';
-import { surelyAi, writesWithDashes } from '@studio/shared/tells';
+import { surelyAi, titleCased, writesWithDashes } from '@studio/shared/tells';
 import { StoreError } from '../store/store.ts';
 import type { OpContext } from './registry.ts';
 
@@ -24,8 +24,9 @@ const strings = (value: unknown, into: string[] = []): string[] => {
   return into;
 };
 
-/** `words` is what is about to be saved, `before` what already stands; both may be any nesting of strings. */
-export function humanized(ctx: OpContext, workspaceId: string, words: unknown, before?: unknown) {
+/** `words` is what is about to be saved, `before` what already stands; both may be any nesting of strings.
+ * `titles` are those among them that name something, and so belong in sentence case. */
+export function humanized(ctx: OpContext, workspaceId: string, words: unknown, before?: unknown, titles: Array<string | undefined> = []) {
   if (ctx.actor.type === 'user') return;
   const standing = new Set(strings(before));
   const dashes = writesWithDashes(
@@ -33,6 +34,9 @@ export function humanized(ctx: OpContext, workspaceId: string, words: unknown, b
     ctx.store.list('note', workspaceId).filter((n) => n.workspaceId === workspaceId || n.data.scope === 'everyone'),
   );
   const found = strings(words).filter((t) => !standing.has(t)).flatMap((t) => surelyAi(t, { dashes }));
+  const names = [ctx.store.find('workspace', workspaceId)?.data.name ?? '',
+    ...ctx.store.list('account', workspaceId).map((a) => a.data.name), ...ctx.store.list('libraryItem', workspaceId).map((i) => i.data.name), ...ctx.store.list('peer', workspaceId).map((p) => p.data.name)];
+  for (const title of strings(titles)) if (!standing.has(title) && titleCased(title, names)) found.push({ quote: title, why: 'a Title Case heading (write it in sentence case)' });
   if (!found.length) return;
   throw new StoreError('invalid', `Not saved: this still reads as AI-written (playbook_get humanizer). Rewrite and save again. ${found.slice(0, 4).map((f) => `“${f.quote}”: ${f.why}`).join('; ')}${found.length > 4 ? `; and ${found.length - 4} more` : ''}.`);
 }

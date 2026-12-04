@@ -83,7 +83,7 @@ export function saveIdea(ctx: OpContext, input: { workspaceId?: string; id?: str
   const asked = { ...input.idea, ...extra } as Partial<Idea>;
   if (agent) checkShape(asked);
   const held = input.id ? ctx.store.get('concept', input.id) : null;
-  humanized(ctx, held?.workspaceId ?? workspaceOf(ctx, input.workspaceId), ideaWords(asked), held ? ideaWords(held.data) : undefined);
+  humanized(ctx, held?.workspaceId ?? workspaceOf(ctx, input.workspaceId), ideaWords(asked), held ? ideaWords(held.data) : undefined, [asked.title]);
   const from = ctx.threadId ? { threadId: ctx.threadId, threadAt: now() } : {};
   if (input.id) {
     const current = ctx.store.get('concept', input.id);
