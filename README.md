@@ -146,6 +146,16 @@ the production preset. The presets give a starting point for formats such as a d
 voiceover commentary. Pick **No preset** for a custom approach. Review where each sound came from
 in **Sound library**, then join the video to hear the mix and check the captions in Final.
 
+## Reaction videos and silent memes
+
+Use the **Reaction** preset when research supports showing a source and your response. In Drafts,
+open **Source clips** on the relevant shot. Attach a file or pick a saved Research source, record
+who made it and where it came from, and choose the seconds to use. Add your take when the
+storyboard asks for one. You can show the source full-frame or above your take and choose which
+clip is audible. Final shows the source details and your reuse decision.
+
+A silent meme can use **Text and sound short** with timed captions and optional sound cues.
+
 ## When a clip goes wrong
 
 Generated video is the expensive part, so a clip that goes wrong part way is not thrown away. In

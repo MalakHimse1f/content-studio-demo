@@ -2,7 +2,7 @@
 import { useEffect, useRef, type CSSProperties, type RefObject, type SyntheticEvent } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
-import { cutSettings, screenWords, shotTimes, slotOf, wordsClass, WORDS_CSS } from '@studio/shared/media';
+import { cutSettings, screenWords, shotMedia, shotTimes, slotOf, wordsClass, WORDS_CSS } from '@studio/shared/media';
 import { atTime } from '@studio/shared/production';
 import { useStudio } from '../lib/store.ts';
 
@@ -13,13 +13,13 @@ type Draft = Doc<'draft'>;
 export const arrived = (e: SyntheticEvent<HTMLVideoElement>) => e.currentTarget.classList.add('on');
 
 /** Holds a player to the studio's own playhead. `at` is null when its moment hasn't come or has gone. */
-function useFollow(player: RefObject<HTMLMediaElement | null>, at: number | null, playing: boolean, volume = 1) {
+function useFollow(player: RefObject<HTMLMediaElement | null>, at: number | null, playing: boolean, volume = 1, tolerance = 0.3) {
   useEffect(() => {
     const el = player.current;
     if (!el) return;
     el.volume = Math.min(1, Math.max(0, volume));
     if (at === null || (el.duration && at >= el.duration)) return el.pause();
-    if (Math.abs(el.currentTime - at) > (playing ? 0.3 : 0.04)) el.currentTime = at;
+    if (Math.abs(el.currentTime - at) > (playing ? tolerance : 0.04)) el.currentTime = at;
     if (playing && el.paused) void el.play().catch(() => {});
     if (!playing && !el.paused) el.pause();
   });
@@ -48,33 +48,47 @@ export function Preview({ draft, version, t, playing, film }: Props) {
   const shot = video.shots.find((s) => s.id === now?.id);
   const item = shot && slotOf(version.data, shot.id);
   const set = shot && cutSettings(draft.data, version.data, shot.id);
-  const mime = useStudio((s) => (item?.media ? s.media.get(item.media)?.mime : undefined));
+  const primary = shot && shotMedia(version.data, shot.id);
+  const edit = version.data.edit;
+  const excerpt = shot && edit.excerpts[shot.id];
+  const stacked = excerpt?.layout === 'stacked';
+  const sourceOnly = excerpt?.layout === 'source';
+  const take = shot && edit.takes[shot.id];
+  const hostReady = stacked && shot?.recording?.kind === 'camera' && take?.kind === 'camera' && take.media === primary;
+  const mime = useStudio((s) => (primary ? s.media.get(primary)?.mime : undefined));
   const whole = useStudio((s) => (film ? s.media.get(film)?.durationSec : null));
   const player = useRef<HTMLVideoElement>(null);
+  const source = useRef<HTMLVideoElement>(null);
   const into = now ? Math.max(0, t - now.start) : 0;
-  const moving = Boolean(item?.media && mime?.startsWith('video/'));
-  useFollow(player, film ? Math.min(t, (whole ?? Infinity) - 0.03) : moving ? set!.from + into : null, playing);
+  const within = now ? Math.min(into, Math.max(0, now.length - 1 / 60)) : 0;
+  const moving = Boolean(primary && mime?.startsWith('video/'));
+  const pictureAt = moving && (!stacked || hostReady) ? (sourceOnly ? excerpt.from : set!.from) + (excerpt ? within : into) : null;
+  useFollow(player, film ? Math.min(t, (whole ?? Infinity) - 0.03) : pictureAt, playing, 1, stacked ? 0.12 : 0.3);
+  useFollow(source, !film && stacked ? excerpt.from + within : null, playing, 1, 0.12);
 
   if (film) return <video ref={player} key={film} src={`/media/${film}`} playsInline preload="auto" onLoadedData={arrived} />;
   if (!shot || !now || !set) return null;
   const zoom = set.zoomIn ? 1 + 0.055 * Math.max(0, 1 - into / (7 / 30)) : 1;
   const style = { transform: `scale(${zoom * (set.framing === 'close' ? 1.25 : 1) * (set.push && !moving ? 1 + 0.055 * Math.min(1, into / now.length) : 1)})`, objectFit: set.framing === 'whole' ? 'contain' : 'cover' } as CSSProperties;
-  const words = set.words === 'off' ? '' : screenWords(item?.headline ?? '');
-  const edit = version.data.edit;
-  const take = edit.takes[shot.id];
+  const words = set.words === 'off' ? '' : screenWords(item?.headline ?? (excerpt ? shot.onScreen : ''));
   const voice = shot.recording?.kind === 'voice' && take?.kind === 'voice' ? take : null;
-  const speaking = Boolean(edit.voice || voice) || times.some((s) => {
+  const speaking = Boolean(edit.voice || voice || (excerpt && excerpt.audio !== 'silent')) || times.some((s) => {
     const line = cutSettings(draft.data, version.data, s.id).sound;
     return line && t >= s.start && t < s.start + s.length;
   });
   return (
     <div className="pv">
       <style>{WORDS_CSS}</style>
-      {item?.media && set.framing === 'whole' && (moving ? null : <img className="pv-soft" src={`/media/${item.media}`} alt="" />)}
-      {item?.media
+      {!stacked && primary && set.framing === 'whole' && !moving && <img className="pv-soft" src={`/media/${primary}`} alt="" />}
+      {stacked ? <div className="prod-stack" style={{ transform: `scale(${zoom})` }}>
+        <div><video ref={source} key={shot.id + excerpt.media} src={`/media/${excerpt.media}`} muted={excerpt.audio !== 'source'} playsInline preload="auto" aria-label="Source excerpt" /></div>
+        <div>{hostReady
+          ? <video ref={player} key={shot.id + take.media} style={{ ...style, transform: set.framing === 'close' ? 'scale(1.25)' : undefined }} src={`/media/${take.media}`} muted={excerpt.audio !== 'host'} playsInline preload="auto" aria-label="Host take" />
+          : <span>Choose a host take</span>}</div>
+      </div> : primary
         ? moving
-          ? <video ref={player} key={`${shot.id}${item.media}`} className="on" style={style} src={`/media/${item.media}`} muted={!set.keepSound} playsInline preload="auto" />
-          : <img key={`${shot.id}${item.media}`} style={style} src={`/media/${item.media}`} alt={shot.sees} />
+          ? <video ref={player} key={`${shot.id}${primary}`} className="on" style={sourceOnly ? { transform: `scale(${zoom})`, objectFit: 'contain', background: '#111' } : style} src={`/media/${primary}`} muted={sourceOnly ? excerpt.audio !== 'source' : !set.keepSound} playsInline preload="auto" aria-label={sourceOnly ? 'Source excerpt' : undefined} />
+          : <img key={`${shot.id}${primary}`} style={style} src={`/media/${primary}`} alt={shot.sees} />
         : <span className="lb-none"><span>{shot.part || 'Empty shot'}</span><small>{shot.sees}</small></span>}
       {words && <div className={wordsClass(draft.data, set.words)}><p><span>{words}</span></p></div>}
       {edit.captions.map((cue) => {

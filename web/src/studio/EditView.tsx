@@ -3,9 +3,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent as Click, type PointerEvent as Press } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
-import { atTime, missingRecordings } from '@studio/shared/production';
+import { atTime, excerptIssues, missingRecordings } from '@studio/shared/production';
 import { PLATFORM_LABEL } from '@studio/shared/labels';
-import { cutSettings, cutState, PIXELS, postedGaps, screenWords, slotOf, stillShots, stillWords, unfilledShots } from '@studio/shared/media';
+import { cutSettings, cutState, PIXELS, postedGaps, screenWords, shotMedia, slotOf, stillShots, stillWords, unfilledShots } from '@studio/shared/media';
 import { useChoice } from '../lib/ask.ts';
 import { useStudio } from '../lib/store.ts';
 import { CommentPop, type Anchor, type Target } from './CommentPop.tsx';
@@ -64,7 +64,10 @@ function Bin({ draft, version, locked }: { draft: Draft; version: Version; locke
   const picked = useHead(version.id, (h) => h.shot);
   const times = useShotTimes(draft, version);
   const shots = draft.data.video!.shots;
-  const filled = shots.flatMap((s, i) => { const item = slotOf(version.data, s.id); return item?.media ? [{ shot: s, number: i + 1, item }] : []; });
+  const filled = shots.flatMap((shot, i) => {
+    const file = shotMedia(version.data, shot.id);
+    return file ? [{ shot, number: i + 1, file, own: slotOf(version.data, shot.id)?.own }] : [];
+  });
   const takes = shots.flatMap((s, i) => (slotOf(version.data, s.id)?.earlier ?? []).map((m) => ({ shot: s, number: i + 1, media: m }))).reverse();
   const { edit } = version.data;
   const sounds = [
@@ -78,9 +81,10 @@ function Bin({ draft, version, locked }: { draft: Draft; version: Version; locke
   return (
     <div className="bin">
       <h5>Shots <span>{filled.length} of {shots.length}</span></h5>
-      {filled.map(({ shot, number, item }) => (
-        <BinItem key={shot.id} media={item.media!} name={`${number} · ${shot.part || shot.sees}`} on={picked === shot.id}
-          note={`${item.own ? 'yours · ' : ''}${kindWords(media.get(item.media!)?.mime, media.get(item.media!)?.durationSec)}`} onClick={() => look(shot.id)} />
+      {filled.map(({ shot, number, file, own }) => (
+        <BinItem key={shot.id} media={file} name={`${number} · ${shot.part || shot.sees}`} on={picked === shot.id}
+          note={edit.excerpts[shot.id] ? edit.excerpts[shot.id]!.layout === 'stacked' ? 'Source and host' : 'Source excerpt'
+            : `${own ? 'yours · ' : ''}${kindWords(media.get(file)?.mime, media.get(file)?.durationSec)}`} onClick={() => look(shot.id)} />
       ))}
       {filled.length === 0 && <p className="bin-none">Nothing yet. Shots appear here as they are made, or drop your own files on the time line.</p>}
       {takes.length > 0 && <h5>Earlier takes <span>{takes.length}</span></h5>}
@@ -126,6 +130,7 @@ function Timeline({ project, draft, version, locked, film, making, commenting, o
   const state = cutState(draft.data, version.data);
   const joining = useJoin(version);
   const empty = unfilledShots(draft.data, version.data);
+  const sourceIssue = excerptIssues(draft.data, version.data, (id) => media.get(id)?.durationSec)[0];
   const { edit } = version.data;
   const scrubbing = useRef(false);
   const [trim, setTrim] = useState<Trim | null>(null);
@@ -196,7 +201,7 @@ function Timeline({ project, draft, version, locked, film, making, commenting, o
           : state === 'current' ? <span className="tl-note">Joined</span> : null}
         {/* With no shot picked, the pane beside carries this button. */}
         {!locked && picked && state !== 'current' && (
-          <button type="button" className="btn sm pri" disabled={empty.length > 0 || joining.running !== null || making || missingRecordings(draft.data, version.data).length > 0} title={empty.length ? 'Fill every shot first' : making ? 'Shots are still being made' : 'Makes one video from these shots, free, on this computer'} onClick={() => void join(version)}>
+          <button type="button" className="btn sm pri" disabled={Boolean(sourceIssue) || empty.length > 0 || joining.running !== null || making || missingRecordings(draft.data, version.data).length > 0} title={sourceIssue?.message ?? (empty.length ? 'Fill every shot first' : making ? 'Shots are still being made' : 'Makes one video from these shots, free, on this computer')} onClick={() => void join(version)}>
             {state === 'behind' ? 'Join again' : state === 'whole' ? 'Join the shots' : 'Join the video'}
           </button>
         )}
@@ -216,14 +221,17 @@ function Timeline({ project, draft, version, locked, film, making, commenting, o
             return at && <div key={cue.id} className="blk txt" style={across(at.start, Math.min(cue.seconds, at.end - at.start), total)} title={cue.words}>{cue.words}</div>;
           })}</div>
           <div className="trk">{times.map((s, i) => {
-            const item = slotOf(version.data, s.id);
-            const part = draft.data.video!.shots[i]!.part || `Shot ${i + 1}`;
+            const file = shotMedia(version.data, s.id);
+            const shot = draft.data.video!.shots[i]!;
+            const part = shot.part || `Shot ${i + 1}`;
+            const excerpt = edit.excerpts[s.id];
+            const editable = !locked && !excerpt && !shot.excerpt;
             return (
-              <div key={s.id} data-shot={s.id} className={`blk vid${item?.media ? '' : ' empty'}${picked === s.id ? ' sel' : ''}`} style={across(s.start, trim?.id === s.id ? trimmed(trim).seconds : s.length, total)} title={`${part} · ${s.length.toFixed(1)} s`} {...target(!locked, (m) => putMedia(version, s.id, m))}>
-                {item?.media && <Arriving key={item.media} media={item.media} turn={i} />}
+              <div key={s.id} data-shot={s.id} className={`blk vid${file ? '' : ' empty'}${picked === s.id ? ' sel' : ''}`} style={across(s.start, trim?.id === s.id ? trimmed(trim).seconds : s.length, total)} title={`${part} · ${s.length.toFixed(1)} s`} {...target(editable, (m) => putMedia(version, s.id, m))}>
+                {file && <Arriving key={file} media={file} turn={i} />}
                 <span>{trim?.id === s.id ? `${trimmed(trim).seconds.toFixed(1)} s` : part}</span>
-                {!locked && <i className="trim r" data-trim="r" title="Drag to trim" />}
-                {!locked && media.get(item?.media ?? '')?.mime.startsWith('video/') && <i className="trim l" data-trim="l" title="Drag to start later" />}
+                {editable && <i className="trim r" data-trim="r" title="Drag to trim" />}
+                {editable && media.get(file ?? '')?.mime.startsWith('video/') && <i className="trim l" data-trim="l" title="Drag to start later" />}
               </div>
             );
           })}</div>

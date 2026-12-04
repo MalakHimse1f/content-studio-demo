@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { cutShot, videoEdit, type Data, type Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { aspectOf, CUT, cutSettings, cutState, madeWithWords, PIXELS, placesOf, gapsIn, placesToMake, postedGaps, slotOf, stillMissing, unfilledShots, type Place } from '@studio/shared/media';
-import { adSoundAllowed, missingRecordings, productionTimingIssues, soundForMedia } from '@studio/shared/production';
+import { activeExcerpts, adSoundAllowed, excerptApprovalIssue, missingRecordings, productionTimingIssues, soundForMedia } from '@studio/shared/production';
 import { overlayBehind } from '@studio/shared/screen';
 import { aiPerson, disclosureTell, showsAiPerson } from '@studio/shared/tells';
 import { MOST_SECONDS } from '../media/making.ts';
@@ -65,17 +65,18 @@ const empty = (draft: Data<'draft'>, place: string, earlier: string[] = [], kept
   ({ frameId: place, media: null, composed: null, ...wordsFor(draft, place), prompt: '', tool: '', note: '', refIds: [], own: false, start: null, earlier, kept });
 
 /** The history of a place once what is in it now leaves for `next`. */
-function retired(item: Slot, next: string | null): Pick<Slot, 'earlier' | 'kept'> {
+function retired(item: Slot, next: string | null, joined?: Version['edit']['joined']): Pick<Slot, 'earlier' | 'kept'> {
   const others = item.earlier.filter((m) => m !== next && m !== item.media);
   const leaving = item.media && item.media !== next ? [item.media] : [];
   // Going back to an older file puts this one at the far end, so going back again reaches the one before that.
   const earlier = (next && item.earlier.includes(next) ? [...leaving, ...others] : [...others, ...leaving]).slice(-30);
   const { own, typeset, headline, sub, prompt, tool, note, refIds, start } = item;
-  const all = { ...item.kept, ...(item.media ? { [item.media]: { own, typeset, headline, sub, prompt, tool, note, refIds, start } } : {}) };
+  const join = joined && joined.media === item.media && joined.excerpts ? { joined } : {};
+  const all = { ...item.kept, ...(item.media ? { [item.media]: { own, typeset, headline, sub, prompt, tool, note, refIds, start, ...join } } : {}) };
   return { earlier, kept: Object.fromEntries(Object.entries(all).filter(([m]) => earlier.includes(m))) };
 }
 
-const emptied = (draft: Data<'draft'>, item: Slot) => { const past = retired(item, null); return empty(draft, item.frameId, past.earlier, past.kept); };
+const emptied = (draft: Data<'draft'>, item: Slot, joined?: Version['edit']['joined']) => { const past = retired(item, null, joined); return empty(draft, item.frameId, past.earlier, past.kept); };
 
 /** A video still being drawn or joined for a version, even after the agent that asked has gone on. */
 const drawing = (ctx: OpContext, version: Doc<'version'>) => ctx.store.list('job', version.workspaceId).some((j) => j.data.status === 'running' && j.data.targets[0] === version.id);
@@ -108,7 +109,7 @@ export function createVersion(ctx: OpContext, project: Doc<'project'>, draft: Do
   let edit = from?.data.edit;
   if (from && edit && remake?.some((p) => draft.data.video?.shots.some((s) => s.id === p))) {
     const at = items.findIndex((i) => i.frameId === CUT);
-    if (at >= 0 && items[at]!.media && items[at]!.media === edit.joined?.media) items[at] = emptied(draft.data, items[at]!);
+    if (at >= 0 && items[at]!.media && items[at]!.media === edit.joined?.media) items[at] = emptied(draft.data, items[at]!, edit.joined);
     edit = { ...edit, shots: Object.fromEntries(Object.entries(edit.shots).map(([k, v]) => [k, cleared.has(k) ? { ...v, from: undefined } : v])) };
   }
   const label = nextLabel(ctx, project, draft);
@@ -322,6 +323,8 @@ function checkFinal(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>
     });
     if (draft.data.video && draft.data.video.style !== 'motion' && cut === 'none') throw new StoreError('invalid', `Join the shots of ${version.data.label} into one video first.`);
     if (cut === 'behind') throw new StoreError('invalid', `The video of ${version.data.label} is missing the latest changes. Join it again, then approve it.`);
+    const source = excerptApprovalIssue(draft.data, version.data);
+    if (source) throw new StoreError('invalid', source.message);
     if (cut === 'current' && timingReviewed !== version.data.edit.joined?.from
       && productionTimingIssues(draft.data, version.data, (media) => ctx.media.find(media)).length) {
       throw new StoreError('invalid', 'Check the cut captions and voice on Final before approving this version.');
@@ -359,7 +362,7 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>, 
   const retyped = typeface !== undefined && typeface !== (version.data.typeface ?? '');
   if (said.tool !== undefined) said.tool = madeWithWords([said.tool])[0] ?? '';
   const now = wordsFor(draft.data, place);
-  const { from: trimBefore, ...before } = (swapping && media ? current.kept?.[media] : undefined) ?? ({} as Partial<Slot['kept'][string]>);
+  const { from: trimBefore, joined: keptJoin, ...before } = (swapping && media ? current.kept?.[media] : undefined) ?? ({} as Partial<Slot['kept'][string]>);
   const carried = swapping && media && !current.kept?.[media] ? cutFromHere(ctx, project.workspaceId!, current, media) : {};
   const next: Slot = {
     ...current,
@@ -371,7 +374,7 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>, 
     ...before,
     ...(before.typeset ? { headline: now.headline, sub: now.sub } : {}),
     ...Object.fromEntries(Object.entries(said).filter(([, v]) => v !== undefined)),
-    ...(swapping ? retired(current, media ?? null) : {}),
+    ...(swapping ? retired(current, media ?? null, input.place === CUT ? version.data.edit.joined : undefined) : {}),
     frameId: place,
     media: media === undefined ? current.media : media,
   };
@@ -388,6 +391,7 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>, 
     else if (swapping && takes[place]?.kind === 'camera') delete takes[place];
     const edit = {
       ...was, takes,
+      ...(keptJoin && place === CUT ? { joined: keptJoin } : {}),
       ...(trimmed ? { shots: { ...was.shots, [place]: { ...was.shots[place], from: trimBefore } } } : {}),
     };
     const items = held.some((i) => i.frameId === place) ? held.map((i) => (i.frameId === place ? next : i)) : [...held, next];
@@ -429,15 +433,16 @@ function startJoin(ctx: OpContext, versionId: string): Doc<'job'> {
   if (drawing(ctx, version)) throw new StoreError('conflict', `A video is already being made for ${version.data.label}.`);
   validateProduction(ctx, draft, version);
   const actor = ctx.actor;
+  const excerpts = activeExcerpts(draft.data, version.data);
   return ctx.making.join(actor, version.id, ({ media, mark, shotLengths }) => {
     ctx.store.write(actor, `Joined ${version.data.label}`, (w) => {
       const now = w.list('version', project.workspaceId).find((v) => v.id === version.id);
       if (!now) return;
       const current = slotOf(now.data, CUT) ?? empty(draft.data, CUT);
-      const next: Slot = { ...current, ...retired(current, media), media, composed: null, own: false, typeset: false, headline: '', sub: '', prompt: '', tool: '', note: '', refIds: [] };
+      const next: Slot = { ...current, ...retired(current, media, now.data.edit.joined), media, composed: null, own: false, typeset: false, headline: '', sub: '', prompt: '', tool: '', note: '', refIds: [] };
       w.update('version', version.id, {
         items: now.data.items.some((i) => i.frameId === CUT) ? now.data.items.map((i) => (i.frameId === CUT ? next : i)) : [...now.data.items, next],
-        edit: { ...now.data.edit, joined: { media, from: mark, shotLengths } },
+        edit: { ...now.data.edit, joined: { media, from: mark, shotLengths, ...(Object.keys(excerpts).length ? { excerpts } : {}) } },
       });
     });
   });
@@ -513,10 +518,10 @@ export const versionOps: Op[] = [
       if (filling && isFinal(project, filling.id)) throw new StoreError('conflict', 'That version is picked as final.');
       const stray = input.places?.find((p) => !places.some((q) => q.id === p));
       if (stray) throw new StoreError('invalid', 'That place is no longer in the draft.');
-      const requestedCamera = new Set(draft.data.video?.shots.filter((s) => s.recording?.kind === 'camera').map((s) => s.id));
+      const requestedCamera = new Set(draft.data.video?.shots.filter((s) => s.recording?.kind === 'camera' || s.excerpt || (filling ?? from)?.data.edit.excerpts[s.id]).map((s) => s.id));
       const targets = (input.places ? places.filter((p) => input.places!.includes(p.id))
         : filling ? stillMissing(draft.data, filling.data) : placesToMake(draft.data)).filter((p) => !requestedCamera.has(p.id));
-      if (!targets.length) throw new StoreError('invalid', requestedCamera.size ? 'Attach the requested camera takes before editing this video.' : 'Nothing in this version is empty.');
+      if (!targets.length) throw new StoreError('invalid', requestedCamera.size ? 'Use Production to attach the requested recordings or source clips.' : 'Nothing in this version is empty.');
       const instruction = input.instruction.trim();
       // Made again with nothing said: everything the studio made is made anew. With a request, the agent changes what it asks for.
       const remake = (input.places ?? (instruction ? [] : places.filter((p) => !(from && slotOf(from.data, p.id)?.own)).map((p) => p.id))).filter((p) => !requestedCamera.has(p));

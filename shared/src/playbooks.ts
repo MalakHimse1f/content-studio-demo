@@ -20,7 +20,11 @@ export const BUILTIN: Builtin[] = [
   },
   {
     key: 'text-and-sound', title: 'Text and sound short', purpose: 'A silent setup, ranking or reveal that can work without a presenter.',
-    body: 'Use the references to choose a hold or a run of short beats. Give each line enough reading time before the reveal. Place music and owned or cleared effects where they help the timing. Review the source and licence of each sound. A cut can use silence throughout.',
+    body: 'For a short meme, use the references to choose a held image or a few quick beats. Start with the premise, allow time to read it, and cut or loop at the payoff. Use existing pictures, timed captions and optional sound cues. A cut can use silence throughout and needs no voice or camera request. Review reuse for any source material and sound.',
+  },
+  {
+    key: 'reaction', title: 'Reaction video', purpose: 'A source moment gives the host something specific to explain or respond to.',
+    body: 'Point to the format examples and what they show about the hook, pacing or layout. Explain why this audience cares and what only this host can add. Open with the question or source moment and use the shortest excerpt that gives the answer its context. Ask for the source video, its creator and reference, the exact range and the owner’s reuse decision. Ask for a chest-up take with clear sound if a visible host helps. Leave the answer in their words. Use Source clips on the relevant shot to stack the excerpt above the selected camera take, or use a full-frame source beat followed by a host shot. Hear one clip at a time so the speech is clear. Voiceover can go over a muted source beat. Add captions and any required credit in the video or post copy using the usual controls. Join and listen through the transitions before approval.',
   },
   {
     key: 'ad-reel', title: 'Ad reel', purpose: 'An ad with light transitions and room for the product to read.',

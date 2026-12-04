@@ -40,6 +40,9 @@ export type JoinShot = {
   keepSound: boolean;
   /** A voice line or effect that starts with the shot. */
   sound: string | null;
+  /** The source range fixes this shot's length. In a stack it is the second input. */
+  excerpt?: { file: string; from: number; audio: boolean };
+  exact?: boolean;
 };
 
 type MixCue = { file: string; shotId: string | null; at: number; from: number; seconds: number | null; volume: number; voice?: boolean };
@@ -109,16 +112,30 @@ async function segment(plan: JoinPlan, shot: JoinShot, out: string, notes: strin
   let seconds = shot.seconds;
   if (clip) {
     const has = clip.duration - shot.from;
-    if (has < 0.3) throw new StoreError('invalid', `Shot ${shot.number} starts at ${shot.from}s, but its clip is only ${clip.duration.toFixed(1)}s long.`);
+    if (shot.exact && has + 0.001 < seconds) throw new StoreError('invalid', `Shot ${shot.number} is longer than its ${shot.excerpt ? 'host take' : 'source video'}. Check the source range and clip start.`);
+    if (!shot.exact && has < 0.3) throw new StoreError('invalid', `Shot ${shot.number} starts at ${shot.from}s, but its clip is only ${clip.duration.toFixed(1)}s long.`);
     if (has < seconds - 0.15) notes.push(`Shot ${shot.number} runs ${has.toFixed(1)}s, not ${seconds.toFixed(1)}s: that is all its clip has.`);
-    seconds = Math.min(seconds, has);
+    if (!shot.exact) seconds = Math.min(seconds, has);
   }
   const length = inFrames(seconds);
   const frames = Math.round(length * FPS);
 
   const inputs = clip ? ['-ss', s(shot.from), '-i', shot.file] : ['-i', shot.file];
+  let next = 1;
   let picture: string;
-  if (clip) {
+  if (shot.excerpt) {
+    const { file, from, audio } = shot.excerpt;
+    const source = await probeClip(file).catch(() => { throw new StoreError('invalid', `Shot ${shot.number}'s source video couldn’t be read.`); });
+    if (source.duration - from + 0.001 < length || (audio && !source.audio)) {
+      throw new StoreError('invalid', `Check the source range and audio choice for shot ${shot.number}.`);
+    }
+    const top = even(height / 2);
+    const bottom = height - top;
+    inputs.push('-ss', s(from), '-i', file);
+    picture = `[1:v]fps=${FPS},scale=${width}:${top}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${top}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[src];`
+      + `[0:v]fps=${FPS},${framed(shot.framing, width, bottom)},setsar=1,format=yuv420p[host];[src][host]vstack=inputs=2:shortest=1`;
+    next++;
+  } else if (clip) {
     picture = `[0:v]fps=${FPS},${framed(shot.framing, width, height)},setsar=1`;
   } else {
     // Worked at twice the size, so a slow move doesn't shiver from one whole pixel to the next.
@@ -132,7 +149,6 @@ async function segment(plan: JoinPlan, shot: JoinShot, out: string, notes: strin
     picture += `,zoompan=z='${zoom}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=${width}x${height}:fps=${FPS}`;
   }
   const filters: string[] = [];
-  let next = 1;
   if (shot.words) {
     inputs.push('-loop', '1', '-framerate', String(FPS), '-t', s(length), '-i', shot.words);
     const arrive = shot.fadeWords ? ',fade=t=in:st=0.1:d=0.3:alpha=1' : '';
@@ -141,9 +157,10 @@ async function segment(plan: JoinPlan, shot: JoinShot, out: string, notes: strin
   } else {
     filters.push(`${picture},format=yuv420p[v]`);
   }
-  if (clip?.audio && shot.keepSound) {
+  const audible = shot.excerpt?.audio ? 1 : clip?.audio && shot.keepSound ? 0 : null;
+  if (audible !== null) {
     // Eased in and out by a hair, so a cut doesn't click.
-    filters.push(`[0:a]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=0:${s(length)},afade=t=in:d=0.012,afade=t=out:st=${s(Math.max(0, length - 0.025))}:d=0.025[a]`);
+    filters.push(`[${audible}:a]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=0:${s(length)},afade=t=in:d=0.012,afade=t=out:st=${s(Math.max(0, length - 0.025))}:d=0.025[a]`);
   } else {
     inputs.push('-f', 'lavfi', '-t', s(length), '-i', 'anullsrc=r=48000:cl=stereo');
     filters.push(`[${next}:a]anull[a]`);

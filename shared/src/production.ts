@@ -1,5 +1,5 @@
 import type { Data, Doc } from './domain.ts';
-import { CUT, cutSettings, cutState, inFrames, productionEdits, shotTimes, slotOf } from './media.ts';
+import { CUT, cutSettings, cutState, excerptLength, inFrames, productionEdits, shotTimes, slotOf } from './media.ts';
 
 type Draft = Pick<Data<'draft'>, 'video' | 'preset'>;
 type Version = Pick<Data<'version'>, 'items' | 'edit'>;
@@ -8,10 +8,48 @@ type Time = { id: string; start: number; length: number };
 export function missingRecordings(draft: Draft, version?: Version) {
   return (draft.video?.shots ?? []).filter((shot) => {
     if (!shot.recording) return false;
+    if (shot.recording.kind === 'camera' && version?.edit.excerpts?.[shot.id]?.layout === 'source') return false;
     const take = version?.edit.takes[shot.id];
     return !take || take.kind !== shot.recording.kind || (shot.recording.needsSound && !take.hasSound)
       || (take.kind === 'camera' && slotOf(version!, shot.id)?.media !== take.media);
   });
+}
+
+export const EXCERPT_AUDIO = { host: 'Host microphone', source: 'Source sound', silent: 'Both clips muted' } as const;
+export const EXCERPT_RIGHTS = { cleared: 'Cleared for reuse', unreviewed: 'Reuse unreviewed', restricted: 'Reuse restricted' } as const;
+
+export function activeExcerpts(draft: Draft, version?: Version) {
+  return Object.fromEntries((draft.video?.shots ?? []).flatMap((shot) => {
+    const excerpt = version?.edit.excerpts?.[shot.id];
+    return excerpt ? [[shot.id, excerpt] as const] : [];
+  }));
+}
+
+export function excerptIssues(draft: Draft, version: Version | undefined, seconds: (media: string) => number | null | undefined) {
+  return (draft.video?.shots ?? []).flatMap((shot, i) => {
+    const excerpt = version?.edit.excerpts?.[shot.id];
+    const name = shot.part || `Shot ${i + 1}`;
+    const issue = (message: string) => [{ shotId: shot.id, message: `${name}: ${message}` }];
+    if (!excerpt) return shot.excerpt ? issue('Attach the requested source excerpt.') : [];
+    if (excerpt.rights === 'restricted') return issue('Replace the source excerpt or review its reuse decision.');
+    if (excerpt.layout !== 'stacked') return [];
+    if (shot.recording?.kind !== 'camera') return issue('Add a camera request for the host in Recordings.');
+    const host = version!.edit.takes[shot.id];
+    if (host?.kind !== 'camera' || slotOf(version!, shot.id)?.media !== host.media) return issue('Choose the host camera take in Recordings.');
+    if (excerpt.audio === 'host' && !host.hasSound) return issue('Choose a host take with microphone audio or change the audio choice.');
+    const duration = seconds(host.media);
+    if (duration && duration - cutSettings(draft, version, shot.id).from + 0.001 < excerptLength(excerpt)) {
+      return issue('Shorten the source range, start the host earlier or choose a longer host take.');
+    }
+    return [];
+  });
+}
+
+export function excerptApprovalIssue(draft: Draft, version: Version) {
+  if (cutState(draft, version) === 'whole') return null;
+  const shots = draft.video?.shots ?? [];
+  const index = shots.findIndex((shot) => version.edit.excerpts?.[shot.id]?.rights !== undefined && version.edit.excerpts[shot.id]!.rights !== 'cleared');
+  return index < 0 ? null : { shotId: shots[index]!.id, message: `Review reuse for ${shots[index]!.part || `shot ${index + 1}`} in Source clips before approving.` };
 }
 
 export function atTime(cue: { shotId: string | null; at: number }, times: Time[]) {

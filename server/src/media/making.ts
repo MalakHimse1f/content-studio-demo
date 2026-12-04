@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type { Doc } from '@studio/shared/domain';
 import { edgeWords, lostWords } from '@studio/shared/screen';
 import { missingRecordings } from '@studio/shared/production';
-import { aspectOf, cutInputs, cutMark, cutSettings, PIXELS, productionEdits, screenWords, slideBase, slideHtml, slotOf, unfilledShots, wordsHtml } from '@studio/shared/media';
+import { aspectOf, cutInputs, cutMark, cutSettings, excerptLength, PIXELS, productionEdits, screenWords, shotMedia, slideBase, slideHtml, slotOf, unfilledShots, wordsHtml } from '@studio/shared/media';
 import type { Actor } from '@studio/shared/protocol';
 import type { Config } from '../config.ts';
 import { now, StoreError, type Store } from '../store/store.ts';
@@ -186,13 +186,19 @@ export class Making {
       return this.#media.file(id);
     };
     const shots = video.shots.map((shot, i) => {
-      const item = slotOf(version.data, shot.id)!;
+      const item = slotOf(version.data, shot.id);
       const set = cutSettings(draft.data, version.data, shot.id);
-      const info = this.#media.get(item.media!);
+      const excerpt = version.data.edit.excerpts[shot.id];
+      const sourceOnly = excerpt?.layout === 'source';
+      const info = this.#media.get(shotMedia(version.data, shot.id)!);
       return {
         number: i + 1, id: shot.id, zoomIn: set.zoomIn, file: this.#media.file(info.id), still: info.mime.startsWith('image/'),
-        from: set.from, seconds: set.seconds, framing: set.framing, push: set.push, keepSound: set.keepSound,
-        sound: file(set.sound, 'audio'), words: set.words === 'off' ? '' : screenWords(item.headline), at: set.words, fadeWords: video.style !== 'ugc',
+        from: sourceOnly ? excerpt.from : set.from, seconds: excerpt ? excerptLength(excerpt) : set.seconds,
+        framing: sourceOnly ? 'whole' as const : set.framing, push: set.push,
+        keepSound: excerpt ? excerpt.audio === (sourceOnly ? 'source' : 'host') : set.keepSound,
+        exact: Boolean(excerpt),
+        excerpt: excerpt?.layout === 'stacked' ? { file: this.#media.file(excerpt.media), from: excerpt.from, audio: excerpt.audio === 'source' } : undefined,
+        sound: file(set.sound, 'audio'), words: set.words === 'off' ? '' : screenWords(item?.headline ?? shot.onScreen), at: set.words, fadeWords: video.style !== 'ugc',
       };
     });
     const edit = version.data.edit;

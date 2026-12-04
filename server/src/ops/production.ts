@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
-import { captionCue, productionPreset, soundAsset, soundCue, type Doc } from '@studio/shared/domain';
-import { cutSettings, productionEdits } from '@studio/shared/media';
-import { adSoundAllowed, soundForMedia } from '@studio/shared/production';
+import { captionCue, excerptSettings, productionPreset, soundAsset, soundCue, type Doc } from '@studio/shared/domain';
+import { cutSettings, cutState, productionEdits } from '@studio/shared/media';
+import { adSoundAllowed, excerptIssues, soundForMedia } from '@studio/shared/production';
 import { playbooksFor, versionOf } from '@studio/shared/playbooks';
 import { playableCopy } from '../media/recordings.ts';
 import { randomUUID } from 'node:crypto';
@@ -76,6 +76,59 @@ export const productionOps: Op[] = [
     },
   }),
   defineOp({
+    name: 'video_excerpt', title: 'Set a source excerpt on a shot',
+    description: 'Sets exact in/out seconds in the original source, creator, reference, reuse decision, layout, and the one audible clip. Use source.captureId for a saved video source or source.media for an uploaded original. Omit source to edit an existing excerpt. Use excerpt null to detach. Stacked uses the selected host camera take, with source above. Source layout plays the excerpt full-frame. Only the person can record a reuse decision. Join to export the result.',
+    input: z.object({
+      versionId: id, shotId: id, excerpt: excerptSettings.nullable(),
+      source: z.union([z.object({ captureId: id }), z.object({ media: id })]).optional(),
+    }),
+    run: async (ctx, { versionId, shotId, excerpt, source }) => {
+      const { version, draft } = editable(ctx, versionId);
+      anchor(draft, shotId);
+      const prior = version.data.edit.excerpts[shotId];
+      if (!excerpt) {
+        const excerpts = { ...version.data.edit.excerpts };
+        delete excerpts[shotId];
+        return ctx.store.write(ctx.actor, 'Detached a source excerpt', (w) => w.update('version', versionId, { edit: { ...version.data.edit, excerpts } }));
+      }
+      if (draft.data.video!.shots.find((shot) => shot.id === shotId)?.screen) throw new StoreError('invalid', 'Choose a shot without a screen overlay.');
+      const capture = source && 'captureId' in source ? ctx.store.get('capture', source.captureId) : null;
+      if (capture && capture.workspaceId !== draft.workspaceId) throw new StoreError('invalid', 'Choose a source from this client.');
+      const original = source ? ('media' in source ? source.media : capture?.data.video ?? capture?.data.file) : prior?.original;
+      if (!original) throw new StoreError('invalid', 'Choose a source with a video file.');
+      const captureId = source ? capture?.id ?? null : prior?.captureId ?? null;
+      const length = Math.round((excerpt.to - excerpt.from) * 1000);
+      if (length < 300 || length > 120000) throw new StoreError('invalid', 'Choose an excerpt from 0.3 to 120 seconds long.');
+      if (excerpt.layout === 'source' && excerpt.audio === 'host') throw new StoreError('invalid', 'Choose source sound or mute the clip. Add a voice take separately in Recordings.');
+      if (excerpt.rights === 'cleared' && !excerpt.permission) throw new StoreError('invalid', 'Record how reuse was cleared.');
+      if (ctx.actor.type !== 'user' && excerpt.rights !== 'unreviewed' && (!prior || original !== prior.original || captureId !== prior.captureId
+        || excerpt.rights !== prior.rights || excerpt.permission !== prior.permission || excerpt.creator !== prior.creator
+        || excerpt.reference !== prior.reference || excerpt.from < prior.from || excerpt.to > prior.to)) {
+        throw new StoreError('invalid', 'Ask the person to review reuse for this excerpt.');
+      }
+      const picture = prior?.original === original ? prior : await playableCopy(ctx.media, ctx.config.workDir, original, 'camera', false)
+        .then((copy) => ({ media: copy.playable, duration: copy.seconds, hasSound: copy.hasSound }));
+      if (excerpt.to > picture.duration + 0.001) throw new StoreError('invalid', `Choose an out point within the ${picture.duration.toFixed(3)} s source video.`);
+      if (excerpt.audio === 'source' && !picture.hasSound) throw new StoreError('invalid', 'This source has no audio track. Choose a different audio option.');
+      const latest = editable(ctx, versionId);
+      anchor(latest.draft, shotId);
+      if (latest.draft.data.video!.shots.find((shot) => shot.id === shotId)?.screen) throw new StoreError('conflict', 'This shot now has a screen overlay. Choose another shot for the excerpt.');
+      if (JSON.stringify(latest.version.data.edit.excerpts[shotId]) !== JSON.stringify(prior)) {
+        throw new StoreError('conflict', 'This source excerpt changed while the file was prepared. Open the latest settings and try again.');
+      }
+      const { media, duration, hasSound } = picture;
+      const edit = latest.version.data.edit;
+      const saved = { ...excerpt, captureId, original, media, duration, hasSound };
+      const excerpts = { ...edit.excerpts, [shotId]: saved };
+      const updated = { ...latest.version.data, edit: { ...edit, excerpts } };
+      const joined = edit.joined?.excerpts?.[shotId] && cutState(latest.draft.data, updated) === 'current'
+        ? { ...edit.joined, excerpts: { ...edit.joined.excerpts, [shotId]: saved } } : edit.joined;
+      return ctx.store.write(ctx.actor, 'Saved a source excerpt', (w) => w.update('version', versionId, {
+        edit: { ...edit, excerpts, joined },
+      }));
+    },
+  }),
+  defineOp({
     name: 'sound_asset_save', title: 'Save a sound and its source',
     description: 'Adds a reusable sound from an uploaded audio file, or updates its source, role and licence. Put the original media id in original. Give the creator, URL or local pack in source. Start with rights unreviewed; only the person can clear or restrict a licence.',
     input: z.object({ id: id.optional(), original: id.optional(), workspaceId: id.optional(), sound: soundAsset.omit({ media: true, original: true }) }),
@@ -134,7 +187,9 @@ export const productionOps: Op[] = [
   }),
 ];
 
-export function validateProduction(ctx: Pick<OpContext, 'store'>, draft: Doc<'draft'>, version: Doc<'version'>) {
+export function validateProduction(ctx: Pick<OpContext, 'store' | 'media'>, draft: Doc<'draft'>, version: Doc<'version'>) {
+  const issue = excerptIssues(draft.data, version.data, (media) => ctx.media.get(media).durationSec)[0];
+  if (issue) throw new StoreError('invalid', issue.message);
   const edit = version.data.edit;
   const sounds = ctx.store.list('soundAsset', draft.workspaceId);
   const production = productionEdits(draft.data, version.data);

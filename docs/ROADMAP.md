@@ -113,6 +113,10 @@ rotated HEVC import and a live edit while the caption dialog was open. See the
 Offered when research supports it, for any kind of client: the person reacts to a clip, case or post,
 with the source and the reaction laid out together.
 
+Built 2026-12-04. A shot can use one credited source excerpt full-frame or stacked above a
+recorded take, with independent timing and a choice of which clip is heard. The local export tests
+checked both pictures, timing, audio, and approval of a silent meme with captions.
+
 ## R6. Final step with the timeline and comments
 
 A playback bar with the video and audio channels from Edit. The "ready to look at" panel is removed or

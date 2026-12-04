@@ -1,7 +1,7 @@
 // What gives writing away as machine-made, checked the same way for the person and for agents. These
 // rules are free and instant. A reader who didn't make the piece (ops/review.ts) looks for the rest.
 import type { Data, Doc } from './domain.ts';
-import { CUT, cutInputs, cutSettings, cutState, goingOut, madeWithWords, mediaMark, screenWords, slotOf, productionEdits } from './media.ts';
+import { CUT, cutInputs, cutSettings, cutState, goingOut, madeWithWords, mediaMark, screenWords, shotMedia, slotOf, productionEdits } from './media.ts';
 import { playbooksFor } from './playbooks.ts';
 
 type Draft = Data<'draft'>;
@@ -179,6 +179,7 @@ export function aiSheetPictures(sheets: Array<Doc<'libraryItem'>>): Set<string> 
 export function aiPerson(draft: MediaDraft, version: MediaVersion, photos: Array<Doc<'startPhoto'>>, sheets: Array<Doc<'libraryItem'>>, known: (media: string) => boolean = () => false): { place: string; label: string } | null {
   const cut = slotOf(version, CUT)?.media;
   for (const p of goingOut(draft, version)) {
+    if (p.kind === 'shot' && version.edit.excerpts?.[p.id]?.layout === 'source') continue;
     const item = slotOf(version, p.id);
     if (item?.media && (known(item.media) || showsAiPerson(item, photos, sheets))) return { place: p.id, label: p.label };
   }
@@ -193,7 +194,7 @@ export function aiPerson(draft: MediaDraft, version: MediaVersion, photos: Array
 export function disclosureTell(draft: MediaDraft, version: MediaVersion): Tell | undefined {
   const places = goingOut(draft, version);
   const filled = places.flatMap((p) => {
-    const media = slotOf(version, p.id)?.media;
+    const media = shotMedia(version, p.id);
     return media ? [{ ...p, media }] : [];
   });
   const first = filled[0];
@@ -208,7 +209,11 @@ export function disclosureTell(draft: MediaDraft, version: MediaVersion): Tell |
       }), edit.voice, edit.music ? [edit.music, edit.musicVolume, edit.musicFrom] : null,
       ...(cues.length || Object.keys(takes).length ? [cues, takes] : [])]
     : filled.map(({ media }) => media);
-  const key = 'disclose:media:' + mediaMark(JSON.stringify(output));
+  const excerpts = first.id === CUT ? [] : filled.flatMap(({ id }) => {
+    const excerpt = edit.excerpts?.[id];
+    return excerpt ? [[id, excerpt.media, excerpt.from, excerpt.to, excerpt.layout, excerpt.audio]] : [];
+  });
+  const key = 'disclose:media:' + mediaMark(JSON.stringify(excerpts.length ? [...output, excerpts] : output));
   return {
     id: key + '@' + first.id, key, place: first.id, label: first.label, quote: first.label,
     why: 'If anyone here was made with AI, add a line on the Final step and turn on the platform’s AI label.',

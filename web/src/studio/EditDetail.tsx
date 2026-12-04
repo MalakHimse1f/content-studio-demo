@@ -1,10 +1,10 @@
 // Beside the edit: the shot picked on the time line, or the video as a whole.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
-import { missingRecordings } from '@studio/shared/production';
+import { excerptIssues, missingRecordings } from '@studio/shared/production';
 import type { Doc } from '@studio/shared/domain';
 import { FRAMINGS, WORD_PLACES } from '@studio/shared/domain';
-import { cutSettings, cutState, gapsIn, slotOf, unfilledShots } from '@studio/shared/media';
+import { cutSettings, cutState, gapsIn, shotMedia, slotOf, unfilledShots } from '@studio/shared/media';
 import { useChoice } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
@@ -15,6 +15,7 @@ import { Said } from './CommentPop.tsx';
 import { Arriving } from './Place.tsx';
 import { PersonStart, ScreenSteps } from './Screen.tsx';
 import { useShotTimes } from './Preview.tsx';
+import { ShotSource } from './Production.tsx';
 import { makeMedia, preview, stateOf, useDrawing, useWaiting } from './versions.ts';
 import { track } from './send.ts';
 
@@ -125,8 +126,11 @@ function ShotDetail({ project, draft, version, shotId, locked, busy }: Props & {
   const shot = video.shots[index]!;
   const when = times[index]!;
   const item = slotOf(version.data, shotId);
+  const excerpt = version.data.edit.excerpts[shotId];
+  const sourceOnly = excerpt?.layout === 'source';
   const set = cutSettings(draft.data, version.data, shotId);
-  const info = item?.media ? media.get(item.media) : undefined;
+  const primary = shotMedia(version.data, shotId);
+  const info = primary ? media.get(primary) : undefined;
   const clip = Boolean(info?.mime.startsWith('video/'));
   const [remark, setRemark] = useState('');
   const file = useRef<HTMLInputElement>(null);
@@ -156,37 +160,39 @@ function ShotDetail({ project, draft, version, shotId, locked, busy }: Props & {
         <div className="in-k"><span>Shot {index + 1} of {video.shots.length}</span><button type="button" className="lk" onClick={() => setHead(version.id, { shot: '' })}>Back to the video</button></div>
         <h3>{shot.part || `Shot ${index + 1}`}</h3>
         <p>{shot.sees}</p>
-        <p>{clockWords(when.start)} to {clockWords(when.start + when.length)} · {item?.media ? (clip ? `clip, ${info?.durationSec?.toFixed(1) ?? '?'} s long` : 'still picture') : 'nothing in it yet'}</p>
+        <p>{clockWords(when.start)} to {clockWords(when.start + when.length)} · {sourceOnly ? 'source clip' : excerpt ? 'source and host' : item?.media ? (clip ? `clip, ${info?.durationSec?.toFixed(1) ?? '?'} s long` : 'still picture') : 'nothing in it yet'}</p>
         {shot.camera && <p>{shot.camera}</p>}
       </section>
+      <ShotSource key={shotId} draft={draft} version={version} shot={shot} title={shot.part || `shot ${index + 1}`} locked={locked} />
       <section className="in-sec">
         <h4>Words on screen</h4>
         <Line value={shot.onScreen} onSave={words} label="Words on screen" placeholder="Nothing on screen" disabled={locked} />
         {shot.onScreen && <Chips all={WORD_PLACES} names={PLACE} value={set.words} onPick={(v) => change({ words: v })} disabled={locked} />}
         {!locked && set.words !== 'off' && gapsIn(shot.onScreen).length > 0 && <p className="egap">Put the real thing in place of {gapsIn(shot.onScreen).join(' and ')}.</p>}
       </section>
-      <section className="in-sec">
+      {!sourceOnly && <section className="in-sec">
         <h4>Length</h4>
-        <Steps value={runs} unit="s" less="Shorter" more="Longer" disabled={locked} atMost={full !== null && runs >= full - 0.05} onLess={() => change({ seconds: Math.max(0.5, round(runs - 0.5)) })} onMore={() => change({ seconds: Math.min(120, round(runs + 0.5)) })} />
-        {full !== null && set.seconds >= full - 0.05 && <p>That is all the clip has from where it starts.</p>}
+        {excerpt ? <p>The source in and out points set this shot’s length.</p> :
+          <Steps value={runs} unit="s" less="Shorter" more="Longer" disabled={locked} atMost={full !== null && runs >= full - 0.05} onLess={() => change({ seconds: Math.max(0.5, round(runs - 0.5)) })} onMore={() => change({ seconds: Math.min(120, round(runs + 0.5)) })} />}
+        {!excerpt && full !== null && set.seconds >= full - 0.05 && <p>That is all the clip has from where it starts.</p>}
         {clip && (
           <>
-            <h4 className="sub-h">Starts, into the clip</h4>
+            <h4 className="sub-h">{excerpt ? 'Host starts at' : 'Starts, into the clip'}</h4>
             <Steps value={set.from} unit="s" less="Start earlier" more="Start later" disabled={locked} onLess={() => change({ from: Math.max(0, round(set.from - 0.5)) })} onMore={() => change({ from: round(Math.min(Math.max(0, (info?.durationSec ?? 600) - 0.5), set.from + 0.5)) })} />
           </>
         )}
-      </section>
-      <ScreenSteps project={project} draft={draft} version={version} shotId={shotId} number={index + 1} locked={locked} busy={busy} start={when.start} from={set.from} wanted={set.seconds} />
-      {!shot.screen && (item?.start || video.style === 'ugc') && <PersonStart project={project} draft={draft} version={version} shotId={shotId} number={index + 1} startId={item?.start ?? null} locked={locked} busy={busy} />}
-      {clip && !locked && <PartWay project={project} draft={draft} version={version} shotId={shotId} number={index + 1} start={when.start} runs={runs} from={set.from} wanted={set.seconds} busy={busy} />}
-      <section className="in-sec">
-        <h4>Framing</h4>
+      </section>}
+      {!excerpt && <ScreenSteps project={project} draft={draft} version={version} shotId={shotId} number={index + 1} locked={locked} busy={busy} start={when.start} from={set.from} wanted={set.seconds} />}
+      {!excerpt && !shot.screen && (item?.start || video.style === 'ugc') && <PersonStart project={project} draft={draft} version={version} shotId={shotId} number={index + 1} startId={item?.start ?? null} locked={locked} busy={busy} />}
+      {!excerpt && clip && !locked && <PartWay project={project} draft={draft} version={version} shotId={shotId} number={index + 1} start={when.start} runs={runs} from={set.from} wanted={set.seconds} busy={busy} />}
+      {!sourceOnly && <section className="in-sec">
+        <h4>{excerpt ? 'Host framing' : 'Framing'}</h4>
         <Chips all={FRAMINGS} names={FRAMING} value={set.framing} onPick={(v) => change({ framing: v })} disabled={locked} />
         {item?.media && !clip && <Chips all={['drift', 'hold'] as const} names={{ drift: 'Drifts in', hold: 'Holds still' }} value={set.push ? 'drift' : 'hold'} onPick={(v) => change({ push: v === 'drift' })} disabled={locked} />}
-      </section>
+      </section>}
       <section className="in-sec">
         <h4>Sound with this shot</h4>
-        {clip && <Chips all={['on', 'off'] as const} names={{ on: 'Clip’s own sound', off: 'Muted' }} value={set.keepSound ? 'on' : 'off'} onPick={(v) => change({ keepSound: v === 'on' })} disabled={locked} />}
+        {clip && !excerpt && <Chips all={['on', 'off'] as const} names={{ on: 'Clip’s own sound', off: 'Muted' }} value={set.keepSound ? 'on' : 'off'} onPick={(v) => change({ keepSound: v === 'on' })} disabled={locked} />}
         <Sound name={sound?.name ?? null} add="Add a voice line or sound" disabled={locked} onAdd={(m) => changeEdit(version, { shot: { id: shotId, sound: m } })} onRemove={() => change({ sound: null })} />
         {shot.voice && <p className="said">Planned voice: “{shot.voice}”</p>}
       </section>
@@ -199,16 +205,16 @@ function ShotDetail({ project, draft, version, shotId, locked, busy }: Props & {
             <input className="nin" value={remark} onChange={(e) => setRemark(e.target.value)} maxLength={1000} placeholder={talking ? 'Reply' : 'Say what should change'} aria-label="What should change in this shot" />
             <button className="btn sm" disabled={!choice.provider || !remark.trim()}>Send</button>
           </form>
-          <div className="in-act">
+          {!excerpt && !shot.excerpt && <div className="in-act">
             <div className="row2">
               {!shot.screen && <button type="button" className="btn" disabled={!choice.provider || busy} onClick={newTake} title={clip ? 'Makes the whole clip again; you see the price first. To keep the good part, pause where it goes wrong.' : undefined}><Icon svg={IC.rewrite} />{clip ? 'Whole new take' : item?.media ? 'New take' : 'Make it'}</button>}
               <button type="button" className="btn" onClick={() => file.current?.click()}>Use my file</button>
             </div>
             <input ref={file} type="file" accept="image/*,video/*" hidden onChange={(e) => { void bring(e.target.files?.[0], (m) => putMedia(version, shotId, m)); e.target.value = ''; }} />
-          </div>
+          </div>}
         </section>
       )}
-      {item && item.earlier.length > 0 && !locked && (
+      {!excerpt && item && item.earlier.length > 0 && !locked && (
         <section className="in-sec">
           <h4>Earlier takes<span>{item.earlier.length}</span></h4>
           <div className="agrid">{[...item.earlier].reverse().map((m) => <button type="button" key={m} className="take" onClick={() => void putMedia(version, shotId, m)} aria-label="Use this take"><Arriving media={m} /></button>)}</div>
@@ -220,9 +226,11 @@ function ShotDetail({ project, draft, version, shotId, locked, busy }: Props & {
 
 function WholeDetail({ draft, version, locked, busy, project }: Props & { locked: boolean; busy: boolean }) {
   const media = useStudio((s) => s.media);
+  const times = useShotTimes(draft, version);
   const state = cutState(draft.data, version.data);
   const joining = useJoin(version);
   const empty = unfilledShots(draft.data, version.data);
+  const sourceIssues = excerptIssues(draft.data, version.data, (id) => media.get(id)?.durationSec);
   const { edit } = version.data;
   const cut = slotOf(version.data, 'cut');
   const remarks = useRemarks(version).filter((c) => !c.data.resolved);
@@ -244,7 +252,8 @@ function WholeDetail({ draft, version, locked, busy, project }: Props & { locked
         <p>{locked ? 'This version is the final, so its edit is kept as it is.' : state === 'whole' ? 'It is what plays as the finished video. Joining the shots takes its place, and it moves to the earlier cuts.' : 'Pick a shot on the time line to trim, frame or reword it. Drag a file onto a shot to swap it.'}</p>
         <div className="in-act">
           {!locked && state !== 'whole' && missingRecordings(draft.data, version.data).length > 0 && <p className="prod-warning">Choose the requested takes in Recordings before joining.</p>}
-          {!locked && state !== 'current' && <button type="button" className="btn pri wide" disabled={empty.length > 0 || joining.running !== null || busy || missingRecordings(draft.data, version.data).length > 0} onClick={() => void join(version)}>{state === 'behind' ? 'Join again' : state === 'whole' ? 'Join the shots instead' : 'Join the video'}</button>}
+          {!locked && sourceIssues.map((issue) => <button key={issue.shotId} type="button" className="btn sm wide" onClick={() => setHead(version.id, { shot: issue.shotId, t: times.find((time) => time.id === issue.shotId)?.start ?? 0, playing: false })}>{issue.message}</button>)}
+          {!locked && state !== 'current' && <button type="button" className="btn pri wide" disabled={empty.length > 0 || joining.running !== null || busy || sourceIssues.length > 0 || missingRecordings(draft.data, version.data).length > 0} onClick={() => void join(version)}>{state === 'behind' ? 'Join again' : state === 'whole' ? 'Join the shots instead' : 'Join the video'}</button>}
           {cut?.media && <button type="button" className={`btn wide${state === 'current' ? ' pri' : ''}`} onClick={() => preview(project.id, version.id)}>See it as a post</button>}
         </div>
       </section>

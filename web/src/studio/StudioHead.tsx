@@ -60,7 +60,8 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
   const target = spot ?? drafts[0];
   const shown = versions.find((v) => v.id === target?.data.showing);
   const recordingsLeft = target && hasEdit(target) ? missingRecordings(target.data, shown?.data).length : 0;
-  const recordingNext = viewing === 1 && !final && recordingsLeft > 0;
+  const sourcesLeft = target && hasEdit(target) ? target.data.video!.shots.filter((shot) => shot.excerpt && !shown?.data.edit.excerpts[shot.id]).length : 0;
+  const recordingNext = viewing === 1 && !final && (recordingsLeft > 0 || sourcesLeft > 0);
   const pictured = target ? placesOf(target.data).length > 0 : false;
   const moving = Boolean(target?.data.video);
   const underway = versions.some((v) => v.data.draftId === target?.id && (v.data.making || drawing.has(v.id)));
@@ -114,7 +115,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
           </button>
         )}
         {!finishing && here !== 'board' && !final && target && hasEdit(target)
-          && <ProductionEntry key={target.id} draft={target} version={shown} editing={Boolean(edited)} missing={recordingsLeft} next={recordingNext} />}
+          && <ProductionEntry key={target.id} draft={target} version={shown} editing={Boolean(edited)} missing={recordingsLeft} next={recordingNext} sourcesLeft={sourcesLeft} />}
         {drafts.length === 0
           ? <button type="button" className="btn sm pri" disabled={!ready || board.length === 0} onClick={() => void makeDrafts(workspace.id, projectId, choice, project.data.format === 'text_post' ? 3 : 2)}><Icon svg={IC.spark} /><span>{busy && board.length > 0 ? 'Working' : 'Make drafts'}</span></button>
           : !finishing && (<>

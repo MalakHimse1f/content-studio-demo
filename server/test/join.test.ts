@@ -463,7 +463,7 @@ test('only the words a viewer reads go on a shot, and unfilled blanks are known'
   const shot = (id: string) => ({ id, part: '', from: 0, to: 2, sees: 'x', camera: '', onScreen: '', voice: '', recording: null, startFrame: '', endFrame: '', chain: false, screen: '' as const, refIds: [] });
   const item = (frameId: string, headline: string) => ({ frameId, media: null, composed: null, typeset: false, headline, sub: '', prompt: '', tool: '', note: '', refIds: [], own: false, start: null, earlier: [], kept: {} });
   const draft = { body: '', frames: [], video: { aspect: '9:16' as const, style: 'brand' as const, durationSec: 4, music: '', continuity: { characters: '', products: '', places: '', light: '', wardrobe: '', voice: '' }, shots: [shot('a'), shot('b')] } };
-  const made = { items: [item('a', '[price] a loaf'), item('b', 'Sold at [market]')], caption: 'Find us [day]', hashtags: [], edit: { shots: { b: { words: 'off' as const } }, voice: null, music: null, musicVolume: 0.3, musicFrom: 0, joined: null, takes: {}, cues: [], captions: [] } };
+  const made = { items: [item('a', '[price] a loaf'), item('b', 'Sold at [market]')], caption: 'Find us [day]', hashtags: [], edit: { shots: { b: { words: 'off' as const } }, voice: null, music: null, musicVolume: 0.3, musicFrom: 0, joined: null, takes: {}, cues: [], captions: [], excerpts: {} } };
   const found = postedGaps(draft, made);
   const whole = { ...made, items: [...made.items, { ...item('cut', ''), media: 'whole' }] };
   assert.deepEqual(postedGaps(draft, whole), { shots: [], all: ['[day]'] });
@@ -474,6 +474,133 @@ test('only the words a viewer reads go on a shot, and unfilled blanks are known'
 test('a length is counted in whole frames, as the join cuts it', () => {
   const shot = { id: 'a', part: '', from: 0, to: 2.55, sees: 'x', camera: '', onScreen: '', voice: '', recording: null, startFrame: '', endFrame: '', chain: false, screen: '' as const, refIds: [] };
   const draft = { video: { aspect: '9:16' as const, style: 'brand' as const, durationSec: 5.1, music: '', continuity: { characters: '', products: '', places: '', light: '', wardrobe: '', voice: '' }, shots: [shot, { ...shot, id: 'b', from: 2.55, to: 5.1 }] } };
-  const times = shotTimes(draft, { items: [], edit: { shots: { a: { seconds: 2.55 } }, voice: null, music: null, musicVolume: 0.3, musicFrom: 0, joined: null, takes: {}, cues: [], captions: [] } }, () => null);
+  const times = shotTimes(draft, { items: [], edit: { shots: { a: { seconds: 2.55 } }, voice: null, music: null, musicVolume: 0.3, musicFrom: 0, joined: null, takes: {}, cues: [], captions: [], excerpts: {} } }, () => null);
   assert.equal(times[1]!.start, 76 / 30);
+});
+
+test('a reaction exports the original source range with a separately timed host take and one clip audible', { timeout: 120_000 }, async () => {
+  const ws = (await must('workspace_create', { name: 'Reaction export' }, null)).id as string;
+  const idea = await must('concept_save', { idea: { platform: 'instagram', format: 'short_video', title: 'What the repair clip shows',
+    angle: 'Explain the repair over the replay.', hook: 'Watch the edge.', sketch: { kind: 'shots', lines: [{ text: 'Show the edge, then explain it.' }] } } }, ws);
+  await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
+  const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
+  const draft = await must('draft_save', { projectId: project, draft: { video: {
+    durationSec: 2.4, aspect: '9:16', continuity: {}, shots: [
+      { part: 'Source setup', from: 0, to: 0.8, sees: 'Source runs full frame.', excerpt: 'source' },
+      { part: 'Host answer', from: 0.8, to: 2.4, sees: 'Source above the host.', excerpt: 'stacked',
+        recording: { kind: 'camera', direction: 'Use a chest-up take.', why: 'This is the host’s answer.', seconds: 2, needsSound: true } },
+    ],
+  } } }, ws);
+  const [setup, answer] = draft.video.shots.map((s: { id: string }) => s.id) as [string, string];
+  assert.equal(draftOf(draft.id).data.video!.shots[1]!.excerpt, 'stacked');
+  await must('video_preset', { draftId: draft.id, key: 'reaction' }, ws);
+  assert.ok(draftOf(draft.id).data.preset?.revision);
+  const v = (await must('version_start', { draftId: draft.id }, ws)).id as string;
+  const source = await make('reaction-source.mp4', [
+    '-f', 'lavfi', '-i', 'color=c=red:size=320x180:rate=30:d=3', '-f', 'lavfi', '-i', 'sine=frequency=920:duration=3',
+    '-vf', "drawbox=c=lime:t=fill:enable='gte(t,1)'", '-c:v', 'libx264', '-threads', '2', '-c:a', 'aac', '-shortest',
+  ]);
+  const host = await make('reaction-host.mp4', [
+    '-f', 'lavfi', '-i', 'color=c=blue:size=180x320:rate=30:d=3', '-f', 'lavfi', '-i', 'sine=frequency=360:duration=3',
+    '-vf', "drawbox=c=yellow:t=fill:enable='gte(t,1)'", '-af', "volume=0:enable='lt(t,0.8)'",
+    '-c:v', 'libx264', '-threads', '2', '-c:a', 'aac', '-shortest',
+  ]);
+  const capture = studio.store.write({ type: 'user' }, 'Saved a synthetic source', (w) => w.create('capture', {
+    account: 'Test creator', title: 'Synthetic colour test', url: 'https://example.test/source', kind: 'video',
+    platform: 'web', method: 'user-upload', status: 'read', capturedAt: new Date().toISOString(), video: source,
+  }, { workspaceId: ws }));
+  const savedSource = { captureId: capture.id };
+  const credit = { creator: 'Test creator', reference: 'https://example.test/source', rights: 'unreviewed' };
+  const sourceBeat = { ...credit, from: 0.2, to: 1, layout: 'source', audio: 'source' };
+  const hostBeat = { ...credit, from: 1.1, to: 2.7, layout: 'stacked', audio: 'host' };
+  const excerpt = (shotId: string, settings: unknown, source?: { captureId: string }) =>
+    must('video_excerpt', { versionId: v, shotId, excerpt: settings, source }, ws);
+  await excerpt(setup, sourceBeat, savedSource);
+  assert.match((await op('video_join', { versionId: v }, ws)).error!, /Attach the requested source excerpt/);
+  assert.match((await op('video_excerpt', { versionId: v, shotId: answer, source: savedSource, excerpt: { ...hostBeat, to: 4 } }, ws)).error!, /within the 3.000 s source/);
+  const take = await must('recording_add', { draftId: draft.id, shotId: answer, media: host }, ws);
+  await must('recording_use', { versionId: v, takeId: take.id }, ws);
+  await must('video_edit', { versionId: v, shot: { id: answer, from: 0.4 } }, ws);
+  await excerpt(answer, hostBeat, savedSource);
+  const { jobId } = await must('video_join', { versionId: v }, ws);
+  const result = (await finished(jobId)).data.result!;
+  const rendered = studio.media.file(result);
+  const saved = version(v).data;
+  const picture = (at: number, x: number, y: number) => execFileSync('ffmpeg', [
+    '-v', 'error', '-ss', String(at), '-i', rendered, '-frames:v', '1', '-vf', `crop=2:2:${x}:${y},format=rgb24`, '-f', 'rawvideo', '-',
+  ], { windowsHide: true });
+  assert.ok(picture(0.4, 540, 480)[0]! > 200, 'the source-only shot starts in the red section');
+  assert.ok(picture(0.95, 540, 480)[1]! > 200, 'the stack starts at the green section of the source');
+  assert.ok(picture(0.95, 540, 1440)[2]! > 200, 'the host begins on blue underneath the source');
+  const yellow = picture(1.52, 540, 1440);
+  assert.ok(yellow[0]! > 200 && yellow[1]! > 200 && yellow[2]! < 50, 'the host colour changes at its own trim time');
+  assert.deepEqual(saved.edit.joined?.shotLengths, [0.8, 1.6]);
+  const info = probe(result);
+  assert.deepEqual(info.streams.map((s: { codec_type: string }) => s.codec_type), ['video', 'audio']);
+  assert.deepEqual([info.streams[0].width, info.streams[0].height], [1080, 1920]);
+  assert.ok(Math.abs(Number(info.format.duration) - 2.4) < 0.04);
+  const tone = (at: number, hz: number) => {
+    const samples = execFileSync('ffmpeg', ['-v', 'error', '-ss', String(at), '-i', rendered, '-t', '0.12',
+      '-vn', '-ac', '1', '-ar', '8000', '-f', 's16le', '-'], { windowsHide: true });
+    let cos = 0;
+    let sin = 0;
+    for (let i = 0; i < samples.length / 2; i++) {
+      const sample = samples.readInt16LE(i * 2) / 32768;
+      cos += sample * Math.cos(2 * Math.PI * hz * i / 8000);
+      sin += sample * Math.sin(2 * Math.PI * hz * i / 8000);
+    }
+    return Math.hypot(cos, sin) / (samples.length / 4);
+  };
+  assert.ok(tone(0.25, 920) > 0.04, 'source audio is heard in the full-frame source shot');
+  assert.ok(tone(0.90, 360) < 0.005, 'host audio waits until the corresponding place in the trimmed take');
+  assert.ok(tone(1.36, 360) > 0.04, 'host audio comes in after its initial silence');
+  assert.ok(tone(1.36, 920) < 0.005, 'the source and host voices never compete in the stack');
+  assert.ok(studio.media.sources(result).has(source) && studio.media.sources(result).has(host));
+  assert.equal(saved.edit.excerpts[answer]!.captureId, capture.id);
+
+  const approve = () => op('version_final', { projectId: project, versionId: v }, ws);
+  assert.match((await approve()).error!, /Review reuse/);
+  await excerpt(setup, { ...sourceBeat, rights: 'cleared', permission: 'Created for this test' });
+  await excerpt(answer, { ...hostBeat, rights: 'cleared', permission: 'Created for this test' });
+  assert.equal(cutState(draftOf(draft.id).data, version(v).data), 'current', 'credit can be corrected without rendering again');
+  await must('version_disclose', { versionId: v, nobody: true, key: disclosureTell(draftOf(draft.id).data, version(v).data)!.key }, ws);
+  assert.ok((await approve()).ok);
+  assert.match((await op('video_excerpt', { versionId: v, shotId: answer, excerpt: null }, ws)).error!, /Reopen the piece/);
+  const later = (await must('version_start', { draftId: draft.id, from: v }, ws)).id as string;
+  assert.deepEqual(version(later).data.edit.excerpts, version(v).data.edit.excerpts);
+  await must('video_excerpt', { versionId: later, shotId: answer, excerpt: { ...version(later).data.edit.excerpts[answer], audio: 'source' } }, ws);
+  assert.equal(cutState(draftOf(draft.id).data, version(later).data), 'behind');
+  const replacement = await must('video_join', { versionId: later }, ws);
+  await finished(replacement.jobId);
+  await must('version_put', { versionId: later, place: 'cut', media: result }, ws);
+  const restored = version(later).data;
+  assert.equal(restored.edit.joined?.excerpts?.[answer]?.audio, 'host');
+  assert.equal(restored.edit.joined?.excerpts?.[answer]?.rights, 'cleared');
+  assert.equal(cutState(draftOf(draft.id).data, restored), 'behind', 'restoring the old export keeps its source history and its stale status');
+});
+
+test('a captioned silent meme joins and can be approved without any recordings', { timeout: 60_000 }, async () => {
+  const ws = (await must('workspace_create', { name: 'Silent meme export' }, null)).id as string;
+  const idea = await must('concept_save', { idea: { platform: 'instagram', format: 'short_video', title: 'Waiting for the kettle',
+    angle: 'A held picture with a late punchline.', hook: 'Any minute now.', sketch: { kind: 'shots', lines: [{ text: 'Wait for the punchline.' }] } } }, ws);
+  await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
+  const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
+  const draft = await must('draft_save', { projectId: project, draft: { video: {
+    durationSec: 3, continuity: {}, shots: [{ part: 'Hold', from: 0, to: 3, sees: 'A black card.' }],
+  } } }, ws);
+  await must('video_preset', { draftId: draft.id, key: 'text-and-sound' }, ws);
+  const shot = draft.video.shots[0].id as string;
+  const v = (await must('version_start', { draftId: draft.id }, ws)).id as string;
+  await must('video_caption', { versionId: v, caption: { shotId: shot, at: 1.2, seconds: 1, words: 'Any minute now.', motion: 'hold' } }, ws);
+  const still = await make('meme-black.png', ['-f', 'lavfi', '-i', 'color=c=black:size=180x320', '-frames:v', '1']);
+  await must('version_put', { versionId: v, place: shot, media: still }, ws);
+  const job = studio.store.list('job', ws).find((item) => item.data.kind === 'video');
+  assert.ok(job);
+  const result = (await finished(job.id)).data.result!;
+  assert.equal(band(result, 0.5, 1450, 240).white, 0);
+  assert.ok(band(result, 1.5, 1450, 240).white > 40, 'the caption appears at the punchline');
+  const pcm = execFileSync('ffmpeg', ['-v', 'error', '-i', studio.media.file(result), '-vn', '-ac', '1', '-ar', '8000', '-f', 's16le', '-'], { windowsHide: true });
+  assert.ok(pcm.length > 0 && pcm.every((byte) => byte === 0), 'the export is silent');
+  await must('version_disclose', { versionId: v, nobody: true, key: disclosureTell(draftOf(draft.id).data, version(v).data)!.key }, ws);
+  await must('version_final', { projectId: project, versionId: v }, ws);
 });

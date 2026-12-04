@@ -433,8 +433,27 @@ export const recordingTake = z.object({
   hasSound: z.boolean(),
 });
 
-export const PRODUCTION_PRESETS = ['voice-commentary', 'camera-demo', 'hands-demo', 'text-and-sound', 'ad-reel'] as const;
+export const PRODUCTION_PRESETS = ['voice-commentary', 'camera-demo', 'hands-demo', 'text-and-sound', 'reaction', 'ad-reel'] as const;
 export const productionPreset = z.enum(PRODUCTION_PRESETS);
+
+export const excerptLayout = z.enum(['stacked', 'source']);
+export const excerptSettings = z.object({
+  creator: z.string().trim().min(1).max(200),
+  reference: z.string().trim().min(1).max(1000),
+  from: z.number().min(0).max(86400).multipleOf(0.001),
+  to: z.number().min(0).max(86400).multipleOf(0.001),
+  layout: excerptLayout,
+  audio: z.enum(['host', 'source', 'silent']),
+  rights: z.enum(['unreviewed', 'cleared', 'restricted']),
+  permission: z.string().trim().max(500).default(''),
+});
+export const sourceExcerpt = excerptSettings.extend({
+  captureId: id.nullable().default(null),
+  original: id,
+  media: id,
+  duration: z.number().positive(),
+  hasSound: z.boolean(),
+});
 
 export const SOUND_ROLES = ['music', 'meme', 'effect', 'light_whoosh', 'transition'] as const;
 export const SOUND_ROLE_LABEL = { music: 'Music', meme: 'Meme sound', effect: 'Sound effect', light_whoosh: 'Light whoosh', transition: 'Other transition' } as const;
@@ -475,6 +494,7 @@ export const shot = z.object({
   onScreen: text(300).default(''),
   voice: text(600).default(''),
   recording: recordingBrief.nullable().default(null),
+  excerpt: excerptLayout.nullable().optional().describe('Request a source excerpt on this shot. Use stacked with a camera recording request, or source for a full-frame clip.'),
   startFrame: text(500).default(''),
   endFrame: text(500).default(''),
   chain: z.boolean().default(false),
@@ -517,12 +537,18 @@ export const draft = z.object({
   }).nullable().default(null),
 });
 
+const joinedCut = z.object({
+  media: id, from: text(40), shotLengths: z.array(z.number().positive()).max(60).optional(),
+  excerpts: z.record(id, sourceExcerpt).optional(),
+});
+
 /** How a file stood in a place, so putting it back brings all of it back. */
 const placeMemory = z.object({
   own: z.boolean(), typeset: z.boolean(), headline: text(300), sub: text(500), prompt: text(8000), tool: text(120), note: text(300), refIds: z.array(id).max(20),
   start: id.nullable().optional(),
   /** Where a clip was trimmed to start. */
   from: z.number().min(0).optional(),
+  joined: joinedCut.optional(),
 });
 
 /** One place a picture or clip goes in a version: a slide, a shot, or the finished video ("cut"). */
@@ -580,8 +606,9 @@ export const videoEdit = z.object({
   takes: z.record(id, z.object({ takeId: id, media: id, kind: recordingBrief.shape.kind, hasSound: z.boolean().default(false), from: z.number().min(0).max(600).default(0) })).default({}),
   captions: z.array(captionCue.extend({ id })).max(300).default([]),
   cues: z.array(soundCue.extend({ id })).max(80).default([]),
+  excerpts: z.record(id, sourceExcerpt).default({}),
   /** The file the studio last joined and what it was joined from, so a later change shows. */
-  joined: z.object({ media: id, from: text(40), shotLengths: z.array(z.number().positive()).max(60).optional() }).nullable().default(null),
+  joined: joinedCut.nullable().default(null),
 });
 
 export const version = z.object({

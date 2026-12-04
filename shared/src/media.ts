@@ -34,6 +34,11 @@ export function placesOf(draft: Pick<Draft, 'frames' | 'video'>): Place[] {
 
 export const slotOf = (version: Pick<Version, 'items'>, place: string) => version.items.find((i) => i.frameId === place);
 
+export function shotMedia(version: Pick<Version, 'items'> & Partial<Pick<Version, 'edit'>>, shotId: string) {
+  const excerpt = version.edit?.excerpts?.[shotId];
+  return excerpt?.layout === 'source' ? excerpt.media : slotOf(version, shotId)?.media;
+}
+
 /** What a run of making fills: every slide; every shot; or, for a piece drawn in code, the video itself. */
 export function placesToMake(draft: Pick<Draft, 'frames' | 'video'>): Place[] {
   if (!draft.video) return placesOf(draft);
@@ -42,9 +47,9 @@ export function placesToMake(draft: Pick<Draft, 'frames' | 'video'>): Place[] {
 }
 
 /** What is still missing before this version can be posted. A video needs its finished file, or every shot. */
-export function stillMissing(draft: Pick<Draft, 'frames' | 'video'>, version: Pick<Version, 'items'>): Place[] {
+export function stillMissing(draft: Pick<Draft, 'frames' | 'video'>, version: Pick<Version, 'items'> & Partial<Pick<Version, 'edit'>>): Place[] {
   if (draft.video && slotOf(version, CUT)?.media) return [];
-  return placesToMake(draft).filter((p) => !slotOf(version, p.id)?.media);
+  return placesToMake(draft).filter((p) => !shotMedia(version, p.id));
 }
 
 /** Slides whose picture carries words the draft has since changed, by their number. */
@@ -79,8 +84,8 @@ export function cutSettings(draft: Pick<Draft, 'video'>, version: Pick<Version, 
 }
 
 /** The shots with nothing in them yet. A video is joined once there are none. */
-export const unfilledShots = (draft: Pick<Draft, 'video'>, version: Pick<Version, 'items'>) =>
-  (draft.video?.shots ?? []).flatMap((s, i) => (slotOf(version, s.id)?.media ? [] : [{ id: s.id, number: i + 1 }]));
+export const unfilledShots = (draft: Pick<Draft, 'video'>, version: Pick<Version, 'items' | 'edit'>) =>
+  (draft.video?.shots ?? []).flatMap((s, i) => (shotMedia(version, s.id) ? [] : [{ id: s.id, number: i + 1 }]));
 
 /** A whole video takes the place of its planned shots. A joined video uses the shots in order. */
 export function goingOut(draft: Pick<Draft, 'frames' | 'video'>, version: Pick<Version, 'items' | 'edit'>): Place[] {
@@ -112,7 +117,7 @@ export function productionEdits(draft: Pick<Draft, 'video'>, version: Pick<Versi
 export function cutInputs(draft: Pick<Draft, 'video'>, version: Pick<Version, 'items' | 'edit'>): string[] {
   const { takes, cues } = productionEdits(draft, version);
   return [
-    ...(draft.video?.shots ?? []).flatMap((shot) => [slotOf(version, shot.id)?.media, cutSettings(draft, version, shot.id).sound]),
+    ...(draft.video?.shots ?? []).flatMap((shot) => [shotMedia(version, shot.id), cutSettings(draft, version, shot.id).sound, version.edit.excerpts?.[shot.id]?.media]),
     version.edit.voice, version.edit.music,
     ...Object.values(takes).filter((take) => take.kind === 'voice').map((take) => take.media),
     ...cues.map((cue) => cue.media),
@@ -120,10 +125,10 @@ export function cutInputs(draft: Pick<Draft, 'video'>, version: Pick<Version, 'i
 }
 
 /** Shots that are still pictures where moving footage was meant, by their number. */
-export function stillShots(draft: Pick<Draft, 'video'>, version: Pick<Version, 'items'>, mimeOf: (media: string) => string | undefined) {
+export function stillShots(draft: Pick<Draft, 'video'>, version: Pick<Version, 'items' | 'edit'>, mimeOf: (media: string) => string | undefined) {
   if (!draft.video || draft.video.style === 'motion') return [];
   return draft.video.shots.flatMap((s, i) => {
-    const media = slotOf(version, s.id)?.media;
+    const media = shotMedia(version, s.id);
     return media && mimeOf(media)?.startsWith('image/') ? [{ id: s.id, number: i + 1 }] : [];
   });
 }
@@ -131,6 +136,7 @@ export function stillShots(draft: Pick<Draft, 'video'>, version: Pick<Version, '
 export const FPS = 30;
 /** A length in whole frames, as the join cuts it. */
 export const inFrames = (seconds: number) => Math.max(1, Math.floor(seconds * FPS + 0.01)) / FPS;
+export const excerptLength = (excerpt: Pick<NonNullable<Version['edit']['excerpts'][string]>, 'from' | 'to'>) => inFrames(excerpt.to - excerpt.from);
 
 /** When each shot starts and how long it runs, as the join will have it: never longer than its clip. */
 export function shotTimes(draft: Pick<Draft, 'video'>, version: Pick<Version, 'items' | 'edit'>, clipSeconds: (media: string) => number | null | undefined) {
@@ -141,7 +147,8 @@ export function shotTimes(draft: Pick<Draft, 'video'>, version: Pick<Version, 'i
     const set = cutSettings(draft, version, shot.id);
     const media = slotOf(version, shot.id)?.media;
     const clip = media ? clipSeconds(media) : null;
-    const length = lengths?.[index] ?? inFrames(clip ? Math.max(0.3, Math.min(set.seconds, clip - set.from)) : set.seconds);
+    const excerpt = version.edit.excerpts?.[shot.id];
+    const length = lengths?.[index] ?? (excerpt ? excerptLength(excerpt) : inFrames(clip ? Math.max(0.3, Math.min(set.seconds, clip - set.from)) : set.seconds));
     const at = { id: shot.id, start, length };
     start += length;
     return at;
@@ -157,9 +164,16 @@ export function cutMark(draft: Pick<Draft, 'video'>, version: Pick<Version, 'ite
     (draft.video?.shots ?? []).map((s) => {
       const item = slotOf(version, s.id);
       const set = cutSettings(draft, version, s.id);
+      const excerpt = version.edit.excerpts?.[s.id];
+      if (excerpt) {
+        const stacked = excerpt.layout === 'stacked';
+        return [shotMedia(version, s.id), set.words === 'off' ? '' : item?.headline ?? s.onScreen,
+          [set.words, set.zoomIn, set.sound, ...(stacked ? [set.from, set.framing] : [])],
+          [excerpt.media, excerpt.from, excerpt.to, excerpt.layout, excerpt.audio]];
+      }
       // Omit the default to keep the mark of cuts joined before this setting was added.
       const { zoomIn, ...original } = set;
-      return [item?.media ?? null, set.words === 'off' ? '' : item?.headline ?? '', zoomIn ? set : original];
+      return [item?.media ?? null, set.words === 'off' ? '' : item?.headline ?? '', zoomIn ? set : original, ...(s.excerpt ? [s.excerpt] : [])];
     }),
     voice, music, music ? [musicVolume, musicFrom] : null,
     ...(captions.length || cues.length || Object.keys(takes).length || draft.video?.shots.some((s) => s.recording)

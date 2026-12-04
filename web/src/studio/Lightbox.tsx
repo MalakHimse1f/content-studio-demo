@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 
 import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
-import { productionTimingIssues } from '@studio/shared/production';
+import { excerptApprovalIssue, productionTimingIssues } from '@studio/shared/production';
 import { overlayBehind } from '@studio/shared/screen';
 import { aiPerson, aiSheetPictures, disclosureTell } from '@studio/shared/tells';
 import { aspectOf, behindWords, CUT, cutState, drawnForPhoto, goingOut, madeWithWords, mediaSources, PIXELS, placesOf, postedGaps, slotOf, stillMissing, stillShots, stillWords } from '@studio/shared/media';
@@ -16,7 +16,7 @@ import { useDocs, useStudio } from '../lib/store.ts';
 import { pieceSlot } from '../schedule/moved.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
-import { ProductionSoundReview } from './Production.tsx';
+import { ExcerptReview, ProductionSoundReview } from './Production.tsx';
 import { Checks, useChecks } from './Checks.tsx';
 import { Approved } from './Final.tsx';
 import { editOf, hasEdit, join, setHead, useJoin, useRunning } from './edit.ts';
@@ -296,7 +296,8 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
   const unanswered = !done && question && !answer;
   const checks = useChecks(project, draft, version);
   /** What the server will not let through. */
-  const owed = oldOverlay ? `It can be approved once the screen recording on shot ${oldOverlay} is laid again.` : stale ? 'It can be approved once the video is joined again.' : blanks.length ? 'It can be approved once the blanks are filled in.' : unanswered && presenter ? 'It can be approved once the AI line is written.' : unanswered ? 'It can be approved once you say whether anyone here is made with AI.' : timing.length && !timingReviewed ? 'Check the timing above before approving.' : '';
+  const sourceIssue = !done && excerptApprovalIssue(draft.data, version.data);
+  const owed = oldOverlay ? `It can be approved once the screen recording on shot ${oldOverlay} is laid again.` : stale ? 'It can be approved once the video is joined again.' : sourceIssue ? sourceIssue.message : blanks.length ? 'It can be approved once the blanks are filled in.' : unanswered && presenter ? 'It can be approved once the AI line is written.' : unanswered ? 'It can be approved once you say whether anyone here is made with AI.' : timing.length && !timingReviewed ? 'Check the timing above before approving.' : '';
   const numbered = (of: Array<{ number: number }>) => (of.length === 1 ? `Slide ${of[0]!.number}` : of.length === slides ? 'Every slide' : `Slides ${of.map((s) => s.number).join(', ')}`);
   /** What is worth a second press before this is made the final. */
   const doubt = behind.length ? { why: `${numbered(behind)} still ${behind.length === 1 ? 'shows' : 'show'} the old words.`, pick: 'with the old words' }
@@ -392,6 +393,10 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
             <button type="button" className="btn sm" disabled={!choice.provider || state === 'making'} onClick={() => remake(drawn, 'Make these as photographs, as their picture notes describe.')}>Make {drawn.length === 1 ? 'it' : 'them'} as {drawn.length === 1 ? 'a photograph' : 'photographs'}</button>
           </div>
         )}
+        <ExcerptReview draft={draft} version={version} onEdit={done ? undefined : (shot) => {
+          setHead(version.id, { shot, playing: false });
+          edit();
+        }} />
         <ProductionSoundReview draft={draft} version={version} />
         {timing.length > 0 && (
           <section className="prod-card prod-review prod-warning" aria-label="Timing changes">
