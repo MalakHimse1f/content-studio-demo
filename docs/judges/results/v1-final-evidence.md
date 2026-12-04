@@ -44,3 +44,8 @@ the owner has not supplied; the playbook and the shot's first step now ask for o
 - A screen-in-hand clip made from a greened still, with a recording from a real mobile app.
 - Reading a person's own LinkedIn post list (LinkedIn needs a sign-in).
 - Antigravity making pictures.
+
+## Backup
+
+The owner's own copy of the studio is connected to a Cloudflare R2 bucket. The copy the screens come
+from is deliberately not connected, so `backup.png` shows the form.
