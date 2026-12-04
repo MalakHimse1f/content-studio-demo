@@ -188,7 +188,7 @@ export function ScreenSteps({ project, draft, version, shotId, number, locked, b
       <ol className="ssteps">
         <Step n={1} done={Boolean(rec)} now={step === 'recording'} title="Your screen recording"
           actions={!locked && <button type="button" className={`btn sm${step === 'recording' ? ' pri' : ''}`} onClick={() => recFile.current?.click()}>{rec ? 'Change' : 'Add'}</button>}>
-          <span>{rec ? `${rec.name}${rec.durationSec ? ` · ${secs(rec.durationSec)}` : ''}` : 'Record the app the way it should look on screen.'}</span>
+          <span>{rec ? `${rec.name}${rec.durationSec ? ` · ${secs(rec.durationSec)}` : ''}` : device === 'phone' ? 'Record it on a phone, in the real mobile app.' : 'Record the app the way it should look on screen.'}</span>
         </Step>
         <Step n={2} done={Boolean(d.photoId || d.plate)} now={step === 'photo'} title="A real photo to start from"
           actions={!locked && !d.plate && (

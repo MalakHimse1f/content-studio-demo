@@ -28,6 +28,11 @@ stretches, offers the lead-in trim, and the playbook greens the still first when
 first frame. The dark fringe around the thumb was removed (crops `fringe-*-before-after` in the same
 folder). All 121 frames of the relaid clip were reviewed.
 Not yet proven: a clip from a paid video model made with the green still.
+The owner on the phone sample (2026-12-03): "in a real scenario we would need to capture screen
+recording of a real mobile app. The UI doesn't fit here." That clip used a recording of the studio's
+own web interface at phone width. It shows the overlay holding up and is not an example of a finished
+piece. Nothing more is generated for it. A real one needs a recording made on a phone in a real
+mobile app, which the playbook and the shot's first step now ask for.
 
 ## R2. Real-photo start frames for organic-looking people
 
