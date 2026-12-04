@@ -532,7 +532,7 @@ export const draft = z.object({
   caption: text(5000).default(''),
   hashtags: z.array(text(80)).default([]),
   body: text(40000).default(''),
-  article: articleLayout.nullable().default(null),
+  article: articleLayout.extend({ inheritFrames: z.literal(true).optional() }).nullable().default(null),
   frames: z.array(z.object({
     id,
     headline: text(300).default(''),

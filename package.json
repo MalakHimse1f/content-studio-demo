@@ -9,7 +9,7 @@
     "build": "pnpm --filter @studio/web build",
     "release": "node tools/release.mjs",
     "start": "node server/src/main.ts",
-    "test": "node --test \"server/test/**/*.test.ts\" \"shared/test/**/*.test.ts\"",
+    "test": "node --test \"server/test/**/*.test.ts\" \"shared/test/**/*.test.ts\" \"web/test/**/*.test.ts\"",
     "typecheck": "tsc -p server/tsconfig.json && tsc -p web/tsconfig.json"
   },
   "devDependencies": {

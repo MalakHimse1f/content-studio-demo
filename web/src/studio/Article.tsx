@@ -100,7 +100,10 @@ function ArticleEditor({ project, draft, board, latest, session, onClose }: {
     const found = [...ids].flatMap((id) => id ? media.get(id) ?? [] : []).filter((file) => file.mime.startsWith('image/'));
     return [...new Map([...found, ...uploaded].map((file) => [file.id, file])).values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [board, library, drafts, versions, media, uploaded]);
-  const update = (change: (edit: ArticleSession) => ArticleSession) => updateArticleEdit(draft.id, change, session);
+  const update = (change: (edit: ArticleSession) => ArticleSession) => updateArticleEdit(draft.id, (edit) => {
+    const merged = mergeArticleEdit(edit, latest);
+    return change(merged.conflicts.length ? edit : { ...edit, base: latest, value: merged.value });
+  }, session);
   const patch = (change: Partial<ArticleFields>) => update((edit) => ({ ...edit, value: { ...edit.value, ...change } }));
   const figure = (id: string, change: (image: ArticleImage) => Partial<InlineImage>) => {
     if (layout.hero?.id === id) patch({ hero: { ...layout.hero, ...change(layout.hero) } });
@@ -149,7 +152,7 @@ function ArticleEditor({ project, draft, board, latest, session, onClose }: {
   };
   return (
     <form className="article-editor" onSubmit={(e) => void save(e)}>
-      <fieldset disabled={Boolean(busy)}>
+      <fieldset disabled={Boolean(busy) || conflicts.length > 0}>
         <label>Headline<input className="nin" value={layout.headline} maxLength={300} onChange={(e) => patch({ headline: e.target.value })} /></label>
         <label>Body<textarea className="nin article-body" rows={16} maxLength={40000} value={body} onChange={(e) => patch({ body: e.target.value })} aria-describedby="article-body-help" /></label>
         <p id="article-body-help">Use Markdown. Start a line with ## to add a section heading.</p>

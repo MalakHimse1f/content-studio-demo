@@ -2,14 +2,14 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 import type { Data } from './domain.ts';
 
 export type Article = NonNullable<Data<'version'>['article']>;
-export type ArticleLayout = NonNullable<Data<'draft'>['article']>;
+export type ArticleLayout = Omit<NonNullable<Data<'draft'>['article']>, 'inheritFrames'>;
 export type ArticleImage = NonNullable<Article['hero']>;
 export type InlineImage = Article['inline'][number];
 
 export const emptyArticle = (): ArticleLayout => ({ headline: '', imageBrief: '', hero: null, inline: [] });
 
 type LegacyMedia = Pick<Data<'version'>, 'items' | 'caption' | 'hashtags' | 'aiLine'>;
-export const hasLegacyArticleFrames = (draft: Data<'draft'>) => !draft.article && draft.frames.length > 0;
+export const hasLegacyArticleFrames = (draft: Data<'draft'>) => (!draft.article || draft.article.inheritFrames === true) && draft.frames.length > 0;
 
 /** Keep body-only drafts verbatim. Older illustrated drafts placed their saved pictures in frame order. */
 export function articleOf(draft: Data<'draft'>, version?: LegacyMedia): Article {
@@ -24,7 +24,7 @@ export function articleOf(draft: Data<'draft'>, version?: LegacyMedia): Article 
         caption: item?.composed ? '' : [item?.headline ?? frame.headline, item?.sub ?? frame.sub].filter(Boolean).join(' '),
       };
     });
-    return { headline: '', body, hero: null, inline };
+    return { headline: draft.article?.headline ?? '', body, hero: draft.article?.hero ?? null, inline };
   }
   const { headline, hero, inline } = draft.article ?? emptyArticle();
   return { headline, body: draft.body, hero, inline };
@@ -58,7 +58,7 @@ export function articleProblems(article: Article, hasImage: (id: string) => bool
   const problems: string[] = [];
   if (!article.body.trim()) problems.push('Write the article body.');
   if (article.hero && (!article.hero.media || !hasImage(article.hero.media))) problems.push('Choose a hero image or remove its placeholder.');
-  else if (requireAlt && article.hero && !article.hero.alt.trim()) problems.push('Describe the hero image in its alt text.');
+  else if (article.hero && !article.hero.alt.trim()) problems.push('Describe the hero image in its alt text.');
   const sections = new Set(articleSections(article.body).map((s) => s.key));
   article.inline.forEach((image, index) => {
     if (!image.media || !hasImage(image.media)) problems.push('Choose a file for inline image ' + (index + 1) + ' or remove it.');

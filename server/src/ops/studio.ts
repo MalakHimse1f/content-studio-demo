@@ -3,6 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 
+import { articleOf, hasLegacyArticleFrames } from '@studio/shared/article';
 import { articleLayout, boardItem, comment, draft, id, type Data, type Doc } from '@studio/shared/domain';
 import { placeInDraft } from '@studio/shared/draftLayout';
 import { finalReview, LANE_NAMES, reviewRange, reviewRevisionReady } from '@studio/shared/finalReview';
@@ -416,6 +417,13 @@ export const studioOps: Op[] = [
       if (!projectId) throw new StoreError('invalid', 'Say which piece: pass projectId.');
       const project = ctx.store.get('project', projectId);
       const given = input.draft;
+      const legacy = project.data.format === 'blog_post' && current && hasLegacyArticleFrames(current.data) ? current : null;
+      const inheritFrames = legacy && given.article?.inline === undefined ? true : undefined;
+      const legacyVersion = legacy?.data.showing ? ctx.store.find('version', legacy.data.showing) : null;
+      // A partial layout can still use the old frames. When inline images are explicitly replaced,
+      // carry the legacy posting text into the body unless a new body was supplied.
+      const body = legacy && given.article?.inline !== undefined && given.body === undefined
+        ? articleOf(legacy.data, legacyVersion?.data).body : undefined;
       const keep = (known: string[], prefix: string) => <T extends { id?: string }>(part: T) => ({ ...part, id: part.id && known.includes(part.id) ? part.id : short(prefix) });
       const others = inProject(ctx, 'draft', project);
       const merged = {
@@ -423,7 +431,8 @@ export const studioOps: Op[] = [
         ...given,
         projectId,
         label: current?.data.label ?? letter(others.map((d) => d.data.label)),
-        ...(given.article ? { article: { ...current?.data.article, ...given.article } } : {}),
+        ...(given.article ? { article: { ...current?.data.article, ...given.article, inheritFrames } } : {}),
+        ...(body !== undefined ? { body } : {}),
         ...(given.frames ? { frames: given.frames.map(keep(current?.data.frames.map((f) => f.id) ?? [], 'fr')) } : {}),
         ...(given.video ? { video: { ...given.video, shots: given.video.shots.map(keep(current?.data.video?.shots.map((s) => s.id) ?? [], 'sh')).map((s) => {
           const before = current?.data.video?.shots.find((c) => c.id === s.id);
@@ -466,7 +475,7 @@ export const studioOps: Op[] = [
         if (project.data.stage === 'todo' || project.data.stage === 'board') w.update('project', project.id, { stage: 'draft' });
         else w.update('project', project.id, {});
         // Pictures already on the canvas take the new words.
-        relettered = followDraft(w, project, doc);
+        if (!legacy || given.caption !== undefined || given.hashtags !== undefined || given.frames !== undefined) relettered = followDraft(w, project, doc);
         return brief(doc);
       });
       if (relettered) ctx.making.letterSoon(relettered);

@@ -138,3 +138,33 @@ test('a legacy framed draft carries composed images and wording through approval
   assert.deepEqual(studio.store.get('version', finalVersionId).data.article, snapshot);
   assert.deepEqual(studio.store.get('version', versionId).data.article, previous);
 });
+
+test('saving only the headline on a legacy framed draft keeps its composed image and caption through Schedule', async (t) => {
+  const { studio, project, op, approve, schedule } = await prepare(t);
+  const raw = await studio.media.add(Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'), 'raw.gif');
+  const composed = await studio.media.add(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9WlVbVcAAAAASUVORK5CYII=', 'base64'), 'lettered.png');
+  const id = studio.store.write({ type: 'user' }, 'Seed a legacy illustrated article', (w) => {
+    const draft = w.create('draft', { projectId: project.id, label: 'A', body: 'A timeline of the work.', caption: 'An earlier draft caption.',
+      frames: [{ id: 'section-image', headline: 'Early plans' }] }, { workspaceId: project.workspaceId });
+    const illustrated = w.create('version', { projectId: project.id, draftId: draft.id, label: 'A1', caption: 'Credit from the illustrated version.',
+      items: [{ frameId: 'section-image', media: raw.id, composed: composed.id }] }, { workspaceId: project.workspaceId });
+    w.update('draft', draft.id, { showing: illustrated.id });
+    return draft.id;
+  });
+  const saved = await op('draft_save', { id, draft: { article: { headline: 'The finished headline' } } });
+  const final = await approve(id, saved.rev);
+  const slot = await schedule();
+  assert.equal(slot.data.versionId, final.finalVersionId);
+  const article = studio.store.get('version', final.finalVersionId).data.article!;
+  assert.equal(article.headline, 'The finished headline');
+  assert.equal(article.body, 'A timeline of the work.\n\nCredit from the illustrated version.');
+  assert.deepEqual(article.inline.map(({ media }) => media), [composed.id]);
+  assert.ok(articleMarkdown(article, () => 'images/lettered.png').includes('images/lettered.png'));
+
+  await op('version_final', { projectId: project.id, versionId: null });
+  const textOnly = await op('draft_save', { id, draft: { article: { inline: [] } } });
+  const replacement = await approve(id, textOnly.rev);
+  const replaced = studio.store.get('version', replacement.finalVersionId).data.article!;
+  assert.deepEqual(replaced.inline, []);
+  assert.equal(replaced.body, article.body);
+});

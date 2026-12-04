@@ -45,12 +45,13 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
   const articleFinalDraft = articleFinal
     ? drafts.find((d) => d.id === (snapshot?.data.draftId ?? requested)) ?? (snapshot ? undefined : drafts[0])
     : undefined;
+  const showArticleFinal = articleFinal && (snapshot || articleFinalDraft);
   useEffect(() => {
     if (!at && final) arrived(projectId, finalWs(final.id));
   }, [projectId, final?.id]);
 
   // The first time a kept idea is opened, its board is put together without being asked for.
-  const first = Boolean(project && nothing && !project.data.boardBuilt && project.data.conceptId);
+  const first = Boolean(project && nothing && !showArticleFinal && !project.data.boardBuilt && project.data.conceptId);
   useEffect(() => {
     if (!first || !choice.provider || starting.current || asked.has(projectId)) return;
     starting.current = true;
@@ -67,7 +68,7 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
   }
   return (
     <div className="studio-page">
-      {articleFinal && (snapshot || articleFinalDraft)
+      {showArticleFinal
         ? <ArticleFinal key={snapshot?.id ?? articleFinalDraft!.id + ':' + articleFinalDraft!.rev} workspace={workspace} project={project} draft={articleFinalDraft} snapshot={snapshot} active={Boolean(final && snapshot?.id === final.id)} posted={posted} />
         : isFinalStep(at) && drafts.length > 0
         ? <FinalStep workspace={workspace} project={project} drafts={drafts} versions={versions} />
@@ -78,7 +79,7 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
         : edited && version
         ? <EditView key={version.id} workspace={workspace} project={project} drafts={drafts} versions={versions} draft={edited} version={version} />
         : <Canvas key={project.id} workspace={workspace} piece={{ ...piece, project }} />}
-      {nothing && (
+      {nothing && !showArticleFinal && (
         <div className="studio-empty" role="status">
           <h2>{activity ? 'Putting the board together' : project.data.title}</h2>
           {activity ? (
