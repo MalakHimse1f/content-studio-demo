@@ -69,8 +69,9 @@ function RequestCard({ draft, shot, title, version, ensureVersion }: { draft: Dr
   const setting = cutSettings(draft.data, version?.data, shot.id);
   const item = version && slotOf(version.data, shot.id);
   const clip = useStudio((s) => item?.media ? s.media.get(item.media) : undefined);
-  const shotSeconds = inFrames(clip?.mime.startsWith('video/') && clip.durationSec
-    ? Math.max(0.3, Math.min(setting.seconds, clip.durationSec - setting.from)) : setting.seconds);
+  const cameraSeconds = kind === 'camera' ? takes.find((take) => take.id === selected?.takeId)?.data.seconds : undefined;
+  const clipSeconds = cameraSeconds ?? (clip?.mime.startsWith('video/') ? clip.durationSec : null);
+  const shotSeconds = inFrames(clipSeconds ? Math.max(0.3, Math.min(setting.seconds, clipSeconds - setting.from)) : setting.seconds);
   const fit = (take: Take) => {
     if (take.data.kind === 'voice') {
       return take.data.seconds > shotSeconds + 0.15

@@ -429,7 +429,7 @@ function startJoin(ctx: OpContext, versionId: string): Doc<'job'> {
   if (drawing(ctx, version)) throw new StoreError('conflict', `A video is already being made for ${version.data.label}.`);
   validateProduction(ctx, draft, version);
   const actor = ctx.actor;
-  return ctx.making.join(actor, version.id, ({ media, mark }) => {
+  return ctx.making.join(actor, version.id, ({ media, mark, shotLengths }) => {
     ctx.store.write(actor, `Joined ${version.data.label}`, (w) => {
       const now = w.list('version', project.workspaceId).find((v) => v.id === version.id);
       if (!now) return;
@@ -437,7 +437,7 @@ function startJoin(ctx: OpContext, versionId: string): Doc<'job'> {
       const next: Slot = { ...current, ...retired(current, media), media, composed: null, own: false, typeset: false, headline: '', sub: '', prompt: '', tool: '', note: '', refIds: [] };
       w.update('version', version.id, {
         items: now.data.items.some((i) => i.frameId === CUT) ? now.data.items.map((i) => (i.frameId === CUT ? next : i)) : [...now.data.items, next],
-        edit: { ...now.data.edit, joined: { media, from: mark } },
+        edit: { ...now.data.edit, joined: { media, from: mark, shotLengths } },
       });
     });
   });

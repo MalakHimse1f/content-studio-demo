@@ -13,4 +13,6 @@ The checks used local test files and no live agents or paid services. Mac and Sa
 
 The commit review found that uploading the original sound directly could bypass its Library licence and that a short take could cut captions or voice without a warning in Final. The follow-up verifies that a restriction applies to the original and the playable copy in Edit, Join and Final. Final lists cut captions and shortened voice, and acknowledges the exact joined timing before approval. The regression test checks that an acknowledgment for the previous cut cannot approve the new one.
 
+The recheck exposed another timing difference using a recording with 1 s of picture and 2 s of sound. Join now saves the rendered shot lengths with the cut. The test confirms that Final uses the rendered 1 s, flags both shortened and missing captions, and includes voice added for the whole video.
+
 [Recording requests](../screens/r4/02-recording-requests.png) · [Selected takes](../screens/r4/03-takes-selected.png) · [Captions](../screens/r4/04-timed-captions.png) · [Sound cues](../screens/r4/06-sound-cues.png) · [Final review](../screens/r4/08-final-review.png) · [First frame sheet](../screens/r4/09-frame-sheet-01.jpg) · [Second frame sheet](../screens/r4/09-frame-sheet-02.jpg)

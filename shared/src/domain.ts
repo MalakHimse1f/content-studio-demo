@@ -581,7 +581,7 @@ export const videoEdit = z.object({
   captions: z.array(captionCue.extend({ id })).max(300).default([]),
   cues: z.array(soundCue.extend({ id })).max(80).default([]),
   /** The file the studio last joined and what it was joined from, so a later change shows. */
-  joined: z.object({ media: id, from: text(40) }).nullable().default(null),
+  joined: z.object({ media: id, from: text(40), shotLengths: z.array(z.number().positive()).max(60).optional() }).nullable().default(null),
 });
 
 export const version = z.object({

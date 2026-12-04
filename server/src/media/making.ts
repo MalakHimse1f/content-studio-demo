@@ -169,7 +169,7 @@ export class Making {
    * Starts joining a version's shots into its finished video, as they stand right now. What changes
    * while it runs shows afterwards as changed since the join.
    */
-  join(actor: Actor, versionId: string, then: (joined: { media: string; mark: string }) => void): Doc<'job'> {
+  join(actor: Actor, versionId: string, then: (joined: { media: string; mark: string; shotLengths: number[] }) => void): Doc<'job'> {
     const version = this.#store.get('version', versionId);
     const draft = this.#store.get('draft', version.data.draftId ?? '');
     const project = this.#store.get('project', version.data.projectId);
@@ -229,7 +229,7 @@ export class Making {
       const looks: string[] = [];
       for (const [i, sheet] of (await continuitySheets(out, joined.lengths, dir, signal)).entries()) looks.push((await this.#media.addFile(sheet, `rows-${i + 1}.jpg`, [result])).id);
       signal.throwIfAborted();
-      then({ media: result, mark });
+      then({ media: result, mark, shotLengths: joined.lengths });
       return { result, looks, issues: joined.notes.slice(0, 8) };
     });
   }

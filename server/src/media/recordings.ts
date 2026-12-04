@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { ffmpeg, need } from '../research/tools.ts';
 import { runProcess } from '../util/proc.js';
 import { StoreError } from '../store/store.ts';
+import { probeClip } from './join.ts';
 import type { Media } from './media.ts';
 
 const run = promisify(execFile);
@@ -38,8 +39,10 @@ export async function playableCopy(media: Media, work: string, original: string,
       args: ['-v', 'error', '-nostdin', '-y', '-i', input, ...video, '-map', '0:a:0?', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out],
       signal: AbortSignal.timeout(20 * 60_000) });
     if (result.code !== 0) throw new StoreError('invalid', 'The studio kept the original but could not make a playable copy. Try another file.');
+    const pictureSeconds = kind === 'camera' ? (await probeClip(out)).duration : null;
+    if (pictureSeconds !== null && pictureSeconds < 0.3) throw new StoreError('invalid', 'This camera take has less than 0.3 seconds of picture.');
     const playable = await media.addFile(out, name, [original]);
-    return { playable: playable.id, seconds: playable.durationSec ?? duration, hasSound };
+    return { playable: playable.id, seconds: pictureSeconds ?? playable.durationSec ?? duration, hasSound };
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

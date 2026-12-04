@@ -61,5 +61,11 @@ export function productionTimingIssues(draft: Draft, version: Version, media: (i
     const name = draft.video?.shots[index]?.part || `Shot ${index + 1}`;
     return [{ id: take.takeId, shotId: time.id, start: time.start, message: `${name} uses ${time.length.toFixed(1)} s of ${(duration - take.from).toFixed(1)} s of voice.` }];
   });
-  return [...clipped, ...speech];
+  const end = times.at(-1);
+  const length = end ? end.start + end.length : 0;
+  const wholeVoice = version.edit.voice && media(version.edit.voice)?.durationSec;
+  const voice = wholeVoice && wholeVoice > length + 0.3
+    ? [{ id: 'whole-voice', shotId: null, start: 0, message: `The video uses ${length.toFixed(1)} s of ${wholeVoice.toFixed(1)} s of voice.` }]
+    : [];
+  return [...clipped, ...speech, ...voice];
 }

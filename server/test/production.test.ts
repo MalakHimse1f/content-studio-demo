@@ -129,20 +129,33 @@ test('a shot requests proven media, keeps alternate takes and joins timed captio
     const later = await op('version_start', { draftId: draft.id, from: version.id });
     assert.deepEqual(later.edit, updated.edit, 'a version can carry forward its take and cut settings');
 
-    await op('video_edit', { versionId: version.id, shot: { id: shotId, seconds: 0.8 } });
+    const uneven = path.join(home, 'phone-with-audio-tail.mp4');
+    ff(['-f', 'lavfi', '-i', 'color=c=black:s=160x90:r=30:d=1', '-f', 'lavfi', '-i', 'sine=frequency=290:duration=2',
+      '-c:v', 'libx264', '-threads', '2', '-c:a', 'aac', uneven]);
+    const shortTake = await op('recording_add', { draftId: draft.id, shotId, media: await upload(uneven) });
+    assert.equal(shortTake.data.seconds, 1);
+    assert.ok(studio.media.get(shortTake.data.playable).durationSec! > 1.9, 'the container is longer than its picture');
+    await op('recording_use', { versionId: version.id, takeId: shortTake.id });
+    await op('video_edit', { versionId: version.id, voice: bed.data.media });
     await op('video_caption', { versionId: version.id, caption: { shotId, at: 1.25, seconds: 0.2, words: 'Read the latch', motion: 'hold' } });
     const shorter = await op('video_join', { versionId: version.id });
     const newJoin = await studio.services.making.wait(shorter.jobId, 90_000);
     assert.equal(newJoin.data.status, 'done', newJoin.data.error);
     const final = studio.store.get('version', version.id).data;
+    assert.deepEqual(final.edit.joined?.shotLengths, [1]);
     const lastAnswer = disclosureTell(latestDraft, final)!.key;
     await op('version_disclose', { versionId: version.id, nobody: true, key: lastAnswer });
     const warnings = productionTimingIssues(latestDraft, final, (id) => studio.media.find(id));
-    assert.deepEqual(warnings.map(({ message }) => message), ['Caption “Wait for the click” ends early.', 'Caption “Read the latch” falls outside the cut.']);
+    assert.deepEqual(warnings.map(({ message }) => message), [
+      'Caption “Wait for the click” ends early.',
+      'Caption “Read the latch” falls outside the cut.',
+      'The video uses 1.0 s of 2.0 s of voice.',
+    ]);
     const shot = latestDraft.video!.shots[0]!;
     const voiceDraft = { ...latestDraft, video: { ...latestDraft.video!, shots: [{ ...shot, recording: { ...shot.recording!, kind: 'voice' as const } }] } };
-    const voiceCut = { ...final, edit: { ...final.edit, takes: { [shotId]: { ...final.edit.takes[shotId]!, kind: 'voice' as const, media: bed.data.media, from: 0.25 } } } };
-    assert.match(productionTimingIssues(voiceDraft, voiceCut, (id) => studio.media.find(id)).at(-1)!.message, /Latch uses 0\.8 s of 1\.8 s of voice/);
+    const voiceCut = { ...final, edit: { ...final.edit, shots: { [shotId]: { seconds: 1 } },
+      takes: { [shotId]: { ...final.edit.takes[shotId]!, kind: 'voice' as const, media: bed.data.media, from: 0.25 } } } };
+    assert.ok(productionTimingIssues(voiceDraft, voiceCut, (id) => studio.media.find(id)).some(({ message }) => /Latch uses 1\.0 s of 1\.8 s of voice/.test(message)));
     assert.match((await call('version_final', { projectId, versionId: version.id })).error!, /Check the cut captions and voice/);
     assert.match((await call('version_final', { projectId, versionId: version.id, timingReviewed: joined.edit.joined?.from })).error!, /Check the cut captions and voice/);
     await op('version_final', { projectId, versionId: version.id, timingReviewed: final.edit.joined?.from });

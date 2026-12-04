@@ -134,12 +134,14 @@ export const inFrames = (seconds: number) => Math.max(1, Math.floor(seconds * FP
 
 /** When each shot starts and how long it runs, as the join will have it: never longer than its clip. */
 export function shotTimes(draft: Pick<Draft, 'video'>, version: Pick<Version, 'items' | 'edit'>, clipSeconds: (media: string) => number | null | undefined) {
+  const rendered = version.edit.joined?.shotLengths;
+  const lengths = rendered?.length === draft.video?.shots.length && cutState(draft, version) === 'current' ? rendered : undefined;
   let start = 0;
-  return (draft.video?.shots ?? []).map((shot) => {
+  return (draft.video?.shots ?? []).map((shot, index) => {
     const set = cutSettings(draft, version, shot.id);
     const media = slotOf(version, shot.id)?.media;
     const clip = media ? clipSeconds(media) : null;
-    const length = inFrames(clip ? Math.max(0.3, Math.min(set.seconds, clip - set.from)) : set.seconds);
+    const length = lengths?.[index] ?? inFrames(clip ? Math.max(0.3, Math.min(set.seconds, clip - set.from)) : set.seconds);
     const at = { id: shot.id, start, length };
     start += length;
     return at;
