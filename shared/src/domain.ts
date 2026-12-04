@@ -435,7 +435,7 @@ export const recordingTake = z.object({
 });
 
 export const PRODUCTION_PRESETS = ['voice-commentary', 'camera-demo', 'hands-demo', 'text-and-sound', 'reaction', 'ad-reel'] as const;
-export const productionPreset = z.enum(PRODUCTION_PRESETS);
+export const productionPreset = z.string().regex(/^[a-z0-9-]{2,60}$/);
 
 export const excerptLayout = z.enum(['stacked', 'source']);
 export const excerptSettings = z.object({

@@ -4,6 +4,9 @@ Start with the audience and the decision the content can help them make. In **Ba
 
 Content Studio ships editable playbooks that every supported agent can read. Open **Library → How things get made** to review or adapt the guidance for a brand. The optional skills below are installed in the editing environment used to build Studio. They usually need a separate editor session, connector or account. Run them where the tools are available, then bring the findings, script or media back to the piece. Studio’s Codex integration starts with apps and plugins disabled. Compatible MCP servers configured on that computer can be enabled in **Agents**.
 
+For a repeatable video workflow, open **Production**, choose **Preset**, and save a preset to the Library.
+Select it again for another draft in the same workspace. Each draft keeps the chosen revision.
+
 | Format | Start with in Studio | Optional skills and when to use them |
 | --- | --- | --- |
 | Text post | Writing, Text posts, Writing that doesn’t read as AI and real posts from the account. Turn one useful observation into a post in the speaker’s voice. | vidIQ Comment Insights can surface audience questions when the brand has an authorized YouTube channel. |

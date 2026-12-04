@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { captionCue, excerptSettings, productionPreset, soundAsset, soundCue, type Doc } from '@studio/shared/domain';
 import { cutSettings, cutState, productionEdits } from '@studio/shared/media';
 import { adSoundAllowed, excerptIssues, soundForMedia } from '@studio/shared/production';
-import { playbooksFor, versionOf } from '@studio/shared/playbooks';
+import { productionBooksFor, versionOf } from '@studio/shared/playbooks';
 import { playableCopy } from '../media/recordings.ts';
 import { randomUUID } from 'node:crypto';
 import { StoreError } from '../store/store.ts';
@@ -35,7 +35,7 @@ function changed<T extends { id: string }>(list: T[], entryId: string | undefine
 export const productionOps: Op[] = [
   defineOp({
     name: 'video_preset', title: 'Choose a production preset',
-    description: 'Pins the current revision of an optional production playbook to a storyboard. Use null to work without a preset. Read the playbook with playbook_get and adapt its guidance to the researched format.',
+    description: 'Pins the current revision of an optional production playbook to a storyboard. Use the key of a shipped production preset or a custom Library playbook for this workspace. Use null to work without a preset. Read the playbook with playbook_get and adapt its guidance to the researched format.',
     input: z.object({ draftId: id, key: productionPreset.nullable() }),
     run: (ctx, { draftId, key }) => {
       const draft = ctx.store.get('draft', draftId);
@@ -44,7 +44,8 @@ export const productionOps: Op[] = [
       if (project.data.finalVersionId && ctx.store.find('version', project.data.finalVersionId)?.data.draftId === draftId) {
         throw new StoreError('conflict', 'Reopen the piece to change its production preset.');
       }
-      const playbook = key ? playbooksFor(ctx.store.list('playbook'), draft.workspaceId).find((p) => p.key === key) : undefined;
+      const playbook = key ? productionBooksFor(ctx.store.list('playbook', draft.workspaceId), draft.workspaceId).find((p) => p.key === key) : undefined;
+      if (key && !playbook) throw new StoreError('not_found', 'This preset is unavailable in this workspace. Choose a different Library playbook.');
       const preset = playbook && key ? { key, revision: versionOf(playbook), title: playbook.title, purpose: playbook.purpose, body: playbook.body } : null;
       return ctx.store.write(ctx.actor, 'Changed the production preset', (w) => w.update('draft', draftId, { preset }));
     },

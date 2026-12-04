@@ -1,6 +1,6 @@
 // How things get made. Each playbook is plain writing that every agent reads before it makes that kind
 // of thing. The studio ships a version; the person changes it by asking, for one workspace or for all.
-import type { Data, Doc } from './domain.ts';
+import { PRODUCTION_PRESETS, type Data, type Doc } from './domain.ts';
 import { HUMANIZER_PLAYBOOK } from './humanizer.ts';
 
 export type Builtin = { key: string; title: string; purpose: string; body: string };
@@ -373,4 +373,10 @@ export function playbooksFor(docs: Doc<'playbook'>[], workspaceId: string | null
     const data: Data<'playbook'> | Builtin = doc?.data ?? shipped!;
     return { key, title: data.title, purpose: data.purpose, body: data.body, from: doc ? doc.data.scope : 'studio', doc };
   });
+}
+
+/** The shipped production presets and Library playbooks the workspace added. */
+export function productionBooksFor(docs: Doc<'playbook'>[], workspaceId: string | null): Playbook[] {
+  const shipped = new Set(BUILTIN.map((book) => book.key));
+  return playbooksFor(docs, workspaceId).filter((book) => PRODUCTION_PRESETS.some((key) => key === book.key) || !shipped.has(book.key));
 }

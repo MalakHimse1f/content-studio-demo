@@ -173,3 +173,47 @@ test('a shot requests proven media, keeps alternate takes and joins timed captio
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('custom video presets are reusable in one workspace and pin their Library revision', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-custom-preset-'));
+  const studio = await createStudio({ home, drivers: [] });
+  const actor = { type: 'user' } as const;
+  const op = (name: string, input: object, workspaceId: string | null = null) =>
+    studio.registry.call(name, input, { ...studio.services, actor, workspaceId, threadId: null }) as Promise<any>;
+  try {
+    const makeDraft = async (workspace: string) => {
+      const project = studio.store.write(actor, 'Started a video', (w) => w.create('project', {
+        title: 'A question from the shop', format: 'short_video', platform: 'instagram',
+      }, { workspaceId: workspace }));
+      return op('draft_save', { projectId: project.id, draft: { video: { durationSec: 3, continuity: {},
+        shots: [{ part: 'Answer', from: 0, to: 3, sees: 'A close view of the product.' }],
+      } } }, workspace);
+    };
+    const a = (await op('workspace_create', { name: 'The workshop' })).id;
+    const b = (await op('workspace_create', { name: 'Another brand' })).id;
+    const first = await makeDraft(a);
+    const next = await makeDraft(a);
+    const elsewhere = await makeDraft(b);
+    const key = 'question-from-the-shop';
+    const body = 'Start from a question customers actually asked. Film the answer over one real demonstration.';
+    const saved = await op('playbook_save', { key, title: 'Question from the shop', purpose: 'A repeatable quick product demo', body, changeNote: 'Saved this format' }, a);
+    const pin = async (draft: string, workspace: string) => {
+      await op('video_preset', { draftId: draft, key }, workspace);
+      return studio.store.get('draft', draft).data.preset;
+    };
+    assert.equal((await pin(first.id, a))?.body, body);
+    await assert.rejects(pin(elsewhere.id, b), /unavailable in this workspace/);
+    const revised = body + ' End on a detail that proves your answer.';
+    await op('playbook_save', { key, body: revised, changeNote: 'Added the closing beat' }, a);
+    assert.equal(studio.store.get('draft', first.id).data.preset?.body, body);
+    assert.equal((await pin(next.id, a))?.body, revised);
+    await op('playbook_reset', { id: saved.id }, a);
+    await assert.rejects(pin(first.id, a), /unavailable in this workspace/);
+    assert.equal(studio.store.get('draft', first.id).data.preset?.body, body);
+    await op('video_preset', { draftId: first.id, key: null }, a);
+    assert.equal(studio.store.get('draft', first.id).data.preset, null);
+  } finally {
+    await studio.close();
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});

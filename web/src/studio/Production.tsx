@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 import { PRODUCTION_PRESETS, SOUND_ROLES, SOUND_ROLE_LABEL, type Data, type Doc } from '@studio/shared/domain';
-import { playbooksFor, versionOf } from '@studio/shared/playbooks';
+import { productionBooksFor, versionOf, type Playbook } from '@studio/shared/playbooks';
 import { activeExcerpts, EXCERPT_AUDIO, EXCERPT_RIGHTS, excerptIssues, licenceLabel, soundForMedia, usedSounds } from '@studio/shared/production';
 import { cutSettings, cutState, excerptLength, inFrames, slotOf, type Shot } from '@studio/shared/media';
 import { op, upload } from '../lib/api.ts';
@@ -545,29 +545,64 @@ function Sounds({ draft, version }: { draft: Draft; version: Version }) {
   </>;
 }
 
+function NewPreset({ draft, from, close, onSaved }: {
+  draft: Draft; from?: Pick<Playbook, 'purpose' | 'body'>; close: () => void; onSaved: (key: string) => void;
+}) {
+  const [key] = useState(() => `video-${crypto.randomUUID()}`);
+  const [title, setTitle] = useState('');
+  const [purpose, setPurpose] = useState(from?.purpose ?? '');
+  const [body, setBody] = useState(from?.body ?? '');
+  const action = useAction();
+  const save = () => void action.run('Saving to the Library…', async () => {
+    await op('playbook_save', { key, title: title.trim(), purpose: purpose.trim(), body: body.trim(), changeNote: 'Saved a production preset', scope: 'workspace' }, draft.workspaceId);
+    onSaved(key);
+  });
+  return <form className="prod-card prod-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
+    <label>Preset name<input className="nin" autoFocus maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
+    <label>When to use it<input className="nin" maxLength={400} value={purpose} onChange={(e) => setPurpose(e.target.value)} /></label>
+    <label>How to make it<textarea rows={9} maxLength={30000} value={body} onChange={(e) => setBody(e.target.value)} /></label>
+    <Feedback {...action} />
+    <div className="prod-actions">
+      <button type="button" className="btn sm" disabled={!!action.busy} onClick={close}>Cancel</button>
+      <button className="btn sm pri" disabled={!!action.busy || title.trim().length < 3 || !purpose.trim() || body.trim().length < 40}>Save to Library</button>
+    </div>
+  </form>;
+}
+
 function Preset({ draft }: { draft: Draft }) {
   const docs = useDocs('playbook');
-  const books = playbooksFor(docs, draft.workspaceId).filter((p) => PRODUCTION_PRESETS.some((key) => key === p.key));
-  const selected = books.find((p) => p.key === draft.data.preset?.key);
+  const books = productionBooksFor(docs, draft.workspaceId);
+  const builtIn = (book: Playbook) => PRODUCTION_PRESETS.some((key) => key === book.key);
+  const standard = books.filter(builtIn);
+  const custom = books.filter((book) => !builtIn(book));
+  const saved = draft.data.preset;
+  const selected = books.find((p) => p.key === saved?.key);
   const [pending, setPending] = useState<string | null>(null);
-  const key = pending ?? selected?.key ?? '';
+  const [creating, setCreating] = useState(false);
+  const key = pending ?? saved?.key ?? '';
   const current = books.find((p) => p.key === key);
-  const applied = pending === null ? draft.data.preset : null;
-  const stale = selected && versionOf(selected) !== draft.data.preset?.revision;
+  const shown = saved && key === saved.key && (pending === null || !current) ? saved : current;
+  const stale = selected && versionOf(selected) !== saved?.revision;
   const action = useAction();
+  if (creating) return <NewPreset draft={draft} from={shown} close={() => setCreating(false)} onSaved={(made) => { setCreating(false); setPending(made); }} />;
   return <form className="prod-card prod-form" onSubmit={(e) => {
     e.preventDefault();
     void action.run('Saving the preset…', async () => { await op('video_preset', { draftId: draft.id, key: key || null }, draft.workspaceId); setPending(null); });
   }}>
     <label>Production preset<select value={key} onChange={(e) => setPending(e.target.value)}><option value="">No preset</option>
-      {books.map((p) => <option key={p.key} value={p.key}>{p.title}</option>)}
+      {saved && !selected && <option value={saved.key}>{saved.title} (saved with draft)</option>}
+      <optgroup label="Studio presets">{standard.map((book) => <option key={book.key} value={book.key}>{book.title}</option>)}</optgroup>
+      {custom.length > 0 && <optgroup label="Custom Library playbooks">
+        {custom.map((book) => <option key={book.key} value={book.key}>{book.title}</option>)}</optgroup>}
     </select></label>
-    {current ? <><p className="prod-muted">{applied?.purpose || current.purpose}</p><p>{applied?.body || current.body}</p></> : <p className="prod-muted">Build around the storyboard and choose your own recordings, captions and sound.</p>}
-    {stale && key === selected?.key && <p className="prod-warning">The Library has a newer revision of this preset. Save it here to use those directions.</p>}
+    {shown ? <><p className="prod-muted">{shown.purpose}</p><p>{shown.body}</p></> : <p className="prod-muted">Build around the storyboard and choose your own recordings, captions and sound.</p>}
+    {saved && !selected && key === saved.key && <p className="prod-muted">This draft keeps the saved instructions from the removed playbook.</p>}
+    {stale && key === saved?.key && <p className="prod-warning">The Library has a newer revision of this preset. Save it here to use those directions.</p>}
     <Feedback {...action} />
     <div className="prod-actions">
+      <button className="btn sm" type="button" onClick={() => setCreating(true)}>{shown ? 'Save a new copy' : 'New preset'}</button>
       {current && <button className="btn sm" type="button" onClick={() => go('library', 'how-' + current.key)}>Edit in Library</button>}
-      <button className="btn sm pri" disabled={!!action.busy || (pending === null && !stale)}>Save preset</button>
+      <button className="btn sm pri" disabled={!!action.busy || Boolean(key && !current) || (pending === null && !stale)}>Save preset</button>
     </div>
   </form>;
 }
