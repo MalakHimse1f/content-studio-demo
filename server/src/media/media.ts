@@ -66,6 +66,8 @@ export class Media {
   readonly store: Store;
   readonly dir: string;
   #listeners = new Set<(m: MediaInfo) => void>();
+  /** Notes that a file is about to be read, putting one held only in backup back on disk; set by the backup. */
+  fetchBack: (id: string) => Promise<void> = async () => {};
 
   constructor(store: Store, dir: string) {
     this.store = store;
@@ -96,6 +98,13 @@ export class Media {
     return path.join(this.dir, m.id + (EXTENSION.get(m.mime) ?? ''));
   }
 
+  /** The file's path, once it is on this computer: one held only in backup is brought back first. */
+  async local(id: string): Promise<string> {
+    const file = this.file(id);
+    await this.fetchBack(id);
+    return file;
+  }
+
   /** The words of a web page or text file the studio holds. */
   text(id: string): string {
     const m = this.get(id);
@@ -114,7 +123,16 @@ export class Media {
     if (!mime) throw new StoreError('invalid', `${name}: only images, video, audio, fonts, PDF and text files can be added.`);
     const id = `m_${createHash('sha256').update(bytes).digest('hex').slice(0, 24)}`;
     const existing = this.find(id);
-    if (existing) return existing;
+    if (existing) {
+      // Handed the same bytes again after they were moved to backup: here they are.
+      const file = this.file(id);
+      if (!fs.existsSync(file)) {
+        // Whole or not at all: unfinished work reads whatever is at that path.
+        await fs.promises.writeFile(`${file}.new`, bytes);
+        await fs.promises.rename(`${file}.new`, file);
+      }
+      return existing;
+    }
     const file = path.join(this.dir, id + (EXTENSION.get(mime) ?? ''));
     await fs.promises.writeFile(file, bytes);
     const meta = await probe(file, mime);

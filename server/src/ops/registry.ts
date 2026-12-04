@@ -4,6 +4,8 @@ import { z } from 'zod';
 
 import type { Actor } from '@studio/shared/protocol';
 import type { AgentManager } from '../agents/manager.ts';
+import type { Backup } from '../backup/backup.ts';
+import { mediaIn } from '../backup/release.ts';
 import type { Config } from '../config.ts';
 import type { Making } from '../media/making.ts';
 import type { Media } from '../media/media.ts';
@@ -11,7 +13,7 @@ import type { Research } from '../research/capture.ts';
 import { Store, StoreError } from '../store/store.ts';
 import { suggest } from './suggest.ts';
 
-export type Services = { config: Config; store: Store; media: Media; agents: AgentManager; research: Research; making: Making };
+export type Services = { config: Config; store: Store; media: Media; agents: AgentManager; research: Research; making: Making; backup: Backup };
 
 export type OpContext<S extends Services = Services> = S & {
   actor: Actor;
@@ -96,7 +98,14 @@ export class Registry {
     const waits = (op.asksPerson && ctx.actor.type !== 'user') || (op.guarded && ctx.agents.hasReadWeb(ctx));
     if (waits && !ctx.approved) return suggest(ctx, op, parsed.data);
     if (op.web) ctx.agents.sawWeb(ctx);
-    return op.run(ctx, parsed.data);
+    // A file named here may be needed here. If it can't be fetched, whatever needs it will say so.
+    const named = [...mediaIn(parsed.data)];
+    for (const file of named) await ctx.backup.fetch(file).catch(() => {});
+    try {
+      return await op.run(ctx, parsed.data);
+    } finally {
+      for (const file of named) ctx.backup.touch(file);
+    }
   }
 }
 

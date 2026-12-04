@@ -488,6 +488,11 @@ export class AgentManager {
   }
 
   /** Resolves when the thread has nothing left to do. */
+  /** Whether any request is being worked on or waiting its turn. */
+  busy(): boolean {
+    return [...this.#live.values()].some((live) => live.running || live.queue.length);
+  }
+
   async settled(threadId: string): Promise<void> {
     while (this.#live.get(threadId)?.running) await this.#live.get(threadId)!.running;
   }
@@ -527,7 +532,7 @@ export class AgentManager {
   }
 
   async #turn(threadId: string, live: Live, messageId: string): Promise<void> {
-    const { store, hub } = this.#deps;
+    const { store, hub, media } = this.#deps;
     const message = store.find('message', messageId);
     if (!message) return;
     // Who answers is what was chosen when the message was written, applied when it is read.
@@ -557,6 +562,8 @@ export class AgentManager {
           break;
         }
         thread = store.get('thread', threadId);
+        // Files sent with the request are opened as it starts; any held only in backup come home first.
+        for (const part of store.get('message', messageId).data.parts) if (part.type === 'image' && media.find(part.media)) await media.local(part.media).catch(() => {});
         const input = this.#compose(thread, live, store.get('message', messageId), fresh && !session.resumed);
         this.#setActivity(threadId, 'starting', `Waiting for ${driver.label}`);
         result = await session.turn(input, (event) => this.#event(threadId, live, reply, running, event));

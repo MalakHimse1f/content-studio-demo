@@ -104,7 +104,7 @@ export const researchOps: Op[] = [
         try {
           for (const [i, t] of input.at.entries()) {
             const out = path.join(dir, `${i}.jpg`);
-            if (!(await frameAt(ctx.media.file(c.video), t, out, AbortSignal.timeout(60_000)))) continue;
+            if (!(await frameAt(await ctx.media.local(c.video), t, out, AbortSignal.timeout(60_000)))) continue;
             images.push((await ctx.media.addFile(out, `${input.id}-${t}s.jpg`)).id);
             times.push(t);
           }

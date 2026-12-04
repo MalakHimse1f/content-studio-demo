@@ -124,6 +124,21 @@ the files, post, and mark it posted.
 **Records** is your own list across every brand and client: in review, sent, changes requested,
 approved, rejected, posted or archived, with who, how and a note, and the full history.
 
+## Backup
+
+**Backup** copies every file to your own Cloudflare R2 bucket. Make a bucket, then an API token with
+Object Read & Write for that bucket only, and paste the four values in.
+
+- Once a piece is posted (and nothing else is scheduled for it), files only it uses are removed from
+  this computer, after the stored copy is read back and found identical. Anything unfinished work, the
+  library, the brand or a saved format still uses stays.
+- Nothing is removed while an agent or a render is working, or soon after something asked for the file.
+- You can still watch a removed file. Work that needs it fetches it back, and so does undoing "posted".
+- Stopping backup brings everything home first. If one file can't be fetched, backup stays on.
+- Don't add an expiry (lifecycle) rule to the bucket: for removed files it holds the only copy.
+- The keys are kept in `backup.json` in the studio's folder. The studio never hands them to agents,
+  but anything running as you on this computer could read that file.
+
 ## Research
 
 Agents read real posts, videos and pages for you, and you can paste a link yourself on the

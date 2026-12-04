@@ -67,6 +67,11 @@ export class Research {
   #jobs = new Map<string, { abort: AbortController; done: Promise<void> }>();
   #closed = false;
 
+  /** Whether anything is being read right now. */
+  busy(): boolean {
+    return this.#jobs.size > 0;
+  }
+
   constructor(deps: { config: Config; store: Store; media: Media; browsing?: Browsing }) {
     this.#config = deps.config;
     this.#store = deps.store;
@@ -354,17 +359,17 @@ export class Research {
       return this.#watch(job, info.id, false);
     }
     if (info.mime.startsWith('image/')) return job.set({ thumb: info.id, sheet: info.id, frames: [{ t: 0, media: info.id }] });
-    if (info.mime.startsWith('audio/')) return this.#hear(job, this.#media.file(info.id));
+    if (info.mime.startsWith('audio/')) return this.#hear(job, await this.#media.local(info.id));
     if (info.mime === 'application/pdf') {
       job.missing.push('The words inside the PDF. An agent can open the file itself.');
       return job.set({ text: `A PDF named ${info.name} (media ${info.id}).` });
     }
-    job.set({ text: fs.readFileSync(this.#media.file(info.id), 'utf8').slice(0, 60_000) });
+    job.set({ text: fs.readFileSync(await this.#media.local(info.id), 'utf8').slice(0, 60_000) });
   }
 
   /** Cuts, frames, a contact sheet and, when nothing captioned it, the words. */
   async #watch(job: Job, mediaId: string, captioned: boolean): Promise<void> {
-    const file = this.#media.file(mediaId);
+    const file = await this.#media.local(mediaId);
     const duration = this.#media.get(mediaId).durationSec ?? 0;
     job.step('Watching it');
     const cuts = await findCuts(file, job.dir, job.signal);

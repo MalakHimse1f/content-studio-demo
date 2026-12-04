@@ -6,6 +6,7 @@ import { claudeDriver } from './agents/claude.ts';
 import { codexDriver } from './agents/codex.ts';
 import { AgentManager } from './agents/manager.ts';
 import type { AgentDriver } from './agents/types.ts';
+import { Backup } from './backup/backup.ts';
 import { loadConfig, type Config } from './config.ts';
 import { Hub } from './http/hub.ts';
 import { createHttpServer } from './http/server.ts';
@@ -16,6 +17,7 @@ import type { Renderer } from './media/render.ts';
 import type { Browsing } from './research/browser.ts';
 import { Research } from './research/capture.ts';
 import { agentOps } from './ops/agents.ts';
+import { backupOps } from './ops/backup.ts';
 import { coreOps } from './ops/core.ts';
 import { formatOps } from './ops/formats.ts';
 import { ideaOps } from './ops/ideas.ts';
@@ -40,7 +42,7 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
   const media = new Media(store, config.mediaDir);
   const hub = new Hub();
   const tokens = new Tokens(config.agentToken);
-  const registry = new Registry().add(...coreOps, ...agentOps, ...researchOps, ...ideaOps, ...formatOps, ...libraryOps, ...playbookOps, ...brandOps, ...runOps, ...studioOps, ...versionOps, ...scheduleOps, ...reviewOps);
+  const registry = new Registry().add(...coreOps, ...agentOps, ...researchOps, ...ideaOps, ...formatOps, ...libraryOps, ...playbookOps, ...brandOps, ...runOps, ...studioOps, ...versionOps, ...scheduleOps, ...reviewOps, ...backupOps);
   registry.add(...suggestionOps(registry));
   let port = () => config.port;
   const agents = new AgentManager({
@@ -50,7 +52,8 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
   });
   const research = new Research({ config, store, media, browsing: overrides.browsing });
   const making = new Making({ config, store, media, renderer: overrides.renderer });
-  const services: Services = { config, store, media, agents, research, making };
+  const backup = new Backup(store, media, config.home, () => agents.busy() || research.busy() || making.busy());
+  const services: Services = { config, store, media, agents, research, making, backup };
 
   store.onCommit(({ seq, actor, changes, summary }) => hub.publish({ type: 'changes', seq, actor, changes, summary }));
   media.onAdd((info) => hub.publish({ type: 'media', media: info }));
@@ -66,6 +69,7 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
     async listen(): Promise<number> {
       const listening = await web.listen();
       void agents.probe();
+      backup.start();
       return listening;
     },
     port: web.port,
@@ -74,6 +78,7 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
       await research.close();
       await making.close();
       await web.close();
+      await backup.close();
       store.close();
     },
   };

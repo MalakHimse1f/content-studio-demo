@@ -2,9 +2,12 @@
 import fs from 'node:fs';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import path from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { WebSocketServer } from 'ws';
 
 import type { ServerEvent, Snapshot } from '@studio/shared/protocol';
+import type { Backup } from '../backup/backup.ts';
 import type { Config } from '../config.ts';
 import { buildMcpServer, handleMcp } from '../mcp/server.ts';
 import type { Tokens } from '../mcp/tokens.ts';
@@ -95,6 +98,23 @@ function serveFile(request: IncomingMessage, response: ServerResponse, file: str
   else fs.createReadStream(file).pipe(response);
 }
 
+/** A file held only in backup, passed straight through without putting it back on disk. */
+async function serveAway(request: IncomingMessage, response: ServerResponse, backup: Backup, id: string, type: string, extra: Record<string, string>): Promise<void> {
+  const method = request.method === 'HEAD' ? 'HEAD' : 'GET';
+  const range = /^bytes=(\d+-\d*|-\d+)$/.test(request.headers.range ?? '') ? request.headers.range : undefined;
+  const got = await backup.read(id, method, range).catch((error: Error & { status?: number }) => {
+    throw new HttpError(error.status === 416 ? 416 : 502, `That file is only in your backup. ${error.message}`);
+  });
+  const headers: Record<string, string> = { 'content-type': type, 'cache-control': 'private, max-age=3600', 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff', ...extra };
+  for (const name of ['content-length', 'content-range']) {
+    const value = got.headers.get(name);
+    if (value) headers[name] = value;
+  }
+  response.writeHead(got.status === 206 ? 206 : 200, headers);
+  if (method === 'HEAD' || !got.body) response.end();
+  else await pipeline(Readable.fromWeb(got.body as never), response).catch(() => response.destroy());
+}
+
 export function createHttpServer(deps: HttpDeps) {
   const { config, services, registry, tokens, hub } = deps;
   let port = config.port;
@@ -147,7 +167,10 @@ export function createHttpServer(deps: HttpDeps) {
       const sandbox: Record<string, string> = /html|svg/.test(info.mime) ? { 'content-security-policy': 'sandbox; default-src \'none\'; style-src \'unsafe-inline\'; img-src data:' } : {};
       const download = url.searchParams.get('download');
       if (download) sandbox['content-disposition'] = `attachment; filename="${download.replace(/[^\w .-]+/g, '_')}"`;
-      serveFile(request, response, services.media.file(id), info.mime, 'private, max-age=31536000, immutable', sandbox);
+      const file = services.media.file(id);
+      if (fs.existsSync(file)) serveFile(request, response, file, info.mime, 'private, max-age=31536000, immutable', sandbox);
+      else if (services.backup.away(id)) await serveAway(request, response, services.backup, id, info.mime, sandbox);
+      else throw new HttpError(404, 'That file is no longer on this computer.');
       return;
     }
 

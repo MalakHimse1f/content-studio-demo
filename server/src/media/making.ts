@@ -10,6 +10,7 @@ import type { Config } from '../config.ts';
 import { now, StoreError, type Store } from '../store/store.ts';
 import { redact } from '../util/redact.js';
 import { continuitySheets, grab, joinShots, probeClip, seamSheet, sheetOf, spliceClips, type JoinShot } from './join.ts';
+import { mediaIn } from '../backup/release.ts';
 import type { Media } from './media.ts';
 import { ChromeRenderer, type Renderer, type Size } from './render.ts';
 
@@ -44,6 +45,11 @@ export class Making {
     this.#media = deps.media;
     this.renderer = deps.renderer ?? new ChromeRenderer();
     this.#recover();
+  }
+
+  /** Whether anything is being made right now. */
+  busy(): boolean {
+    return this.#jobs.size > 0 || this.#settling.size > 0;
   }
 
   /** Anything half made when the studio last closed is marked so, with a way to ask again. */
@@ -91,7 +97,7 @@ export class Making {
       if (!item.typeset || !item.media || item.composed || !this.#media.find(item.media)?.mime.startsWith('image/')) continue;
       const first = draft.data.frames[0]?.id === item.frameId;
       const info = this.#media.get(item.media);
-      const picture = `data:${info.mime};base64,${(await fs.promises.readFile(this.#media.file(item.media))).toString('base64')}`;
+      const picture = `data:${info.mime};base64,${(await fs.promises.readFile(await this.#media.local(item.media))).toString('base64')}`;
       const html = slideHtml({ picture, headline: item.headline, sub: item.sub, first, width: size.w, height: size.h, base: slideBase(draft.data.frames.length) });
       const composed = (await this.#media.add(await this.renderer.still(html, { width: size.w, height: size.h }), `${draft.data.label}-slide.png`)).id;
       if (this.#closed) return;
@@ -171,7 +177,9 @@ export class Making {
     const music = edit.music ? { file: file(edit.music, 'audio')!, volume: edit.musicVolume, from: edit.musicFrom } : null;
     const mark = cutMark(draft.data, version.data);
     const label = `Join ${version.data.label}`;
+    const needed = [...mediaIn([version.data, video])];
     return this.#job(actor, version.workspaceId!, { kind: 'video', projectId: project.id, label, targets: [version.id, 'cut'] }, 'Joining was stopped.', async ({ dir, signal, progress }) => {
+      for (const id of needed) if (this.#media.find(id)) await this.#media.local(id);
       const ready: JoinShot[] = [];
       for (const [i, { words, at, ...shot }] of shots.entries()) {
         let picture: string | null = null;
@@ -199,7 +207,7 @@ export class Making {
     // A shot still waiting for footage holds a picture, and that is what there is to look at.
     if (info.mime.startsWith('image/')) return { frames: [id], moments: [], seconds: 0 };
     if (!info.mime.startsWith('video/')) throw new StoreError('invalid', `${info.name} is not a video.`);
-    const file = this.#media.file(id);
+    const file = await this.#media.local(id);
     const { duration } = await probeClip(file);
     const end = Math.max(0, duration - 0.05);
     const dir = fs.mkdtempSync(path.join(this.#config.workDir, 'frames-'));
@@ -236,8 +244,9 @@ export class Making {
     const stretches = parts.map((p) => {
       const info = this.#media.get(p.media);
       if (!info.mime.startsWith('video/')) throw new StoreError('invalid', `${info.name} is not a video.`);
-      return { file: this.#media.file(p.media), from: p.from, to: p.to ?? null };
+      return { id: p.media, file: this.#media.file(p.media), from: p.from, to: p.to ?? null };
     });
+    for (const s of stretches) await this.#media.local(s.id);
     const dir = fs.mkdtempSync(path.join(this.#config.workDir, 'splice-'));
     const signal = AbortSignal.timeout(300_000);
     try {
