@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { estimate, id } from '@studio/shared/domain';
 import { cutState } from '@studio/shared/media';
 import { monthCommitted, worstCase } from '@studio/shared/spending';
+import { seeingForAgent, seeingSchema, seenThings, type Seeing } from '@studio/shared/seeing';
 import { bareName } from '../agents/paid.ts';
 import { StoreError } from '../store/store.ts';
 import { humanized } from './humanized.ts';
@@ -29,12 +30,23 @@ function editOnScreen(ctx: OpContext, at: z.infer<typeof onScreen>) {
   return `They said this with the edit of version ${version.data.label} (${version.id}, draft ${draft.id}) on screen; ${FILM[cutState(draft.data, version.data)]}. ${picked} The playhead is at ${at.t}s. video_edit changes how the shots are joined and video_join joins them. If a picture or clip has to change, open a new version (version_start with draftId ${draft.id}, from ${version.id} and remake naming that place), make only that, and finish with version_finish.\n${MAKING_RULES}`;
 }
 
+/** The page and what is open or selected on it, named from the store, for the agent. */
+function onPage(ctx: OpContext, workspaceId: string | null, seeing: Seeing) {
+  const brand = workspaceId ? ctx.store.find('workspace', workspaceId) : null;
+  const things = seenThings(seeing, (i) => ctx.store.any(i), workspaceId);
+  return seeingForAgent(seeing, things, brand ? { id: brand.id, name: brand.data.name } : null);
+}
+
 export const agentOps: Op[] = [
   defineOp({
     name: 'agent_ask', title: 'Ask an agent', personOnly: true,
-    description: 'Asks an agent for something about the thing on screen (`place`). `label` is what the person is shown when a button, not their own words, made the request.',
-    input: z.object({ workspaceId: id.nullable().optional(), place: z.string().min(1).max(120).default('backlog'), text: z.string().max(20000).default(''), label: z.string().max(200).optional(), attachments: z.array(id).max(12).default([]), provider: provider.optional(), model: z.string().max(80).optional(), effort: z.string().max(30).optional(), looking: onScreen.optional() }),
-    run: (ctx, { looking, ...input }) => ctx.agents.send({ ...input, workspaceId: input.workspaceId === undefined ? ctx.workspaceId : input.workspaceId, looking: looking ? editOnScreen(ctx, looking) : '' }),
+    description: 'Asks an agent for something about the thing on screen (`place`). `label` is what the person is shown when a button, not their own words, made the request. `seeing` is the page, step and what is open or selected there, by id.',
+    input: z.object({ workspaceId: id.nullable().optional(), place: z.string().min(1).max(120).default('backlog'), text: z.string().max(20000).default(''), label: z.string().max(200).optional(), attachments: z.array(id).max(12).default([]), provider: provider.optional(), model: z.string().max(80).optional(), effort: z.string().max(30).optional(), looking: onScreen.optional(), seeing: seeingSchema.optional() }),
+    run: (ctx, { looking, seeing, ...input }) => {
+      const workspaceId = input.workspaceId === undefined ? ctx.workspaceId : input.workspaceId;
+      const said = [seeing ? onPage(ctx, workspaceId, seeing) : '', looking ? editOnScreen(ctx, looking) : ''].filter(Boolean).join('\n');
+      return ctx.agents.send({ ...input, workspaceId, looking: said.slice(0, 8000) });
+    },
   }),
   defineOp({
     name: 'agent_stop', title: 'Stop the agent', personOnly: true, description: 'Stops the work in progress.',

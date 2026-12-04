@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
 import { playbooksFor } from '@studio/shared/playbooks';
+import { Chat } from './agent/Chat.tsx';
 import { ContextPane } from './agent/ContextPane.tsx';
 import { useStudio, useDocs } from './lib/store.ts';
 import { go, placeOf, swap, useRoute } from './lib/route.ts';
@@ -57,6 +58,7 @@ export function App() {
   // On a phone the pane is a sheet, opened when it is wanted and closed again on the next screen.
   const [paneAt, setPaneAt] = useState('');
   const [decision, setDecision] = useState<Waiting | null>(null);
+  const [ask, setAsk] = useState({ place: '', placeholder: '' });
   const [sheet, setSheet] = useState(() => matchMedia(PANE_SHEET).matches);
   const articleReturn = useRef<HTMLButtonElement>(null);
   const paneClose = useRef<HTMLButtonElement>(null);
@@ -142,30 +144,11 @@ export function App() {
   const place = placeOf(route);
   const paneKey = `${current.id}/${place}`;
   const paneOpen = paneAt === paneKey;
-  const paneName = articleModal ? 'Scheduled article' : route.page === 'project' ? 'Feedback' : 'About this';
+  const paneName = articleModal ? 'Scheduled article' : 'About this';
   const action = decision?.place === place && (!decision.workspaceId || decision.workspaceId === current.id) ? decision : null;
   const openWaiting = (waiting: Waiting) => {
     if (!waiting.place.startsWith('project:')) return;
     setDecision({ ...waiting });
-    if (matchMedia('(max-width: 760px)').matches) setPaneAt(`${waiting.workspaceId ?? current.id}/${waiting.place}`);
-  };
-  const feedbackNavigate = (source: HTMLButtonElement, dialog: boolean) => {
-    const narrow = matchMedia('(max-width: 760px)').matches;
-    const origin = new WeakRef(source);
-    if (narrow) {
-      setPaneAt('');
-      if (!dialog) requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.pane-tab')?.focus());
-    }
-    return () => {
-      const button = origin.deref();
-      if (!button?.isConnected) return;
-      if (narrow) setPaneAt(paneKey);
-      requestAnimationFrame(() => {
-        if (!button.isConnected) return;
-        button.scrollIntoView({ block: 'nearest' });
-        button.focus({ preventScroll: true });
-      });
-    };
   };
   // Opening an idea selects it on the backlog, so the list stays where it was. The schedule does the same.
   const screen = ['backlog', 'brand', 'deck', 'knowledge', 'schedule'].includes(route.page) ? route.page : `${route.page}/${route.id}`;
@@ -193,7 +176,7 @@ export function App() {
               else holdFocus(e);
             } : undefined}>
             <button ref={paneClose} type="button" className="pane-x" onClick={closePane}><span>{paneName}</span><span className="lk">Close</span></button>
-            <ContextPane key={`${current.id}/${place}`} workspace={current} place={place} onLearning={() => go('knowledge', 'add-taste')} onFeedbackNavigate={feedbackNavigate} decision={action} onDecision={() => setDecision(null)} />
+            <ContextPane key={`${current.id}/${place}`} workspace={current} place={place} onLearning={() => go('knowledge', 'add-taste')} onAsk={(placeholder) => setAsk({ place: paneKey, placeholder })} />
           </aside>
         )}
         {route.page !== 'agents' && route.page !== 'backup' && route.page !== 'knowledge' && !paneOpen && (
@@ -201,6 +184,8 @@ export function App() {
         )}
         {paneOpen && <div className="pane-veil" aria-hidden="true" onClick={closePane} />}
       </div>
+      <Chat workspace={current} route={route} place={place} placeholder={(ask.place === paneKey && ask.placeholder) || 'Ask about what’s on screen'}
+        decision={action} onDecision={() => setDecision(null)} />
       <Watch />
       <GenerateHost workspace={current} />
       {!connected && <div className="offline" role="status">Reconnecting to the studio…</div>}
