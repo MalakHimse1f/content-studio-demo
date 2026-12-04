@@ -15,6 +15,7 @@ import { useDocs, useStudio } from '../lib/store.ts';
 import { pieceSlot } from '../schedule/moved.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
+import { ProductionSoundReview } from './Production.tsx';
 import { Checks, useChecks } from './Checks.tsx';
 import { Approved } from './Final.tsx';
 import { editOf, hasEdit, join, useJoin, useRunning } from './edit.ts';
@@ -384,6 +385,7 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
             <button type="button" className="btn sm" disabled={!choice.provider || state === 'making'} onClick={() => remake(drawn, 'Make these as photographs, as their picture notes describe.')}>Make {drawn.length === 1 ? 'it' : 'them'} as {drawn.length === 1 ? 'a photograph' : 'photographs'}</button>
           </div>
         )}
+        <ProductionSoundReview draft={draft} version={version} />
         {!missing.length && state !== 'making' && (
           <Checks key={version.id} project={project} draft={draft} version={version} lookable={!unjoined} notYet="Join the shots into one video first." onSent={close} settled={done} out={posted} onPick={turnTo} />
         )}

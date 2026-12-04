@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent as Click, type PointerEvent as Press } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
+import { atTime, missingRecordings } from '@studio/shared/production';
 import { PLATFORM_LABEL } from '@studio/shared/labels';
 import { cutSettings, cutState, PIXELS, postedGaps, screenWords, slotOf, stillShots, stillWords, unfilledShots } from '@studio/shared/media';
 import { useChoice } from '../lib/ask.ts';
@@ -195,7 +196,7 @@ function Timeline({ project, draft, version, locked, film, making, commenting, o
           : state === 'current' ? <span className="tl-note">Joined</span> : null}
         {/* With no shot picked, the pane beside carries this button. */}
         {!locked && picked && state !== 'current' && (
-          <button type="button" className="btn sm pri" disabled={empty.length > 0 || joining.running !== null || making} title={empty.length ? 'Fill every shot first' : making ? 'Shots are still being made' : 'Makes one video from these shots, free, on this computer'} onClick={() => void join(version)}>
+          <button type="button" className="btn sm pri" disabled={empty.length > 0 || joining.running !== null || making || missingRecordings(draft.data, version.data).length > 0} title={empty.length ? 'Fill every shot first' : making ? 'Shots are still being made' : 'Makes one video from these shots, free, on this computer'} onClick={() => void join(version)}>
             {state === 'behind' ? 'Join again' : state === 'whole' ? 'Join the shots' : 'Join the video'}
           </button>
         )}
@@ -210,6 +211,9 @@ function Timeline({ project, draft, version, locked, film, making, commenting, o
             const set = cutSettings(draft.data, version.data, s.id);
             const words = set.words === 'off' ? '' : screenWords(item?.headline ?? '');
             return words ? <div key={s.id} data-shot={s.id} className={`blk txt${picked === s.id ? ' sel' : ''}`} style={across(s.start, s.length, total)} title={words}>{words}</div> : null;
+          })}{edit.captions.map((cue) => {
+            const at = atTime(cue, times);
+            return at && <div key={cue.id} className="blk txt" style={across(at.start, Math.min(cue.seconds, at.end - at.start), total)} title={cue.words}>{cue.words}</div>;
           })}</div>
           <div className="trk">{times.map((s, i) => {
             const item = slotOf(version.data, s.id);
@@ -225,6 +229,16 @@ function Timeline({ project, draft, version, locked, film, making, commenting, o
           })}</div>
           <div className="trk" data-sound="voice" {...target(!locked, (m) => changeEdit(version, { voice: m }))}>
             {edit.voice && <div className="blk aud" style={across(0, Math.min(total, media.get(edit.voice)?.durationSec ?? total), total)}><Wave media={edit.voice} /><span>{media.get(edit.voice)?.name}</span></div>}
+            {times.map((s) => {
+              const take = edit.takes[s.id];
+              return take?.kind === 'voice' ? <div key={take.takeId} data-shot={s.id} className="blk aud"
+                style={across(s.start, Math.min(s.length, media.get(take.media)?.durationSec ?? s.length), total)}><Wave media={take.media} /><span>Recorded voice</span></div> : null;
+            })}
+            {edit.cues.map((cue) => {
+              const at = atTime(cue, times);
+              const length = Math.min(cue.seconds ?? Infinity, (media.get(cue.media)?.durationSec ?? total) - cue.from);
+              return at && length > 0 && <div key={cue.id} className="blk aud" style={across(at.start, Math.min(length, at.end - at.start), total)}><span>{media.get(cue.media)?.name ?? 'Sound cue'}</span></div>;
+            })}
             {spoken.map((s) => <div key={s.id} data-shot={s.id} className="blk aud" style={across(s.start, Math.min(s.long, total - s.start), total)}><Wave media={s.line} /><span>{media.get(s.line)?.name}</span></div>)}
           </div>
           <div className="trk" data-sound="music" {...target(!locked, (m) => changeEdit(version, { music: m }))}>

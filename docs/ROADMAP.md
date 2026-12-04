@@ -103,6 +103,11 @@ blocks an agent can combine. Formats the owner already makes are offered as pres
 of content can still be made. Research, then concept and storyboard, then refinement from comments.
 Each sound keeps its source and licence, and unreviewed ones are marked where they are chosen.
 
+Built 2026-12-04. The Windows walkthrough went from a researched idea to an approved 7.2-second
+video using two test camera takes, a voice recording, timed captions, a whoosh and music. It exercised
+rotated HEVC import and a live edit while the caption dialog was open. See the
+[verification notes](judges/results/r4-evidence.md) for the remaining platform and recording checks.
+
 ## R5. Meme and reaction videos
 
 Offered when research supports it, for any kind of client: the person reacts to a clip, case or post,

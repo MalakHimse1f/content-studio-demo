@@ -127,7 +127,7 @@ test('shots are joined with their words and one soundtrack, and a later change s
   assert.match((await op('video_edit', { versionId: v, music: still }, ws)).error!, /not a sound file/);
   await must('video_edit', { versionId: v, music, voice, shot: { id: a, from: 0.5, framing: 'close' } }, ws);
   await must('video_edit', { versionId: v, shot: { id: b, framing: 'whole', sound: voice, seconds: 1 } }, ws);
-  assert.deepEqual(cutSettings(draftOf(draft.id).data, version(v).data, a), { from: 0.5, seconds: 2, framing: 'close', words: 'bottom', push: true, keepSound: true, sound: null });
+  assert.deepEqual(cutSettings(draftOf(draft.id).data, version(v).data, a), { from: 0.5, seconds: 2, framing: 'close', words: 'bottom', push: true, keepSound: true, zoomIn: false, sound: null });
   assert.equal(cutState(draftOf(draft.id).data, version(v).data), 'behind');
   assert.match((await op('version_final', { projectId: project, versionId: v }, ws)).error!, /missing the latest changes/);
   const again = await finished((await must('video_join', { versionId: v }, ws)).jobId);
@@ -460,10 +460,10 @@ test('only the words a viewer reads go on a shot, and unfilled blanks are known'
   // Parentheses that are part of what is said stay.
   for (const said of ['Day 4 loaf (baked Monday)', 'Questions? (text us)', 'Black coffee (white if you must)']) assert.equal(screenWords(said), said);
   assert.deepEqual(gapsIn('[oven temp] · [weekly loaf count] loaves', '[oven temp]'), ['[oven temp]', '[weekly loaf count]']);
-  const shot = (id: string) => ({ id, part: '', from: 0, to: 2, sees: 'x', camera: '', onScreen: '', voice: '', startFrame: '', endFrame: '', chain: false, screen: '' as const, refIds: [] });
+  const shot = (id: string) => ({ id, part: '', from: 0, to: 2, sees: 'x', camera: '', onScreen: '', voice: '', recording: null, startFrame: '', endFrame: '', chain: false, screen: '' as const, refIds: [] });
   const item = (frameId: string, headline: string) => ({ frameId, media: null, composed: null, typeset: false, headline, sub: '', prompt: '', tool: '', note: '', refIds: [], own: false, start: null, earlier: [], kept: {} });
   const draft = { body: '', frames: [], video: { aspect: '9:16' as const, style: 'brand' as const, durationSec: 4, music: '', continuity: { characters: '', products: '', places: '', light: '', wardrobe: '', voice: '' }, shots: [shot('a'), shot('b')] } };
-  const made = { items: [item('a', '[price] a loaf'), item('b', 'Sold at [market]')], caption: 'Find us [day]', hashtags: [], edit: { shots: { b: { words: 'off' as const } }, voice: null, music: null, musicVolume: 0.3, musicFrom: 0, joined: null } };
+  const made = { items: [item('a', '[price] a loaf'), item('b', 'Sold at [market]')], caption: 'Find us [day]', hashtags: [], edit: { shots: { b: { words: 'off' as const } }, voice: null, music: null, musicVolume: 0.3, musicFrom: 0, joined: null, takes: {}, cues: [], captions: [] } };
   const found = postedGaps(draft, made);
   const whole = { ...made, items: [...made.items, { ...item('cut', ''), media: 'whole' }] };
   assert.deepEqual(postedGaps(draft, whole), { shots: [], all: ['[day]'] });
@@ -472,8 +472,8 @@ test('only the words a viewer reads go on a shot, and unfilled blanks are known'
 });
 
 test('a length is counted in whole frames, as the join cuts it', () => {
-  const shot = { id: 'a', part: '', from: 0, to: 2.55, sees: 'x', camera: '', onScreen: '', voice: '', startFrame: '', endFrame: '', chain: false, screen: '' as const, refIds: [] };
+  const shot = { id: 'a', part: '', from: 0, to: 2.55, sees: 'x', camera: '', onScreen: '', voice: '', recording: null, startFrame: '', endFrame: '', chain: false, screen: '' as const, refIds: [] };
   const draft = { video: { aspect: '9:16' as const, style: 'brand' as const, durationSec: 5.1, music: '', continuity: { characters: '', products: '', places: '', light: '', wardrobe: '', voice: '' }, shots: [shot, { ...shot, id: 'b', from: 2.55, to: 5.1 }] } };
-  const times = shotTimes(draft, { items: [], edit: { shots: { a: { seconds: 2.55 } }, voice: null, music: null, musicVolume: 0.3, musicFrom: 0, joined: null } }, () => null);
+  const times = shotTimes(draft, { items: [], edit: { shots: { a: { seconds: 2.55 } }, voice: null, music: null, musicVolume: 0.3, musicFrom: 0, joined: null, takes: {}, cues: [], captions: [] } }, () => null);
   assert.equal(times[1]!.start, 76 / 30);
 });

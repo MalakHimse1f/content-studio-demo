@@ -179,8 +179,8 @@ export function createHttpServer(deps: HttpDeps) {
       if (request.method !== 'POST') throw new HttpError(405, 'Use POST.');
       if (request.headers['x-studio'] !== '1') throw new HttpError(403, 'This request did not come from the studio page.');
       if (route === '/api/upload') {
-        const bytes = await readBody(request, MAX_MEDIA_BYTES);
-        return send(response, 200, { ok: true, result: await services.media.add(bytes, url.searchParams.get('name') ?? 'upload') });
+        if (Number(request.headers['content-length']) > MAX_MEDIA_BYTES) throw new HttpError(413, 'The file is larger than 600 MB.');
+        return send(response, 200, { ok: true, result: await services.media.addStream(request, url.searchParams.get('name') ?? 'upload') });
       }
       const body = await readJson(request);
       const extra = deps.routes.get(route.slice('/api/'.length));

@@ -7,6 +7,26 @@ export type Builtin = { key: string; title: string; purpose: string; body: strin
 
 export const BUILTIN: Builtin[] = [
   {
+    key: 'voice-commentary', title: 'Voiceover commentary', purpose: 'A real voice carries a story told with source clips or pictures.',
+    body: 'Read the original source and its context first. Ask for the voice in the speaker’s own words unless they supply wording or ask for it. Give each pickup a topic, a reason and a target length. Put source dialogue in its own beats and fit the edit around the chosen take. Time short caption phrases to the recording. Leave room for source audio and check music under speech.',
+  },
+  {
+    key: 'camera-demo', title: 'Demo to camera', purpose: 'A person shows how something works as they explain it.',
+    body: 'Use the researched hook to decide what the viewer needs to see. Ask for a real camera take with the frame, action, sound and target length. Keep the app or object readable during steps. Use separate pickup shots where they help. Follow the references on whether to keep room sound and silence.',
+  },
+  {
+    key: 'hands-demo', title: 'Hands-only demo', purpose: 'A close view of something being opened, made or used.',
+    body: 'Give each action its own short camera request with a framing note and target length. Ask for clean handling sounds when they carry the result. Leave time to see what changed before cutting. Keep narration, music and text optional.',
+  },
+  {
+    key: 'text-and-sound', title: 'Text and sound short', purpose: 'A silent setup, ranking or reveal that can work without a presenter.',
+    body: 'Use the references to choose a hold or a run of short beats. Give each line enough reading time before the reveal. Place music and owned or cleared effects where they help the timing. Review the source and licence of each sound. A cut can use silence throughout.',
+  },
+  {
+    key: 'ad-reel', title: 'Ad reel', purpose: 'An ad with light transitions and room for the product to read.',
+    body: 'Let the research decide what is filmed, spoken or drawn. When a transition needs emphasis, use a light whoosh, a small zoom or both. Leave out booms, glitches and cinematic wind. Follow the organic phone-video guidance when research calls for a plain creator take.',
+  },
+  {
     key: 'images',
     title: 'Photographs that look real',
     purpose: 'Every still image meant to pass as a photograph.',

@@ -86,8 +86,9 @@ export function IdeaDetail({ idea }: { idea: Doc<'concept'> }) {
           </ul>
         </section>
       )}
-      {(c.originality || c.whyNow.length > 0 || c.risks.length > 0 || c.distinctFrom) && (
+      {(c.originality || c.recordingReason || c.whyNow.length > 0 || c.risks.length > 0 || c.distinctFrom) && (
         <section className="in-sec">
+          {c.recordingReason && <><h4>What you would record</h4><p>{c.recordingReason}</p></>}
           {c.originality && <><h4>What makes it yours</h4><p>{c.originality}</p></>}
           {c.whyNow.length > 0 && <><h4>Why now</h4><ul className="plain">{c.whyNow.map((w) => <li key={w}>{w}</li>)}</ul></>}
           {c.risks.length > 0 && <><h4>What could go wrong</h4><ul className="plain">{c.risks.map((w) => <li key={w}>{w}</li>)}</ul></>}

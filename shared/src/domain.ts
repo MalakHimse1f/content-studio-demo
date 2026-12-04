@@ -271,6 +271,7 @@ export const concept = z.object({
   inspiredBy: z.array(z.object({ captureId: id, borrow: text(500) })).default([]),
   /** The format it is made in, when one has been learned. */
   recipeId: id.nullable().default(null),
+  recordingReason: text(400).default(''),
   /** The subject or claim in a few words, so the same point isn't pitched twice in other words. */
   topic: text(200).default(''),
   /** The strategy pillar it serves, by name. */
@@ -412,6 +413,58 @@ export const connector = z.object({
   sent: z.boolean().default(false),
 });
 
+export const recordingBrief = z.object({
+  kind: z.enum(['voice', 'camera']),
+  direction: z.string().trim().min(1).max(600).describe('What to say or show, with framing or recording direction.'),
+  why: z.string().trim().min(1).max(400).describe('Why the real recording belongs in this shot.'),
+  seconds: z.number().min(0.3).max(600).describe('Target length in seconds.'),
+  needsSound: z.boolean().default(false).describe('For camera, the take must have an audio track. Voice always requires one.'),
+});
+
+export const recordingTake = z.object({
+  projectId: id,
+  draftId: id,
+  shotId: id,
+  kind: recordingBrief.shape.kind,
+  name: text(200),
+  original: id,
+  playable: id,
+  seconds: z.number().positive(),
+  hasSound: z.boolean(),
+});
+
+export const PRODUCTION_PRESETS = ['voice-commentary', 'camera-demo', 'hands-demo', 'text-and-sound', 'ad-reel'] as const;
+export const productionPreset = z.enum(PRODUCTION_PRESETS);
+
+export const SOUND_ROLES = ['music', 'meme', 'effect', 'light_whoosh', 'transition'] as const;
+export const SOUND_ROLE_LABEL = { music: 'Music', meme: 'Meme sound', effect: 'Sound effect', light_whoosh: 'Light whoosh', transition: 'Other transition' } as const;
+export const soundAsset = z.object({
+  media: id,
+  original: id,
+  name: z.string().trim().min(1).max(200),
+  role: z.enum(SOUND_ROLES).default('effect'),
+  source: z.string().trim().min(1).max(400),
+  licence: text(400).default(''),
+  rights: z.enum(['unreviewed', 'cleared', 'restricted']).default('unreviewed'),
+});
+
+export const captionCue = z.object({
+  shotId: id.nullable().default(null),
+  at: z.number().min(0).max(600),
+  seconds: z.number().min(0.1).max(30),
+  words: z.string().trim().min(1).max(110),
+  motion: z.enum(['hold', 'fade', 'pop']).default('pop'),
+});
+
+export const soundCue = z.object({
+  shotId: id.nullable().default(null),
+  at: z.number().min(0).max(600),
+  media: id,
+  from: z.number().min(0).max(3600).default(0),
+  seconds: z.number().min(0.1).max(120).nullable().default(null),
+  volume: z.number().min(0).max(1).default(0.6),
+});
+
 export const shot = z.object({
   id,
   part: text(60),
@@ -421,6 +474,7 @@ export const shot = z.object({
   camera: text(400).default(''),
   onScreen: text(300).default(''),
   voice: text(600).default(''),
+  recording: recordingBrief.nullable().default(null),
   startFrame: text(500).default(''),
   endFrame: text(500).default(''),
   chain: z.boolean().default(false),
@@ -435,6 +489,7 @@ export const draft = z.object({
   /** The version whose pictures stand on this draft's canvas. */
   showing: id.nullable().default(null),
   note: text(400).default(''),
+  preset: z.object({ key: productionPreset, revision: text(100), title: text(160).default(''), purpose: text(400).default(''), body: text(60000).default('') }).nullable().default(null),
   caption: text(5000).default(''),
   hashtags: z.array(text(80)).default([]),
   body: text(40000).default(''),
@@ -508,6 +563,7 @@ export const cutShot = z.object({
   /** A still moves in slowly. */
   push: z.boolean().optional(),
   keepSound: z.boolean().optional(),
+  zoomIn: z.boolean().optional(),
   /** A voice line or sound effect that starts with the shot. */
   sound: id.nullable().optional(),
 });
@@ -521,6 +577,9 @@ export const videoEdit = z.object({
   musicVolume: z.number().min(0).max(1).default(0.3),
   /** Seconds into the music where the video starts. */
   musicFrom: z.number().min(0).max(3600).default(0),
+  takes: z.record(id, z.object({ takeId: id, media: id, kind: recordingBrief.shape.kind, hasSound: z.boolean().default(false), from: z.number().min(0).max(600).default(0) })).default({}),
+  captions: z.array(captionCue.extend({ id })).max(300).default([]),
+  cues: z.array(soundCue.extend({ id })).max(80).default([]),
   /** The file the studio last joined and what it was joined from, so a later change shows. */
   joined: z.object({ media: id, from: text(40) }).nullable().default(null),
 });
@@ -903,7 +962,7 @@ export const screenDemo = z.object({
 export const KINDS = {
   workspace, account, strategy, proposal, peer, capture, recipe, run, trend, concept, campaign, project,
   boardItem, connector, draft, version, comment, estimate, charge, job, libraryItem, note, suggestion, playbook, slot, checkin,
-  plan, record, review, thread, message, startPhoto, screenDemo,
+  plan, record, review, thread, message, startPhoto, screenDemo, recordingTake, soundAsset,
 } as const;
 
 export type Kind = keyof typeof KINDS;

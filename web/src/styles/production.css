@@ -1,0 +1,30 @@
+﻿.prod-dialog{position:fixed;inset:0;margin:auto;width:min(680px,calc(100% - 32px));max-height:min(820px,calc(100dvh - 40px));padding:0;border:1px solid var(--b1,#ddd);border-radius:14px;background:var(--bg,#fff);color:var(--t1,#171717);box-shadow:0 14px 42px #0002;overflow:hidden}
+.prod-dialog[open]{display:flex;flex-direction:column}
+.prod-dialog::backdrop{background:#17171759}
+.prod-head,.prod-dialog nav{display:flex;align-items:center;gap:6px;padding:12px 18px;border-bottom:1px solid var(--b1,#ddd)}
+.prod-head{justify-content:space-between}
+.prod-head h3{font-size:16px;margin:0}
+.prod-dialog nav{padding-block:8px;overflow-x:auto}
+.prod-dialog nav button[aria-pressed=true],.prod-take.selected{background:var(--f2,#ededed)}
+.prod-body{display:grid;gap:12px;overflow-y:auto;overscroll-behavior:contain;padding:16px 18px 20px}
+.prod-card,.prod-take{min-width:0;padding:13px;border:1px solid var(--b1,#ddd);border-radius:9px;display:grid;gap:8px}
+.prod-card h4,.prod-card p,.prod-body h4,.prod-body p{margin:0;overflow-wrap:anywhere}
+.prod-row,.prod-actions{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.prod-row>:first-child{min-width:0;overflow-wrap:anywhere}
+.prod-actions{justify-content:flex-end;flex-wrap:wrap}
+.prod-muted{font-size:12px;color:var(--t2,#646464)}
+.prod-warning{padding:7px 9px;border:1px solid #b98a53;border-radius:6px;background:#fff9f0;color:#614125;font-size:12px;white-space:pre-line}
+.prod-takes,.prod-grid{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+.prod-takes audio,.prod-takes video,.prod-card audio{display:block;width:100%;max-height:200px}
+.prod-takes video{background:#151515;border-radius:5px}
+.prod-dialog a{color:inherit}
+.prod-using{font-size:12px;padding:4px 7px;border-radius:5px;background:var(--f2,#e5e5e5)}
+.prod-form label{display:grid;gap:4px;min-width:0;font-size:12px}
+.prod-form :is(select,input.nin){width:100%;min-width:0;box-sizing:border-box}
+.prod-form select{border:1px solid var(--b1,#ddd);border-radius:6px;color:inherit;background:var(--bg,#fff);padding:6px 8px;font:inherit}
+label.prod-check{display:flex;align-items:center;gap:6px;font-size:13px}
+.prod-review{margin-block:10px}
+.prod-review b,.prod-review p{font-size:12px}
+.prod-caption{position:absolute;inset:auto 10% 16%;text-align:center;container-name:caption;pointer-events:none;color:#fff;font:700 4.9cqmin/1.15 Arial,sans-serif;-webkit-text-stroke:.13cqmin #191814;paint-order:stroke fill;text-shadow:0 .2cqmin .35cqmin #191814;transform-origin:center bottom;text-wrap:balance}
+.pv:has(.prod-caption){container-type:size}
+@media(max-width:560px){.prod-dialog{width:calc(100% - 16px);max-height:calc(100dvh - 24px)}.prod-row{flex-wrap:wrap}.prod-dialog nav .btn{white-space:nowrap}}

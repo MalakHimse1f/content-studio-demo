@@ -5,6 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
+import type { Data } from '@studio/shared/domain';
+import { atTime } from '@studio/shared/production';
+import { captionFile } from './captions.ts';
 import { FPS, inFrames } from '@studio/shared/media';
 import { ffmpeg, need } from '../research/tools.ts';
 import { StoreError } from '../store/store.ts';
@@ -21,6 +24,7 @@ const MOST_SHEETS = 8;
 
 export type JoinShot = {
   number: number;
+  id?: string;
   file: string;
   still: boolean;
   /** Seconds into the clip where the shot starts. */
@@ -29,6 +33,7 @@ export type JoinShot = {
   framing: 'fill' | 'close' | 'whole';
   /** A still moves in slowly. */
   push: boolean;
+  zoomIn?: boolean;
   /** A see-through picture of the shot's words, the size of the frame. */
   words: string | null;
   fadeWords: boolean;
@@ -37,11 +42,15 @@ export type JoinShot = {
   sound: string | null;
 };
 
+type MixCue = { file: string; shotId: string | null; at: number; from: number; seconds: number | null; volume: number; voice?: boolean };
+
 export type JoinPlan = {
   width: number;
   height: number;
   shots: JoinShot[];
   voice: string | null;
+  cues?: MixCue[];
+  captions?: Data<'version'>['edit']['captions'];
   music: { file: string; volume: number; from: number } | null;
   dir: string;
   out: string;
@@ -118,6 +127,10 @@ async function segment(plan: JoinPlan, shot: JoinShot, out: string, notes: strin
       + `zoompan=z='${zoom}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames}:s=${width}x${height}:fps=${FPS}`;
   }
 
+  if (shot.zoomIn) {
+    const zoom = `1+0.055*max(0,1-on/7)`;
+    picture += `,zoompan=z='${zoom}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=${width}x${height}:fps=${FPS}`;
+  }
   const filters: string[] = [];
   let next = 1;
   if (shot.words) {
@@ -157,6 +170,16 @@ export async function joinShots(plan: JoinPlan): Promise<Joined> {
     plan.onProgress((0.85 * (i + 1)) / plan.shots.length);
   }
   const seconds = lengths.reduce((a, b) => a + b, 0);
+  let elapsed = 0;
+  const times = plan.shots.map((shot, i) => {
+    const length = lengths[i]!;
+    const time = { id: shot.id ?? String(i), start: elapsed, length };
+    elapsed += length;
+    return time;
+  });
+  const captions = captionFile(plan.captions ?? [], times, plan.width, plan.height);
+  if (captions.count) fs.writeFileSync(path.join(plan.dir, 'captions.ass'), captions.contents);
+  if (captions.count < (plan.captions?.length ?? 0)) notes.push('Some captions start after their shot or video ends.');
   const list = path.join(plan.dir, 'shots.txt');
   fs.writeFileSync(list, parts.map((p) => `file '${path.basename(p)}'\n`).join(''));
   const strung = path.join(plan.dir, 'strung.mkv');
@@ -185,6 +208,22 @@ export async function joinShots(plan: JoinPlan): Promise<Joined> {
     }
     start += lengths[i]!;
   }
+  for (const cue of plan.cues ?? []) {
+    const timing = atTime(cue, times);
+    if (!timing) {
+      notes.push('A sound cue starts after its shot or video ends.');
+      continue;
+    }
+    const length = Math.min(cue.seconds ?? Infinity, timing.end - timing.start);
+    if (cue.voice) {
+      const source = await probeClip(cue.file).catch(() => null);
+      if (source && source.duration - cue.from > length + 0.15) notes.push('A voice take was cut at the end of its shot. Give it more time if the end is needed.');
+    }
+    inputs.push('-ss', s(cue.from), '-i', cue.file);
+    filters.push(`[${next}:a]${level},atrim=0:${s(length)},asetpts=PTS-STARTPTS,volume=${cue.volume.toFixed(3)},adelay=${Math.round(timing.start * 1000)}:all=1[line${next}]`);
+    front.push(`[line${next}]`);
+    next++;
+  }
   let mix = front[0]!;
   if (front.length > 1) {
     filters.push(`${front.join('')}amix=inputs=${front.length}:duration=first:normalize=0[front]`);
@@ -202,9 +241,10 @@ export async function joinShots(plan: JoinPlan): Promise<Joined> {
     mix = '[withmusic]';
   }
   // Brought to the loudness platforms play at only when a soundtrack was made; room sound alone is left as it was.
-  const made = Boolean(plan.voice || plan.music || plan.shots.some((shot) => shot.sound));
+  const made = Boolean(plan.voice || plan.music || plan.cues?.length || plan.shots.some((shot) => shot.sound));
   filters.push(`${mix}${made ? 'loudnorm=I=-15:TP=-1.5:LRA=11,' : ''}alimiter=limit=0.95,aresample=48000[a]`);
-  await ff([...inputs, '-filter_complex', filters.join(';'), '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-t', s(seconds), '-movflags', '+faststart', plan.out],
+  await ff([...inputs, '-filter_complex', filters.join(';'), '-map', '0:v', '-map', '[a]',
+    ...(captions.count ? ['-vf', 'ass=captions.ass', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18'] : ['-c:v', 'copy']), '-c:a', 'aac', '-b:a', '192k', '-t', s(seconds), '-movflags', '+faststart', plan.out],
     plan.dir, plan.signal, 'The soundtrack couldn’t be mixed.');
   plan.onProgress(0.95);
   return { lengths, seconds, notes };

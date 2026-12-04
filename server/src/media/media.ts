@@ -3,6 +3,8 @@ import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 
 import { cutInputs, cutState, CUT, mediaSources, slotOf } from '@studio/shared/media';
@@ -16,7 +18,7 @@ const run = promisify(execFile);
 const TYPES: Record<string, string> = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml',
   '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime',
-  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg',
+  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.aac': 'audio/aac', '.flac': 'audio/flac',
   '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf',
   '.txt': 'text/plain', '.md': 'text/markdown', '.json': 'application/json', '.pdf': 'application/pdf', '.vtt': 'text/vtt', '.html': 'text/html',
 };
@@ -33,6 +35,8 @@ export function sniff(head: Buffer): string | null {
   if (ascii.startsWith('RIFF') && ascii.slice(8, 12) === 'WAVE') return 'audio/wav';
   if (ascii.slice(4, 8) === 'ftyp') return ascii.slice(8, 11) === 'M4A' ? 'audio/mp4' : ascii.slice(8, 10) === 'qt' ? 'video/quicktime' : 'video/mp4';
   if (head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) return 'video/webm';
+  if (ascii.startsWith('fLaC')) return 'audio/flac';
+  if (head[0] === 0xff && (head[1]! & 0xf6) === 0xf0) return 'audio/aac';
   if (ascii.startsWith('ID3') || (head[0] === 0xff && (head[1]! & 0xe0) === 0xe0)) return 'audio/mpeg';
   if (ascii.startsWith('OggS')) return 'audio/ogg';
   if (ascii.startsWith('%PDF')) return 'application/pdf';
@@ -189,43 +193,56 @@ export class Media {
   }
 
   async add(bytes: Buffer, name: string, sources: Iterable<string> = []): Promise<MediaInfo> {
-    if (!bytes.length) throw new StoreError('invalid', 'The file is empty.');
-    if (bytes.length > MAX_MEDIA_BYTES) throw new StoreError('invalid', 'The file is larger than 600 MB.');
-    const byName = TYPES[path.extname(name).toLowerCase()];
-    const sniffed = sniff(bytes.subarray(0, 32));
-    const textual = byName && /^(text\/|application\/json|image\/svg)/.test(byName);
-    const mime = sniffed ?? (textual ? byName : null);
-    if (!mime) throw new StoreError('invalid', `${name}: only images, video, audio, fonts, PDF and text files can be added.`);
-    const id = `m_${createHash('sha256').update(bytes).digest('hex').slice(0, 24)}`;
-    const existing = this.find(id);
-    const file = path.join(this.dir, id + (EXTENSION.get(existing?.mime ?? mime) ?? ''));
-    if (!fs.existsSync(file)) {
-      const pending = file + '.' + randomUUID() + '.new';
-      try {
-        await fs.promises.writeFile(pending, bytes);
-        await fs.promises.rename(pending, file);
-      } finally {
-        await fs.promises.rm(pending, { force: true });
+    return this.addStream(Readable.from([bytes]), name, sources);
+  }
+
+  async addStream(stream: AsyncIterable<Buffer>, name: string, sources: Iterable<string> = []): Promise<MediaInfo> {
+    const pending = path.join(this.dir, randomUUID() + '.new');
+    const hash = createHash('sha256');
+    let size = 0;
+    let head = Buffer.alloc(0);
+    async function* checked() {
+      for await (const chunk of stream) {
+        size += chunk.length;
+        if (size > MAX_MEDIA_BYTES) throw new StoreError('invalid', 'The file is larger than 600 MB.');
+        if (head.length < 32) head = Buffer.concat([head, chunk.subarray(0, 32 - head.length)]);
+        hash.update(chunk);
+        yield chunk;
       }
     }
-    if (!existing) {
-      const meta = await probe(file, mime);
-      this.store.db.prepare('INSERT OR IGNORE INTO media(id, mime, bytes, name, width, height, duration, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(id, mime, bytes.length, path.basename(name).slice(0, 200), meta.width, meta.height, meta.durationSec, now());
+    try {
+      await pipeline(Readable.from(checked()), fs.createWriteStream(pending, { flags: 'wx' }));
+      if (!size) throw new StoreError('invalid', 'The file is empty.');
+      const byName = TYPES[path.extname(name).toLowerCase()];
+      const textual = byName && /^(text\/|application\/json|image\/svg)/.test(byName);
+      const mime = sniff(head) ?? (textual ? byName : null);
+      if (!mime) throw new StoreError('invalid', `${name}: only images, video, audio, fonts, PDF and text files can be added.`);
+      const id = `m_${hash.digest('hex').slice(0, 24)}`;
+      const existing = this.find(id);
+      const file = path.join(this.dir, id + (EXTENSION.get(existing?.mime ?? mime) ?? ''));
+      if (!fs.existsSync(file)) {
+        await fs.promises.rename(pending, file).catch((error) => { if (!fs.existsSync(file)) throw error; });
+      }
+      if (!existing) {
+        const meta = await probe(file, mime);
+        this.store.db.prepare('INSERT OR IGNORE INTO media(id, mime, bytes, name, width, height, duration, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(id, mime, size, path.basename(name).slice(0, 200), meta.width, meta.height, meta.durationSec, now());
+      }
+      const from = [...sources];
+      const learned = this.#remember(id, from);
+      const carried = this.#carry(id, from);
+      const added = this.get(id);
+      if (!existing || learned || carried) for (const listener of this.#listeners) listener(added);
+      return added;
+    } finally {
+      await fs.promises.rm(pending, { force: true });
     }
-    const from = [...sources];
-    const learned = this.#remember(id, from);
-    const carried = this.#carry(id, from);
-    const changed = learned || carried;
-    const added = this.get(id);
-    if (!existing || changed) for (const listener of this.#listeners) listener(added);
-    return added;
   }
 
   async addFile(file: string, name = path.basename(file), sources: Iterable<string> = []): Promise<MediaInfo> {
     const stat = await fs.promises.stat(file).catch(() => null);
     if (!stat?.isFile()) throw new StoreError('not_found', `No file at ${file}.`);
     if (stat.size > MAX_MEDIA_BYTES) throw new StoreError('invalid', 'The file is larger than 600 MB.');
-    return this.add(await fs.promises.readFile(file), name, sources);
+    return this.addStream(fs.createReadStream(file), name, sources);
   }
 }

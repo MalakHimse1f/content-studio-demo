@@ -106,6 +106,18 @@ final**.
 
 Drawing uses Chrome or Edge, with no way out to the network, and ffmpeg for video.
 
+## Your own voice or footage
+
+When an idea calls for something only you can record, **Recordings** in Drafts shows what to film
+or say, why the shot needs it, and about how long it should run. Use **Attach takes** to choose one
+or more files from your computer. You can preview them and pick **Use take**. Studio keeps the
+original and makes a playable copy for the edit, including for iPhone MOV files.
+
+In **Edit → Production**, you can set caption words and timing, add music and sound cues, or change
+the production preset. The presets give a starting point for formats such as a demo to camera or
+voiceover commentary. Pick **No preset** for a custom approach. Review where each sound came from
+in **Sound library**, then join the video to hear the mix and check the captions in Final.
+
 ## When a clip goes wrong
 
 Generated video is the expensive part, so a clip that goes wrong part way is not thrown away. In

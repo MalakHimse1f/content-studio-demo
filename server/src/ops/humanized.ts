@@ -9,14 +9,14 @@ import type { OpContext } from './registry.ts';
 type Idea = Record<string, any>;
 
 /** The words of an idea that a person reads. */
-export const ideaWords = (i: Idea) => [i.title, i.topic, i.angle, i.hook, i.altHooks, i.originality, i.whyNow, i.risks, i.questions,
+export const ideaWords = (i: Idea) => [i.title, i.topic, i.angle, i.hook, i.altHooks, i.originality, i.recordingReason, i.whyNow, i.risks, i.questions,
   i.sketch?.lines?.map((l: Idea) => l.text), i.inspiredBy?.map((u: Idea) => u.borrow)];
 
 type Draft = Data<'draft'>;
 
 /** The words of a draft that get published, and what its maker says of it. */
 export const draftWords = (d: Draft) => [d.note, d.body, d.caption, d.hashtags,
-  d.frames.map((f) => [f.headline, f.sub]), d.video?.shots.map((s) => [screenWords(s.onScreen), screenWords(s.voice)])];
+  d.frames.map((f) => [f.headline, f.sub]), d.video?.shots.map((s) => [screenWords(s.onScreen), screenWords(s.voice), s.recording?.direction, s.recording?.why])];
 
 const strings = (value: unknown, into: string[] = []): string[] => {
   if (typeof value === 'string') { if (value.trim()) into.push(value); }

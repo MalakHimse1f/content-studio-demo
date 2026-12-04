@@ -73,6 +73,7 @@ export function cutSettings(draft: Pick<Draft, 'video'>, version: Pick<Version, 
     // A phone clip made to look unpolished holds still; a brand still drifts in.
     push: set.push ?? !ugc,
     keepSound: set.keepSound ?? true,
+    zoomIn: set.zoomIn ?? false,
     sound: set.sound ?? null,
   };
 }
@@ -96,11 +97,25 @@ export function mediaSources(ids: Iterable<string>, sources: (id: string) => Ite
   return all;
 }
 
+/** Edits attached to shots that still exist. An old cue remains available to move to another shot. */
+export function productionEdits(draft: Pick<Draft, 'video'>, version: Pick<Version, 'edit'>) {
+  const shots = new Map((draft.video?.shots ?? []).map((shot) => [shot.id, shot]));
+  const { captions, cues, takes } = version.edit;
+  return {
+    captions: captions.filter((cue) => !cue.shotId || shots.has(cue.shotId)),
+    cues: cues.filter((cue) => !cue.shotId || shots.has(cue.shotId)),
+    takes: Object.fromEntries(Object.entries(takes).filter(([id, take]) => shots.get(id)?.recording?.kind === take.kind)),
+  };
+}
+
 /** The source files used to make a cut, including its sound. */
 export function cutInputs(draft: Pick<Draft, 'video'>, version: Pick<Version, 'items' | 'edit'>): string[] {
+  const { takes, cues } = productionEdits(draft, version);
   return [
     ...(draft.video?.shots ?? []).flatMap((shot) => [slotOf(version, shot.id)?.media, cutSettings(draft, version, shot.id).sound]),
     version.edit.voice, version.edit.music,
+    ...Object.values(takes).filter((take) => take.kind === 'voice').map((take) => take.media),
+    ...cues.map((cue) => cue.media),
   ].filter((id): id is string => Boolean(id));
 }
 
@@ -133,15 +148,20 @@ export function shotTimes(draft: Pick<Draft, 'video'>, version: Pick<Version, 'i
 
 /** A short mark of everything that goes into the finished video. */
 export function cutMark(draft: Pick<Draft, 'video'>, version: Pick<Version, 'items' | 'edit'>): string {
-  const { shots: _, joined: __, ...sound } = version.edit;
+  const { voice, music, musicVolume, musicFrom } = version.edit;
+  const { captions, cues, takes } = productionEdits(draft, version);
   const whole = JSON.stringify([
     draft.video?.aspect, draft.video?.style,
     (draft.video?.shots ?? []).map((s) => {
       const item = slotOf(version, s.id);
       const set = cutSettings(draft, version, s.id);
-      return [item?.media ?? null, set.words === 'off' ? '' : item?.headline ?? '', set];
+      // Omit the default to keep the mark of cuts joined before this setting was added.
+      const { zoomIn, ...original } = set;
+      return [item?.media ?? null, set.words === 'off' ? '' : item?.headline ?? '', zoomIn ? set : original];
     }),
-    sound.voice, sound.music, sound.music ? [sound.musicVolume, sound.musicFrom] : null,
+    voice, music, music ? [musicVolume, musicFrom] : null,
+    ...(captions.length || cues.length || Object.keys(takes).length || draft.video?.shots.some((s) => s.recording)
+      ? [captions, cues, takes, draft.video?.shots.map((s) => s.recording?.kind ?? null)] : []),
   ]);
   return mediaMark(whole);
 }
@@ -186,7 +206,8 @@ export function postedGaps(draft: Pick<Draft, 'frames' | 'video' | 'body'>, vers
   });
   const slides = draft.frames.flatMap((frame) => { const item = slotOf(version, frame.id); return item?.typeset ? [item.headline, item.sub] : []; });
   const written = draft.video || draft.frames.length ? '' : draft.body;
-  return { shots, all: gapsIn(...shots.flatMap((s) => s.gaps), ...slides, version.caption, ...version.hashtags, written) };
+  const captions = cutState(draft, version) === 'whole' ? [] : productionEdits(draft, version).captions.map((cue) => cue.words);
+  return { shots, all: gapsIn(...captions, ...shots.flatMap((s) => s.gaps), ...slides, version.caption, ...version.hashtags, written) };
 }
 
 /** “Shot 3 is a still picture.” */

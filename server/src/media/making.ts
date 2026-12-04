@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 
 import type { Doc } from '@studio/shared/domain';
 import { edgeWords, lostWords } from '@studio/shared/screen';
-import { aspectOf, cutInputs, cutMark, cutSettings, PIXELS, screenWords, slideBase, slideHtml, slotOf, unfilledShots, wordsHtml } from '@studio/shared/media';
+import { missingRecordings } from '@studio/shared/production';
+import { aspectOf, cutInputs, cutMark, cutSettings, PIXELS, productionEdits, screenWords, slideBase, slideHtml, slotOf, unfilledShots, wordsHtml } from '@studio/shared/media';
 import type { Actor } from '@studio/shared/protocol';
 import type { Config } from '../config.ts';
 import { now, StoreError, type Store } from '../store/store.ts';
@@ -176,6 +177,8 @@ export class Making {
     if (!video) throw new StoreError('invalid', 'Only a video has shots to join.');
     const empty = unfilledShots(draft.data, version.data);
     if (empty.length) throw new StoreError('invalid', `${empty.length === 1 ? `Shot ${empty[0]!.number} is` : `Shots ${empty.map((e) => e.number).join(', ')} are`} still empty. Fill every shot, then join them.`);
+    const missing = missingRecordings(draft.data, version.data);
+    if (missing.length) throw new StoreError('invalid', `Choose a recording take for ${missing.map((s) => s.part || 'the requested shot').join(', ')} first.`);
     const size = PIXELS[video.aspect];
     const file = (id: string | null, kind: 'audio' | null = null) => {
       if (!id) return null;
@@ -187,7 +190,7 @@ export class Making {
       const set = cutSettings(draft.data, version.data, shot.id);
       const info = this.#media.get(item.media!);
       return {
-        number: i + 1, file: this.#media.file(info.id), still: info.mime.startsWith('image/'),
+        number: i + 1, id: shot.id, zoomIn: set.zoomIn, file: this.#media.file(info.id), still: info.mime.startsWith('image/'),
         from: set.from, seconds: set.seconds, framing: set.framing, push: set.push, keepSound: set.keepSound,
         sound: file(set.sound, 'audio'), words: set.words === 'off' ? '' : screenWords(item.headline), at: set.words, fadeWords: video.style !== 'ugc',
       };
@@ -195,6 +198,16 @@ export class Making {
     const edit = version.data.edit;
     const voice = file(edit.voice, 'audio');
     const music = edit.music ? { file: file(edit.music, 'audio')!, volume: edit.musicVolume, from: edit.musicFrom } : null;
+    const production = productionEdits(draft.data, version.data);
+    const cues = [
+      ...production.cues.map((cue) => ({ ...cue, file: file(cue.media, 'audio')! })),
+      ...video.shots.flatMap((shot) => {
+        const take = edit.takes[shot.id];
+        return take?.kind === 'voice' && shot.recording?.kind === 'voice'
+          ? [{ file: file(take.media, 'audio')!, shotId: shot.id, at: 0, from: take.from, seconds: null, volume: 1, voice: true }]
+          : [];
+      }),
+    ];
     const mark = cutMark(draft.data, version.data);
     const label = `Join ${version.data.label}`;
     const needed = cutInputs(draft.data, version.data);
@@ -211,7 +224,7 @@ export class Making {
         signal.throwIfAborted();
       }
       const out = path.join(dir, 'video.mp4');
-      const joined = await joinShots({ width: size.w, height: size.h, shots: ready, voice, music, dir, out, signal, onProgress: progress });
+      const joined = await joinShots({ width: size.w, height: size.h, shots: ready, voice, music, cues, captions: production.captions, dir, out, signal, onProgress: progress });
       const result = (await this.#media.addFile(out, `${fileName(`${project.data.title.slice(0, 60)} ${version.data.label}`, 'video')}.mp4`, needed)).id;
       const looks: string[] = [];
       for (const [i, sheet] of (await continuitySheets(out, joined.lengths, dir, signal)).entries()) looks.push((await this.#media.addFile(sheet, `rows-${i + 1}.jpg`, [result])).id);

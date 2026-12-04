@@ -3,6 +3,7 @@ import { useEffect, useRef, type CSSProperties, type RefObject, type SyntheticEv
 
 import type { Doc } from '@studio/shared/domain';
 import { cutSettings, screenWords, shotTimes, slotOf, wordsClass, WORDS_CSS } from '@studio/shared/media';
+import { atTime } from '@studio/shared/production';
 import { useStudio } from '../lib/store.ts';
 
 type Version = Doc<'version'>;
@@ -56,9 +57,13 @@ export function Preview({ draft, version, t, playing, film }: Props) {
 
   if (film) return <video ref={player} key={film} src={`/media/${film}`} playsInline preload="auto" onLoadedData={arrived} />;
   if (!shot || !now || !set) return null;
-  const style = { transform: `scale(${(set.framing === 'close' ? 1.25 : 1) * (set.push && !moving ? 1 + 0.055 * Math.min(1, into / now.length) : 1)})`, objectFit: set.framing === 'whole' ? 'contain' : 'cover' } as CSSProperties;
+  const zoom = set.zoomIn ? 1 + 0.055 * Math.max(0, 1 - into / (7 / 30)) : 1;
+  const style = { transform: `scale(${zoom * (set.framing === 'close' ? 1.25 : 1) * (set.push && !moving ? 1 + 0.055 * Math.min(1, into / now.length) : 1)})`, objectFit: set.framing === 'whole' ? 'contain' : 'cover' } as CSSProperties;
   const words = set.words === 'off' ? '' : screenWords(item?.headline ?? '');
-  const speaking = Boolean(version.data.edit.voice) || times.some((s) => {
+  const edit = version.data.edit;
+  const take = edit.takes[shot.id];
+  const voice = shot.recording?.kind === 'voice' && take?.kind === 'voice' ? take : null;
+  const speaking = Boolean(edit.voice || voice) || times.some((s) => {
     const line = cutSettings(draft.data, version.data, s.id).sound;
     return line && t >= s.start && t < s.start + s.length;
   });
@@ -72,6 +77,21 @@ export function Preview({ draft, version, t, playing, film }: Props) {
           : <img key={`${shot.id}${item.media}`} style={style} src={`/media/${item.media}`} alt={shot.sees} />
         : <span className="lb-none"><span>{shot.part || 'Empty shot'}</span><small>{shot.sees}</small></span>}
       {words && <div className={wordsClass(draft.data, set.words)}><p><span>{words}</span></p></div>}
+      {edit.captions.map((cue) => {
+        const timing = atTime(cue, times);
+        if (!timing || t < timing.start || t >= Math.min(timing.end, timing.start + cue.seconds)) return null;
+        const into = t - timing.start;
+        const length = Math.min(timing.end - timing.start, cue.seconds);
+        const opacity = cue.motion === 'fade' ? Math.min(1, into / Math.min(0.16, length / 3), (length - into) / Math.min(0.11, length / 3)) : 1;
+        const scale = cue.motion === 'pop' ? 0.84 + 0.16 * Math.min(1, into / Math.min(0.16, length)) : 1;
+        return <div className="prod-caption" key={cue.id} style={{ opacity, transform: `scale(${scale})` }}>{cue.words}</div>;
+      })}
+      {voice && <Sound key={voice.takeId} media={voice.media} at={voice.from + into} playing={playing} volume={1} />}
+      {edit.cues.map((cue) => {
+        const timing = atTime(cue, times);
+        const on = timing && t >= timing.start && t < Math.min(timing.end, timing.start + (cue.seconds ?? Infinity));
+        return <Sound key={cue.id} media={cue.media} at={on ? cue.from + t - timing.start : null} playing={playing} volume={cue.volume} />;
+      })}
       {version.data.edit.voice && <Sound media={version.data.edit.voice} at={t} playing={playing} volume={1} />}
       {times.map((s) => {
         const line = cutSettings(draft.data, version.data, s.id).sound;

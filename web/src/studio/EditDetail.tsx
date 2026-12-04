@@ -1,6 +1,7 @@
 // Beside the edit: the shot picked on the time line, or the video as a whole.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
+import { missingRecordings } from '@studio/shared/production';
 import type { Doc } from '@studio/shared/domain';
 import { FRAMINGS, WORD_PLACES } from '@studio/shared/domain';
 import { cutSettings, cutState, gapsIn, slotOf, unfilledShots } from '@studio/shared/media';
@@ -242,7 +243,8 @@ function WholeDetail({ draft, version, locked, busy, project }: Props & { locked
         <h3>{says}</h3>
         <p>{locked ? 'This version is the final, so its edit is kept as it is.' : state === 'whole' ? 'It is what plays as the finished video. Joining the shots takes its place, and it moves to the earlier cuts.' : 'Pick a shot on the time line to trim, frame or reword it. Drag a file onto a shot to swap it.'}</p>
         <div className="in-act">
-          {!locked && state !== 'current' && <button type="button" className="btn pri wide" disabled={empty.length > 0 || joining.running !== null || busy} onClick={() => void join(version)}>{state === 'behind' ? 'Join again' : state === 'whole' ? 'Join the shots instead' : 'Join the video'}</button>}
+          {!locked && state !== 'whole' && missingRecordings(draft.data, version.data).length > 0 && <p className="prod-warning">Choose the requested takes in Recordings before joining.</p>}
+          {!locked && state !== 'current' && <button type="button" className="btn pri wide" disabled={empty.length > 0 || joining.running !== null || busy || missingRecordings(draft.data, version.data).length > 0} onClick={() => void join(version)}>{state === 'behind' ? 'Join again' : state === 'whole' ? 'Join the shots instead' : 'Join the video'}</button>}
           {cut?.media && <button type="button" className={`btn wide${state === 'current' ? ' pri' : ''}`} onClick={() => preview(project.id, version.id)}>See it as a post</button>}
         </div>
       </section>

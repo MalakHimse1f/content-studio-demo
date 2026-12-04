@@ -5,11 +5,13 @@ import { z } from 'zod';
 import { cutShot, videoEdit, type Data, type Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { aspectOf, CUT, cutSettings, cutState, madeWithWords, PIXELS, placesOf, gapsIn, placesToMake, postedGaps, slotOf, stillMissing, unfilledShots, type Place } from '@studio/shared/media';
+import { adSoundAllowed, missingRecordings } from '@studio/shared/production';
 import { overlayBehind } from '@studio/shared/screen';
 import { aiPerson, disclosureTell, showsAiPerson } from '@studio/shared/tells';
 import { MOST_SECONDS } from '../media/making.ts';
 import { KNOWN_FONTS } from '../media/render.ts';
 import { StoreError, type Writer } from '../store/store.ts';
+import { validateProduction } from './production.ts';
 import { flagged } from './review.ts';
 import { unschedule } from './schedule.ts';
 import { humanized } from './humanized.ts';
@@ -309,6 +311,7 @@ function checkFinal(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>
   if (version.data.making || drawing(ctx, version)) throw new StoreError('conflict', `${version.data.label} is still being made.`);
   const cut = cutState(draft.data, version.data);
   if (cut !== 'whole') {
+    if (draft.data.video) validateProduction(ctx, draft, version);
     const setups = ctx.store.list('screenDemo', project.workspaceId!).filter((d) => d.data.draftId === draft.id);
     (draft.data.video?.shots ?? []).forEach((shot, i) => {
       const setup = setups.find((d) => d.data.shotId === shot.id);
@@ -325,7 +328,7 @@ function checkFinal(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>
 }
 
 /** Puts something in a place of a version, keeping what was there before. */
-export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>) {
+export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>, selected?: Version['edit']['takes'][string]) {
   if (input.typeface) {
     // A computer that can't draw can't say; the words fall back to the studio's own type there.
     const here = await ctx.making.renderer.fonts([input.typeface]).catch(() => null);
@@ -376,11 +379,18 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>) 
     const trim = swapping ? was.shots[place]?.from : undefined;
     if (trim && current.media && next.kept[current.media]) next.kept = { ...next.kept, [current.media]: { ...next.kept[current.media]!, from: trim } };
     const trimmed = swapping && (trim !== undefined || trimBefore !== undefined);
+    const takes = { ...was.takes };
+    if (selected) takes[place] = selected;
+    else if (swapping && takes[place]?.kind === 'camera') delete takes[place];
+    const edit = {
+      ...was, takes,
+      ...(trimmed ? { shots: { ...was.shots, [place]: { ...was.shots[place], from: trimBefore } } } : {}),
+    };
     const items = held.some((i) => i.frameId === place) ? held.map((i) => (i.frameId === place ? next : i)) : [...held, next];
     w.update('version', version.id, {
       items: retyped ? items.map((i) => (i.typeset ? { ...i, composed: null } : i)) : items,
       ...(retyped ? { typeface } : {}),
-      ...(trimmed ? { edit: { ...was, shots: { ...was.shots, [place]: { ...was.shots[place], from: trimBefore } } } } : {}),
+      ...(selected || swapping ? { edit } : {}),
     });
   });
   if (next.media && (ctx.media.showsAiPerson(next.media) || showsAiPerson(next, ctx.store.list('startPhoto', project.workspaceId), ctx.store.list('libraryItem', project.workspaceId)))) {
@@ -413,6 +423,7 @@ function startJoin(ctx: OpContext, versionId: string): Doc<'job'> {
   // A join started now would miss the shots still on their way.
   if (!isAgent(ctx) && version.data.making) throw new StoreError('conflict', `Shots are still being made for ${version.data.label}. Join when they are in.`);
   if (drawing(ctx, version)) throw new StoreError('conflict', `A video is already being made for ${version.data.label}.`);
+  validateProduction(ctx, draft, version);
   const actor = ctx.actor;
   return ctx.making.join(actor, version.id, ({ media, mark }) => {
     ctx.store.write(actor, `Joined ${version.data.label}`, (w) => {
@@ -437,7 +448,7 @@ function autoJoin(ctx: OpContext, versionId: string, again: boolean): Doc<'job'>
   const { version, project, draft } = versionFor(ctx, versionId);
   const video = draft.data.video;
   if (!video || video.style === 'motion' || version.data.making || isFinal(project, version.id) || drawing(ctx, version)) return null;
-  if (unfilledShots(draft.data, version.data).length) return null;
+  if (unfilledShots(draft.data, version.data).length || missingRecordings(draft.data, version.data).length) return null;
   const state = cutState(draft.data, version.data);
   if (state === 'current' || state === 'whole' || (state === 'behind' && !again)) return null;
   try {
@@ -462,6 +473,27 @@ function jobReply(job: Doc<'job'>) {
 
 export const versionOps: Op[] = [
   defineOp({
+    name: 'recording_use', title: 'Choose a recording take', personOnly: true,
+    description: 'Uses an attached take in the matching shot of a version. A camera take fills the picture and a voice take plays over that shot. Earlier takes stay available.',
+    input: z.object({ versionId: id, takeId: id, from: z.number().min(0).max(600).optional() }),
+    run: async (ctx, input) => {
+      const { version, project, draft } = versionFor(ctx, input.versionId);
+      if (isFinal(project, version.id)) throw new StoreError('conflict', 'Reopen this piece to choose a different take.');
+      const take = ctx.store.get('recordingTake', input.takeId);
+      const { shotId, kind, playable, seconds, hasSound } = take.data;
+      const request = draft.data.video?.shots.find((s) => s.id === shotId)?.recording;
+      if (take.data.draftId !== draft.id || !request || request.kind !== kind || (request.needsSound && !hasSound)) {
+        throw new StoreError('invalid', 'This take does not fit the current recording request.');
+      }
+      if ((input.from ?? 0) >= seconds - 0.1) throw new StoreError('invalid', 'Start the voice earlier in the recording.');
+      const selected = { takeId: take.id, media: playable, kind, hasSound, from: kind === 'voice' ? input.from ?? 0 : 0 };
+      if (kind === 'camera') return putPlace(ctx, { versionId: version.id, place: shotId, media: playable }, selected);
+      return ctx.store.write(ctx.actor, 'Chose a voice take', (w) => brief(w.update('version', version.id, { edit: {
+        ...version.data.edit, takes: { ...version.data.edit.takes, [shotId]: selected },
+      } })));
+    },
+  }),
+  defineOp({
     name: 'media_make', title: 'Make pictures or video', personOnly: true,
     description: 'Has an agent make the media for a draft, as a new version, or fill places still empty in one.',
     input: z.object({ draftId: id, instruction: z.string().max(600).default(''), from: id.optional(), versionId: id.optional(), places: z.array(id).max(60).optional(), moving: z.boolean().default(false).describe('Turn the stills in these shots into moving clips.'), ...choice }),
@@ -477,14 +509,14 @@ export const versionOps: Op[] = [
       if (filling && isFinal(project, filling.id)) throw new StoreError('conflict', 'That version is picked as final.');
       const stray = input.places?.find((p) => !places.some((q) => q.id === p));
       if (stray) throw new StoreError('invalid', 'That place is no longer in the draft.');
+      const requestedCamera = new Set(draft.data.video?.shots.filter((s) => s.recording?.kind === 'camera').map((s) => s.id));
+      const targets = (input.places ? places.filter((p) => input.places!.includes(p.id))
+        : filling ? stillMissing(draft.data, filling.data) : placesToMake(draft.data)).filter((p) => !requestedCamera.has(p.id));
+      if (!targets.length) throw new StoreError('invalid', requestedCamera.size ? 'Attach the requested camera takes before editing this video.' : 'Nothing in this version is empty.');
       const instruction = input.instruction.trim();
       // Made again with nothing said: everything the studio made is made anew. With a request, the agent changes what it asks for.
-      const remake = input.places ?? (instruction ? [] : places.filter((p) => !(from && slotOf(from.data, p.id)?.own)).map((p) => p.id));
+      const remake = (input.places ?? (instruction ? [] : places.filter((p) => !(from && slotOf(from.data, p.id)?.own)).map((p) => p.id))).filter((p) => !requestedCamera.has(p));
       const version = filling ?? createVersion(ctx, project, draft, { from, remake, fresh: !input.places && !instruction, making: true, threadId: null, messageId: null });
-      const targets = input.places
-        ? places.filter((p) => input.places!.includes(p.id))
-        : filling ? stillMissing(draft.data, version.data) : placesToMake(draft.data);
-      if (!targets.length) throw new StoreError('invalid', 'Nothing in this version is empty.');
       const what = input.moving ? (targets.length === 1 ? `${targets[0]!.label.toLowerCase()} moving` : 'the shots moving') : placeNames(targets, draft.data);
       const label = instruction ? `${version.data.label}: ${instruction}` : filling ? `Make ${what} for ${version.data.label}` : from ? `Make ${from.data.label} again` : `Make ${what} for draft ${draft.data.label}`;
       return askFor(ctx, project, draft, version, !filling, { label, text: mediaTask(project, draft, version, targets, instruction, input.moving), provider: input.provider, model: input.model, effort: input.effort });
@@ -653,7 +685,7 @@ export const versionOps: Op[] = [
   }),
   defineOp({
     name: 'video_edit', title: 'Change the edit',
-    description: 'Changes how a version’s shots are joined. For one shot (`shot.id`): `from` (seconds into its clip), `seconds` it runs, `framing` (fill, close, whole), `words` (where the on-screen words sit, or off), `push` (a still drifts in), `keepSound` (the clip’s own sound), `sound` (a voice line or effect that starts with it); `reset` goes back to the draft’s timing. For the whole piece: `voice` and `music` (sound files’ media ids, or null), `musicVolume` 0–1, `musicFrom` seconds. The words themselves are the shot’s onScreen in the draft. Then video_join.',
+    description: 'Changes how a version’s shots are joined. For one shot (`shot.id`): `from` (seconds into its clip), `seconds` it runs, `framing` (fill, close, whole), `words` (where the on-screen words sit, or off), `push` (a still drifts in), `keepSound` (the clip’s own sound), `zoomIn` (a light zoom settles after the cut), `sound` (a voice line or effect that starts with it); `reset` goes back to the draft’s timing. For the whole piece: `voice` and `music` (sound files’ media ids, or null), `musicVolume` 0–1, `musicFrom` seconds. The words themselves are the shot’s onScreen in the draft. Then video_join.',
     input: z.object({
       versionId: id,
       shot: cutShot.extend({ id, reset: z.boolean().optional() }).optional(),
@@ -667,6 +699,11 @@ export const versionOps: Op[] = [
       if (input.shot && !draft.data.video.shots.some((s) => s.id === input.shot!.id)) throw new StoreError('invalid', `This draft has no shot "${input.shot.id}".`);
       for (const sound of [input.voice, input.music, input.shot?.sound]) {
         if (sound && !ctx.media.get(sound).mime.startsWith('audio/')) throw new StoreError('invalid', `${ctx.media.get(sound).name} is not a sound file.`);
+      }
+      if (draft.data.preset?.key === 'ad-reel') {
+        const sounds = ctx.store.list('soundAsset', project.workspaceId);
+        if (input.shot?.sound && !adSoundAllowed(sounds, input.shot.sound)) throw new StoreError('invalid', 'Use a light whoosh for a transition in this ad reel.');
+        if (input.music && !adSoundAllowed(sounds, input.music, true)) throw new StoreError('invalid', 'Choose music from the sound library for this ad reel.');
       }
       if (input.shot?.from) {
         const held = slotOf(version.data, input.shot.id)?.media;

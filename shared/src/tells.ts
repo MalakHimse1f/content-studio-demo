@@ -1,7 +1,7 @@
 // What gives writing away as machine-made, checked the same way for the person and for agents. These
 // rules are free and instant. A reader who didn't make the piece (ops/review.ts) looks for the rest.
 import type { Data, Doc } from './domain.ts';
-import { CUT, cutInputs, cutSettings, cutState, goingOut, madeWithWords, mediaMark, screenWords, slotOf } from './media.ts';
+import { CUT, cutInputs, cutSettings, cutState, goingOut, madeWithWords, mediaMark, screenWords, slotOf, productionEdits } from './media.ts';
 import { playbooksFor } from './playbooks.ts';
 
 type Draft = Data<'draft'>;
@@ -200,11 +200,13 @@ export function disclosureTell(draft: MediaDraft, version: MediaVersion): Tell |
   if (!first) return;
 
   const edit = version.edit;
+  const { cues, takes } = productionEdits(draft, version);
   const output = draft.video && first.id !== CUT
     ? [draft.video.aspect, filled.map(({ id, media }) => {
-        const { from, seconds, framing, push, keepSound, sound } = cutSettings(draft, version, id);
-        return [media, from, seconds, framing, push, keepSound, sound];
-      }), edit.voice, edit.music ? [edit.music, edit.musicVolume, edit.musicFrom] : null]
+        const { from, seconds, framing, push, keepSound, sound, zoomIn } = cutSettings(draft, version, id);
+        return [media, from, seconds, framing, push, keepSound, sound, ...(zoomIn ? [true] : [])];
+      }), edit.voice, edit.music ? [edit.music, edit.musicVolume, edit.musicFrom] : null,
+      ...(cues.length || Object.keys(takes).length ? [cues, takes] : [])]
     : filled.map(({ media }) => media);
   const key = 'disclose:media:' + mediaMark(JSON.stringify(output));
   return {

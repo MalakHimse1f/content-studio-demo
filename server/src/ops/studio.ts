@@ -148,13 +148,14 @@ const frameInput = z.object({
   refIds: z.array(id).max(8).default([]).describe('Library items the picture must be made from.'),
 });
 const shotInput = z.object({
+  recording: draft.shape.video.unwrap().unwrap().shape.shots.element.shape.recording.unwrap().optional(),
   id: id.optional(), part: z.string().max(60), from: z.number().min(0), to: z.number().min(0), sees: z.string().min(1).max(800),
   camera: z.string().max(400).default(''), onScreen: z.string().max(300).default(''), voice: z.string().max(600).default(''),
   startFrame: z.string().max(500).default(''), endFrame: z.string().max(500).default(''), chain: z.boolean().default(false),
   screen: z.preprocess((v) => (v === '' ? null : v), z.enum(['phone', 'laptop', 'desktop']).nullable().optional()).describe('The device, when the shot shows their real screen recording on a device someone is using (playbook screen-in-hand); null (or an empty string) for an ordinary shot. Left out, a kept shot keeps what it had.'), refIds: z.array(id).max(8).default([]),
 });
 const video = draft.shape.video.unwrap().unwrap();
-const draftFields = patchOf(draft.omit({ projectId: true, label: true, showing: true, frames: true, video: true })).extend({
+const draftFields = patchOf(draft.omit({ projectId: true, label: true, showing: true, frames: true, video: true, preset: true })).extend({
   frames: z.array(frameInput).max(30).optional(),
   video: z.object({
     aspect: z.enum(['9:16', '1:1', '4:5', '16:9']).default('9:16'),
@@ -263,7 +264,7 @@ const textDraftTask = (p: Doc<'project'>, count: number, instruction: string) =>
   return `Write ${count === 1 ? 'one more draft' : `${count} drafts that are genuinely different`} of ${projectName(p)}, a post that is only words${instruction ? `. What they want from it: ${instruction}` : ''}. Read project_get (the board, their stickies, notes and comments), the team notes, strategy_get, the account's voice and its own posts (sources marked as their own writing), the formats learned (read kind recipe) and the playbooks "humanizer", "text-posts" and "writing" (playbook_get). Save each with draft_save, the whole post in \`caption\` exactly as it would be posted, line breaks included, and nothing in frames, body or video. ${count === 1 ? '' : 'Each takes a different opening and a different shape (a story, a list of what changed, a turn from what most people think), not the same post reworded. '}The first ${rules.foldChars} characters or ${rules.foldLines} lines, whichever comes first, are all a feed shows before "${rules.more}": they must make a stranger open the rest. Stay under ${rules.limit} characters. Say in \`note\` what this draft tries and which learned format it follows, in a few words. Never write an experience, number, quote, name or opinion the person hasn't given you or the studio hasn't read: leave a [bracket saying what only they know] where the post needs one, and say in your last sentence what to ask them. Finish with one sentence on how the drafts differ.`;
 };
 
-const draftTask = (p: Doc<'project'>, count: number, instruction: string) => p.data.format === 'text_post' ? textDraftTask(p, count, instruction) : `Write ${count === 1 ? 'one more draft' : `${count} drafts that differ in a real way`} of ${projectName(p)}${instruction ? `. What they want from it: ${instruction}` : ''}. Read project_get (the board, their stickies and notes), the team notes, strategy_get, library_list and the playbooks that apply (playbook_get: humanizer, writing, and ${isVideoFormat(p.data.format) ? 'video and multi-shot' : 'carousels or images'}). Save each with draft_save: text only, make no pictures or video. Say in \`note\` what this draft tries, in a few words. ${isVideoFormat(p.data.format) ? 'Give video.continuity in full (who, what product, where, light, wardrobe, voice), so every shot can be made to match, and mark `chain` on shots that must continue from the one before. Where the format the piece learned from shows someone using an app on a phone, laptop or desktop, set that shot’s `screen` to the device: the studio lays their real screen recording on it (playbook screen-in-hand).' : 'For each frame say concretely what the picture shows and list the Library sheets it must be made from in refIds.'} Words a person would actually post: no filler, no hashtag piles. Headlines and on-screen words hold only what a viewer reads, never a note on how they look. Never write that something was done, tested, measured, bought or said unless the studio shows it was: if the piece depends on it, leave a [bracketed gap] and say in your last sentence what they need to confirm or actually do. Finish with one sentence on how the drafts differ.`;
+const draftTask = (p: Doc<'project'>, count: number, instruction: string) => p.data.format === 'text_post' ? textDraftTask(p, count, instruction) : `Write ${count === 1 ? 'one more draft' : `${count} drafts that differ in a real way`} of ${projectName(p)}${instruction ? `. What they want from it: ${instruction}` : ''}. Read project_get (the board, their stickies and notes), the team notes, strategy_get, library_list and the playbooks that apply (playbook_get: humanizer, writing, and ${isVideoFormat(p.data.format) ? 'video and multi-shot' : 'carousels or images'}). Save each with draft_save: text only, make no pictures or video. Say in \`note\` what this draft tries, in a few words. ${isVideoFormat(p.data.format) ? 'Give video.continuity in full (who, what product, where, light, wardrobe, voice), so every shot can be made to match, and mark `chain` on shots that must continue from the one before. Where the format the piece learned from shows someone using an app on a phone, laptop or desktop, set that shot’s `screen` to the device: the studio lays their real screen recording on it (playbook screen-in-hand). When research calls for the person’s voice or camera, add shot.recording with kind, direction, why and target seconds. Say whether a camera take needs sound. Leave free narration in their own words. Use video_preset after saving a draft to pin optional production guidance.' : 'For each frame say concretely what the picture shows and list the Library sheets it must be made from in refIds.'} Words a person would actually post: no filler, no hashtag piles. Headlines and on-screen words hold only what a viewer reads, never a note on how they look. Never write that something was done, tested, measured, bought or said unless the studio shows it was: if the piece depends on it, leave a [bracketed gap] and say in your last sentence what they need to confirm or actually do. Finish with one sentence on how the drafts differ.`;
 
 export const studioOps: Op[] = [
   defineOp({
@@ -392,7 +393,7 @@ export const studioOps: Op[] = [
   }),
   defineOp({
     name: 'draft_save', title: 'Write a draft',
-    description: 'Creates a draft of a piece (omit id; it is labelled A, B, C) or changes one (pass id; only what you pass changes, and lists are replaced whole, so send every frame or shot, keeping the ids of those you keep). Image posts and carousels use `frames` plus `caption`; videos use `video` plus `caption`; articles use `body`. Be concrete and brief: a carousel frame’s picture under 300 characters (480 for a single image); a shot’s `sees` under 260, `camera` under 120 and `voice` under 220; what repeats across shots belongs in `video.continuity`, each entry under 300. Text only: this makes no pictures or video.',
+    description: 'Creates a draft of a piece (omit id; it is labelled A, B, C) or changes one (pass id; only what you pass changes, and lists are replaced whole, so send every frame or shot, keeping the ids of those you keep). Image posts and carousels use `frames` plus `caption`; videos use `video` plus `caption`; articles use `body`. Be concrete and brief: a carousel frame’s picture under 300 characters (480 for a single image); a shot’s `sees` under 260, `camera` under 120 and `voice` under 220; what repeats across shots belongs in `video.continuity`, each entry under 300. For a shot calling for the person’s own voice or camera, add recording with kind, direction, why, seconds and needsSound. Leave it out to keep the request on an existing shot, or pass null to remove it. Text only: this makes no pictures or video.',
     input: z.object({ projectId: id.optional(), id: id.optional(), rev: z.number().int().optional(), draft: draftFields }),
     run: (ctx, input) => {
       const current = input.id ? ctx.store.get('draft', input.id) : null;
@@ -408,17 +409,23 @@ export const studioOps: Op[] = [
         projectId,
         label: current?.data.label ?? letter(others.map((d) => d.data.label)),
         ...(given.frames ? { frames: given.frames.map(keep(current?.data.frames.map((f) => f.id) ?? [], 'fr')) } : {}),
-        ...(given.video ? { video: { ...given.video, shots: given.video.shots.map(keep(current?.data.video?.shots.map((s) => s.id) ?? [], 'sh')).map((s) => ({ ...s, screen: s.screen === undefined ? current?.data.video?.shots.find((c) => c.id === s.id)?.screen ?? '' : s.screen ?? '' })) } } : {}),
+        ...(given.video ? { video: { ...given.video, shots: given.video.shots.map(keep(current?.data.video?.shots.map((s) => s.id) ?? [], 'sh')).map((s) => ({ ...s, recording: s.recording === undefined ? current?.data.video?.shots.find((c) => c.id === s.id)?.recording ?? null : s.recording, screen: s.screen === undefined ? current?.data.video?.shots.find((c) => c.id === s.id)?.screen ?? '' : s.screen ?? '' })) } } : {}),
       };
       const parsed = draft.safeParse(merged);
       if (!parsed.success) throw new StoreError('invalid', parsed.error.issues.slice(0, 6).map((i) => `draft.${i.path.join('.')}: ${i.message}`).join('; '));
       const next = parsed.data;
       checkDraft(ctx, project, next);
+      for (const shot of next.video?.shots ?? []) {
+        if (shot.recording && (next.video?.style === 'motion' || (shot.screen && shot.recording.kind === 'camera'))) {
+          throw new StoreError('invalid', 'Use an ordinary video shot for a recording request. A camera request needs its own shot.');
+        }
+      }
       // Words that are read from the draft when posting stay as approved.
       const approved = current && project.data.finalVersionId ? ctx.store.find('version', project.data.finalVersionId) : null;
       if (current && approved?.data.draftId === current.id) {
         const words = !placesOf(current.data).length && (next.caption !== current.data.caption || next.hashtags.join() !== current.data.hashtags.join());
-        if (words || next.body !== current.data.body) throw new StoreError('conflict', 'These words are approved. Reopen the piece to change them.');
+        const requests = (data: Data<'draft'>) => data.video?.shots.filter((s) => s.recording).map((s) => [s.id, s.recording]);
+        if (words || next.body !== current.data.body || JSON.stringify(requests(next)) !== JSON.stringify(requests(current.data))) throw new StoreError('conflict', 'These words are approved. Reopen the piece to change them.');
       }
       if (isAgent(ctx) && (given.frames || given.video)) tooMuch(next, current?.data);
       humanized(ctx, project.workspaceId!, draftWords(next), current ? draftWords(current.data) : undefined);
@@ -493,7 +500,7 @@ export const studioOps: Op[] = [
         ? ` They said it looking at version ${seen.data.label} (${seen.id}). If only words the studio set over a picture need changing, draft_save does it and the studio sets them again; words drawn into a graphic mean drawing that place again. If a picture or clip has to change, open a new version (version_start with draftId ${seen.data.draftId}, from ${seen.id} and remake naming that place), make only that, and finish with version_finish.\n${MAKING_RULES}`
         : ' Make no pictures or video.';
       ask(ctx, project, input.about ? `On ${input.about}: ${message.text}` : message.text,
-        `A comment (${doc.id}) on ${on} in ${projectName(project)}: "${message.text}"\nRead project_get. Make the change it asks for (draft_save, board_change or board_add), then answer with comment_reply on ${doc.id} in a sentence or two saying what changed. If it asks for something the team notes or locked strategy rule out, don't do it: say which and offer what would work.${media}`, input);
+        `A comment (${doc.id}) on ${on} in ${projectName(project)}: "${message.text}"\nRead project_get. Make the change it asks for (draft_save, board_change, board_add, video_caption, video_cue or video_edit). Rejoin the video if you change its edit. Then answer with comment_reply on ${doc.id} in a sentence or two saying what changed. If it asks for something the team notes or locked strategy rule out, don't do it: say which and offer what would work.${media}`, input);
       return brief(doc);
     },
   }),

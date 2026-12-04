@@ -7,6 +7,7 @@ import '@fontsource/geist-mono/500.css';
 import '@fontsource/comic-neue/400.css';
 import './styles/prototype.css';
 import './styles/app.css';
+import './styles/production.css';
 
 import { createRoot } from 'react-dom/client';
 

@@ -12,6 +12,7 @@ import { finalOf, finalWs, isFinalStep, useFinalVersion } from './Final.tsx';
 import { editedDraft, editOf, hasEdit } from './edit.ts';
 import { goTo, usePiece, useView, wanted } from './piece.ts';
 import { makeDrafts, sendBoard } from './send.ts';
+import { ProductionEntry } from './Production.tsx';
 import { makeMedia, makingWords, useDrawing, useVersions } from './versions.ts';
 
 /** The way on from where the person is. */
@@ -108,6 +109,8 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
             <Icon svg={IC.send} /><span className="t">Send to agent</span><i className="cn">{unsent || ''}</i>
           </button>
         )}
+        {!finishing && here !== 'board' && !final && target && hasEdit(target)
+          && <ProductionEntry key={target.id} draft={target} version={shown} editing={Boolean(edited)} />}
         {drafts.length === 0
           ? <button type="button" className="btn sm pri" disabled={!ready || board.length === 0} onClick={() => void makeDrafts(workspace.id, projectId, choice, project.data.format === 'text_post' ? 3 : 2)}><Icon svg={IC.spark} /><span>{busy && board.length > 0 ? 'Working' : 'Make drafts'}</span></button>
           : !finishing && (<>
