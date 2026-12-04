@@ -145,6 +145,10 @@ test('a new approval updates the pending slot and leaves the posted version fixe
   await must('version_final', { projectId: one.project, versionId: old }, ws);
   const planned = await must('slot_save', { id: posted.id, after: [{ offsetHours: 1, action: 'Check on the post.' }] }, ws);
   assert.equal(planned.versionId, approved);
+  const restored = await must('slot_posted', { id: posted.id, undo: true }, ws);
+  assert.deepEqual([restored.status, restored.versionId], ['scheduled', old]);
+  const markedFromSchedule = await must('slot_posted', { id: posted.id }, ws);
+  assert.deepEqual([markedFromSchedule.status, markedFromSchedule.versionId], ['posted', old]);
 });
 
 test('an unfinished piece gets no time, and taking a final back unschedules it', async () => {

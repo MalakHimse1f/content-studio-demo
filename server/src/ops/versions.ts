@@ -378,7 +378,7 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>, 
     ...carried,
     // A file put back returns as it was; words the studio sets are today's.
     ...before,
-    ...(before.typeset ? { headline: now.headline, sub: now.sub } : {}),
+    ...(version.data.reviewOf || before.typeset ? { headline: now.headline, sub: now.sub } : {}),
     ...Object.fromEntries(Object.entries(said).filter(([, v]) => v !== undefined)),
     ...(swapping ? retired(current, media ?? null, input.place === CUT ? version.data.edit.joined : undefined) : {}),
     frameId: place,

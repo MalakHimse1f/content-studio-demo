@@ -304,6 +304,9 @@ test('Final ranges keep their exact cut, request and revision without changing a
     assert.ok(swapped.ok, swapped.text);
     assert.equal(swapped.result.headline, 'The reviewed title');
     assert.ok((await use('version_put', { versionId: revision, place: shotId, headline: 'Words for this revision' })).ok);
+    const fromEarlier = await use('version_put', { versionId: revision, place: shotId, media: original });
+    assert.ok(fromEarlier.ok, fromEarlier.text);
+    assert.equal(fromEarlier.result.headline, 'Words for this revision');
     assert.match((await use('comment_reply', { commentId: first, text: 'Changed it.', reviewVersionId: revision })).text, /ready to watch/);
     assert.ok((await use('version_put', { versionId: revision, place: 'cut', media: revised })).ok);
     assert.ok((await use('version_finish', { versionId: revision })).ok);

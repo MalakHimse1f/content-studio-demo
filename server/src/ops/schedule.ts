@@ -212,10 +212,11 @@ export const scheduleOps: Op[] = [
       const postedAt = input.undo ? null : input.at ? moment(input.at) : current.data.postedAt ?? new Date().toISOString();
       if (postedAt && Date.parse(postedAt) > Date.now() + 5 * 60_000) throw new StoreError('invalid', 'That is still to come. Mark it once it is out.');
       const url = input.undo ? '' : input.url ?? current.data.postUrl;
+      const versionId = (input.undo ? project.data.finalVersionId : was ? null : input.versionId) ?? current.data.versionId;
       return ctx.store.write(ctx.actor, `${input.undo ? 'Took back the posted mark on' : was ? 'Updated the post of' : 'Marked posted:'} “${project.data.title}”`, (w) => {
         const held = found ?? w.create('slot', current.data, { workspaceId: project.workspaceId });
         const doc = w.update('slot', held.id, { status: input.undo ? 'scheduled' : 'posted', postedAt, postUrl: url, previous: null,
-          ...(!was && input.versionId ? { versionId: input.versionId } : {}), ...(input.undo ? { after: current.data.after.map((a) => ({ ...a, done: false })) } : {}) });
+          versionId, ...(input.undo ? { after: current.data.after.map((a) => ({ ...a, done: false })) } : {}) });
         if (input.undo) for (const c of w.list('checkin', current.workspaceId!).filter((c) => c.data.slotId === held.id)) w.remove(c.id);
         else plantCheckins(w, doc);
         const records = w.list('record', project.workspaceId).filter((r) => r.data.targetId === project.id);

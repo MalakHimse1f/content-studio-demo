@@ -120,7 +120,11 @@ export function FinalVideoReview({ workspace, project, draft, version, show, see
     pause();
     restore.current = commentButton.current;
     setCommenting(true);
-    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('[data-lane="video"]')?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => {
+      const row = root.current?.querySelector<HTMLElement>('[data-lane="video"]');
+      row?.focus({ preventScroll: true });
+      row?.scrollIntoView({ block: 'nearest' });
+    });
   };
   const open = (pick: Selection, source: HTMLElement) => {
     const { start, end } = reviewRange(pick.origin, pick.edge, duration);
