@@ -542,6 +542,8 @@ export const version = z.object({
   disclosure: text(300).default(''),
   /** The line that goes out with the post saying it shows someone made with AI. The person writes it. */
   aiLine: text(300).default(''),
+  /** The files and video settings the person answered for. An empty line means nobody. */
+  aiAnswer: text(80).nullable().default(null),
   record: z.enum(RECORD_STATUSES).default('not_sent'),
   note: text(600).default(''),
   /** An agent is working on this one now; places still empty are on their way. */
@@ -919,4 +921,4 @@ export type Doc<K extends Kind = Kind> = {
   data: Data<K>;
 };
 
-export type MediaInfo = { id: string; mime: string; bytes: number; name: string; width: number | null; height: number | null; durationSec: number | null; createdAt: string };
+export type MediaInfo = { id: string; mime: string; bytes: number; name: string; width: number | null; height: number | null; durationSec: number | null; createdAt: string; sources?: string[]; aiPerson?: boolean };

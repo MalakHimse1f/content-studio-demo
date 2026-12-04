@@ -38,3 +38,31 @@ edit. Known AI people still require a written line, and new versions start witho
 Saved formats, rivals and suggested changes could keep downloaded inspiration on disk after all
 the pieces that used it had gone out. Those downloads are now removed once backed up. A source
 stays on disk if an unposted piece uses it or no piece has used it.
+
+## Third recheck
+
+- The AI line and "No, nobody is" are tied to the files and edit that go out. If the media changes,
+  the old line is ready to keep. Edits to the words keep the answer.
+- The Final step shows "No, nobody is" with a Change button. A whole video skips checks on
+  storyboard shots it replaces.
+- Reused files carry their sources and any known AI person through to approval.
+- Backup keeps sources that an unposted piece uses directly or through a format, campaign or
+  accepted suggestion. An unused format on its own leaves the source free to go after posting.
+
+The studio records inputs when it saves each of these files.
+
+| Where the file is made | What it records |
+|---|---|
+| Video join, including trims, caption burn and audio mix | The shot files, shot audio, voice and music |
+| Clip splice and seam sheet | Source clips and the resulting splice, respectively |
+| Slide lettering | The original picture |
+| Graphic and motion rendering | The HTML file when supplied, files it embeds, and any motion soundtrack |
+| Green-screen overlay and its check sheets | The green-screen clip and recording, then the finished overlay for the sheets |
+| Frame extraction, contact sheets and join or render check images | The video the images come from |
+| Research frames, movement trails and pictures of the sound | The source video or uploaded audio |
+| Agent import of a file made elsewhere | Studio files named in the import's sourceIds |
+
+A download or a screenshot of a source website starts with that website. The capture records its
+address. A preview made just to show an agent is cached under the original file ID. The studio
+rebuilds older links when saved edits identify the files. Older outputs with missing inputs may
+still need the person to say who is in them.

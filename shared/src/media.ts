@@ -81,6 +81,29 @@ export function cutSettings(draft: Pick<Draft, 'video'>, version: Pick<Version, 
 export const unfilledShots = (draft: Pick<Draft, 'video'>, version: Pick<Version, 'items'>) =>
   (draft.video?.shots ?? []).flatMap((s, i) => (slotOf(version, s.id)?.media ? [] : [{ id: s.id, number: i + 1 }]));
 
+/** A whole video takes the place of its planned shots. A joined video uses the shots in order. */
+export function goingOut(draft: Pick<Draft, 'frames' | 'video'>, version: Pick<Version, 'items' | 'edit'>): Place[] {
+  const places = placesOf(draft);
+  if (!draft.video) return places;
+  const whole = cutState(draft, version) === 'whole';
+  return places.filter((p) => (p.id === CUT) === whole);
+}
+
+/** The files themselves and their recorded inputs, visited at most once. */
+export function mediaSources(ids: Iterable<string>, sources: (id: string) => Iterable<string>): Set<string> {
+  const all = new Set(ids);
+  for (const id of all) for (const source of sources(id)) all.add(source);
+  return all;
+}
+
+/** The source files used to make a cut, including its sound. */
+export function cutInputs(draft: Pick<Draft, 'video'>, version: Pick<Version, 'items' | 'edit'>): string[] {
+  return [
+    ...(draft.video?.shots ?? []).flatMap((shot) => [slotOf(version, shot.id)?.media, cutSettings(draft, version, shot.id).sound]),
+    version.edit.voice, version.edit.music,
+  ].filter((id): id is string => Boolean(id));
+}
+
 /** Shots that are still pictures where moving footage was meant, by their number. */
 export function stillShots(draft: Pick<Draft, 'video'>, version: Pick<Version, 'items'>, mimeOf: (media: string) => string | undefined) {
   if (!draft.video || draft.video.style === 'motion') return [];
@@ -156,7 +179,7 @@ export const gapsIn = (...words: string[]) => [...new Set(words.join('\n').match
 
 /** The gaps that would be posted with a version: in its caption or text, or lettered onto its pictures and shots. */
 export function postedGaps(draft: Pick<Draft, 'frames' | 'video' | 'body'>, version: Pick<Version, 'items' | 'edit' | 'caption' | 'hashtags'>) {
-  const shots = (draft.video?.shots ?? []).flatMap((shot, i) => {
+  const shots = (cutState(draft, version) === 'whole' ? [] : draft.video?.shots ?? []).flatMap((shot, i) => {
     const item = slotOf(version, shot.id);
     const words = item && cutSettings(draft, version, shot.id).words !== 'off' ? screenWords(item.headline) : '';
     return gapsIn(words).length ? [{ id: shot.id, number: i + 1, gaps: gapsIn(words) }] : [];

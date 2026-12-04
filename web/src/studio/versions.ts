@@ -65,7 +65,7 @@ export const makeMedia = (draft: Doc<'draft'>, choice: Choice, ask: { instructio
 /** Everything to paste when posting: the long text of a written piece, then the caption and its tags. */
 export const captionText = (caption: string, hashtags: string[]) => [caption, hashtags.map((h) => (h.startsWith('#') ? h : `#${h}`)).join(' ')].filter(Boolean).join('\n\n');
 /** A version's caption as it goes out: with the line saying someone in it was made with AI, before the tags. */
-export const captionOf = (version: Version) => captionText([version.data.caption, version.data.aiLine].filter(Boolean).join('\n\n'), version.data.hashtags);
+export const captionOf = (version: Version, includeAiLine = true) => captionText([version.data.caption, includeAiLine ? version.data.aiLine : ''].filter(Boolean).join('\n\n'), version.data.hashtags);
 export const textToPost = (version: Version, draft: Doc<'draft'>) => [draft.data.body, captionOf(version)].filter(Boolean).join('\n\n');
 
 export const showVersion = (version: Version) => op('version_show', { draftId: version.data.draftId, versionId: version.id }, version.workspaceId).catch(failed);

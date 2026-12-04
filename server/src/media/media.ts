@@ -1,10 +1,12 @@
 // Files the studio holds: uploads, captures, generated media. Content-addressed, so a file is stored once.
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
+import { cutInputs, cutState, CUT, mediaSources, slotOf } from '@studio/shared/media';
+import { showsAiPerson } from '@studio/shared/tells';
 import type { MediaInfo } from '@studio/shared/domain';
 import type { Store } from '../store/store.ts';
 import { now, StoreError } from '../store/store.ts';
@@ -61,8 +63,13 @@ async function probe(file: string, mime: string): Promise<{ width: number | null
   }
 }
 
-type Row = { id: string; mime: string; bytes: number; name: string; width: number | null; height: number | null; duration: number | null; created_at: string };
-const info = (r: Row): MediaInfo => ({ id: r.id, mime: r.mime, bytes: r.bytes, name: r.name, width: r.width, height: r.height, durationSec: r.duration, createdAt: r.created_at });
+type Row = { id: string; mime: string; bytes: number; name: string; width: number | null; height: number | null; duration: number | null; created_at: string; sources: string | null; ai: string | null };
+const idsIn = (value: string | null): string[] => value ? JSON.parse(value) : [];
+const info = (r: Row): MediaInfo => ({
+  id: r.id, mime: r.mime, bytes: r.bytes, name: r.name, width: r.width, height: r.height, durationSec: r.duration, createdAt: r.created_at,
+  ...(r.sources ? { sources: idsIn(r.sources) } : {}), ...(r.ai ? { aiPerson: true } : {}),
+});
+const WITH_SOURCES = "SELECT media.*, source.value AS sources, person.value AS ai FROM media LEFT JOIN settings source ON source.key = 'cutFrom:' || media.id LEFT JOIN settings person ON person.key = 'aiPerson:' || media.id";
 
 export class Media {
   readonly store: Store;
@@ -74,6 +81,7 @@ export class Media {
   constructor(store: Store, dir: string) {
     this.store = store;
     this.dir = dir;
+    this.#recoverSources();
   }
 
   onAdd(listener: (m: MediaInfo) => void) {
@@ -81,11 +89,11 @@ export class Media {
   }
 
   list(): MediaInfo[] {
-    return (this.store.db.prepare('SELECT * FROM media ORDER BY created_at').all() as Row[]).map(info);
+    return (this.store.db.prepare(WITH_SOURCES + ' ORDER BY media.created_at').all() as Row[]).map(info);
   }
 
   find(id: string): MediaInfo | null {
-    const row = this.store.db.prepare('SELECT * FROM media WHERE id = ?').get(id) as Row | undefined;
+    const row = this.store.db.prepare(WITH_SOURCES + ' WHERE media.id = ?').get(id) as Row | undefined;
     return row ? info(row) : null;
   }
 
@@ -115,7 +123,63 @@ export class Media {
     return fs.readFileSync(this.file(id), 'utf8');
   }
 
-  async add(bytes: Buffer, name: string): Promise<MediaInfo> {
+  sources(id: string): Set<string> {
+    return mediaSources([id], (file) => idsIn(this.store.setting('cutFrom:' + file)));
+  }
+
+  showsAiPerson(id: string): boolean {
+    for (const file of this.sources(id)) if (this.store.setting('aiPerson:' + file)) return true;
+    return false;
+  }
+
+  markAiPerson(id: string): void {
+    if (this.store.setting('aiPerson:' + id)) return;
+    this.store.setSetting('aiPerson:' + id, '1');
+    const found = this.get(id);
+    for (const listener of this.#listeners) listener(found);
+  }
+
+  #remember(id: string, sources: Iterable<string>): boolean {
+    const key = 'cutFrom:' + id;
+    const before = idsIn(this.store.setting(key));
+    const all = new Set(before);
+    for (const source of sources) if (source !== id) all.add(source);
+    if (all.size === before.length) return false;
+    this.store.setSetting(key, JSON.stringify([...all]));
+    return true;
+  }
+
+  /** Older files keep the inputs that can still be read from their records. */
+  #recoverSources(): void {
+    const photos = this.store.list('startPhoto');
+    const sheets = this.store.list('libraryItem');
+    for (const { data: version } of this.store.list('version')) {
+      for (const item of version.items) {
+        if (item.composed && item.media) this.#remember(item.composed, [item.media]);
+        const recorded = [...Object.entries(item.kept ?? {}), ...(item.media ? [[item.media, item] as const] : [])];
+        for (const [id, record] of recorded) if (showsAiPerson(record, photos, sheets) && this.find(id)) this.markAiPerson(id);
+      }
+      const draft = version.draftId ? this.store.find('draft', version.draftId)?.data : undefined;
+      const cut = slotOf(version, CUT)?.media;
+      if (!draft?.video || !cut || cutState(draft, version) !== 'current' || this.store.setting('cutFrom:' + cut)) continue;
+      this.#remember(cut, cutInputs(draft, version));
+    }
+    for (const { data: screen } of this.store.list('screenDemo')) {
+      if (screen.result && screen.laidWith) this.#remember(screen.result, [screen.laidWith.plate, screen.laidWith.recording]);
+      if (screen.result) for (const look of screen.looks) this.#remember(look, [screen.result]);
+    }
+    for (const { data: job } of this.store.list('job')) {
+      if (job.result) for (const look of job.looks) this.#remember(look, [job.result]);
+    }
+    for (const { data: capture } of this.store.list('capture')) {
+      const source = capture.video ?? capture.file;
+      if (!source) continue;
+      const derived = [...capture.frames.map((frame) => frame.media), capture.sheet, capture.thumb, capture.motion?.trails, capture.sound?.picture];
+      for (const id of derived) if (id) this.#remember(id, [source]);
+    }
+  }
+
+  async add(bytes: Buffer, name: string, sources: Iterable<string> = []): Promise<MediaInfo> {
     if (!bytes.length) throw new StoreError('invalid', 'The file is empty.');
     if (bytes.length > MAX_MEDIA_BYTES) throw new StoreError('invalid', 'The file is larger than 600 MB.');
     const byName = TYPES[path.extname(name).toLowerCase()];
@@ -125,30 +189,31 @@ export class Media {
     if (!mime) throw new StoreError('invalid', `${name}: only images, video, audio, fonts, PDF and text files can be added.`);
     const id = `m_${createHash('sha256').update(bytes).digest('hex').slice(0, 24)}`;
     const existing = this.find(id);
-    if (existing) {
-      // Handed the same bytes again after they were moved to backup: here they are.
-      const file = this.file(id);
-      if (!fs.existsSync(file)) {
-        // Whole or not at all: unfinished work reads whatever is at that path.
-        await fs.promises.writeFile(`${file}.new`, bytes);
-        await fs.promises.rename(`${file}.new`, file);
+    const file = path.join(this.dir, id + (EXTENSION.get(existing?.mime ?? mime) ?? ''));
+    if (!fs.existsSync(file)) {
+      const pending = file + '.' + randomUUID() + '.new';
+      try {
+        await fs.promises.writeFile(pending, bytes);
+        await fs.promises.rename(pending, file);
+      } finally {
+        await fs.promises.rm(pending, { force: true });
       }
-      return existing;
     }
-    const file = path.join(this.dir, id + (EXTENSION.get(mime) ?? ''));
-    await fs.promises.writeFile(file, bytes);
-    const meta = await probe(file, mime);
-    this.store.db.prepare('INSERT OR IGNORE INTO media(id, mime, bytes, name, width, height, duration, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(id, mime, bytes.length, path.basename(name).slice(0, 200), meta.width, meta.height, meta.durationSec, now());
+    if (!existing) {
+      const meta = await probe(file, mime);
+      this.store.db.prepare('INSERT OR IGNORE INTO media(id, mime, bytes, name, width, height, duration, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(id, mime, bytes.length, path.basename(name).slice(0, 200), meta.width, meta.height, meta.durationSec, now());
+    }
+    const changed = this.#remember(id, sources);
     const added = this.get(id);
-    for (const listener of this.#listeners) listener(added);
+    if (!existing || changed) for (const listener of this.#listeners) listener(added);
     return added;
   }
 
-  async addFile(file: string, name = path.basename(file)): Promise<MediaInfo> {
+  async addFile(file: string, name = path.basename(file), sources: Iterable<string> = []): Promise<MediaInfo> {
     const stat = await fs.promises.stat(file).catch(() => null);
     if (!stat?.isFile()) throw new StoreError('not_found', `No file at ${file}.`);
     if (stat.size > MAX_MEDIA_BYTES) throw new StoreError('invalid', 'The file is larger than 600 MB.');
-    return this.add(await fs.promises.readFile(file), name);
+    return this.add(await fs.promises.readFile(file), name, sources);
   }
 }

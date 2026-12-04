@@ -192,47 +192,78 @@ test('keeps the pictures an unfinished drawing names, and fetches them with it',
 });
 
 test('backed-up inspiration leaves only when every piece that used it was posted', async () => {
-  const [postedOnly, shared, unused] = await Promise.all(['inspiration', 'shared inspiration', 'unused inspiration'].map(async (name) =>
+  const [postedOnly, shared, unused, campaignUsed, suggestionUsed] = await Promise.all(['inspiration', 'format inspiration', 'unused inspiration', 'campaign inspiration', 'suggestion inspiration'].map(async (name) =>
     (await studio.media.add(picture(), name + '.png')).id));
   const original = fs.readFileSync(studio.media.file(postedOnly!));
-  const posted = studio.store.write(SYS, 'Saved inspiration', (w) => {
-    const captureIds = [postedOnly!, shared!, unused!].map((media, i) => w.create('capture', {
+  const { posted, upcoming } = studio.store.write(SYS, 'Saved inspiration', (w) => {
+    const captureIds = [postedOnly!, shared!, unused!, campaignUsed!, suggestionUsed!].map((media, i) => w.create('capture', {
       url: 'https://example.com/inspiration/' + i, kind: 'video', platform: 'instagram', method: 'video-tool',
       status: 'read', capturedAt: new Date().toISOString(), frames: [{ t: 0, media }],
     }, { workspaceId: ws }).id);
     w.create('recipe', {
-      name: 'Two steps', platform: 'instagram', format: 'image_post', summary: 'Show the repair.',
+      name: 'An unused format', platform: 'instagram', format: 'image_post', summary: 'Show the repair.',
       skeleton: [{ when: 'First', what: 'The crack' }, { when: 'Next', what: 'The fix' }],
       fixed: ['Show a repair.'], contrast: 'They usually show only the fixed part.', captureIds,
+    }, { workspaceId: ws });
+    const recipe = w.create('recipe', {
+      name: 'A format in use', platform: 'instagram', format: 'image_post', summary: 'Show the repair.',
+      skeleton: [{ when: 'First', what: 'The crack' }, { when: 'Next', what: 'The fix' }],
+      fixed: ['Show a repair.'], contrast: 'Others show only the result.',
+      captureIds: [captureIds[1], ...[1, 2].map((i) => w.create('capture', {
+        url: 'https://example.com/format/' + i, kind: 'video', platform: 'instagram', method: 'video-tool',
+        status: 'read', capturedAt: new Date().toISOString(),
+      }, { workspaceId: ws }).id)],
+    }, { workspaceId: ws });
+    const campaign = w.create('campaign', {
+      name: 'Repairs', goal: 'Show the repair', from: '2026-12-03', to: '2026-12-17', captureIds: [captureIds[3]],
     }, { workspaceId: ws });
     w.create('peer', { kind: 'competitor', name: 'Another shop', captureIds }, { workspaceId: ws });
     w.create('proposal', {
       summary: 'Show a repair', base: 1, next: { version: 2, goal: 'Explain repairs', pillars: [] },
       changes: [{ kind: 'add', what: 'Show the fix', reason: 'Show how it is done', captureIds }],
     }, { workspaceId: ws });
-    const piece = (title: string, stage: 'done' | 'media', sources: string[]) => {
+    const piece = (title: string, stage: 'done' | 'media', sources: string[], recipeId?: string) => {
       const idea = w.create('concept', {
         title, platform: 'linkedin', format: 'text_post', angle: 'Explain a fix', hook: 'Look closer.',
         sketch: { kind: 'post', lines: [{ text: 'The fix' }] }, status: 'accepted',
+        recipeId,
         inspiredBy: sources.map((captureId) => ({ captureId, borrow: 'The order' })),
       }, { workspaceId: ws });
       return w.create('project', { title, platform: 'linkedin', format: 'text_post', conceptId: idea.id, stage }, { workspaceId: ws }).id;
     };
-    const posted = piece('Posted repair', 'done', captureIds.slice(0, 2));
+    const posted = piece('Posted repair', 'done', captureIds.filter((_, i) => i !== 2));
     const final = w.create('version', { projectId: posted, label: 'A1', caption: 'The fix' }, { workspaceId: ws });
     w.update('project', posted, { finalVersionId: final.id });
-    piece('Upcoming repair', 'media', [captureIds[1]!]);
-    return posted;
+    const forRecipe = piece('Upcoming repair', 'media', [], recipe.id);
+    const forCampaign = piece('Campaign repair', 'media', []);
+    w.update('project', forCampaign, { campaignId: campaign.id });
+    const forSuggestion = piece('Suggested repair', 'media', []);
+    w.create('suggestion', {
+      op: 'concept_decide', input: { captureIds: [captureIds[4]] }, summary: 'Show the repair',
+      actor: { type: 'outside', name: 'Researcher' }, status: 'done', targets: [{ id: forSuggestion, rev: 1 }],
+    }, { workspaceId: ws });
+    return { posted, upcoming: [forRecipe, forCampaign, forSuggestion] };
   });
   await call('slot_posted', { id: posted });
   try {
     await settle();
     assert.ok(stored(postedOnly!) && !here(postedOnly!), 'inspiration used only by posted work is backed up and removed');
-    assert.ok(here(shared!), 'an unposted piece still uses this example');
+    assert.ok(here(shared!), 'an unposted piece uses this format example');
+    assert.ok(here(campaignUsed!), 'an unposted piece uses this campaign example');
+    assert.ok(here(suggestionUsed!), 'an unposted piece uses this suggestion example');
     assert.ok(here(unused!), 'no piece has used this example');
     assert.deepEqual(Buffer.from(await (await get(postedOnly!)).arrayBuffer()), original);
+    studio.store.write(SYS, 'Finished the rest', (w) => {
+      for (const id of upcoming) {
+        const final = w.create('version', { projectId: id, label: 'A1', caption: 'The fix' }, { workspaceId: ws });
+        w.update('project', id, { stage: 'done', finalVersionId: final.id });
+      }
+    });
+    for (const id of upcoming) await call('slot_posted', { id });
+    await settle();
+    assert.ok([shared!, campaignUsed!, suggestionUsed!].every((id) => stored(id) && !here(id)));
   } finally {
-    await call('slot_posted', { id: posted, undo: true });
+    for (const id of [posted, ...upcoming]) await call('slot_posted', { id, undo: true });
     await settle();
   }
 });

@@ -1,7 +1,7 @@
 // What gives writing away as machine-made, checked the same way for the person and for agents. These
 // rules are free and instant. A reader who didn't make the piece (ops/review.ts) looks for the rest.
 import type { Data, Doc } from './domain.ts';
-import { CUT, cutSettings, madeWithWords, mediaMark, placesOf, screenWords, slotOf } from './media.ts';
+import { CUT, cutInputs, cutSettings, cutState, goingOut, madeWithWords, mediaMark, screenWords, slotOf } from './media.ts';
 import { playbooksFor } from './playbooks.ts';
 
 type Draft = Data<'draft'>;
@@ -25,7 +25,7 @@ export type Tell = {
 };
 
 /** Every word that would be published, with where it sits. A version's words are the ones on its pictures. */
-export function postedWords(draft: Draft, version?: Pick<Version, 'items' | 'caption' | 'hashtags'> | null): Words[] {
+export function postedWords(draft: Draft, version?: Pick<Version, 'items' | 'edit' | 'caption' | 'hashtags'> | null): Words[] {
   const out: Words[] = [];
   const add = (place: string, label: string, ...texts: Array<string | undefined>) => {
     const text = texts.map((t) => (t ?? '').trim()).filter(Boolean).join('\n');
@@ -36,7 +36,9 @@ export function postedWords(draft: Draft, version?: Pick<Version, 'items' | 'cap
     const words = item?.media && !item.own ? item : frame;
     add(frame.id, draft.frames.length > 1 ? `Slide ${i + 1}` : 'On the picture', words.headline, words.sub);
   });
-  draft.video?.shots.forEach((shot, i) => add(shot.id, shot.part || `Shot ${i + 1}`, screenWords(shot.onScreen), screenWords(shot.voice)));
+  if (!version || cutState(draft, version) !== 'whole') {
+    draft.video?.shots.forEach((shot, i) => add(shot.id, shot.part || `Shot ${i + 1}`, screenWords(shot.onScreen), screenWords(shot.voice)));
+  }
   add('body', 'The text', draft.body);
   const from = version ?? draft;
   add('caption', 'Caption', from.caption, from.hashtags.join(' '));
@@ -160,31 +162,30 @@ export function ownPictures(version: Pick<Version, 'items'> | null | undefined, 
 type MediaDraft = Pick<Draft, 'frames' | 'video'>;
 type MediaVersion = Pick<Version, 'items' | 'edit'>;
 
-/** A whole video takes the place of its planned shots. A joined video uses the shots in order. */
-function goingOut(draft: MediaDraft, version: MediaVersion) {
-  const places = placesOf(draft);
-  if (!draft.video) return places;
-  const cut = slotOf(version, CUT)?.media;
-  return cut && cut !== version.edit.joined?.media ? places.filter((p) => p.id === CUT) : places.filter((p) => p.id !== CUT);
+type PersonSource = Pick<Version['items'][number], 'own' | 'tool' | 'refIds'> & { start?: string | null | undefined };
+
+export function showsAiPerson(item: PersonSource, photos: Array<Doc<'startPhoto'>>, sheets: Array<Doc<'libraryItem'>>): boolean {
+  return photos.some((photo) => photo.id === item.start && photo.data.use === 'person')
+    || (!item.own && madeWithWords([item.tool])[0] !== 'Drawn in code'
+      && sheets.some((sheet) => sheet.data.kind === 'character' && sheet.data.isAi && item.refIds.includes(sheet.id)));
 }
 
-/** The first place that shows a person swapped into a photo or made from an AI character's sheet. */
-export function aiPerson(draft: MediaDraft, version: MediaVersion, photos: Array<Doc<'startPhoto'>>, sheets: Array<Doc<'libraryItem'>>): { place: string; label: string } | null {
-  const people = new Set(sheets.filter((s) => s.data.kind === 'character' && s.data.isAi).map((s) => s.id));
+/** The first place with a known AI person, including people in reused files. */
+export function aiPerson(draft: MediaDraft, version: MediaVersion, photos: Array<Doc<'startPhoto'>>, sheets: Array<Doc<'libraryItem'>>, known: (media: string) => boolean = () => false): { place: string; label: string } | null {
+  const cut = slotOf(version, CUT)?.media;
   for (const p of goingOut(draft, version)) {
     const item = slotOf(version, p.id);
-    if (!item?.media) continue;
-    const swapped = Boolean(item.start && photos.find((x) => x.id === item.start)?.data.use === 'person');
-    const fromSheet = !item.own && madeWithWords([item.tool])[0] !== 'Drawn in code' && item.refIds.some((id) => people.has(id));
-    if (swapped || fromSheet) return { place: p.id, label: p.label };
+    if (item?.media && (known(item.media) || showsAiPerson(item, photos, sheets))) return { place: p.id, label: p.label };
+  }
+  if (draft.video && cutState(draft, version) !== 'whole' && ((cut && cutState(draft, version) === 'current' && known(cut)) || cutInputs(draft, version).some(known))) {
+    return { place: CUT, label: 'Finished video' };
   }
   return null;
 }
 
 /** The question is answered for the files and edits that go out. The studio can redraw words or
  * rejoin the same footage without changing that answer. */
-export function disclosureTell(draft: MediaDraft, version: MediaVersion & Pick<Version, 'aiLine'>): Tell | undefined {
-  if (version.aiLine.trim()) return;
+export function disclosureTell(draft: MediaDraft, version: MediaVersion): Tell | undefined {
   const places = goingOut(draft, version);
   const filled = places.flatMap((p) => {
     const media = slotOf(version, p.id)?.media;
@@ -232,7 +233,7 @@ export function pictureTells(draft: Draft, version: Version | null | undefined, 
     if (item.start) started = true;
   }
   const disclosure = disclosureTell(draft, version);
-  if (disclosure) out.push(disclosure);
+  if (disclosure && version.aiAnswer !== disclosure.key) out.push(disclosure);
   return out;
 }
 
@@ -326,10 +327,11 @@ export function rulesFor(project: Doc<'project'>, docs: TellDocs): TellRules {
 }
 
 /** Names exactly what a reader looked at, so a later change shows. */
-export function lookMark(draft: Draft, version?: Pick<Version, 'items' | 'caption' | 'hashtags'> | null): string {
+export function lookMark(draft: Draft, version?: Pick<Version, 'items' | 'edit' | 'caption' | 'hashtags'> | null): string {
   const text = JSON.stringify([
     postedWords(draft, version).map((w) => [w.place, w.text]),
-    version?.items.map((i) => [i.frameId, i.media]).filter(([, m]) => m),
+    version && goingOut(draft, version).map(({ id }) => [id, slotOf(version, id)?.media]).filter(([, media]) => media),
+    version && slotOf(version, CUT)?.media,
   ]);
   return `${short(text)}.${text.length}`;
 }

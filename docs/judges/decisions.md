@@ -728,3 +728,17 @@ Findings and what changed are in `results/v1-panel-6.md`. Calls made without ask
 - Backed-up inspiration can leave this computer once every piece that used it has gone out.
   A saved format, rival or suggested change can still cite it, and the file is fetched when needed.
   A source stays here if an unposted piece uses it or no piece has used it.
+
+## After the third recheck of the seventh panel (2026-12-03)
+
+- Both AI answers belong to one version and the media and video settings going out. The Final
+  step lets the person keep an earlier line after looking at changed media. It shows a saved
+  "No, nobody is" answer with the same Change action as a written line. An earlier approval
+  keeps its caption. A version still being worked on needs an answer for its current media.
+- Each derived studio file records its source files. If an agent makes a file elsewhere, it
+  names the studio files it used when importing it. A known AI person carries through these
+  links when a file is reused. The studio uses older records to fill links where it can.
+- A finished video attached whole is checked on its own. The unused shots can stay on its
+  storyboard while the finished video is approved.
+- Inspiration stays on disk when an unposted piece still uses it, including through a format,
+  campaign or accepted suggestion. The file can leave after every piece that uses it has gone out.

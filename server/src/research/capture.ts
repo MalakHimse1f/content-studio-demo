@@ -475,7 +475,7 @@ export class Research {
       return this.#watch(job, info.id, false);
     }
     if (info.mime.startsWith('image/')) return job.set({ thumb: info.id, sheet: info.id, frames: [{ t: 0, media: info.id }] });
-    if (info.mime.startsWith('audio/')) return this.#hear(job, await this.#media.local(info.id), [], info.durationSec ?? 0, false);
+    if (info.mime.startsWith('audio/')) return this.#hear(job, await this.#media.local(info.id), [], info.durationSec ?? 0, false, info.id);
     if (info.mime === 'application/pdf') {
       job.missing.push('The words inside the PDF. An agent can open the file itself.');
       return job.set({ text: `A PDF named ${info.name} (media ${info.id}).` });
@@ -495,20 +495,20 @@ export class Research {
       const out = path.join(job.dir, `frame_${String(i).padStart(2, '0')}.jpg`);
       if (!(await frameAt(file, t, out, job.signal))) continue;
       files.push(out);
-      frames.push({ t, media: (await this.#media.addFile(out, `${job.id}-${t}s.jpg`)).id });
+      frames.push({ t, media: (await this.#media.addFile(out, `${job.id}-${t}s.jpg`, [mediaId])).id });
     }
     const sheet = await contactSheet(job.dir, files, job.signal);
     job.set({
       cuts, frames, thumb: frames[0]?.media ?? null,
-      sheet: sheet ? (await this.#media.addFile(sheet, `${job.id}-sheet.jpg`)).id : null,
+      sheet: sheet ? (await this.#media.addFile(sheet, `${job.id}-sheet.jpg`, [mediaId])).id : null,
     });
     if (!frames.length) job.missing.push('Pictures from the video: none could be taken.');
-    await this.#movement(job, file, duration, cuts, frames.map((f) => f.t));
-    await this.#hear(job, file, cuts, duration, captioned);
+    await this.#movement(job, file, duration, cuts, frames.map((f) => f.t), mediaId);
+    await this.#hear(job, file, cuts, duration, captioned, mediaId);
   }
 
   /** How the picture moves, and the frame times again with movement left as a trail. */
-  async #movement(job: Job, file: string, duration: number, cuts: number[], times: number[]): Promise<void> {
+  async #movement(job: Job, file: string, duration: number, cuts: number[], times: number[], mediaId: string): Promise<void> {
     job.step('Measuring how it moves');
     try {
       const motion = await readMotion(file, job.dir, duration, cuts, job.signal);
@@ -521,7 +521,7 @@ export class Research {
         if (await trailAt(file, t, out, job.signal)) files.push(out);
       }
       const sheet = await contactSheet(dir, files, job.signal);
-      job.set({ motion: { ...motion, trails: sheet ? (await this.#media.addFile(sheet, `${job.id}-trails.jpg`)).id : null } });
+      job.set({ motion: { ...motion, trails: sheet ? (await this.#media.addFile(sheet, `${job.id}-trails.jpg`, [mediaId])).id : null } });
     } catch (error) {
       job.signal.throwIfAborted();
       job.missing.push(`How it moves: ${redact((error as Error).message).slice(0, 200)}`);
@@ -529,7 +529,7 @@ export class Research {
   }
 
   /** How it sounds, measured, and, when nothing captioned it, what is said. */
-  async #hear(job: Job, file: string, cuts: number[], duration: number, captioned: boolean): Promise<void> {
+  async #hear(job: Job, file: string, cuts: number[], duration: number, captioned: boolean, mediaId: string): Promise<void> {
     job.step('Listening to it');
     const sound = await soundOf(file, job.dir, job.signal);
     if (!sound) {
@@ -539,7 +539,7 @@ export class Research {
     try {
       const reading = readHearing(sound, cuts, duration);
       const picture = await soundPicture(file, job.dir, job.signal);
-      job.set({ sound: { ...reading, picture: picture ? (await this.#media.addFile(picture, `${job.id}-sound.png`)).id : null } });
+      job.set({ sound: { ...reading, picture: picture ? (await this.#media.addFile(picture, `${job.id}-sound.png`, [mediaId])).id : null } });
     } catch (error) {
       job.signal.throwIfAborted();
       job.missing.push(`How it sounds: ${redact((error as Error).message).slice(0, 200)}`);

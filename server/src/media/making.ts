@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import type { Doc } from '@studio/shared/domain';
 import { edgeWords, lostWords } from '@studio/shared/screen';
-import { aspectOf, cutMark, cutSettings, PIXELS, screenWords, slideBase, slideHtml, slotOf, unfilledShots, wordsHtml } from '@studio/shared/media';
+import { aspectOf, cutInputs, cutMark, cutSettings, PIXELS, screenWords, slideBase, slideHtml, slotOf, unfilledShots, wordsHtml } from '@studio/shared/media';
 import type { Actor } from '@studio/shared/protocol';
 import type { Config } from '../config.ts';
 import { now, StoreError, type Store } from '../store/store.ts';
@@ -16,7 +16,6 @@ import { ffmpeg, need } from '../research/tools.ts';
 import type { ScreenPlan, ScreenReport } from './screen-run.ts';
 import type { ScreenSettings } from './screen.ts';
 import { continuitySheets, grab, joinShots, probeClip, seamSheet, sheetOf, spliceClips, type JoinShot } from './join.ts';
-import { mediaIn } from '../backup/release.ts';
 import type { Media } from './media.ts';
 import { ChromeRenderer, type Renderer, type Size } from './render.ts';
 
@@ -26,7 +25,7 @@ const MOST_INLINE = 80 * 1024 * 1024;
 export const MOST_SECONDS = 90;
 
 export type MotionAsk = Size & {
-  projectId: string | null; label: string; targets: string[]; html: string; seconds: number; fps: number; audio: string | null; look: number[];
+  projectId: string | null; label: string; targets: string[]; html: string; seconds: number; fps: number; audio: string | null; look: number[]; htmlMedia?: string | undefined;
   /** Puts the finished video where it was asked for. */
   then?: (media: string) => Promise<void> | void;
 };
@@ -40,6 +39,8 @@ export type ScreenAsk = {
   /** Takes the finished clip, before the job is marked done. */
   then: (done: { media: string; report: ScreenReport; looks: string[] }) => Promise<void> | void;
 };
+
+const graphicSources = (html: string, file?: string) => [...(file ? [file] : []), ...Array.from(html.matchAll(/media:(m_[0-9a-f]{24})/g), ([, id]) => id!)];
 
 const fileName = (words: string, otherwise: string) => words.replace(/[^\w -]+/g, '').trim() || otherwise;
 
@@ -95,10 +96,10 @@ export class Making {
     });
   }
 
-  async still(html: string, size: Size, name: string): Promise<{ media: string; issues: string[] }> {
+  async still(html: string, size: Size, name: string, htmlMedia?: string): Promise<{ media: string; issues: string[] }> {
     let issues: string[] = [];
     const picture = await this.renderer.still(this.inline(html), size, (found) => (issues = found));
-    return { media: (await this.#media.add(picture, name)).id, issues };
+    return { media: (await this.#media.add(picture, name, graphicSources(html, htmlMedia))).id, issues };
   }
 
   /**
@@ -119,7 +120,7 @@ export class Making {
       const picture = `data:${info.mime};base64,${(await fs.promises.readFile(await this.#media.local(item.media))).toString('base64')}`;
       const typeface = version.data.typeface ?? '';
       const html = slideHtml({ picture, headline: item.headline, sub: item.sub, first, width: size.w, height: size.h, base: slideBase(draft.data.frames.length), typeface });
-      const composed = (await this.#media.add(await this.renderer.still(html, { width: size.w, height: size.h }), `${draft.data.label}-slide.png`)).id;
+      const composed = (await this.#media.add(await this.renderer.still(html, { width: size.w, height: size.h }), `${draft.data.label}-slide.png`, [item.media])).id;
       if (this.#closed) return;
       this.#store.write(SYSTEM, 'Set the words on a slide', (w) => {
         const current = this.#store.find('version', versionId);
@@ -145,20 +146,19 @@ export class Making {
     const { width, height, seconds, fps } = asked;
     if (width % 2 || height % 2) throw new StoreError('invalid', 'Give an even width and height.');
     const html = this.inline(asked.html);
-    const audio = asked.audio ? this.#media.file(asked.audio) : null;
     if (asked.audio && !this.#media.get(asked.audio).mime.startsWith('audio/')) throw new StoreError('invalid', 'The sound has to be a sound file.');
     return this.#job(actor, workspaceId, { kind: 'render', projectId: asked.projectId, label: asked.label, targets: asked.targets }, 'Drawing was stopped.', async ({ dir, signal, progress }) => {
       const out = path.join(dir, 'video.mp4');
       // One line for each kind of trouble, from the first moment it shows.
       const issues = new Map<string, string>();
       const looked = await this.renderer.motion(html, {
-        width, height, seconds, fps, audio, out, signal, look: asked.look, onProgress: progress,
+        width, height, seconds, fps, audio: asked.audio ? await this.#media.local(asked.audio) : null, out, signal, look: asked.look, onProgress: progress,
         onIssues: (found) => { for (const line of found) if (!issues.has(line.slice(0, 20))) issues.set(line.slice(0, 20), line); },
       });
       signal.throwIfAborted();
-      const result = (await this.#media.addFile(out, `${fileName(asked.label, 'motion')}.mp4`)).id;
+      const result = (await this.#media.addFile(out, `${fileName(asked.label, 'motion')}.mp4`, [...graphicSources(asked.html, asked.htmlMedia), ...(asked.audio ? [asked.audio] : [])])).id;
       const looks: string[] = [];
-      for (const [i, picture] of looked.entries()) looks.push((await this.#media.add(picture, `look-${i + 1}.jpg`)).id);
+      for (const [i, picture] of looked.entries()) looks.push((await this.#media.add(picture, `look-${i + 1}.jpg`, [result])).id);
       await asked.then?.(result);
       return { result, looks, issues: [...issues.values()].slice(0, 8) };
     });
@@ -197,9 +197,9 @@ export class Making {
     const music = edit.music ? { file: file(edit.music, 'audio')!, volume: edit.musicVolume, from: edit.musicFrom } : null;
     const mark = cutMark(draft.data, version.data);
     const label = `Join ${version.data.label}`;
-    const needed = [...mediaIn([version.data, video])];
+    const needed = cutInputs(draft.data, version.data);
     return this.#job(actor, version.workspaceId!, { kind: 'video', projectId: project.id, label, targets: [version.id, 'cut'] }, 'Joining was stopped.', async ({ dir, signal, progress }) => {
-      for (const id of needed) if (this.#media.find(id)) await this.#media.local(id);
+      for (const id of new Set(needed)) await this.#media.local(id);
       const ready: JoinShot[] = [];
       for (const [i, { words, at, ...shot }] of shots.entries()) {
         let picture: string | null = null;
@@ -212,9 +212,9 @@ export class Making {
       }
       const out = path.join(dir, 'video.mp4');
       const joined = await joinShots({ width: size.w, height: size.h, shots: ready, voice, music, dir, out, signal, onProgress: progress });
-      const result = (await this.#media.addFile(out, `${fileName(`${project.data.title.slice(0, 60)} ${version.data.label}`, 'video')}.mp4`)).id;
+      const result = (await this.#media.addFile(out, `${fileName(`${project.data.title.slice(0, 60)} ${version.data.label}`, 'video')}.mp4`, needed)).id;
       const looks: string[] = [];
-      for (const [i, sheet] of (await continuitySheets(out, joined.lengths, dir, signal)).entries()) looks.push((await this.#media.addFile(sheet, `rows-${i + 1}.jpg`)).id);
+      for (const [i, sheet] of (await continuitySheets(out, joined.lengths, dir, signal)).entries()) looks.push((await this.#media.addFile(sheet, `rows-${i + 1}.jpg`, [result])).id);
       signal.throwIfAborted();
       then({ media: result, mark });
       return { result, looks, issues: joined.notes.slice(0, 8) };
@@ -242,7 +242,7 @@ export class Making {
       signal.throwIfAborted();
       if (ran.code !== 0 || !fs.existsSync(reportFile)) throw new StoreError('invalid', redact(ran.spawnError ?? (ran.stderr.trim().split(/\r?\n/).slice(-2).join(' ') || 'The recording couldn’t be laid over the clip.')).slice(0, 400));
       const report = JSON.parse(fs.readFileSync(reportFile, 'utf8')) as ScreenReport;
-      const result = (await this.#media.addFile(out, `${fileName(ask.label, 'screen')}.mp4`)).id;
+      const result = (await this.#media.addFile(out, `${fileName(ask.label, 'screen')}.mp4`, [ask.plate, ask.recording])).id;
       // Frames to check it by: spread over the whole clip, then around each stretch where the green was lost.
       const looks: string[] = [];
       const end = Math.max(0, report.seconds - 0.05);
@@ -253,7 +253,7 @@ export class Making {
         for (const [i, t] of moments.entries()) { const f = path.join(dir, `l${n}-${i}.jpg`); await grab(out, t, f, signal); files.push(f); }
         const sheet = path.join(dir, `look-${n}.jpg`);
         await sheetOf(files, n === 0 ? 4 : 5, sheet, signal);
-        looks.push((await this.#media.addFile(sheet, n === 0 ? 'screen-frames.jpg' : `green-lost-${n}.jpg`)).id);
+        looks.push((await this.#media.addFile(sheet, n === 0 ? 'screen-frames.jpg' : `green-lost-${n}.jpg`, [result])).id);
       }
       signal.throwIfAborted();
       await ask.then({ media: result, report, looks });
@@ -294,7 +294,7 @@ export class Making {
         }
       }
       const frames: string[] = [];
-      for (const [i, f] of kept.entries()) frames.push((await this.#media.addFile(f, `frame-${i + 1}${path.extname(f)}`)).id);
+      for (const [i, f] of kept.entries()) frames.push((await this.#media.addFile(f, `frame-${i + 1}${path.extname(f)}`, [id])).id);
       return { frames, moments, seconds: duration };
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -314,10 +314,8 @@ export class Making {
     try {
       const out = path.join(dir, 'patched.mp4');
       const done = await spliceClips(stretches, dir, out, signal);
-      const check = await this.#media.addFile(await seamSheet(out, done.seams, dir, signal), 'seams.jpg');
-      const media = (await this.#media.addFile(out, 'patched.mp4')).id;
-      // Which clips it was cut from, so a shot that takes it can keep the story of the footage in it.
-      this.#store.setSetting(`cutFrom:${media}`, JSON.stringify(parts.map((p) => p.media)));
+      const media = (await this.#media.addFile(out, 'patched.mp4', stretches.map((part) => part.id))).id;
+      const check = await this.#media.addFile(await seamSheet(out, done.seams, dir, signal), 'seams.jpg', [media]);
       return { media, ...done, check: check.id };
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });

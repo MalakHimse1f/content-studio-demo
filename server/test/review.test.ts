@@ -9,7 +9,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 import { videoEdit } from '@studio/shared/domain';
-import { cutPhrases, pictureTells, tellsIn } from '@studio/shared/tells';
+import { cutPhrases, disclosureTell, pictureTells, tellsIn } from '@studio/shared/tells';
 import { BUILTIN } from '@studio/shared/playbooks';
 import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
@@ -144,7 +144,11 @@ test('a phone-style video is flagged where it skipped the real photo, and AI peo
   const draft = { frames: [], video: { style: 'ugc', shots: [{ id: 'a', part: 'Hook', chain: false }, { id: 'b', part: 'Proof', chain: true }] } };
   const slot = (frameId: string, more: object = {}) => ({ frameId, media: `m_${frameId}`, own: false, tool: 'Kling', start: null, refIds: [], ...more });
   const edit = videoEdit.parse({});
-  const keys = (items: object[], aiLine = '', style = 'ugc') => pictureTells({ ...draft, video: { ...draft.video, style } } as never, { items, aiLine, edit, disclosure: 'Made with AI; check it.' } as never, []).map((t) => t.key.split(':').slice(0, 2).join(':'));
+  const keys = (items: object[], aiLine = '', style = 'ugc') => {
+    const plan = { ...draft, video: { ...draft.video, style } } as never;
+    const aiAnswer = aiLine ? disclosureTell(plan, { items, edit } as never)?.key : null;
+    return pictureTells(plan, { items, aiLine, aiAnswer, edit } as never, []).map((t) => t.key.split(':').slice(0, 2).join(':'));
+  };
   assert.deepEqual(keys([slot('a'), slot('b')]), ['start:a', 'start:b', 'disclose:media']);
   assert.deepEqual(keys([slot('a', { start: 'startp_1' }), slot('b')], 'Made with AI.'), [], 'a shot that carries on shares the start');
   assert.deepEqual(keys([slot('a', { own: true }), slot('b', { tool: 'Drawn in code' })]), ['disclose:media'], 'own clips and drawn cards are asked too');

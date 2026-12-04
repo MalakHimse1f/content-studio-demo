@@ -94,8 +94,7 @@ const questionFor = (id: string) => {
   return disclosureTell(studio.store.get('draft', data.draftId!).data, data);
 };
 const answerNobody = (p: { project: string; ws: string }, versionId: string) => {
-  const { key, quote } = questionFor(versionId)!;
-  return must('flag_wave', { projectId: p.project, key, quote }, p.ws);
+  return must('version_disclose', { versionId, key: questionFor(versionId)!.key, nobody: true }, p.ws);
 };
 const until = async (done: () => boolean) => {
   for (let i = 0; i < 200; i++) {
@@ -145,7 +144,7 @@ test('a post with an AI person needs the person’s own line saying so, and blan
   await must('draft_save', { id: p.draft, draft: { caption: 'Bake week, since Monday.' } }, p.ws);
   studio.store.write({ type: 'system' }, 'Caption', (w) => w.update('version', v, { caption: 'Bake week, since Monday.' }));
   assert.match((await approve()).error!, /Write the line that says so/);
-  await answerNobody(p, v);
+  assert.match((await op('version_disclose', { versionId: v, nobody: true }, p.ws)).error!, /shows a person made with AI/);
   assert.match((await approve()).error!, /Write the line that says so/);
   // A note an agent left for the person is not the line viewers read.
   studio.store.write({ type: 'system' }, 'A note', (w) => w.update('version', v, { disclosure: 'Bea is made with AI; turn on the label.' }));
@@ -188,8 +187,31 @@ test('a new version leaves the previous version’s AI line behind', async () =>
   const next = (await must('version_start', { draftId: p.draft, from: v }, p.ws)).id as string;
   assert.equal(version(next).data.items[0]!.media, version(v).data.items[0]!.media);
   assert.equal(version(next).data.aiLine, '');
+  assert.equal(version(next).data.aiAnswer, null);
   assert.equal(version(v).data.aiLine, line);
   assert.match((await op('version_final', { projectId: p.project, versionId: next }, p.ws)).error!, /whether anyone here is made with AI/);
+});
+
+test('a written line asks for confirmation after a different picture comes in', async () => {
+  const p = await piece('Change the picture', 'image_post', { frames: [{ headline: 'First photo' }] });
+  const v = (await must('version_start', { draftId: p.draft }, p.ws)).id as string;
+  await must('version_put', { versionId: v, place: p.frames[0], media: await upload(picture(), 'first.png') }, p.ws);
+  const original = questionFor(v)!.key;
+  const line = 'The baker in this post was made with AI.';
+  await must('version_disclose', { versionId: v, line, key: original }, p.ws);
+  const frame = studio.store.get('draft', p.draft).data.frames[0]!;
+  await must('draft_save', { id: p.draft, draft: { frames: [{ ...frame, headline: 'Fresh bread' }], caption: 'Fresh today.' } }, p.ws);
+  await studio.services.making.settled();
+  assert.equal(questionFor(v)!.key, original);
+  const final = { projectId: p.project, versionId: v };
+  await must('version_final', final, p.ws);
+  await must('version_final', { ...final, versionId: null }, p.ws);
+  await must('version_put', { versionId: v, place: p.frames[0], media: await upload(picture(), 'second.png') }, p.ws);
+  assert.equal(version(v).data.aiLine, line);
+  assert.match((await op('version_final', final, p.ws)).error!, /whether anyone here is made with AI/);
+  assert.match((await op('version_disclose', { versionId: v, line, key: original }, p.ws)).error!, /media changed/);
+  await must('version_disclose', { versionId: v, line, key: questionFor(v)!.key }, p.ws);
+  await must('version_final', final, p.ws);
 });
 
 test('the Final screen asks about AI people with the affirmative answer on the right', () => {
@@ -197,6 +219,8 @@ test('the Final screen asks about AI people with the affirmative answer on the r
   const styles = fs.readFileSync(new URL('../../web/src/styles/app.css', import.meta.url), 'utf8');
   assert.ok(lightbox.includes('Is anyone here made with AI?'));
   assert.match(lightbox, /className="lb-ask"[^]*?No, nobody is[^]*?Add the line[^]*?<\/div>/);
+  assert.match(lightbox, /answer === 'line' \? version\.data\.aiLine : 'No, nobody is\.'/);
+  assert.match(lightbox, /setEditing\(true\)[^\n]*>Change<\/button>/);
   assert.match(styles, /\.lb-ask\{[^}]*justify-content:flex-end/);
 });
 
@@ -205,10 +229,19 @@ test('a run of pictures becomes a version, lettered by the studio, and the perso
   let release!: () => void;
   hold = new Promise((resolve) => (release = resolve));
   let versionId = '';
+  const source = await upload(picture(), 'source.png');
+  const file = path.join(studio.config.workDir, 'locally-made.png');
+  fs.writeFileSync(file, picture());
   during = async (use) => {
     versionId = /version A1 \((\w+)\)/.exec(asked)![1]!;
-    const first = await use('graphic_render', { html: '<!doctype html><body>a slide drawn in code</body>', width: 1080, height: 1350, versionId, place: p.frames[0] });
+    const imported = await use('media_import', { path: file, sourceIds: [source] });
+    assert.ok(imported.ok, imported.text);
+    assert.deepEqual(studio.media.get(imported.result.id).sources, [source]);
+    const html = await upload(Buffer.from(`<!doctype html><img src="media:${imported.result.id}">`), 'slide.html');
+    const first = await use('graphic_render', { htmlMedia: html, width: 1080, height: 1350, versionId, place: p.frames[0] });
     assert.ok(first.ok, first.text);
+    assert.deepEqual(studio.media.get(first.result.media).sources, [html, imported.result.id]);
+    assert.ok(studio.media.sources(first.result.media).has(source));
     assert.deepEqual(first.result.stillEmpty, [`${p.frames[1]} (Slide 2)`]);
   };
   await must('media_make', { draftId: p.draft }, p.ws);
@@ -233,6 +266,7 @@ test('a run of pictures becomes a version, lettered by the studio, and the perso
   assert.equal(put.own, true);
   assert.equal(put.typeset, true);
   assert.ok(put.composed);
+  assert.deepEqual(studio.media.get(put.composed).sources, [own]);
   assert.match(pages.at(-1)!, /The fix/);
 
   // The set is lettered in the family asked for, and keeps it.
@@ -350,6 +384,7 @@ test('paid pictures wait for the person, and the version carries on when they sa
 test('a motion piece is drawn from code into its finished video', async () => {
   const p = await piece('Motion', 'motion_graphic', { video: { durationSec: 6, style: 'motion', continuity: {}, shots: [{ part: 'Hook', from: 0, to: 3, sees: 'The words arrive' }, { part: 'Payoff', from: 3, to: 6, sees: 'The mend' }] }, caption: 'Six seconds.' });
   const sketch = await upload(picture(), 'logo.png');
+  const audio = await upload(Buffer.from('RIFF0000WAVE'), 'tone.wav');
   let versionId = '';
   let said: any;
   during = async (use) => {
@@ -357,12 +392,14 @@ test('a motion piece is drawn from code into its finished video', async () => {
     assert.match(asked, /draw the whole video in code/);
     assert.match(asked, /cut · Finished video \(empty\)/);
     assert.doesNotMatch(asked, /· Hook \(empty\)/);
-    said = (await use('motion_render', { html: `<!doctype html><img src="media:${sketch}"><body>moving</body>`, width: 1080, height: 1920, seconds: 6, versionId, place: 'cut' })).result;
+    said = (await use('motion_render', { html: `<!doctype html><img src="media:${sketch}"><body>moving</body>`, width: 1080, height: 1920, seconds: 6, audio, versionId, place: 'cut' })).result;
   };
   await must('media_make', { draftId: p.draft }, p.ws);
   await idle(p.project);
   assert.equal(said.status, 'done');
   assert.equal(said.images.length, 3);
+  assert.deepEqual(studio.media.get(said.media).sources, [sketch, audio]);
+  for (const image of said.images) assert.deepEqual(studio.media.get(image).sources, [said.media]);
   assert.match(pages.at(-1)!, /src="data:image\/png;base64,/);
   const cut = version(versionId).data.items.find((i) => i.frameId === 'cut')!;
   assert.equal(cut.media, said.media);

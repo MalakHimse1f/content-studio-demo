@@ -109,6 +109,8 @@ test('shots are joined with their words and one soundtrack, and a later change s
   assert.equal(first.data.looks.length, 1, 'three shots fit one sheet of rows');
   const cut = slotOf(version(v).data, 'cut')!.media!;
   assert.equal(cut, first.data.result);
+  assert.deepEqual(studio.media.get(cut).sources, [tall, short, still]);
+  assert.deepEqual(studio.media.get(first.data.looks[0]!).sources, [cut]);
   const info = probe(cut);
   assert.deepEqual([info.streams[0].width, info.streams[0].height], [1080, 1920]);
   assert.ok(Math.abs(Number(info.format.duration) - 5.5) < 0.2, info.format.duration);
@@ -132,6 +134,7 @@ test('shots are joined with their words and one soundtrack, and a later change s
   assert.deepEqual(again.data.issues, []);
   const second = slotOf(version(v).data, 'cut')!;
   assert.notEqual(second.media, cut);
+  assert.deepEqual(studio.media.get(second.media!).sources, [tall, short, voice, still, music]);
   assert.deepEqual(second.earlier, [cut]);
   assert.ok(Math.abs(Number(probe(second.media!).format.duration) - 5) < 0.2);
   assert.equal(cutState(draftOf(draft.id).data, version(v).data), 'current');
@@ -294,12 +297,17 @@ test('a joined clip asks again after trimming or replacing footage and keeps the
   const first = await made(await clip('navy'));
   const approve = (v: string) => op('version_final', { projectId: project, versionId: v }, ws);
   assert.match((await approve(first)).error!, /whether anyone here is made with AI/);
-  await must('flag_wave', { projectId: project, key: asked(first).key, quote: asked(first).quote }, ws);
+  await must('version_disclose', { versionId: first, key: asked(first).key, nobody: true }, ws);
+  assert.equal(version(first).data.aiAnswer, asked(first).key);
+  assert.equal(version(first).data.aiLine, '');
   const done = await approve(first);
   assert.ok(done.ok, done.error);
   await must('version_final', { projectId: project, versionId: null }, ws);
 
   const oldKey = asked(first).key;
+  const line = 'The person in this video was made with AI.';
+  await must('version_disclose', { versionId: first, key: oldKey, line }, ws);
+  assert.equal(version(first).data.aiLine, line);
   const video = draftOf(draft.id).data.video!;
   await must('draft_save', { id: draft.id, draft: { caption: 'Fresh today.', video: { ...video, shots: video.shots.map((s) => ({ ...s, onScreen: 'Fresh today' })) } } }, ws);
   await finished((await must('video_join', { versionId: first }, ws)).jobId);
@@ -310,6 +318,7 @@ test('a joined clip asks again after trimming or replacing footage and keeps the
   await must('video_edit', { versionId: first, shot: { id: shot, from: 0.5 } }, ws);
   await finished((await must('video_join', { versionId: first }, ws)).jobId);
   assert.notEqual(asked(first).key, oldKey);
+  assert.equal(version(first).data.aiLine, line);
   assert.match((await approve(first)).error!, /whether anyone here is made with AI/);
 
   const second = await made(await clip('maroon'));
@@ -317,6 +326,64 @@ test('a joined clip asks again after trimming or replacing footage and keeps the
   assert.match((await approve(second)).error!, /whether anyone here is made with AI/);
   await must('version_disclose', { versionId: second, line: 'The person in this video was made with AI.' }, ws);
   assert.ok((await approve(second)).ok);
+});
+
+test('joined footage and its extracted frames keep a known AI person when reused', { timeout: 120_000 }, async () => {
+  const ws = (await must('workspace_create', { name: 'Reused footage' }, null)).id as string;
+  const video = await make('cast.mp4', ['-f', 'lavfi', '-i', 'testsrc2=size=360x640:rate=30:duration=2', '-f', 'lavfi', '-i', 'sine=frequency=300:duration=2', '-c:v', 'libx264', '-c:a', 'aac', '-shortest']);
+  const { project, still } = studio.store.write({ type: 'system' }, 'Pieces', (w) => ({
+    project: w.create('project', { title: 'The first clip', platform: 'instagram', format: 'short_video' }, { workspaceId: ws }).id,
+    still: w.create('project', { title: 'A picture from it', platform: 'instagram', format: 'image_post' }, { workspaceId: ws }).id,
+  }));
+  const draft = await must('draft_save', { projectId: project, draft: { video: { durationSec: 1, style: 'ugc', continuity: {}, shots: [{ part: 'Meet Bea', from: 0, to: 1, sees: 'The baker' }] } } }, ws);
+  const cast = await must('library_save', { workspaceId: ws, item: { kind: 'character', name: 'Bea', isAi: true } }, ws);
+  const first = (await must('version_start', { draftId: draft.id }, ws)).id as string;
+  await studio.registry.call('version_put', { versionId: first, place: draft.video.shots[0].id, media: video, tool: 'Kling', refIds: [cast.id] }, {
+    ...studio.services, actor: { type: 'agent', provider: 'claude', model: 'm1', threadId: null }, workspaceId: ws, threadId: null,
+  });
+  const cut = (await finished((await must('video_join', { versionId: first }, ws)).jobId)).data.result!;
+  const { media: splice, check } = await must('clip_splice', { parts: [{ media: cut, to: 0.5 }, { media: cut, from: 0.5 }] }, ws);
+  assert.deepEqual(studio.media.get(splice).sources, [cut]);
+  assert.deepEqual(studio.media.get(check).sources, [splice]);
+  const maker = studio.services.making;
+  const [frame] = (await maker.frames(cut, { at: ['first'], count: 4 })).frames;
+  const [sheet] = (await maker.frames(cut, { count: 4 })).frames;
+  for (const id of [frame!, sheet!]) {
+    assert.deepEqual(studio.media.get(id).sources, [cut]);
+    assert.ok(studio.media.showsAiPerson(id));
+  }
+
+  await must('version_remove', { id: first }, ws);
+  assert.ok(studio.media.showsAiPerson(cut));
+  const picture = await must('draft_save', { projectId: still, draft: { frames: [{ headline: 'Meet Bea' }] } }, ws);
+  const whole = (await must('version_start', { draftId: draft.id }, ws)).id as string;
+  const print = (await must('version_start', { draftId: picture.id }, ws)).id as string;
+  await must('version_put', { versionId: whole, place: 'cut', media: cut }, ws);
+  await must('version_put', { versionId: print, place: picture.frames[0].id, media: frame }, ws);
+  for (const v of [whole, print]) {
+    const target = version(v).data.projectId;
+    assert.match((await op('version_disclose', { versionId: v, nobody: true }, ws)).error!, /shows a person made with AI/);
+    assert.match((await op('version_final', { projectId: target, versionId: v }, ws)).error!, /Write the line that says so/);
+    await must('version_disclose', { versionId: v, line: 'Bea was made with AI.' }, ws);
+    await must('version_final', { projectId: target, versionId: v }, ws);
+  }
+
+  const { id } = await must('capture_import', { media: video }, ws);
+  const audio = await make('research.wav', ['-f', 'lavfi', '-i', 'sine=frequency=880:duration=2']);
+  const sound = await must('capture_import', { media: audio }, ws);
+  const expires = Date.now() + 30_000;
+  while (studio.research.busy() && Date.now() < expires) await new Promise((resolve) => setTimeout(resolve, 50));
+  const audioImage = studio.store.get('capture', sound.id).data.sound?.picture;
+  assert.ok(audioImage);
+  assert.deepEqual(studio.media.get(audioImage).sources, [audio]);
+  const capture = studio.store.get('capture', id).data;
+  assert.ok(capture.status === 'read' || capture.status === 'partial', capture.problem);
+  assert.ok(capture.frames.length && capture.sheet && capture.motion?.trails && capture.sound?.picture);
+  const exact = await must('capture_frames', { id, at: [0.4] }, ws);
+  assert.equal(exact.images.length, 1);
+  for (const derived of [...capture.frames.map((f) => f.media), capture.sheet, capture.motion.trails, capture.sound.picture, ...exact.images]) {
+    assert.ok(studio.media.sources(derived).has(video));
+  }
 });
 
 test('a whole finished video is asked about on its own and unused AI shots are ignored', { timeout: 120_000 }, async () => {
@@ -332,13 +399,13 @@ test('a whole finished video is asked about on its own and unused AI shots are i
   assert.equal(slotOf(version(v).data, 'cut')!.own, true);
   assert.match((await approve()).error!, /whether anyone here is made with AI/);
   const question = () => disclosureTell(draftOf(draft.id).data, version(v).data)!;
-  const { key, quote } = question();
-  await must('flag_wave', { projectId: project, key, quote }, ws);
+  const { key } = question();
+  await must('version_disclose', { versionId: v, key, nobody: true }, ws);
 
   const cast = await must('library_save', { workspaceId: ws, item: { kind: 'character', name: 'Bea', isAi: true } }, ws);
   const shot = draft.video.shots[0].id as string;
   const unused = await make('unused.mp4', ['-f', 'lavfi', '-i', 'color=c=purple:size=360x640:rate=30:duration=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p']);
-  await must('version_put', { versionId: v, place: shot, media: unused, refIds: [cast.id] }, ws);
+  await must('version_put', { versionId: v, place: shot, media: unused, headline: 'Visit [the market]', refIds: [cast.id] }, ws);
   studio.store.write({ type: 'system' }, 'An agent made the shot and brought the finished cut', (w) => {
     w.update('version', v, { items: version(v).data.items.map((i) => ({ ...i, own: false, tool: 'Kling' })) });
   });
@@ -397,6 +464,8 @@ test('only the words a viewer reads go on a shot, and unfilled blanks are known'
   const draft = { body: '', frames: [], video: { aspect: '9:16' as const, style: 'brand' as const, durationSec: 4, music: '', continuity: { characters: '', products: '', places: '', light: '', wardrobe: '', voice: '' }, shots: [shot('a'), shot('b')] } };
   const made = { items: [item('a', '[price] a loaf'), item('b', 'Sold at [market]')], caption: 'Find us [day]', hashtags: [], edit: { shots: { b: { words: 'off' as const } }, voice: null, music: null, musicVolume: 0.3, musicFrom: 0, joined: null } };
   const found = postedGaps(draft, made);
+  const whole = { ...made, items: [...made.items, { ...item('cut', ''), media: 'whole' }] };
+  assert.deepEqual(postedGaps(draft, whole), { shots: [], all: ['[day]'] });
   assert.deepEqual(found.shots.map((s) => s.number), [1]);
   assert.deepEqual(found.all, ['[price]', '[day]'], 'hidden words are not posted');
 });

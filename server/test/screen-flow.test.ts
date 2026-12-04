@@ -144,6 +144,8 @@ test('a screen-recording shot is set up, laid for free, says where the green was
   assert.equal(done.data.report!.lost.length, 1, JSON.stringify(done.data.report));
   assert.ok(Math.abs(done.data.report!.lost[0]!.from - 0.6) < 0.05 && Math.abs(done.data.report!.lost[0]!.to - 0.77) < 0.05, JSON.stringify(done.data.report!.lost));
   assert.match(job.data.issues.join(' '), /lost its green from 0\.6 s/);
+  assert.deepEqual(studio.media.get(done.data.result!).sources, [plate, recording]);
+  for (const look of done.data.looks) assert.deepEqual(studio.media.get(look).sources, [done.data.result]);
   assert.equal(done.data.looks.length, 2, 'frames across the clip, and frames around the lost stretch');
   assert.equal(screenStep(done.data, { job: job.data }), 'done');
   // It is in the shot, with the photo it started from kept beside it.
@@ -186,6 +188,11 @@ test('a screen-recording shot is set up, laid for free, says where the green was
   for (const job of studio.store.list('job').filter((j) => j.data.status === 'running')) await studio.services.making.wait(job.id, 60_000);
   studio.store.write({ type: 'system' }, 'A replacement that never laid', (w) => w.update('screenDemo', laid.id, { recording: photoMedia }));
   assert.match((await op('version_final', { projectId: project, versionId: v }, ws)).error!, /Shot 1 still shows the screen overlay from before your latest change/);
+  const whole = (await must('version_start', { draftId: draft.id, from: v }, ws)).id as string;
+  await must('version_put', { versionId: whole, place: 'cut', media: plate }, ws);
+  await must('version_disclose', { versionId: whole, nobody: true }, ws);
+  await must('version_final', { projectId: project, versionId: whole }, ws);
+  await must('version_final', { projectId: project, versionId: null }, ws);
   studio.store.write({ type: 'system' }, 'Put back', (w) => w.update('screenDemo', laid.id, { recording: real }));
   assert.doesNotMatch((await op('version_final', { projectId: project, versionId: v }, ws)).error ?? '', /screen overlay/);
 

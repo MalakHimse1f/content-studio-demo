@@ -6,7 +6,7 @@ import { cutShot, videoEdit, type Data, type Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { aspectOf, CUT, cutSettings, cutState, madeWithWords, PIXELS, placesOf, gapsIn, placesToMake, postedGaps, slotOf, stillMissing, unfilledShots, type Place } from '@studio/shared/media';
 import { overlayBehind } from '@studio/shared/screen';
-import { aiPerson, disclosureTell } from '@studio/shared/tells';
+import { aiPerson, disclosureTell, showsAiPerson } from '@studio/shared/tells';
 import { MOST_SECONDS } from '../media/making.ts';
 import { KNOWN_FONTS } from '../media/render.ts';
 import { StoreError, type Writer } from '../store/store.ts';
@@ -269,18 +269,10 @@ const putInput = z.object({
   typeface: z.string().max(80).regex(/^[\w .'-]*$/, 'Give the family name alone, as fonts_list reports it.').optional().describe('The family the studio sets its words in on every slide of this version (fonts_list). Empty: the studio’s own.'),
 });
 
-/** A file, and every file it was cut or joined from, however many cuts back. */
-function sourcesOf(ctx: OpContext, media: string, seen = new Set<string>()): Set<string> {
-  if (seen.has(media)) return seen;
-  seen.add(media);
-  for (const part of JSON.parse(ctx.store.setting(`cutFrom:${media}`) ?? '[]') as string[]) sourcesOf(ctx, part, seen);
-  return seen;
-}
-
 /** What arriving footage takes over when it, or a stretch of it, is known here: how it was made, and from what.
  * A clip with any made stretch in it isn't the person's own, whichever shot or version that stretch was made for. */
 function cutFromHere(ctx: OpContext, workspaceId: string, current: Slot, media: string): Partial<Pick<Slot, 'prompt' | 'tool' | 'refIds' | 'start' | 'own'>> {
-  const sources = [...sourcesOf(ctx, media)];
+  const sources = [...ctx.media.sources(media)];
   const records = (slot: Slot) => sources.flatMap((m) => (m === slot.media ? [slot] : slot.kept?.[m] ? [slot.kept[m]] : []));
   const here = records(current);
   const elsewhere = ctx.store.list('version', workspaceId).flatMap((v) => v.data.items.flatMap(records)).filter((r) => !r.own && Boolean(r.tool || r.prompt || r.start || r.refIds?.length));
@@ -296,15 +288,40 @@ function noBlanks(gaps: string[]) {
   if (gaps.length) throw new StoreError('invalid', `Fill in ${gaps.slice(0, 4).join(', ')}${gaps.length > 4 ? ` and ${gaps.length - 4} more` : ''} first. ${gaps.length === 1 ? 'It' : 'They'} would be posted as written.`);
 }
 
+function presenterOf(ctx: OpContext, project: Doc<'project'>, draft: Data<'draft'>, version: Data<'version'>) {
+  return aiPerson(draft, version, ctx.store.list('startPhoto', project.workspaceId!), ctx.store.list('libraryItem', project.workspaceId!), (media) => ctx.media.showsAiPerson(media));
+}
+
 /** The person answers for the media going out before this version can be approved. */
 function checkDisclosure(ctx: OpContext, project: Doc<'project'>, draft: Data<'draft'>, version: Data<'version'>) {
   const question = disclosureTell(draft, version);
   if (!question) return;
-  const presenter = aiPerson(draft, version, ctx.store.list('startPhoto', project.workspaceId!), ctx.store.list('libraryItem', project.workspaceId!));
-  if (presenter) throw new StoreError('invalid', `This shows a person made or put there with AI (${presenter.label}). Write the line that says so on the Final step first, and turn on the platform’s AI label.`);
-  if (!project.data.waved.some((w) => w.key === question.key)) {
-    throw new StoreError('invalid', 'Say first whether anyone here is made with AI. Add the line on the Final step, or answer that nobody is.');
+  const answered = version.aiAnswer === question.key;
+  if (answered && version.aiLine.trim()) return;
+  const presenter = presenterOf(ctx, project, draft, version);
+  if (presenter) throw new StoreError('invalid', `This shows a person made or put there with AI (${presenter.label}). Write the line that says so on the Final step first, and turn on the platform's AI label.`);
+  if (!answered) throw new StoreError('invalid', 'Say first whether anyone here is made with AI. Add the line on the Final step, or answer that nobody is.');
+}
+
+function checkFinal(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>) {
+  const missing = stillMissing(draft.data, version.data);
+  if (missing.length) throw new StoreError('invalid', `${version.data.label} is incomplete. ${missing.map((p) => p.label.toLowerCase()).join(', ')} ${missing.length === 1 ? 'is' : 'are'} still empty.`);
+  if (version.data.making || drawing(ctx, version)) throw new StoreError('conflict', `${version.data.label} is still being made.`);
+  const cut = cutState(draft.data, version.data);
+  if (cut !== 'whole') {
+    const setups = ctx.store.list('screenDemo', project.workspaceId!).filter((d) => d.data.draftId === draft.id);
+    (draft.data.video?.shots ?? []).forEach((shot, i) => {
+      const setup = setups.find((d) => d.data.shotId === shot.id);
+      const media = slotOf(version.data, shot.id)?.media;
+      if (shot.screen && setup && media && overlayBehind(setup.data) && ctx.media.sources(media).has(setup.data.result!)) {
+        throw new StoreError('invalid', `Shot ${i + 1} still shows the screen overlay from before your latest change. Lay the recording again, then approve ${version.data.label}.`);
+      }
+    });
+    if (draft.data.video && draft.data.video.style !== 'motion' && cut === 'none') throw new StoreError('invalid', `Join the shots of ${version.data.label} into one video first.`);
+    if (cut === 'behind') throw new StoreError('invalid', `The video of ${version.data.label} is missing the latest changes. Join it again, then approve it.`);
   }
+  noBlanks(postedGaps(draft.data, version.data).all);
+  checkDisclosure(ctx, project, draft.data, version.data);
 }
 
 /** Puts something in a place of a version, keeping what was there before. */
@@ -366,6 +383,9 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>) 
       ...(trimmed ? { edit: { ...was, shots: { ...was.shots, [place]: { ...was.shots[place], from: trimBefore } } } } : {}),
     });
   });
+  if (next.media && showsAiPerson(next, ctx.store.list('startPhoto', project.workspaceId), ctx.store.list('libraryItem', project.workspaceId))) {
+    ctx.media.markAiPerson(next.media);
+  }
   // Words on screen in a shot are the draft's, wherever they are changed.
   if (input.headline !== undefined && draft.data.showing === version.id && draft.data.video?.shots.some((s) => s.id === place)) {
     ctx.store.write(ctx.actor, 'Changed the words on a shot', (w) => w.update('draft', draft.id, { video: { ...draft.data.video!, shots: draft.data.video!.shots.map((s) => (s.id === place ? { ...s, onScreen: next.headline } : s)) } }));
@@ -584,30 +604,11 @@ export const versionOps: Op[] = [
       }
       if (version.data.projectId !== project.id) throw new StoreError('invalid', 'That version belongs to another piece.');
       const draft = ctx.store.get('draft', version.data.draftId ?? '');
-      const missing = stillMissing(draft.data, version.data);
-      if (missing.length) throw new StoreError('invalid', `${version.data.label} isn’t complete: ${missing.map((p) => p.label.toLowerCase()).join(', ')} ${missing.length === 1 ? 'is' : 'are'} still empty.`);
-      if (version.data.making || drawing(ctx, version)) throw new StoreError('conflict', `${version.data.label} is still being made.`);
-      // A screen shot that still shows the overlay from before a change would post the wrong recording.
-      const setups = ctx.store.list('screenDemo', project.workspaceId!).filter((d) => d.data.draftId === draft.id);
-      (draft.data.video?.shots ?? []).forEach((shot, i) => {
-        const setup = setups.find((d) => d.data.shotId === shot.id);
-        const media = slotOf(version!.data, shot.id)?.media;
-        if (shot.screen && setup && media && overlayBehind(setup.data) && sourcesOf(ctx, media).has(setup.data.result!)) {
-          throw new StoreError('invalid', `Shot ${i + 1} still shows the screen overlay from before your latest change. Lay the recording again, then approve ${version!.data.label}.`);
-        }
-      });
-      // A video made of shots goes out as one file, and it has to be the one these shots make.
-      if (draft.data.video && draft.data.video.style !== 'motion') {
-        const cut = cutState(draft.data, version.data);
-        if (cut === 'none') throw new StoreError('invalid', `Join the shots of ${version.data.label} into one video first.`);
-        if (cut === 'behind') throw new StoreError('invalid', `The video of ${version.data.label} is missing the latest changes. Join it again, then approve it.`);
-      }
-      noBlanks(postedGaps(draft.data, version.data).all);
-      checkDisclosure(ctx, project, draft.data, version.data);
-      // What gets posted has its words on it. Check the answer again if something changed while it drew.
+      checkFinal(ctx, project, draft, version);
+      // Setting the words takes time. Read the latest version before approving it.
       await ctx.making.letter(version.id).catch(() => {});
       const picked = ctx.store.get('version', version.id);
-      checkDisclosure(ctx, ctx.store.get('project', project.id), ctx.store.get('draft', draft.id).data, picked.data);
+      checkFinal(ctx, ctx.store.get('project', project.id), ctx.store.get('draft', draft.id), picked);
       return ctx.store.write(ctx.actor, `Picked ${picked.data.label} as final for “${project.data.title}”`, (w) => {
         w.update('draft', draft.id, { showing: picked.id });
         return brief(w.update('project', project.id, { finalVersionId: picked.id, stage: 'done' }));
@@ -615,14 +616,21 @@ export const versionOps: Op[] = [
     },
   }),
   defineOp({
-    name: 'version_disclose', title: 'Write the AI line', personOnly: true,
-    description: 'The line that goes out with a post saying a person in it was made with AI. Empty takes it off.',
-    input: z.object({ versionId: id, line: z.string().trim().max(300) }),
+    name: 'version_disclose', title: 'Answer who was made with AI', personOnly: true,
+    description: 'Save the line viewers read, or pass nobody: true. An empty line by itself clears the answer.',
+    input: z.object({ versionId: id, line: z.string().trim().max(300).default(''), nobody: z.boolean().default(false), key: z.string().max(80).optional() }),
     run: (ctx, input) => {
-      const { version, project } = versionFor(ctx, input.versionId);
+      const { version, project, draft } = versionFor(ctx, input.versionId);
       if (isFinal(project, version.id)) throw new StoreError('conflict', `${version.data.label} is picked as final. Reopen the piece to change what goes out.`);
-      noBlanks(gapsIn(input.line));
-      return ctx.store.write(ctx.actor, input.line ? `Wrote the AI line for ${version.data.label}` : `Took the AI line off ${version.data.label}`, (w) => brief(w.update('version', version.id, { aiLine: input.line })));
+      const question = disclosureTell(draft.data, version.data);
+      if (!question || (input.key && input.key !== question.key)) throw new StoreError('conflict', 'The media changed. Check what goes out and answer again.');
+      if (input.nobody && presenterOf(ctx, project, draft.data, version.data)) {
+        throw new StoreError('invalid', 'This shows a person made with AI. Add the line that says so.');
+      }
+      const aiLine = input.nobody ? '' : input.line;
+      noBlanks(gapsIn(aiLine));
+      const aiAnswer = aiLine || input.nobody ? question.key : null;
+      return ctx.store.write(ctx.actor, aiLine ? 'Saved the AI line' : input.nobody ? 'Answered that nobody was made with AI' : 'Cleared the AI answer', (w) => brief(w.update('version', version.id, { aiLine, aiAnswer })));
     },
   }),
   defineOp({
@@ -714,7 +722,7 @@ export const versionOps: Op[] = [
     description: `Draws a still picture from HTML and CSS you write: sharp, correctly spelled lettering, charts, cards and layouts, free, on this computer. ${CONTRACT} Returns the media id and shows it to you; pass versionId and place to put it straight into a version.`,
     input: z.object({ html, htmlMedia, width: z.number().int().min(200).max(2400), height: z.number().int().min(200).max(2400), name: z.string().max(120).default('graphic'), versionId: id.optional(), place: id.optional(), refIds: z.array(id).max(20).optional() }),
     run: async (ctx, input) => {
-      const { media, issues } = await ctx.making.still(pageOf(ctx, input), { width: input.width, height: input.height }, `${input.name}.png`);
+      const { media, issues } = await ctx.making.still(pageOf(ctx, input), { width: input.width, height: input.height }, `${input.name}.png`, input.html ? undefined : input.htmlMedia);
       const put = input.versionId && input.place
         ? await putPlace(ctx, { versionId: input.versionId, place: input.place, media, typeset: false, tool: 'Drawn in code', refIds: input.refIds })
         : null;
@@ -742,7 +750,7 @@ export const versionOps: Op[] = [
       if (!workspaceId) throw new StoreError('invalid', 'Say which version this is for.');
       const { seconds, versionId, place } = input;
       const job = ctx.making.motion(ctx.actor, workspaceId, {
-        projectId, label: input.label, targets: versionId && place ? [versionId, place] : [], html: page,
+        projectId, label: input.label, targets: versionId && place ? [versionId, place] : [], html: page, htmlMedia: input.html ? undefined : input.htmlMedia,
         width: input.width, height: input.height, seconds, fps: input.fps, audio: input.audio ?? null,
         look: input.look ?? [0, seconds / 2, Math.max(0, seconds - 0.05)],
         then: versionId && place ? async (media) => { await putPlace(ctx, { versionId, place, media, typeset: false, tool: 'Drawn in code' }); } : undefined,

@@ -49,10 +49,10 @@ the owner has not supplied; the playbook and the shot's first step now ask for o
 
 ## Checked by tests
 
-169 tests pass. New since the third panel: the approval refusals (blanks, the missing AI line or
-answer, a joined video or screen overlay that is behind), approved words staying put, a screen overlay staying
-with its version and counting the device as a change, footage keeping its record wherever it is cut
-or moved, and the recording size warning.
+171 tests pass. The tests cover blanks, unanswered AI questions, changed media, changed words,
+and a video or screen overlay that is behind. They also cover reuse of studio files, a whole video
+with unused storyboard shots, and inspiration shared by posted and unposted work. Earlier checks
+cover approved words staying put and a recording whose size does not fit its device.
 
 ## Not proven
 

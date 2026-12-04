@@ -5,8 +5,8 @@ import { z } from 'zod';
 
 import { id, type Data, type Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
-import { CUT, placesOf, slotOf, stillMissing } from '@studio/shared/media';
-import { lookMark, pictureTells, postedWords, rulesFor, tellsIn, WAVED, type Tell } from '@studio/shared/tells';
+import { CUT, cutState, placesOf, slotOf, stillMissing } from '@studio/shared/media';
+import { disclosureTell, lookMark, pictureTells, postedWords, rulesFor, tellsIn, WAVED, type Tell } from '@studio/shared/tells';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { defineOp, type Op, type OpContext } from './registry.ts';
 
@@ -43,7 +43,7 @@ export function endReview(w: Writer, workspaceId: string | null, messageId: stri
 }
 
 /** The pictures, clips and words exactly as a reader would get them. */
-function asPosted(ctx: OpContext, draft: Draft, version: Version | null): string {
+function asPosted(ctx: OpContext, project: Project, draft: Draft, version: Version | null): string {
   const lines: string[] = [];
   if (version && draft.data.video) {
     const cut = slotOf(version.data, CUT)?.media;
@@ -58,9 +58,9 @@ function asPosted(ctx: OpContext, draft: Draft, version: Version | null): string
   const from = version?.data ?? draft.data;
   if (draft.data.body) lines.push(`The text (body):\n${draft.data.body}`);
   if (from.caption) lines.push(`Caption (caption):\n${from.caption}`);
-  if (version?.data.aiLine) lines.push(`The person’s line saying someone was made with AI, which goes out after the caption: ${version.data.aiLine}`);
+  if (version?.data.aiLine && (version.data.aiAnswer === disclosureTell(draft.data, version.data)?.key || project.data.finalVersionId === version.id)) lines.push(`The person’s line saying someone was made with AI, which goes out after the caption: ${version.data.aiLine}`);
   if (from.hashtags.length) lines.push(`Hashtags: ${from.hashtags.join(' ')}`);
-  const spoken = draft.data.video?.shots.filter((s) => s.voice).map((s) => `${s.id}: ${s.voice}`) ?? [];
+  const spoken = version && cutState(draft.data, version.data) === 'whole' ? [] : draft.data.video?.shots.filter((s) => s.voice).map((s) => `${s.id}: ${s.voice}`) ?? [];
   if (spoken.length) lines.push(`Written to be said (check whether it is in the video):\n${spoken.join('\n')}`);
   return lines.join('\n');
 }
@@ -71,7 +71,7 @@ function lookTask(ctx: OpContext, project: Project, draft: Draft, version: Versi
   return `You are a second pair of eyes on a ${FORMAT_LABEL[project.data.format].toLowerCase()} for ${PLATFORM_LABEL[project.data.platform]}${account ? `, posted as ${account}` : ''}. You did not make it.
 
 This is what goes out:
-${asPosted(ctx, draft, version)}
+${asPosted(ctx, project, draft, version)}
 
 1. First look at it as a stranger scrolling would, before knowing anything about how it was made: media_view each picture, clip_frames for a video, and read the words as posted. Note what you notice and whether you would believe it.
 2. Then check it: project_get (project ${project.id}) for what it was meant to do and what the person asked for, library_get for the sheets it uses, and look for people, products, labels or places that drift from their sheets, and for claims or numbers nothing backs. Follow playbook_get fresh-eyes, playbook_get humanizer and the team notes.
@@ -157,6 +157,7 @@ export const reviewOps: Op[] = [
     description: 'The person’s word that a flagged thing is fine on this piece. With `why`, it is also saved as a note so agents and later looks learn it. `undo` brings the flag back.',
     input: z.object({ projectId: id, key: z.string().min(1).max(300), quote: z.string().max(300).default(''), why: z.string().max(300).default(''), undo: z.boolean().default(false) }),
     run: (ctx, input) => {
+      if (input.key.startsWith('disclose:') && !input.undo) throw new StoreError('invalid', 'Answer about people made with AI on the Final step.');
       const project = ctx.store.get('project', input.projectId);
       const why = input.why.trim();
       return ctx.store.write(ctx.actor, input.undo ? 'Brought a flag back' : 'Said it is fine', (w) => {

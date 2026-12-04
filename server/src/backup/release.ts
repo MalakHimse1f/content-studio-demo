@@ -29,13 +29,15 @@ export function gone(docs: Doc[]): Set<string> {
   }).map((d) => d.id));
 }
 
-/** The posts a record says it learned from, wherever in it they are named. */
-function cited(value: unknown, into: Set<string> = new Set()): Set<string> {
+const INSPIRATION = /^(captureIds?|contrastIds|recipeId|campaignId|trendId|suggestionId|proposalId)$/;
+
+/** The sources a record names, and the records it builds on. */
+function references(value: unknown, into = new Set<string>()): Set<string> {
   if (value && typeof value === 'object') {
     for (const [name, part] of Object.entries(value)) {
-      if (/^(captureId|captureIds|contrastIds)$/.test(name)) {
+      if (INSPIRATION.test(name)) {
         for (const id of [part].flat()) if (typeof id === 'string') into.add(id);
-      } else cited(part, into);
+      } else references(part, into);
     }
   }
   return into;
@@ -69,18 +71,38 @@ export function released(docs: Doc[], inside: (id: string) => Iterable<string> =
   // A source goes with the posts that learned from it, once nothing unposted is still leaning on it.
   const users = new Map<string, boolean>();
   const uses = (captureId: string, piece: string) => users.set(captureId, out.has(piece) && users.get(captureId) !== false);
+  const dependencies = (d: Doc) => {
+    const refs = references(d.data);
+    const ref = d.kind === 'boardItem' ? field(d, 'refId') : null;
+    if (typeof ref === 'string') refs.add(ref);
+    return refs;
+  };
+  const accountFor = (d: Doc, piece: string) => {
+    const refs = dependencies(d);
+    for (const id of refs) {
+      const ref = byId.get(id);
+      if (!ref || ref.workspaceId !== d.workspaceId) continue;
+      if (ref.kind === 'capture') uses(id, piece);
+      else if (['recipe', 'campaign', 'trend', 'suggestion', 'proposal'].includes(ref.kind)) {
+        for (const nested of dependencies(ref)) refs.add(nested);
+      }
+    }
+  };
   for (const d of docs) {
     const piece = owner(d);
-    if (byId.get(piece)?.kind !== 'project') continue;
-    if (d.kind === 'concept' && field(d, 'status') !== 'rejected') {
-      for (const used of (field(d, 'inspiredBy') ?? []) as Array<{ captureId: string }>) uses(used.captureId, piece);
-    }
-    if (d.kind === 'boardItem') {
-      const ref = String(field(d, 'refId') ?? '');
-      if (byId.get(ref)?.kind === 'capture') uses(ref, piece);
-    }
-    if (d.kind !== 'concept' && d.kind !== 'capture' && d.kind !== 'message') {
-      for (const id of cited(d.data)) if (byId.get(id)?.kind === 'capture') uses(id, piece);
+    if (d.kind === 'concept') {
+      if (field(d, 'status') !== 'rejected' || piece) accountFor(d, piece);
+    } else if (d.kind === 'suggestion' && field(d, 'status') === 'done') {
+      const suggestion = (d as Doc<'suggestion'>).data;
+      const thread = suggestion.threadId ? byId.get(suggestion.threadId) : undefined;
+      const pieces = new Set(thread ? [owner(thread)] : []);
+      for (const target of suggestion.targets) {
+        const doc = byId.get(target.id);
+        if (doc) pieces.add(owner(doc));
+      }
+      for (const target of pieces) if (out.has(target) || byId.get(target)?.kind === 'project') accountFor(d, target);
+    } else if (piece && d.kind !== 'message' && d.kind !== 'suggestion') {
+      accountFor(d, piece);
     }
   }
   const goes = (d: Doc) => d.kind === 'capture' ? users.get(d.id) === true : out.has(owner(d));

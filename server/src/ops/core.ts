@@ -292,19 +292,20 @@ export const coreOps: Op[] = [
 
   defineOp({
     name: 'media_import', title: 'Add a file', agentOnly: true,
-    description: 'Bring a picture, video, sound or font file into the studio: pass `url` (for example a download link from a generation tool) or `path` (a file you created in your working folder). Returns a media id to attach to a version, library item or board.',
-    input: z.object({ url: z.string().url().optional(), path: z.string().max(1000).optional(), name: z.string().max(200).optional() }),
+    description: 'Bring a picture, video, sound or font file into the studio: pass `url` (for example a download link from a generation tool) or `path` (a file you created in your working folder). If you made it from files in the studio, include their media IDs in sourceIds. Returns a media id to attach to a version, library item or board.',
+    input: z.object({ url: z.string().url().optional(), path: z.string().max(1000).optional(), name: z.string().max(200).optional(), sourceIds: z.array(id).max(100).default([]) }),
     run: async (ctx, input) => {
+      for (const source of input.sourceIds) ctx.media.get(source);
       if (input.url) {
         const { bytes, name } = await fetchRemote(input.url);
-        return ctx.media.add(bytes, input.name ?? name);
+        return ctx.media.add(bytes, input.name ?? name, input.sourceIds);
       }
       if (!input.path) throw new StoreError('invalid', 'Pass url or path.');
       const file = path.resolve(input.path);
       const roots = [ctx.config.workDir, ctx.config.mediaDir, os.tmpdir(), path.join(os.homedir(), 'Downloads'), path.join(os.homedir(), '.codex', 'generated_images'), path.join(os.homedir(), '.t3', 'userdata', 'providers', 'antigravity')];
       const real = await fs.promises.realpath(file).catch(() => file);
       if (!roots.some((root) => inside(root, real))) throw new StoreError('invalid', `Agents can add files from their working folder, temp or Downloads. Copy it there first (working folders live under ${ctx.config.workDir}).`);
-      return ctx.media.addFile(real, input.name);
+      return ctx.media.addFile(real, input.name, input.sourceIds);
     },
   }),
   defineOp({
