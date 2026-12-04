@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
-import { wasRead } from '@studio/shared/research';
+import { needsFirstIdea, wasRead } from '@studio/shared/research';
 import { LiveStatus } from '../agent/Activity.tsx';
 import { useThread } from '../lib/ask.ts';
 import { isToday, narrowDeck, useResearch } from '../lib/research.ts';
@@ -66,7 +66,7 @@ export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>
     return (
       <section className="rcard live" aria-label="Research in progress">
         <div className="rc-h">
-          <div className="rc-t" role="status"><h2>{running.data.prompt ? 'Finding ideas' : 'Researching'}</h2><p>{running.data.prompt || 'Reading what is working right now, then pitching from it.'}{running.data.formats.length > 0 && <span className="rc-as"> As {typesInWords(running.data.formats)}.</span>}</p></div>
+          <div className="rc-t" role="status"><h2>{running.data.firstIdea ? 'Finding your first idea' : running.data.prompt ? 'Finding ideas' : 'Researching'}</h2><p>{running.data.prompt || 'Reading what is working right now, then pitching from it.'}{running.data.formats.length > 0 && <span className="rc-as"> As {typesInWords(running.data.formats)}.</span>}</p></div>
           <div className="rc-a">
             <button type="button" className="btn sm" onClick={research.stop}>Stop</button>
             {undecided.length > 0 && <button type="button" className="btn sm pri" onClick={() => { narrowDeck(''); go('deck'); }}>Review {undecided.length} so far</button>}
@@ -87,17 +87,18 @@ export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>
   const todays = ideas.filter((c) => c.data.runId && ran.has(c.data.runId));
   const finished = today.some((r) => r.data.status === 'done');
   const broke = !finished && today.length > 0;
-  const daily = today.some((r) => !r.data.prompt && r.data.status === 'done');
+  const daily = today.some((r) => !r.data.prompt && !r.data.firstIdea && r.data.status === 'done');
+  const firstIdea = needsFirstIdea(runs, ideas);
   const kept = todays.filter((c) => c.data.status === 'accepted').length;
   const refused = todays.filter((c) => c.data.status === 'rejected').length;
   const [title, line] = undecided.length
-    ? [`${count(undecided.length, 'idea')} to decide`, daily ? 'From today’s research. One at a time, with what each one learned from.' : 'Today’s research hasn’t run yet.']
+    ? [`${count(undecided.length, 'idea')} to decide`, todays.length ? 'See what each idea learned from.' : 'These ideas are ready to review.']
     : finished && todays.length ? [`Today: ${count(todays.length, 'idea')}, ${kept} kept, ${refused} turned down`, 'Your reasons are read before the next run.']
-    : finished ? ['Research finished without new ideas', 'What it said is beside this page.']
+    : finished ? [firstIdea ? 'No sourced idea yet' : 'Research finished without new ideas', 'What it found is beside this page.']
     : broke ? ['Research stopped early', 'What it saved is kept.']
     : ['Today’s research hasn’t run', 'Reads competitors and creators, what is working now and why you turned ideas down. Takes a few minutes.'];
   const start = () => void research.start();
-  const startLabel = broke ? 'Try again' : 'Start today’s research';
+  const startLabel = firstIdea ? 'Find one idea' : broke ? 'Try again' : 'Start today’s research';
   return (
     <section className="rcard">
       <div className="rc-h">

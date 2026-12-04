@@ -231,6 +231,7 @@ export const recipe = z.object({
 });
 
 export const run = z.object({
+  firstIdea: z.boolean().default(false),
   trigger: z.enum(['button', 'ask', 'setup', 'agent']),
   prompt: text(2000).default(''),
   /** The kinds of posts asked for; ideas of any other kind are refused while it runs. */

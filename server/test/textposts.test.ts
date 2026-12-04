@@ -111,11 +111,16 @@ test('the kinds of posts default to what the accounts post, and the person’s c
 
 test('research asked for text posts is told how to read them, remembers the choice, and refuses any other kind', async () => {
   const ws = await workspace('Northwind');
+  const reference = studio.store.write({ type: 'user' }, 'Read a post', (w) => w.create('capture', {
+    url: 'https://www.linkedin.com/posts/test-hiring', kind: 'post', status: 'read', platform: 'linkedin', method: 'browser', capturedAt: new Date().toISOString(),
+    caption: 'What changed in our hiring process after the first ten roles.',
+  } as never, { workspaceId: ws }));
   let refused = '';
   let kept = false;
   during = async (use) => {
     refused = (await use('concept_save', { idea: idea('A carousel on hiring', 'carousel') })).text;
-    kept = (await use('concept_save', { idea: idea('What I got wrong about hiring', 'text_post') })).ok;
+    const inspiredBy = [{ captureId: reference.id, borrow: 'Use a specific hiring mistake to introduce the improved process.' }];
+    kept = (await use('concept_save', { idea: idea('What I got wrong about hiring', 'text_post', { inspiredBy }) })).ok;
     return 'done';
   };
   const run = await must('research_start', { formats: ['text_post'] }, ws);

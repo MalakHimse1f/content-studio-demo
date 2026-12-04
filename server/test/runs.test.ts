@@ -91,11 +91,13 @@ test('what a run reads and pitches is kept with it, and it ends with the agentâ€
     await use('trend_save', { id: trend.id, name: 'Repairs', direction: 'steady', note: 'Both open on the damage.', captureIds: [a, b] });
     assert.match((await use('concept_save', { idea: idea('A rambling opening', 'And another thing about it. '.repeat(8)) })).text, /under 160/);
     assert.match((await use('concept_save', { idea: idea('Labelled angle', 'Short hook here.', { angle: 'Pillar: Teach. Show it.' }) })).text, /in `pillar`/);
-    assert.ok((await use('concept_save', { idea: idea('Mending a split gunwale', 'That crack is not the end of it.', { trendId: trend.id }) })).ok);
+    assert.match((await use('concept_save', { idea: idea('Mending a split gunwale', 'That crack is not the end of it.') })).text, /Cite a reference/);
+    const inspiredBy = [{ captureId: a, borrow: 'Show the damaged section before showing the repair.' }];
+    assert.ok((await use('concept_save', { idea: idea('Mending a split gunwale', 'That crack is not the end of it.', { trendId: trend.id, inspiredBy }) })).ok);
     return 'done';
   };
   const run = (await op('research_start', {}, ws)).result;
-  assert.equal(run.status, 'running');
+  assert.deepEqual([run.status, run.firstIdea], ['running', true]);
   assert.match(studio.store.get('message', run.messageId).data.prompt, /Find one idea Fernway could make this week/);
   await studio.agents.settled(run.threadId);
   assert.match(again, /already running/);
@@ -106,6 +108,7 @@ test('what a run reads and pitches is kept with it, and it ends with the agentâ€
   assert.deepEqual([done.status, done.summary], ['done', 'Found one pattern and pitched from it.']);
 
   const next = (await op('research_start', {}, ws)).result;
+  assert.equal(next.firstIdea, false);
   assert.match(studio.store.get('message', next.messageId).data.prompt, /todayâ€™s research for Fernway and pitch six ideas/);
   await studio.agents.settled(next.threadId);
 });
@@ -120,6 +123,19 @@ test('a run that fails says so, and a later request is not counted as research',
   const { threadId } = (await op('agent_ask', { text: 'One more idea.', place: 'backlog', workspaceId: ws }, ws)).result;
   await studio.agents.settled(threadId);
   assert.equal(studio.store.list('concept', ws).find((c) => c.workspaceId === ws)!.data.runId, null);
+});
+
+test('a finished run without a cited idea can retry the first-idea path', async () => {
+  const ws = await workspace('Hemlock');
+  const start = async (input: object) => {
+    const run = (await op('research_start', input, ws)).result;
+    await studio.agents.settled(run.threadId);
+    return studio.store.get('run', run.id).data;
+  };
+  const first = await start({ trigger: 'setup' });
+  assert.deepEqual([first.status, first.firstIdea], ['done', true]);
+  assert.equal((await start({ prompt: 'Cabinet paint', trigger: 'ask' })).firstIdea, false);
+  assert.equal((await start({})).firstIdea, true);
 });
 
 test('only the person starts research', async () => {

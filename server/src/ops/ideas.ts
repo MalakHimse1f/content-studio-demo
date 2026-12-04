@@ -114,6 +114,9 @@ export function saveIdea(ctx: OpContext, input: { workspaceId?: string; id?: str
   if (agent && kinds.length && !kinds.includes(idea.format)) {
     throw new StoreError('invalid', `They asked for ${kinds.map((k) => FORMAT_LABEL[k].toLowerCase()).join(', ')} only. Pitch it as one of those (format ${kinds.join(', ')}), or pitch something else.`);
   }
+  if (agent && run?.data.firstIdea && !idea.inspiredBy.length) {
+    throw new StoreError('invalid', 'Cite a reference you read in inspiredBy for the first researched idea.');
+  }
   idea.runId = run?.id ?? null;
   idea.strength = strengthOf(ctx, idea, asked.strength);
   idea.nearIds = checkRepeat(ctx, workspaceId, idea, idea.distinctFrom);

@@ -1,5 +1,10 @@
 // Sums about sources that the app and the server must agree on.
-import type { Data } from './domain.ts';
+import type { Data, Doc } from './domain.ts';
+
+export function needsFirstIdea(runs: Doc<'run'>[], ideas: Doc<'concept'>[]): boolean {
+  return !runs.some(({ data }) => data.status === 'done' && !data.firstIdea && !data.prompt)
+    && !ideas.some(({ data }) => data.runId && data.inspiredBy.length > 0);
+}
 
 /** How a post did against what is usual for its account: 4.2 means 4.2 times the usual views (or reactions, where views aren't shown). */
 export function timesUsual(capture: Data<'capture'>): number | null {
