@@ -25,6 +25,8 @@ export type PickedComment = { el: HTMLElement; label: string; field?: string; qu
 
 export function pickComment(e: ReactClick | ReactKey, open: (picked: PickedComment) => void) {
   if (!(e.target instanceof Element)) return;
+  // Keep source links, preview buttons and native controls usable inside commentable cards.
+  if (e.target.closest('a[href], button, input, select, textarea, summary, [role="button"], [role="link"], audio[controls], video[controls]')) return;
   const el = e.target.closest<HTMLElement>('[data-comment][tabindex="0"]');
   if (!el || !e.currentTarget.contains(el)) return;
   const pointer = 'clientX' in e;
