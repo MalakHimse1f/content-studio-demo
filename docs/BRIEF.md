@@ -89,6 +89,18 @@ What it means for the build:
 
 What it replaces: the Learning drawer (“What agents know” is a page), the Backlog as a swipe-first home (it is a table of ideas; deciding new ideas stays reachable from it), and any card with its buttons on the left.
 
+**B4 (2026-12-03, new roadmap items; see `docs/ROADMAP.md`):**
+
+> The next thing I want to add is very specific workflow for AI generated video.
+>
+> We can make very convincing videos of people using apps on laptops, computers, and even smartphones. What we do is create a screen recording. We grab an image from the internet of someone using the target device. We don't use the person's video, but use it as a starting frame. Nobody's face should be in it. We then pass it into an Ai video generator model and ask it to make the screen in the image a greenscreen. Then we overlay the screen capture into it.
+>
+> This is a great way to make certain types of videos (a lot of viral SaaS videos are like 'why did nobody tell me about this???'. Of course, this doesn't bypass research, but we should have workflows for specific types of videos.
+>
+> As a matter of fact, any video with a person in it that's made to look 'real' and not cinematic or highly professional (when we are trying to make organic looking content, UGC, influencer, etc. based on research if that's the right type of content) we want to start not by generating an image from scratch, but start with a REAL image in a similar scenario. We can swap the character using a character sheet. This gives focal qualities that make the video or image look much more organic and natural.
+>
+> But the above as separate roadmap items. Test both once we've built them.
+
 ## 2. The prototype this grows from (read-only)
 
 - Spec (every earlier comment from Lane, verbatim, and the requirement IDs): `C:\Users\Lane\.t3\scratch\2026-12-03-lane-wants-a-prototype-html-6aff1457\SPEC.md`
