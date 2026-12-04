@@ -93,12 +93,15 @@ export function createVersion(ctx: OpContext, project: Doc<'project'>, draft: Do
   from?: Doc<'version'> | null; remake?: string[]; fresh?: boolean; making: boolean; threadId: string | null; messageId: string | null;
 }): Doc<'version'> {
   const places = placesOf(draft.data);
-  const reviewed = from && ctx.reviewedSource?.id === from.id ? from.data : null;
+  const reviewed = from && (ctx.reviewedSource?.id === from.id || from.data.reviewOf) ? from : null;
   const cleared = new Set((remake ?? []).filter((p) => fresh || !footage(ctx, draft.data, from ? slotOf(from.data, p) : undefined)));
   const items = places.map((p) => {
     const carried = from ? slotOf(from.data, p.id) : undefined;
     if (!carried) return empty(draft.data, p.id);
-    if (cleared.has(p.id)) return emptied(draft.data, carried);
+    if (cleared.has(p.id)) {
+      const reset = emptied(draft.data, carried);
+      return reviewed ? { ...reset, headline: carried.headline, sub: carried.sub } : reset;
+    }
     // Asked to be remade, it may be replaced here even when it is their own file.
     if (remake?.includes(p.id)) return { ...carried, own: false };
     if (reviewed || drawnIn(carried)) return carried;
@@ -117,8 +120,8 @@ export function createVersion(ctx: OpContext, project: Doc<'project'>, draft: Do
   return ctx.store.write(ctx.actor, `Started version ${label} of “${project.data.title}”`, (w) => {
     const doc = w.create('version', {
       projectId: project.id, draftId: draft.id, label, items, ...(from?.data.typeface ? { typeface: from.data.typeface } : {}), ...(edit ? { edit } : {}),
-      caption: reviewed?.caption ?? draft.data.caption, hashtags: reviewed?.hashtags ?? draft.data.hashtags,
-      ...(reviewed ? { aiLine: reviewed.aiLine } : {}), making, threadId, messageId,
+      caption: reviewed?.data.caption ?? draft.data.caption, hashtags: reviewed?.data.hashtags ?? draft.data.hashtags,
+      ...(reviewed ? { aiLine: reviewed.data.aiLine, reviewOf: reviewed.id } : {}), making, threadId, messageId,
     }, { workspaceId: project.workspaceId });
     w.update('draft', draft.id, { showing: doc.id });
     if (project.data.stage !== 'done') w.update('project', project.id, { stage: 'media' });
@@ -132,7 +135,7 @@ const drawnIn = (item: Slot) => Boolean(item.media) && !item.typeset;
 /** Keeps the version on a draft's canvas saying what the draft says. */
 export function followDraft(w: Writer, project: Doc<'project'>, draft: Doc<'draft'>): string | null {
   const shown = draft.data.showing ? w.list('version', project.workspaceId).find((v) => v.id === draft.data.showing) : null;
-  if (!shown || isFinal(project, shown.id)) return null;
+  if (!shown || shown.data.reviewOf || isFinal(project, shown.id)) return null;
   let changed = false;
   const items = shown.data.items.map((item) => {
     if (!draft.data.frames.some((f) => f.id === item.frameId) && !draft.data.video?.shots.some((s) => s.id === item.frameId)) return item;
@@ -364,7 +367,7 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>, 
   const { versionId: _, place, media, typeface, ...said } = input;
   const retyped = typeface !== undefined && typeface !== (version.data.typeface ?? '');
   if (said.tool !== undefined) said.tool = madeWithWords([said.tool])[0] ?? '';
-  const now = wordsFor(draft.data, place);
+  const now = version.data.reviewOf ? current : wordsFor(draft.data, place);
   const { from: trimBefore, joined: keptJoin, ...before } = (swapping && media ? current.kept?.[media] : undefined) ?? ({} as Partial<Slot['kept'][string]>);
   const carried = swapping && media && !current.kept?.[media] ? cutFromHere(ctx, project.workspaceId!, current, media) : {};
   const next: Slot = {
@@ -407,8 +410,8 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>, 
   if (next.media && (ctx.media.showsAiPerson(next.media) || showsAiPerson(next, ctx.store.list('startPhoto', project.workspaceId), ctx.store.list('libraryItem', project.workspaceId)))) {
     ctx.media.markAiPerson(next.media);
   }
-  // Words on screen in a shot are the draft's, wherever they are changed.
-  if (input.headline !== undefined && draft.data.showing === version.id && draft.data.video?.shots.some((s) => s.id === place)) {
+  // Ordinary versions share the draft's words. A Final review copy edits only its own.
+  if (!version.data.reviewOf && input.headline !== undefined && draft.data.showing === version.id && draft.data.video?.shots.some((s) => s.id === place)) {
     ctx.store.write(ctx.actor, 'Changed the words on a shot', (w) => w.update('draft', draft.id, { video: { ...draft.data.video!, shots: draft.data.video!.shots.map((s) => (s.id === place ? { ...s, onScreen: next.headline } : s)) } }));
   }
   // The person filling the last empty shot gets a first cut without asking.
@@ -662,6 +665,11 @@ export const versionOps: Op[] = [
       checkFinal(ctx, ctx.store.get('project', project.id), ctx.store.get('draft', draft.id), picked, input.timingReviewed);
       return ctx.store.write(ctx.actor, `Picked ${picked.data.label} as final for “${project.data.title}”`, (w) => {
         w.update('draft', draft.id, { showing: picked.id });
+        for (const slot of w.list('slot', project.workspaceId)) {
+          if (slot.data.projectId === project.id && (slot.data.status === 'scheduled' || slot.data.status === 'proposed')) {
+            w.update('slot', slot.id, { versionId: picked.id });
+          }
+        }
         return brief(w.update('project', project.id, { finalVersionId: picked.id, stage: 'done' }));
       });
     },
@@ -706,7 +714,7 @@ export const versionOps: Op[] = [
   }),
   defineOp({
     name: 'video_edit', title: 'Change the edit',
-    description: 'Changes how a version’s shots are joined. For one shot (`shot.id`): `from` (seconds into its clip), `seconds` it runs, `framing` (fill, close, whole), `words` (where the on-screen words sit, or off), `push` (a still drifts in), `keepSound` (the clip’s own sound), `zoomIn` (a light zoom settles after the cut), `sound` (a voice line or effect that starts with it); `reset` goes back to the draft’s timing. For the whole piece: `voice` and `music` (sound files’ media ids, or null), `musicVolume` 0–1, `musicFrom` seconds. The words themselves are the shot’s onScreen in the draft. Then video_join.',
+    description: 'Changes how a version’s shots are joined. For one shot (`shot.id`): `from` (seconds into its clip), `seconds` it runs, `framing` (fill, close, whole), `words` (where the on-screen words sit, or off), `push` (a still drifts in), `keepSound` (the clip’s own sound), `zoomIn` (a light zoom settles after the cut), `sound` (a voice line or effect that starts with it); `reset` goes back to the draft’s timing. For the whole piece: `voice` and `music` (sound files’ media ids, or null), `musicVolume` 0–1, `musicFrom` seconds. For words on a Final review copy, change its shot headline with version_put. On other edits the words are the shot’s onScreen in the draft. Then video_join.',
     input: z.object({
       versionId: id,
       shot: cutShot.extend({ id, reset: z.boolean().optional() }).optional(),

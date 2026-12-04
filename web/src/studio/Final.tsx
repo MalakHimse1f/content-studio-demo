@@ -51,7 +51,7 @@ export function Approved({ project, workspace, brief = false, onReopen }: { proj
   const zone = zoneOf(workspace);
   const mark = () => {
     setSending(true);
-    op('slot_posted', { id: slot?.id ?? project.id }, workspace.id).then(() => toast('Marked posted. Add the link on the schedule.')).catch(failed).finally(() => setSending(false));
+    op('slot_posted', { id: slot?.id ?? project.id, versionId: project.data.finalVersionId ?? undefined }, workspace.id).then(() => toast('Marked posted. Add the link on the schedule.')).catch(failed).finally(() => setSending(false));
   };
   const when = posted ? `It went out ${fullIn(slot!.data.postedAt ?? slot!.data.at, zone)}.`
     : slot ? `${slot.data.status === 'proposed' ? 'A time is waiting for your yes:' : 'Goes out'} ${fullIn(slot.data.at, zone)}.` : 'Ready to schedule and post.';

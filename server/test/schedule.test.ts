@@ -128,6 +128,25 @@ test('an agent schedules finished pieces with a reason, apart from each other, a
   assert.equal(moved.data.after.length, 2, 'the plan stays');
 });
 
+test('a new approval updates the pending slot and leaves the posted version fixed', async () => {
+  const { ws, account } = await shop('Approval handoff');
+  const one = await finished(ws, 'The joining steps', account);
+  const old = project(one.project).finalVersionId;
+  const scheduled = await must('slot_save', { projectId: one.project, at: inDays(3) }, ws);
+  assert.equal(scheduled.versionId, old);
+  const next = await must('draft_save', { projectId: one.project, draft: { caption: 'The next draft.' } }, ws);
+  await must('version_final', { projectId: one.project, draftId: next.id }, ws);
+  const approved = project(one.project).finalVersionId;
+  assert.notEqual(approved, old);
+  assert.equal(studio.store.get('slot', scheduled.id).data.versionId, approved);
+  assert.match((await op('slot_posted', { id: scheduled.id, versionId: old }, ws)).error!, /approved version changed/);
+  const posted = await must('slot_posted', { id: scheduled.id, versionId: approved }, ws);
+  assert.equal(posted.versionId, approved);
+  await must('version_final', { projectId: one.project, versionId: old }, ws);
+  const planned = await must('slot_save', { id: posted.id, after: [{ offsetHours: 1, action: 'Check on the post.' }] }, ws);
+  assert.equal(planned.versionId, approved);
+});
+
 test('an unfinished piece gets no time, and taking a final back unschedules it', async () => {
   const { ws, account } = await shop('Takeback');
   const one = await finished(ws, 'A split rib', account);

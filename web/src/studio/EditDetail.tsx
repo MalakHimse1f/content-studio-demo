@@ -138,7 +138,10 @@ function ShotDetail({ project, draft, version, shotId, locked, busy }: Props & {
   // A reply carries on an open comment; once that is dealt with, the next remark starts its own.
   const talking = remarks.filter((c) => !c.data.resolved).at(-1);
   const change = (patch: Record<string, unknown>) => void changeEdit(version, { shot: { id: shotId, ...patch } });
-  const words = (onScreen: string) => void track(op('draft_save', { id: draft.id, rev: draft.rev, draft: { video: { ...video, shots: video.shots.map((s) => (s.id === shotId ? { ...s, onScreen } : s)) } } }, draft.workspaceId)).catch(failed);
+  const onScreen = version.data.reviewOf ? item?.headline ?? shot.onScreen : shot.onScreen;
+  const words = (text: string) => void track(version.data.reviewOf
+    ? op('version_put', { versionId: version.id, place: shotId, headline: text }, draft.workspaceId)
+    : op('draft_save', { id: draft.id, rev: draft.rev, draft: { video: { ...video, shots: video.shots.map((s) => (s.id === shotId ? { ...s, onScreen: text } : s)) } } }, draft.workspaceId)).catch(failed);
   const say = (e: FormEvent) => {
     e.preventDefault();
     if (!remark.trim()) return;
@@ -166,9 +169,9 @@ function ShotDetail({ project, draft, version, shotId, locked, busy }: Props & {
       <ShotSource key={shotId} draft={draft} version={version} shot={shot} title={shot.part || `shot ${index + 1}`} locked={locked} />
       <section className="in-sec">
         <h4>Words on screen</h4>
-        <Line value={shot.onScreen} onSave={words} label="Words on screen" placeholder="Nothing on screen" disabled={locked} />
-        {shot.onScreen && <Chips all={WORD_PLACES} names={PLACE} value={set.words} onPick={(v) => change({ words: v })} disabled={locked} />}
-        {!locked && set.words !== 'off' && gapsIn(shot.onScreen).length > 0 && <p className="egap">Put the real thing in place of {gapsIn(shot.onScreen).join(' and ')}.</p>}
+        <Line value={onScreen} onSave={words} label="Words on screen" placeholder="Nothing on screen" disabled={locked} />
+        {onScreen && <Chips all={WORD_PLACES} names={PLACE} value={set.words} onPick={(v) => change({ words: v })} disabled={locked} />}
+        {!locked && set.words !== 'off' && gapsIn(onScreen).length > 0 && <p className="egap">Put the real thing in place of {gapsIn(onScreen).join(' and ')}.</p>}
       </section>
       {!sourceOnly && <section className="in-sec">
         <h4>Length</h4>

@@ -615,6 +615,8 @@ export const videoEdit = z.object({
 export const version = z.object({
   projectId: id,
   draftId: id.nullable().default(null),
+  /** A Final review copy owns its words independently of the shared draft. */
+  reviewOf: id.nullable().default(null),
   label: text(24),
   items: z.array(versionPlace).default([]),
   /** The family the studio sets its words in over this set's pictures, to match the brand. Empty: the studio's own. */
