@@ -1,7 +1,7 @@
 # Roadmap
 
 Lane's words for R1 and R2 are in `BRIEF.md`, B4. Each is its own item. Test both once built.
-Neither is started.
+Both are built (2026-12-03). What is proven and what is not is at the end of each item.
 
 ## R1. Screen-in-hand video (a real screen recording on a device someone is using)
 
@@ -19,6 +19,11 @@ device, fingers pass in front of it, no green fringe, text readable).
 To work out while building: following a moving, partly covered screen (keying plus corner tracking);
 matching brightness, blur and reflections; what to do when the model fails to keep the screen green.
 
+Built: Edit → the shot → four steps (recording, photo, green-screen clip, overlay). The overlay is
+`server/src/media/screen.ts` (pure) run by `screen-run.ts` in its own process. Proven on made-up and
+real-photo clips with real screen recordings of the app; frames in `docs/judges/screens/r1-r2/`.
+Not yet proven: a clip from a paid video model (does it keep the screen green and flat?).
+
 ## R2. Real-photo start frames for organic-looking people
 
 Any photo or video with a person that should look real rather than cinematic or produced (organic,
@@ -27,6 +32,10 @@ scene, not a generated one. The person in it is replaced using the character she
 
 Done when: images and clips made this way, next to ones generated from nothing, look like a phone
 photo of our character; no trace of the original person; the character matches the sheet.
+
+Built: the real-photo playbook (default), `startPhoto` with source and licence, `start` on every
+place, shown beside the result; checks for licence and disclosure. Not yet proven: a real swap with a
+paid image model, judged against the character sheet.
 
 ## Both
 

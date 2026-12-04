@@ -92,6 +92,43 @@ many clips that is. The rules are in the **video** playbook, “Use what you pai
 The joining has been run with a real agent on test clips. It has not yet been run with a paid video
 model.
 
+## A real app on a device
+
+For app videos ("why did nobody tell me about this?"), a shot can show your real screen recording on
+a phone, laptop or desktop someone is using. A draft marks such shots when the researched format calls
+for it; in **Edit** you can also pick a shot and **Set it up**. The shot then shows four steps, each with
+its one action:
+
+1. **Your screen recording**: add it.
+2. **A real photo to start from**: someone using the device, no face. **Find one** asks your agent,
+   which looks for free-to-reuse photos first and keeps the page, author and licence; **Use mine** takes
+   your own. Where it came from, and whether it may be reused, shows beside it.
+3. **The clip with a green screen**: **Make it** asks your agent to turn the photo into a short clip
+   with the screen bright green. That costs money, so you see the price first. **Use mine** takes a clip
+   you made elsewhere (for example on a free plan in a browser).
+4. **Your recording laid over it**: the studio does this itself, on this computer, free. It finds the
+   green screen in every frame, follows its corners as the camera and hands move, keeps fingers in
+   front, follows rounded corners, removes green spill and matches the screen to the room's light.
+
+Where the clip lost its green, the studio says from when to when (pick it to jump there). The screen
+is still filled there, but fingers may vanish behind it, so keep the good part: end the shot before
+it or remake only the rest. **Adjust** changes what counts as green, the screen edge, light,
+softness, grain, which way up and where the recording starts, then **Lay it again**, free. Agents do
+every step the same way and look at the frames the studio hands them.
+
+The overlay has been run on made-up clips (a moving phone with a finger crossing the screen and a
+lost stretch; a real Unsplash laptop photo pushed in by hand) with real screen recordings of this app.
+It has not yet been run on a clip from a paid video model.
+
+## Real photos for people
+
+A picture or clip of a person that should look real (organic, UGC, influencer) starts from a real
+photo of a similar scene, with the person swapped for your character from the Library. That is the
+default in the **real-photo** playbook; change it by asking. The start photo, its source and licence
+stay with the file: they show beside the shot in **Edit** and in the corner of the picture. A photo
+whose licence is unclear, or that may not be reused, is flagged in the checks, and so is a swapped-in
+person without an AI disclosure. In **Edit**, **Start it from my own photo** uses yours instead.
+
 ## Not paying twice
 
 Every paid call the studio lets through is written down.

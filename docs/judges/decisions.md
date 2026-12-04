@@ -534,3 +534,41 @@ Review of the idea cards (Opus, read only) and what changed:
   the research behind the TikTok pieces was thin and said so.
 - Tests: `server/test/campaigns.test.ts`. The one failing test in the suite (`join.test.ts`, screen
   values) comes from the video work landing at the same time, not from campaigns.
+
+## Screen-in-hand video and real-photo start frames (R1, R2, 2026-12-03)
+
+- A screen-recording shot is set up per draft and shot (`screenDemo`), in **Edit** beside the shot,
+  as four numbered steps with one action each. A draft's shot can carry `screen` (phone, laptop,
+  desktop), so agents mark it when the researched format calls for it; the person can also set it
+  up on any shot. **Make it an ordinary shot** undoes it; files stay in the media.
+- The overlay runs on this computer in its own process (`screen-run.ts`), never in the server
+  thread. It keys green by spill, takes the screen's four sides from the hull of the green area,
+  fits each side robustly (so fingers over an edge don't pull it), and smooths the track. It paints
+  with a homography, mipmaps, edge anti-aliasing, occluders kept in front, despill and the green's
+  own light. No paid service is involved.
+- Where the clip lost its green (less than half the screen green), the screen is still filled, with
+  rounded corners, so the shot isn't broken; the stretch is reported in seconds with frames around
+  it, and the keep-the-good-part rule from the video playbook applies. Silently filling it without
+  saying so was rejected.
+- The laid clip is put in the shot by the studio (a system actor), so it isn't "own": an agent may
+  still remake it, and laying again never replaces the person's own file or the final version.
+  Earlier takes are kept.
+- The green-screen clip can be the person's (`plateBy` you): a clip made on a free plan in a browser
+  drops straight in. Only **Make it** goes to an agent, through the usual estimate.
+- Start photos (`startPhoto`) keep page, site, author, licence and licence link, and a reuse word:
+  own, free, ask (unclear), no. Only the person can mark a photo their own. A screen photo must have
+  no face; the server refuses otherwise. Every place carries `start`, shown beside the shot and in the
+  picture's corner. Licence ask/no and a swapped-in person without disclosure show in the checks.
+- Real-photo starts and screen-in-hand are built-in playbooks (`real-photo`, `screen-in-hand`), so
+  they are the agents' defaults and the owner changes them by asking, like any playbook.
+- Proof used no paid generation: synthetic plates (`server/test/plate.ts`, `tools/screen-plates.ts`)
+  and a real Unsplash photo (Alejandro Escamilla, Unsplash License) pushed in by hand, with real
+  screen recordings of this app made in a browser. The R2 swap itself needs a paid image model and is
+  not proven.
+- Real run, the app's own agent (Claude, Opus, medium) in a throwaway studio: **Find one** for a
+  phone shot. It skipped two Unsplash+ (paid) photos, and chose a free Pexels photo of a hand holding
+  an iPhone, screen square on, no face (cottonbro studio, Pexels License). It saved the page, author,
+  licence and a note that the home-screen icons vanish under the green. **Make it** stopped before any
+  spending: no video tool was connected there, so it priced nothing and said so. Its first
+  `draft_save` failed on `screen: ""`, which the app itself also sends; that is fixed and covered by
+  `join.test.ts`.

@@ -149,7 +149,7 @@ const shotInput = z.object({
   id: id.optional(), part: z.string().max(60), from: z.number().min(0), to: z.number().min(0), sees: z.string().min(1).max(800),
   camera: z.string().max(400).default(''), onScreen: z.string().max(300).default(''), voice: z.string().max(600).default(''),
   startFrame: z.string().max(500).default(''), endFrame: z.string().max(500).default(''), chain: z.boolean().default(false),
-  screen: z.enum(['phone', 'laptop', 'desktop']).nullable().optional().describe('The device, when the shot shows their real screen recording on a device someone is using (playbook screen-in-hand); null for an ordinary shot. Left out, a kept shot keeps what it had.'), refIds: z.array(id).max(8).default([]),
+  screen: z.preprocess((v) => (v === '' ? null : v), z.enum(['phone', 'laptop', 'desktop']).nullable().optional()).describe('The device, when the shot shows their real screen recording on a device someone is using (playbook screen-in-hand); null (or an empty string) for an ordinary shot. Left out, a kept shot keeps what it had.'), refIds: z.array(id).max(8).default([]),
 });
 const video = draft.shape.video.unwrap().unwrap();
 const draftFields = patchOf(draft.omit({ projectId: true, label: true, showing: true, frames: true, video: true })).extend({

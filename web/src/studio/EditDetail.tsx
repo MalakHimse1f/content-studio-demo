@@ -12,6 +12,7 @@ import { IC, Icon } from '../ui/icons.tsx';
 import { bring, changeEdit, clockWords, headOf, join, putMedia, setHead, useHead, useJoin } from './edit.ts';
 import { Said } from './CommentPop.tsx';
 import { Arriving } from './Place.tsx';
+import { PersonStart, ScreenSteps } from './Screen.tsx';
 import { useShotTimes } from './Preview.tsx';
 import { makeMedia, preview, stateOf, useDrawing, useWaiting } from './versions.ts';
 import { track } from './send.ts';
@@ -174,6 +175,8 @@ function ShotDetail({ project, draft, version, shotId, locked, busy }: Props & {
           </>
         )}
       </section>
+      <ScreenSteps project={project} draft={draft} version={version} shotId={shotId} number={index + 1} locked={locked} busy={busy} start={when.start} from={set.from} />
+      {!shot.screen && (item?.start || video.style === 'ugc') && <PersonStart project={project} draft={draft} version={version} shotId={shotId} number={index + 1} startId={item?.start ?? null} locked={locked} busy={busy} />}
       {clip && !locked && <PartWay project={project} draft={draft} version={version} shotId={shotId} number={index + 1} start={when.start} runs={runs} from={set.from} wanted={set.seconds} busy={busy} />}
       <section className="in-sec">
         <h4>Framing</h4>
@@ -197,7 +200,7 @@ function ShotDetail({ project, draft, version, shotId, locked, busy }: Props & {
           </form>
           <div className="in-act">
             <div className="row2">
-              <button type="button" className="btn" disabled={!choice.provider || busy} onClick={newTake} title={clip ? 'Makes the whole clip again; you see the price first. To keep the good part, pause where it goes wrong.' : undefined}><Icon svg={IC.rewrite} />{clip ? 'Whole new take' : item?.media ? 'New take' : 'Make it'}</button>
+              {!shot.screen && <button type="button" className="btn" disabled={!choice.provider || busy} onClick={newTake} title={clip ? 'Makes the whole clip again; you see the price first. To keep the good part, pause where it goes wrong.' : undefined}><Icon svg={IC.rewrite} />{clip ? 'Whole new take' : item?.media ? 'New take' : 'Make it'}</button>}
               <button type="button" className="btn" onClick={() => file.current?.click()}>Use my file</button>
             </div>
             <input ref={file} type="file" accept="image/*,video/*" hidden onChange={(e) => { void bring(e.target.files?.[0], (m) => putMedia(version, shotId, m)); e.target.value = ''; }} />

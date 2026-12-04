@@ -9,6 +9,7 @@ import { op, upload } from '../lib/api.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { hasEdit, join } from './edit.ts';
+import { StartInset } from './Screen.tsx';
 import { copy, makeMedia, type State } from './versions.ts';
 
 /** A file as it arrives on screen: out of a blur, in its turn. */
@@ -76,6 +77,7 @@ export function PlaceArt({ draft, version, state, place, turn = 0, settled = fal
     return (
       <div className="art" {...(settled ? {} : drop)}>
         <Arriving key={item.media} media={item.media} turn={turn} />
+        {item.start && <StartInset photoId={item.start} />}
         {running && <span className="art-note">{joining ? 'Joining again' : 'Drawing again'} · {Math.round((drawing.data.progress ?? 0) * 100)}%</span>}
         {joinable && !settled && !running && cutState(draft.data, version!.data) === 'behind' && <button type="button" className="art-note art-behind" onClick={() => void join(version!)}>Shots changed · Join again</button>}
         {behind && state !== 'making' && <button type="button" className="art-note art-behind" disabled={!choice.provider} onClick={redraw}>Words changed · Make it again</button>}
