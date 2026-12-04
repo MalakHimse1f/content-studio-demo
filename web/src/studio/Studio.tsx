@@ -7,10 +7,11 @@ import { LiveStatus } from '../agent/Activity.tsx';
 import { useChoice, useThread } from '../lib/ask.ts';
 import { go } from '../lib/route.ts';
 import { useStudio } from '../lib/store.ts';
+import { ArticleDraft, ArticleFinal } from './Article.tsx';
 import { Canvas } from './Canvas.tsx';
 import { editedDraft } from './edit.ts';
 import { EditView } from './EditView.tsx';
-import { FinalStep, finalWs, isFinalStep, useFinalVersion } from './Final.tsx';
+import { FinalStep, finalOf, finalWs, isFinalStep, useFinalVersion } from './Final.tsx';
 import { arrived, usePiece, useView } from './piece.ts';
 import { buildBoard } from './send.ts';
 import { Writing } from './TextPost.tsx';
@@ -33,10 +34,14 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
   const version = versions.find((v) => v.id === edited?.data.showing);
   const nothing = board.length === 0 && drafts.length === 0;
   // A post that is only words is written on a page made for words, not on the canvas.
-  const writing = project?.data.format === 'text_post' && drafts.length > 0 && at !== 'board' && !isFinalStep(at) ? drafts.find((d) => d.id === at) ?? drafts[0] : undefined;
+  const written = project?.data.format === 'text_post' || project?.data.format === 'blog_post';
+  const writing = written && at !== 'board' && !isFinalStep(at) ? drafts.find((d) => d.id === at) ?? drafts[0] : undefined;
   const starting = useRef(false);
   // A finished piece opens where it stands: approved, or posted.
-  const { final } = useFinalVersion(project, versions);
+  const { final, posted } = useFinalVersion(project, versions);
+  const articleFinalDraft = project?.data.format === 'blog_post' && isFinalStep(at)
+    ? drafts.find((d) => d.id === final?.data.draftId) ?? finalOf(at, project, drafts, versions).draft
+    : undefined;
   useEffect(() => {
     if (!at && final) arrived(projectId, finalWs(final.id));
   }, [projectId, final?.id]);
@@ -59,10 +64,14 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
   }
   return (
     <div className="studio-page">
-      {isFinalStep(at) && drafts.length > 0
+      {articleFinalDraft
+        ? <ArticleFinal key={final?.id ?? articleFinalDraft.id + ':' + articleFinalDraft.rev} workspace={workspace} project={project} draft={articleFinalDraft} final={final} posted={posted} />
+        : isFinalStep(at) && drafts.length > 0
         ? <FinalStep workspace={workspace} project={project} drafts={drafts} versions={versions} />
         : writing
-        ? <Writing key={project.id} workspace={workspace} project={project} piece={piece} draft={writing} />
+        ? project.data.format === 'blog_post'
+          ? <ArticleDraft key={writing.id} project={project} piece={piece} draft={writing} />
+          : <Writing key={project.id} workspace={workspace} project={project} piece={piece} draft={writing} />
         : edited && version
         ? <EditView key={version.id} workspace={workspace} project={project} drafts={drafts} versions={versions} draft={edited} version={version} />
         : <Canvas key={project.id} workspace={workspace} piece={{ ...piece, project }} />}

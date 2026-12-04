@@ -2,6 +2,7 @@
 // and nothing that costs money is made without the person's OK.
 import { z } from 'zod';
 
+import { articleOf, articleProblems } from '@studio/shared/article';
 import { cutShot, videoEdit, type Data, type Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { aspectOf, CUT, cutSettings, cutState, madeWithWords, PIXELS, placesOf, gapsIn, placesToMake, postedGaps, slotOf, stillMissing, unfilledShots, type Place } from '@studio/shared/media';
@@ -340,6 +341,24 @@ function checkFinal(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>
   checkDisclosure(ctx, project, draft.data, version.data);
 }
 
+/** Pick the exact document in one write. The schedule points to this version. */
+function pickArticle(ctx: OpContext, project: Doc<'project'>, input: { draftId?: string; versionId?: string | null; draftRev?: number }) {
+  if (project.data.finalVersionId) throw new StoreError('conflict', 'This article already has an approved version. Reopen it to approve a change.');
+  const from = input.versionId ? ctx.store.get('version', input.versionId) : null;
+  const draft = ctx.store.get('draft', input.draftId ?? from?.data.draftId ?? '');
+  if (draft.data.projectId !== project.id || (from && from.data.draftId !== draft.id)) throw new StoreError('invalid', 'Choose a draft from this article.');
+  if (input.draftRev !== undefined && draft.rev !== input.draftRev) throw new StoreError('conflict', 'The draft changed. Read the updated article before approving.');
+  const article = articleOf(draft.data);
+  const problem = articleProblems(article, (file) => Boolean(ctx.media.find(file)?.mime.startsWith('image/')))[0];
+  if (problem) throw new StoreError('invalid', problem);
+  const label = nextLabel(ctx, project, draft);
+  return ctx.store.write(ctx.actor, `Picked ${label} as final for “${project.data.title}”`, (w) => {
+    const picked = w.create('version', { projectId: project.id, draftId: draft.id, label, article }, { workspaceId: project.workspaceId });
+    w.update('draft', draft.id, { showing: picked.id });
+    return brief(w.update('project', project.id, { finalVersionId: picked.id, stage: 'done' }));
+  });
+}
+
 /** Puts something in a place of a version, keeping what was there before. */
 export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>, selected?: Version['edit']['takes'][string]) {
   if (input.typeface) {
@@ -642,9 +661,22 @@ export const versionOps: Op[] = [
   defineOp({
     name: 'version_final', title: 'Pick the final version', personOnly: true,
     description: 'The person picks the version to post (or the words of a written draft), which finishes the piece. Pass versionId null to reopen it.',
-    input: z.object({ projectId: id, versionId: id.nullable().optional(), draftId: id.optional(), timingReviewed: id.optional() }),
+    input: z.object({ projectId: id, versionId: id.nullable().optional(), draftId: id.optional(), draftRev: z.number().int().optional(), timingReviewed: id.optional() }),
     run: async (ctx, input) => {
       const project = ctx.store.get('project', input.projectId);
+      if (project.data.format === 'blog_post') {
+        if (ctx.store.list('slot', project.workspaceId).some((slot) => slot.data.projectId === project.id && slot.data.status === 'posted')) {
+          throw new StoreError('conflict', 'This article has gone out. Its approved version stays with the post.');
+        }
+        if (input.versionId !== null) return pickArticle(ctx, project, input);
+        const version = project.data.finalVersionId ? ctx.store.find('version', project.data.finalVersionId) : null;
+        const draft = version?.data.draftId ? ctx.store.find('draft', version.data.draftId) : null;
+        return ctx.store.write(ctx.actor, `Reopened “${project.data.title}”`, (w) => {
+          if (version && !version.data.article && draft) w.update('version', version.id, { article: articleOf(draft.data) });
+          unschedule(w, project);
+          return brief(w.update('project', project.id, { finalVersionId: null, stage: 'draft' }));
+        });
+      }
       if (input.versionId === null) {
         return ctx.store.write(ctx.actor, `Reopened “${project.data.title}”`, (w) => (unschedule(w, project), brief(w.update('project', project.id, { finalVersionId: null, stage: 'media' }))));
       }

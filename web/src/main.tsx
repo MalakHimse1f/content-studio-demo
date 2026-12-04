@@ -8,6 +8,7 @@ import '@fontsource/comic-neue/400.css';
 import './styles/prototype.css';
 import './styles/app.css';
 import './styles/production.css';
+import './styles/article.css';
 
 import { createRoot } from 'react-dom/client';
 

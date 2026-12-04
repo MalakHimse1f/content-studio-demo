@@ -102,7 +102,18 @@ export function DraftView({ draft, project, x, selected }: { draft: Draft; proje
   };
 
   let body: ReactNode;
-  if (isVideoFormat(project.data.format) && d.video) {
+  if (project.data.format === 'blog_post') {
+    body = (
+      <div className={`dfr${sel(draft.id)}`} {...mark(draft.id)} style={at(x, LAYOUT.written.y, d.body ? LAYOUT.written.longW : LAYOUT.written.shortW)}>
+        <div className="fl2"><span>Article</span><span>Draft {d.label}</span></div>
+        <div className="article-board">
+          {d.article?.headline && <b>{d.article.headline}</b>}
+          {d.body && <p>{d.body.slice(0, 240)}{d.body.length > 240 && '…'}</p>}
+          <button type="button" className="btn sm" onClick={() => goTo(project.id, draft.id)}>Open article draft</button>
+        </div>
+      </div>
+    );
+  } else if (isVideoFormat(project.data.format) && d.video) {
     const video = d.video;
     const same = Object.entries(video.continuity).filter(([, v]) => v);
     const V = LAYOUT.video;

@@ -2,6 +2,7 @@
 // with and what it learned from.
 import { useState } from 'react';
 
+import { articleGaps, articleOf } from '@studio/shared/article';
 import type { Doc } from '@studio/shared/domain';
 import { op } from '../lib/api.ts';
 import { compact } from '../lib/format.ts';
@@ -16,18 +17,18 @@ import { watch } from '../research/watching.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { Checks } from './Checks.tsx';
 import { EditDetail } from './EditDetail.tsx';
-import { isFinalStep } from './Final.tsx';
+import { finalWs, isFinalStep } from './Final.tsx';
 import { editedDraft, editOf } from './edit.ts';
 import { goTo, usePiece, useView } from './piece.ts';
 import { preview, showVersion, stateOf, stateWords, useDrawing, useVersions, useWaiting } from './versions.ts';
 
 /** The [bracketed gaps] left in the drafts, with the drafts each one is in. */
-function gaps(drafts: Doc<'draft'>[]) {
+function gaps(drafts: Doc<'draft'>[], article: boolean) {
   const found = new Map<string, Doc<'draft'>[]>();
   for (const draft of drafts) {
     const d = draft.data;
     const words = [d.caption, d.body, ...d.frames.flatMap((f) => [f.headline, f.sub, f.picture]), ...(d.video?.shots.flatMap((s) => [s.sees, s.voice, s.onScreen]) ?? []), ...Object.values(d.video?.continuity ?? {})];
-    for (const gap of gapsIn(...words)) found.set(gap, [...(found.get(gap) ?? []), draft]);
+    for (const gap of article ? articleGaps(articleOf(d)) : gapsIn(...words)) found.set(gap, [...(found.get(gap) ?? []), draft]);
   }
   return [...found];
 }
@@ -38,7 +39,8 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
   const { idea, drafts, comments } = piece;
   const [leaving, setLeaving] = useState('');
   const open = comments.filter((c) => !c.data.resolved);
-  const missing = gaps(drafts);
+  const article = project.data.format === 'blog_post';
+  const missing = gaps(drafts, article);
   const where = (target: string) => drafts.find((d) => d.id === target || d.data.frames.some((f) => f.id === target) || d.data.video?.shots.some((s) => s.id === target));
   const versions = useVersions(project.workspaceId!, project.id);
   const waiting = useWaiting(project.workspaceId!);
@@ -86,7 +88,13 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
     <div className="idea-d">
       <PieceSlot project={project} />
       {project.data.stage === 'done' && <RecordSection project={project} />}
-      {!beside && versions.length > 0 && (
+      {!beside && article && latest?.id === project.data.finalVersionId && (
+        <section className="in-sec">
+          <h4>Approved article</h4>
+          <button type="button" className="btn sm" onClick={() => goTo(project.id, finalWs(latest!.id))}>Open in Final</button>
+        </section>
+      )}
+      {!beside && !article && versions.length > 0 && (
         <section className="in-sec">
           <h4>Versions<span>{versions.length}</span></h4>
           {latest?.data.disclosure && <p className="lb-warn" role="note"><b>Before you post {latest.data.label}</b>{latest.data.disclosure}</p>}
@@ -117,7 +125,7 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
           <ul className="parts">
             {drafts.map((d) => (
               <li key={d.id} className="part-w">
-                <button type="button" onClick={() => goTo(project.id, d.id)}><b>Draft {d.data.label}</b><small>{d.data.note || d.data.frames[0]?.headline || d.data.video?.shots[0]?.sees}</small></button>
+                <button type="button" onClick={() => goTo(project.id, d.id)}><b>Draft {d.data.label}</b><small>{d.data.note || d.data.article?.headline || d.data.frames[0]?.headline || d.data.video?.shots[0]?.sees}</small></button>
                 {leaving === d.id
                   ? <span className="part-ask"><button type="button" className="btn sm" onClick={() => void remove(d)}>Remove draft {d.data.label}</button><button type="button" className="lk" onClick={() => setLeaving('')}>Keep it</button></span>
                   : <button type="button" className="lk part-x" onClick={() => setLeaving(d.id)}>Remove</button>}
@@ -143,7 +151,7 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
           <p>{project.data.format === 'text_post' ? 'Left blank rather than made up. Each is asked under its draft.' : 'The agent left these blank rather than make them up. Tell it the answers below.'}</p>
           <ul className="parts gaps">
             {missing.map(([gap, inside]) => (
-              <li key={gap}><button type="button" onClick={() => goTo(project.id, inside[0]!.id)}><b>{gap.slice(1, -1)}</b><small>Draft {inside.map((d) => d.data.label).join(', ')}</small></button></li>
+              <li key={gap}><button type="button" onClick={() => goTo(project.id, inside[0]!.id)}><b>{gap.slice(article ? 2 : 1, -1).trim()}</b><small>Draft {inside.map((d) => d.data.label).join(', ')}</small></button></li>
             ))}
           </ul>
         </section>

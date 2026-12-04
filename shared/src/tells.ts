@@ -1,6 +1,7 @@
 // What gives writing away as machine-made, checked the same way for the person and for agents. These
 // rules are free and instant. A reader who didn't make the piece (ops/review.ts) looks for the rest.
 import type { Data, Doc } from './domain.ts';
+import { articleImages, articleOf } from './article.ts';
 import { CUT, cutInputs, cutSettings, cutState, goingOut, madeWithWords, mediaMark, screenWords, shotMedia, slotOf, productionEdits } from './media.ts';
 import { playbooksFor } from './playbooks.ts';
 
@@ -39,7 +40,9 @@ export function postedWords(draft: Draft, version?: Pick<Version, 'items' | 'edi
   if (!version || cutState(draft, version) !== 'whole') {
     draft.video?.shots.forEach((shot, i) => add(shot.id, shot.part || `Shot ${i + 1}`, screenWords(shot.onScreen), screenWords(shot.voice)));
   }
-  add('body', 'The text', draft.body);
+  const article = draft.article ? articleOf(draft) : null;
+  if (article) add('body', 'The text', article.headline, article.body, ...articleImages(article).flatMap(({ alt, caption }) => [alt, caption]));
+  else add('body', 'The text', draft.body);
   const from = version ?? draft;
   add('caption', 'Caption', from.caption, from.hashtags.join(' '));
   return out;
@@ -344,6 +347,7 @@ export function lookMark(draft: Draft, version?: Pick<Version, 'items' | 'edit' 
     postedWords(draft, version).map((w) => [w.place, w.text]),
     version && goingOut(draft, version).map(({ id }) => [id, slotOf(version, id)?.media]).filter(([, media]) => media),
     version && slotOf(version, CUT)?.media,
+    ...(draft.article ? [[draft.article.hero?.media, draft.article.inline.map(({ media, after }) => [media, after])]] : []),
   ]);
   return `${short(text)}.${text.length}`;
 }

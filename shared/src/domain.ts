@@ -504,6 +504,24 @@ export const shot = z.object({
   refIds: z.array(id).default([]),
 });
 
+const articleImage = z.object({
+  id,
+  media: id.nullable().default(null),
+  alt: text(300).default(''),
+  caption: text(500).default(''),
+});
+
+export const articleLayout = z.object({
+  headline: text(300).default(''),
+  imageBrief: text(1000).default(''),
+  hero: articleImage.nullable().default(null),
+  inline: z.array(articleImage.extend({
+    /** A section heading and occurrence, or null to place it at the end. */
+    after: text(40010).nullable().default(null),
+  })).max(20).default([]),
+});
+const articleSnapshot = articleLayout.omit({ imageBrief: true }).extend({ body: text(40000) });
+
 export const draft = z.object({
   projectId: id,
   label: text(8),
@@ -514,6 +532,7 @@ export const draft = z.object({
   caption: text(5000).default(''),
   hashtags: z.array(text(80)).default([]),
   body: text(40000).default(''),
+  article: articleLayout.nullable().default(null),
   frames: z.array(z.object({
     id,
     headline: text(300).default(''),
@@ -617,6 +636,8 @@ export const version = z.object({
   draftId: id.nullable().default(null),
   /** A Final review copy owns its words independently of the shared draft. */
   reviewOf: id.nullable().default(null),
+  /** The article as approved, independent of its working draft. */
+  article: articleSnapshot.nullable().default(null),
   label: text(24),
   items: z.array(versionPlace).default([]),
   /** The family the studio sets its words in over this set's pictures, to match the brand. Empty: the studio's own. */

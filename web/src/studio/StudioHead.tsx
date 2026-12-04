@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import type { Doc } from '@studio/shared/domain';
 import { placesOf } from '@studio/shared/media';
 import { missingRecordings } from '@studio/shared/production';
+import { op } from '../lib/api.ts';
 import { useChoice, useTask } from '../lib/ask.ts';
 import { go } from '../lib/route.ts';
-import { useStudio } from '../lib/store.ts';
-import { toast } from '../shell/Toasts.tsx';
+import { arrived, useStudio } from '../lib/store.ts';
+import { failed, toast } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 import { finalOf, finalWs, isFinalStep, useFinalVersion } from './Final.tsx';
 import { editedDraft, editOf, hasEdit } from './edit.ts';
@@ -34,6 +35,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
   const provider = useStudio((s) => s.providers.find((p) => p.id === choice.provider));
   const files = useStudio((s) => s.media);
   const [instruction, setInstruction] = useState('');
+  const [startingArticle, setStartingArticle] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!menu) return;
@@ -45,6 +47,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
   const { final } = useFinalVersion(project, versions);
   if (!project) return <div className="crumb2"><button onClick={() => go('backlog')}>Backlog</button></div>;
 
+  const article = project.data.format === 'blog_post';
   const stage = final ? 3 : versions.length ? 2 : drafts.length ? 1 : 0;
   const here = view.ws || drafts[0]?.id || 'board';
   const finishing = isFinalStep(here);
@@ -85,6 +88,19 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
   const editable = drafts.filter((d) => hasEdit(d) && versions.some((v) => v.id === d.data.showing));
   const cutting = editable.find((d) => d.id === target?.id) ?? editable[0];
   const another = () => { setMenu(''); wanted.add(projectId); void makeDrafts(workspace.id, projectId, choice, 1, instruction.trim()); setInstruction(''); };
+  const writeArticle = async () => {
+    setMenu('');
+    setStartingArticle(true);
+    try {
+      const draft = await op<{ id: string }>('draft_save', { projectId, draft: { article: { headline: project.data.title.slice(0, 300) } } }, workspace.id);
+      await arrived(draft.id);
+      jump(draft.id);
+    } catch (error) {
+      failed(error);
+    } finally {
+      setStartingArticle(false);
+    }
+  };
   return (
     <div className="studio-head" ref={root}>
       <div className="crumb2"><button onClick={() => go('backlog')}>Backlog</button><i /><b title={project.data.title}>{project.data.title}</b></div>
@@ -103,7 +119,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
               {drafts.map((d) => <button type="button" key={d.id} className={here === d.id ? 'on' : ''} onClick={() => jump(d.id)}><i /><span>Draft {d.data.label}</span><small>{d.data.note.slice(0, 30)}</small></button>)}
               {editable.map((d) => <button type="button" key={`e${d.id}`} className={edited?.id === d.id ? 'on' : ''} onClick={() => jump(editOf(d.id))}><i /><span>Edit {d.data.label}</span><small>shots, time line, sound</small></button>)}
               <button type="button" className={`narrow-only${finishing ? ' on' : ''}`} disabled={!finishable} onClick={finish}><i /><span>Final</span><small>see it as a post</small></button>
-              <button type="button" className="narrow-only" disabled={!ready} onClick={another}><i /><span>New draft</span><small>another take</small></button>
+              <button type="button" className="narrow-only" disabled={article ? startingArticle : !ready} onClick={article ? () => void writeArticle() : another}><i /><span>New draft</span><small>another take</small></button>
             </div>
           </div>
         )}
@@ -117,14 +133,18 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
         {!finishing && here !== 'board' && !final && target && hasEdit(target)
           && <ProductionEntry key={target.id} draft={target} version={shown} editing={Boolean(edited)} missing={recordingsLeft} next={recordingNext} sourcesLeft={sourcesLeft} />}
         {drafts.length === 0
-          ? <button type="button" className="btn sm pri" disabled={!ready || board.length === 0} onClick={() => void makeDrafts(workspace.id, projectId, choice, project.data.format === 'text_post' ? 3 : 2)}><Icon svg={IC.spark} /><span>{busy && board.length > 0 ? 'Working' : 'Make drafts'}</span></button>
+          ? <>
+            {article && <button type="button" className="btn sm" disabled={startingArticle} onClick={() => void writeArticle()}><Icon svg={IC.pencil} /><span>Write article</span></button>}
+            <button type="button" className="btn sm pri" disabled={!ready || board.length === 0} onClick={() => void makeDrafts(workspace.id, projectId, choice, project.data.format === 'text_post' ? 3 : 2)}><Icon svg={IC.spark} /><span>{busy && board.length > 0 ? 'Working' : 'Make drafts'}</span></button>
+          </>
           : !finishing && (<>
             <div className="wsw end newd">
-              <button type="button" className="btn sm" disabled={!ready} onClick={() => setMenu(menu === 'new' ? '' : 'new')} aria-expanded={menu === 'new'} title="New draft"><Icon svg={IC.plus} /><span className="t">New draft</span></button>
+              <button type="button" className="btn sm" disabled={!ready && !article} onClick={() => setMenu(menu === 'new' ? '' : 'new')} aria-expanded={menu === 'new'} title="New draft"><Icon svg={IC.plus} /><span className="t">New draft</span></button>
               <div className={`wsm wide${menu === 'new' ? ' on' : ''}`}>
-                <form onSubmit={(e) => { e.preventDefault(); another(); }}>
+                {article && <button type="button" className="btn sm" disabled={startingArticle} onClick={() => void writeArticle()}>Write it myself</button>}
+                <form onSubmit={(e) => { e.preventDefault(); if (ready) another(); }}>
                   <input className="nin" value={instruction} onChange={(e) => setInstruction(e.target.value)} maxLength={400} placeholder="What should it try? (optional)" aria-label="What the new draft should try" />
-                  <button className="btn sm pri">Write it</button>
+                  <button className="btn sm pri" disabled={!ready}>{article ? 'Ask agent' : 'Write it'}</button>
                 </form>
               </div>
             </div>

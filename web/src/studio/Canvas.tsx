@@ -76,6 +76,7 @@ function named(piece: Piece, bid: string): { about: string; kind: Anchor['kind']
 
 export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piece: Piece & { project: Doc<'project'> } }) {
   const { project, board, connectors, drafts, comments } = piece;
+  const article = project.data.format === 'blog_post';
   const view = useView(project.id);
   const [choice] = useChoice(workspace.id, `project:${project.id}`);
   const wrap = useRef<HTMLDivElement>(null);
@@ -126,7 +127,7 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
     const el = wrap.current;
     if (!rect || !el) return;
     const W = el.clientWidth;
-    const H = el.clientHeight - (versions.length ? 116 : 0);
+    const H = el.clientHeight - (!article && versions.length ? 116 : 0);
     // Room between the labels at the top and the tool bar at the bottom, so nothing opens hidden under it.
     const top = 62;
     const room = H - top - TOOLBAR;
@@ -483,8 +484,8 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
       <Tools tool={tool} adding={adding} zoom={cam?.k ?? 1}
         onTool={(t) => { setTool(t); setAdding(false); if (t === 'com' && selected && !selected.includes(':')) comment(selected); }}
         onAdd={() => setAdding((on) => !on)} onZoom={zoom} onFit={() => { held.current = true; fit(here, true, true); }} />
-      {versions.length > 0 && <Dock project={project} drafts={drafts} versions={versions} />}
-      <Lightbox workspace={workspace} project={project} drafts={drafts} versions={versions} />
+      {!article && versions.length > 0 && <Dock project={project} drafts={drafts} versions={versions} />}
+      {!article && <Lightbox workspace={workspace} project={project} drafts={drafts} versions={versions} />}
     </div>
   );
 }

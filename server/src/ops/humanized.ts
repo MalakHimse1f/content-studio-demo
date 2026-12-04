@@ -16,6 +16,7 @@ type Draft = Data<'draft'>;
 
 /** The words of a draft that get published, and what its maker says of it. */
 export const draftWords = (d: Draft) => [d.note, d.body, d.caption, d.hashtags,
+  d.article?.headline, d.article?.hero?.caption, d.article?.inline.map((image) => image.caption),
   d.frames.map((f) => [f.headline, f.sub]), d.video?.shots.map((s) => [screenWords(s.onScreen), screenWords(s.voice), s.recording?.direction, s.recording?.why])];
 
 const strings = (value: unknown, into: string[] = []): string[] => {

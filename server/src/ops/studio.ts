@@ -3,7 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 
-import { boardItem, comment, draft, id, type Data, type Doc } from '@studio/shared/domain';
+import { articleLayout, boardItem, comment, draft, id, type Data, type Doc } from '@studio/shared/domain';
 import { placeInDraft } from '@studio/shared/draftLayout';
 import { finalReview, LANE_NAMES, reviewRange, reviewRevisionReady } from '@studio/shared/finalReview';
 import { FORMAT_LABEL, isVideoFormat, PLATFORM_LABEL } from '@studio/shared/labels';
@@ -157,7 +157,8 @@ const shotInput = z.object({
   screen: z.preprocess((v) => (v === '' ? null : v), z.enum(['phone', 'laptop', 'desktop']).nullable().optional()).describe('The device, when the shot shows their real screen recording on a device someone is using (playbook screen-in-hand); null (or an empty string) for an ordinary shot. Left out, a kept shot keeps what it had.'), refIds: z.array(id).max(8).default([]),
 });
 const video = draft.shape.video.unwrap().unwrap();
-const draftFields = patchOf(draft.omit({ projectId: true, label: true, showing: true, frames: true, video: true, preset: true })).extend({
+const draftFields = patchOf(draft.omit({ projectId: true, label: true, showing: true, frames: true, video: true, preset: true, article: true })).extend({
+  article: patchOf(articleLayout).optional(),
   frames: z.array(frameInput).max(30).optional(),
   video: z.object({
     aspect: z.enum(['9:16', '1:1', '4:5', '16:9']).default('9:16'),
@@ -205,7 +206,13 @@ function checkDraft(ctx: OpContext, project: Doc<'project'>, next: Data<'draft'>
   if (format === 'carousel' && next.frames.length < 2) throw new StoreError('invalid', 'A carousel draft needs a frame for each slide.');
   if (PICTURED.includes(format) && !next.frames.length) throw new StoreError('invalid', 'This draft needs at least one frame saying what the picture is.');
   if (isVideoFormat(format) && !next.video) throw new StoreError('invalid', 'A video draft needs `video`: its length, what stays the same throughout (continuity), and the shots.');
-  if (WRITTEN.includes(format) && !next.body.trim()) throw new StoreError('invalid', 'Write the piece itself in `body`.');
+  if (WRITTEN.includes(format) && !next.body.trim() && (format !== 'blog_post' || isAgent(ctx))) throw new StoreError('invalid', 'Write the piece itself in `body`.');
+  if (format === 'blog_post') {
+    if (next.frames.length || next.video) throw new StoreError('invalid', 'Articles use body and article fields. Leave out frames and video.');
+    const figures = [...(next.article?.hero ? [next.article.hero] : []), ...(next.article?.inline ?? [])];
+    if (new Set(figures.map((figure) => figure.id)).size !== figures.length) throw new StoreError('invalid', 'Give each article image its own id.');
+    if (figures.some(({ media }) => media && !ctx.media.find(media)?.mime.startsWith('image/'))) throw new StoreError('invalid', 'Choose an image file for each article figure.');
+  } else if (next.article) throw new StoreError('invalid', 'Article fields belong to an article draft.');
   if (format === 'text_post') {
     if (!next.caption.trim()) throw new StoreError('invalid', 'Write the whole post in `caption`, exactly as it would be posted.');
     if (next.frames.length || next.video) throw new StoreError('invalid', 'A text post is only words: leave frames and video out.');
@@ -253,7 +260,9 @@ const textBoardTask = (p: Doc<'project'>) => `Put together the board for ${proje
 - a sticky for each thing only the person can tell you (what happened, the figure, who said what, what they think), phrased as a question to them.
 Make no pictures. Finish with one sentence on what is on the board.`;
 
-const boardTask = (p: Doc<'project'>) => p.data.format === 'text_post' ? textBoardTask(p) : `Put together the board for ${projectName(p)}. Read project_get, the idea it came from, strategy_get, the team notes, library_list and the sources the idea borrows from (capture_get, capture_frames). Then add to the board with board_add, text only, make no pictures or video:
+const articleBoardTask = (p: Doc<'project'>) => `Put together the article board for ${projectName(p)}. Read project_get, the idea, the account's voice, the team notes and the sources it draws from. With board_add, make a brief for the reader and the main point, then format cards for how the argument or story develops across sections. Add sources with links and connect supporting evidence to the sections that use it. Ask in stickies for facts only the owner can supply. If a figure would help, describe its role on the relevant section card. Make the board in text and finish with one sentence on what it contains.`;
+
+const boardTask = (p: Doc<'project'>) => p.data.format === 'blog_post' ? articleBoardTask(p) : p.data.format === 'text_post' ? textBoardTask(p) : `Put together the board for ${projectName(p)}. Read project_get, the idea it came from, strategy_get, the team notes, library_list and the sources the idea borrows from (capture_get, capture_frames). Then add to the board with board_add, text only, make no pictures or video:
 - one brief card: the idea, who it is for, the angle and what makes it worth stopping for, in a few short lines;
 - format cards, in order, for how it unfolds (Hook, Promise, Delivery, Payoff; for a carousel one per slide role; for an image post the hook and the caption idea), each with what happens and its timing if it moves;
 - an inspiration card for each source it borrows from;
@@ -266,7 +275,9 @@ const textDraftTask = (p: Doc<'project'>, count: number, instruction: string) =>
   return `Write ${count === 1 ? 'one more draft' : `${count} drafts that are genuinely different`} of ${projectName(p)}, a post that is only words${instruction ? `. What they want from it: ${instruction}` : ''}. Read project_get (the board, their stickies, notes and comments), the team notes, strategy_get, the account's voice and its own posts (sources marked as their own writing), the formats learned (read kind recipe) and the playbooks "humanizer", "text-posts" and "writing" (playbook_get). Save each with draft_save, the whole post in \`caption\` exactly as it would be posted, line breaks included, and nothing in frames, body or video. ${count === 1 ? '' : 'Each takes a different opening and a different shape (a story, a list of what changed, a turn from what most people think), not the same post reworded. '}The first ${rules.foldChars} characters or ${rules.foldLines} lines, whichever comes first, are all a feed shows before "${rules.more}": they must make a stranger open the rest. Stay under ${rules.limit} characters. Say in \`note\` what this draft tries and which learned format it follows, in a few words. Never write an experience, number, quote, name or opinion the person hasn't given you or the studio hasn't read: leave a [bracket saying what only they know] where the post needs one, and say in your last sentence what to ask them. Finish with one sentence on how the drafts differ.`;
 };
 
-const draftTask = (p: Doc<'project'>, count: number, instruction: string) => p.data.format === 'text_post' ? textDraftTask(p, count, instruction) : `Write ${count === 1 ? 'one more draft' : `${count} drafts that differ in a real way`} of ${projectName(p)}${instruction ? `. What they want from it: ${instruction}` : ''}. Read project_get (the board, their stickies and notes), the team notes, strategy_get, library_list and the playbooks that apply (playbook_get: humanizer, writing, and ${isVideoFormat(p.data.format) ? 'video and multi-shot' : 'carousels or images'}). Save each with draft_save: text only, make no pictures or video. Say in \`note\` what this draft tries, in a few words. ${isVideoFormat(p.data.format) ? 'Give video.continuity in full (who, what product, where, light, wardrobe, voice), so every shot can be made to match, and mark `chain` on shots that must continue from the one before. Where the format the piece learned from shows someone using an app on a phone, laptop or desktop, set that shot’s `screen` to the device: the studio lays their real screen recording on it (playbook screen-in-hand). When research calls for the person’s voice or camera, add shot.recording with kind, direction, why and target seconds. Say whether a camera take needs sound. Leave free narration in their own words. Use video_preset after saving a draft to pin optional production guidance. For a research-backed reaction, say which evidence supports the format, why this audience would care, what the owner adds and what they need to supply. Set excerpt on the relevant shot and read the reaction playbook. For a silent meme use the text-and-sound playbook and leave recording requests empty.' : 'For each frame say concretely what the picture shows and list the Library sheets it must be made from in refIds.'} Words a person would actually post: no filler, no hashtag piles. Headlines and on-screen words hold only what a viewer reads, never a note on how they look. Never write that something was done, tested, measured, bought or said unless the studio shows it was: if the piece depends on it, leave a [bracketed gap] and say in your last sentence what they need to confirm or actually do. Finish with one sentence on how the drafts differ.`;
+const articleDraftTask = (p: Doc<'project'>, count: number, instruction: string) =>
+  `Write ${count === 1 ? 'one more draft' : `${count} genuinely different drafts`} of ${projectName(p)}${instruction ? `. What they want from it: ${instruction}` : ''}. Read project_get, the board and the sources it cites, the account's voice, the team notes, and playbooks humanizer and writing. Save each through draft_save with article.headline and the full Markdown body, using ## for section headings. Preserve existing citations and link claims to the sources that actually support them. Use [? what only the owner knows] for details you need the owner to supply. If a specific image would help, say what it should show and where in article.imageBrief. Leave the actual figures for the owner to add. Say in note what each draft tries, then sum up how they differ.`;
+const draftTask = (p: Doc<'project'>, count: number, instruction: string) => p.data.format === 'blog_post' ? articleDraftTask(p, count, instruction) : p.data.format === 'text_post' ? textDraftTask(p, count, instruction) : `Write ${count === 1 ? 'one more draft' : `${count} drafts that differ in a real way`} of ${projectName(p)}${instruction ? `. What they want from it: ${instruction}` : ''}. Read project_get (the board, their stickies and notes), the team notes, strategy_get, library_list and the playbooks that apply (playbook_get: humanizer, writing, and ${isVideoFormat(p.data.format) ? 'video and multi-shot' : 'carousels or images'}). Save each with draft_save: text only, make no pictures or video. Say in \`note\` what this draft tries, in a few words. ${isVideoFormat(p.data.format) ? 'Give video.continuity in full (who, what product, where, light, wardrobe, voice), so every shot can be made to match, and mark `chain` on shots that must continue from the one before. Where the format the piece learned from shows someone using an app on a phone, laptop or desktop, set that shot’s `screen` to the device: the studio lays their real screen recording on it (playbook screen-in-hand). When research calls for the person’s voice or camera, add shot.recording with kind, direction, why and target seconds. Say whether a camera take needs sound. Leave free narration in their own words. Use video_preset after saving a draft to pin optional production guidance. For a research-backed reaction, say which evidence supports the format, why this audience would care, what the owner adds and what they need to supply. Set excerpt on the relevant shot and read the reaction playbook. For a silent meme use the text-and-sound playbook and leave recording requests empty.' : 'For each frame say concretely what the picture shows and list the Library sheets it must be made from in refIds.'} Words a person would actually post: no filler, no hashtag piles. Headlines and on-screen words hold only what a viewer reads, never a note on how they look. Never write that something was done, tested, measured, bought or said unless the studio shows it was: if the piece depends on it, leave a [bracketed gap] and say in your last sentence what they need to confirm or actually do. Finish with one sentence on how the drafts differ.`;
 
 export const studioOps: Op[] = [
   defineOp({
@@ -395,7 +406,7 @@ export const studioOps: Op[] = [
   }),
   defineOp({
     name: 'draft_save', title: 'Write a draft',
-    description: 'Creates a draft of a piece (omit id; it is labelled A, B, C) or changes one (pass id; only what you pass changes, and lists are replaced whole, so send every frame or shot, keeping the ids of those you keep). Image posts and carousels use `frames` plus `caption`; videos use `video` plus `caption`; articles use `body`. Be concrete and brief: a carousel frame’s picture under 300 characters (480 for a single image); a shot’s `sees` under 260, `camera` under 120 and `voice` under 220; what repeats across shots belongs in `video.continuity`, each entry under 300. For a shot calling for the person’s own voice or camera, add recording with kind, direction, why, seconds and needsSound. Leave it out to keep the request on an existing shot, or pass null to remove it. Text only: this makes no pictures or video.',
+    description: 'Creates a draft of a piece (omit id; it is labelled A, B, C) or changes one (pass id; only what you pass changes, and lists are replaced whole, so send every frame or shot, keeping the ids of those you keep). Image posts and carousels use `frames` plus `caption`; videos use `video` plus `caption`; articles use Markdown `body` and `article.headline`, with an optional `article.imageBrief`. Leave article hero and inline fields alone unless asked to change the figures. Be concrete and brief: a carousel frame’s picture under 300 characters (480 for a single image); a shot’s `sees` under 260, `camera` under 120 and `voice` under 220; what repeats across shots belongs in `video.continuity`, each entry under 300. For a shot calling for the person’s own voice or camera, add recording with kind, direction, why, seconds and needsSound. Leave it out to keep the request on an existing shot, or pass null to remove it. Text only: this makes no pictures or video.',
     input: z.object({ projectId: id.optional(), id: id.optional(), rev: z.number().int().optional(), draft: draftFields }),
     run: (ctx, input) => {
       const current = input.id ? ctx.store.get('draft', input.id) : null;
@@ -410,6 +421,7 @@ export const studioOps: Op[] = [
         ...given,
         projectId,
         label: current?.data.label ?? letter(others.map((d) => d.data.label)),
+        ...(given.article ? { article: { ...current?.data.article, ...given.article } } : {}),
         ...(given.frames ? { frames: given.frames.map(keep(current?.data.frames.map((f) => f.id) ?? [], 'fr')) } : {}),
         ...(given.video ? { video: { ...given.video, shots: given.video.shots.map(keep(current?.data.video?.shots.map((s) => s.id) ?? [], 'sh')).map((s) => {
           const before = current?.data.video?.shots.find((c) => c.id === s.id);
@@ -433,6 +445,9 @@ export const studioOps: Op[] = [
       // Words that are read from the draft when posting stay as approved.
       const approved = current && project.data.finalVersionId ? ctx.store.find('version', project.data.finalVersionId) : null;
       if (current && approved?.data.draftId === current.id) {
+        if (project.data.format === 'blog_post' && (next.body !== current.data.body || JSON.stringify(next.article) !== JSON.stringify(current.data.article))) {
+          throw new StoreError('conflict', 'This article is approved. Reopen the piece to change the approved draft.');
+        }
         const words = !placesOf(current.data).length && (next.caption !== current.data.caption || next.hashtags.join() !== current.data.hashtags.join());
         const requests = (data: Data<'draft'>) => data.video?.shots.filter((s) => s.recording || s.excerpt).map((s) => [s.id, s.recording, s.excerpt]);
         if (words || next.body !== current.data.body || JSON.stringify(requests(next)) !== JSON.stringify(requests(current.data))) throw new StoreError('conflict', 'These words are approved. Reopen the piece to change them.');

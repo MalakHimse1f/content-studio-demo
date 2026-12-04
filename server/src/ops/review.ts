@@ -3,6 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 
+import { articleMarkdown, articleOf } from '@studio/shared/article';
 import { id, type Data, type Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { CUT, cutState, placesOf, slotOf, stillMissing } from '@studio/shared/media';
@@ -44,6 +45,7 @@ export function endReview(w: Writer, workspaceId: string | null, messageId: stri
 
 /** The pictures, clips and words exactly as a reader would get them. */
 function asPosted(ctx: OpContext, project: Project, draft: Draft, version: Version | null): string {
+  if (project.data.format === 'blog_post') return articleMarkdown(version?.data.article ?? articleOf(draft.data), (media) => media);
   const lines: string[] = [];
   if (version && draft.data.video) {
     const cut = slotOf(version.data, CUT)?.media;

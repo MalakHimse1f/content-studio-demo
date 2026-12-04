@@ -2,6 +2,7 @@
 // and what its numbers taught.
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
 
+import { articleOf } from '@studio/shared/article';
 import type { Data, Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { send, useChoice, useThread } from '../lib/ask.ts';
@@ -9,6 +10,9 @@ import { op } from '../lib/api.ts';
 import { go } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
+import { ArticleDocument, ArticleHandoff } from '../studio/Article.tsx';
+import { finalWs } from '../studio/Final.tsx';
+import { goTo } from '../studio/piece.ts';
 import { copy, download, preview, shownFiles, textToPost } from '../studio/versions.ts';
 import { IC, Icon } from '../ui/icons.tsx';
 import { usePastedPicture, useScreenshot } from './screenshot.ts';
@@ -39,10 +43,16 @@ export function SlotDetail({ slot }: { slot: Slot }) {
   const d = slot.data;
   const posted = d.status === 'posted';
   const passed = !posted && Date.parse(d.at) < Date.now();
-  const files = version && draft ? shownFiles(version, draft) : [];
-  const text = version && draft ? textToPost(version, draft) : '';
+  const isArticle = project.data.format === 'blog_post';
+  const article = isArticle && version ? version.data.article ?? (draft && articleOf(draft.data)) : undefined;
+  const files = !isArticle && version && draft ? shownFiles(version, draft) : [];
+  const text = !isArticle && version && draft ? textToPost(version, draft) : '';
   const name = `${project.data.title.slice(0, 60).replace(/[^\w -]+/g, '')} ${version?.data.label ?? ''}`.trim();
-  const see = () => { go('project', project.id); if (version) preview(project.id, version.id); };
+  const see = () => {
+    if (version && isArticle) goTo(project.id, finalWs(version.id));
+    go('project', project.id);
+    if (version && !isArticle) preview(project.id, version.id);
+  };
   // A check-in that asks for something comes first; the rest wait their turn further down.
   const asking = checkins.filter((c) => c.data.status === 'reading' || c.data.status === 'review' || (c.data.status === 'waiting' && Date.parse(c.data.dueAt) <= Date.now()));
   const pasteTo = asking.find((c) => c.data.status === 'waiting')?.id;
@@ -76,7 +86,8 @@ export function SlotDetail({ slot }: { slot: Slot }) {
       {passed && <Posted slot={slot} zone={zone} passed={passed} locked={confirmed} />}
 
       <section className="in-sec">
-        <h4>The post<span>{FORMAT_LABEL[project.data.format]}{version ? ` · ${version.data.label}` : ''}</span></h4>
+        <h4>{isArticle ? 'The article' : 'The post'}<span>{FORMAT_LABEL[project.data.format]}{version ? ` · ${version.data.label}` : ''}</span></h4>
+        {article && <><ArticleDocument article={article} /><ArticleHandoff article={article} title={project.data.title} /></>}
         {version?.data.disclosure && <p className="lb-warn" role="note"><b>Before you post</b>{version.data.disclosure}</p>}
         {files.length > 0 && (
           <button type="button" className="slot-files" onClick={see} aria-label="See it as a post">
@@ -88,7 +99,7 @@ export function SlotDetail({ slot }: { slot: Slot }) {
         <div className="tries">
           {text && <button type="button" className={`btn sm${!posted ? ' pri' : ''}`} onClick={() => void copy(text, 'Copied the text')}><Icon svg={IC.copy} />Copy text</button>}
           {files.length > 0 && <button type="button" className="btn sm" onClick={() => download(files, name, (f) => media.get(f)?.mime ?? '')}><Icon svg={IC.dl} />{files.length > 1 ? `Download ${files.length}` : 'Download'}</button>}
-          <button type="button" className="btn sm" onClick={see}>See it as a post</button>
+          <button type="button" className="btn sm" onClick={see}>{isArticle ? 'Open in Final' : 'See it as a post'}</button>
         </div>
       </section>
 

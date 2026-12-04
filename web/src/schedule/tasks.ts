@@ -20,7 +20,7 @@ export const readScreenshot = (checkin: Checkin, project: Doc<'project'>) => ({
 /** Picks the final, and has a time found for it right then, beside the piece. Whether that time stands or waits for a yes is the workspace’s choice. */
 export function useFinal(workspaceId: string, projectId: string) {
   const [choice] = useChoice(workspaceId, `project:${projectId}`);
-  return async (ask: { versionId: string | null; timingReviewed?: string } | { draftId: string }) => {
+  return async (ask: { versionId: string | null; timingReviewed?: string } | { draftId: string; draftRev?: number }) => {
     try {
       await op('version_final', { projectId, ...ask }, workspaceId);
     } catch (error) {
