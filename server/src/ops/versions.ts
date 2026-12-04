@@ -439,10 +439,17 @@ function startJoin(ctx: OpContext, versionId: string): Doc<'job'> {
       const now = w.list('version', project.workspaceId).find((v) => v.id === version.id);
       if (!now) return;
       const current = slotOf(now.data, CUT) ?? empty(draft.data, CUT);
+      // A reuse decision can change while FFmpeg is running. Carry it only for the same excerpt.
+      const joinedExcerpts = Object.fromEntries(Object.entries(excerpts).map(([id, snapshot]) => {
+        const held = now.data.edit.excerpts[id];
+        const unchanged = held && held.original === snapshot.original && held.media === snapshot.media
+          && held.from === snapshot.from && held.to === snapshot.to && held.layout === snapshot.layout && held.audio === snapshot.audio;
+        return [id, unchanged ? held : snapshot];
+      }));
       const next: Slot = { ...current, ...retired(current, media, now.data.edit.joined), media, composed: null, own: false, typeset: false, headline: '', sub: '', prompt: '', tool: '', note: '', refIds: [] };
       w.update('version', version.id, {
         items: now.data.items.some((i) => i.frameId === CUT) ? now.data.items.map((i) => (i.frameId === CUT ? next : i)) : [...now.data.items, next],
-        edit: { ...now.data.edit, joined: { media, from: mark, shotLengths, ...(Object.keys(excerpts).length ? { excerpts } : {}) } },
+        edit: { ...now.data.edit, joined: { media, from: mark, shotLengths, ...(Object.keys(joinedExcerpts).length ? { excerpts: joinedExcerpts } : {}) } },
       });
     });
   });

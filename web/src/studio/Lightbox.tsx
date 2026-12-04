@@ -50,7 +50,7 @@ function Page({ version, draft, place, index }: { version: Version; draft: Draft
 }
 
 /** A shot to stop on. */
-type Seek = { place: string };
+type Seek = { place: string; pause?: boolean };
 
 /** A video as it plays: the finished file, or before there is one, its shots as the edit has them. */
 function Player({ version, draft, seek, onTime }: { version: Version; draft: Draft; seek: Seek; onTime: (t: number, place: string) => void }) {
@@ -62,6 +62,7 @@ function Player({ version, draft, seek, onTime }: { version: Version; draft: Dra
   const [clock, setClock] = useState(0);
   useEffect(() => { setClock(0); setPlaying(true); }, [version.id]);
   useEffect(() => {
+    if (seek.pause) { setPlaying(false); return; }
     const wanted = times.find((s) => s.id === seek.place);
     if (wanted) { setPlaying(false); setClock(wanted.start + 0.05); }
   }, [seek]);
@@ -393,7 +394,7 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
             <button type="button" className="btn sm" disabled={!choice.provider || state === 'making'} onClick={() => remake(drawn, 'Make these as photographs, as their picture notes describe.')}>Make {drawn.length === 1 ? 'it' : 'them'} as {drawn.length === 1 ? 'a photograph' : 'photographs'}</button>
           </div>
         )}
-        <ExcerptReview draft={draft} version={version} onEdit={done ? undefined : (shot) => {
+        <ExcerptReview draft={draft} version={version} onPause={() => setSeek({ place: '', pause: true })} onEdit={done ? undefined : (shot) => {
           setHead(version.id, { shot, playing: false });
           edit();
         }} />

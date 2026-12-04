@@ -206,10 +206,10 @@ function ExcerptCredit({ excerpt }: { excerpt: Excerpt }) {
   </>;
 }
 
-function ExcerptForm({ draft, shot, current, ensureVersion, close, reviewRev }: {
-  draft: Draft; shot: Shot; current?: Excerpt; ensureVersion: () => Promise<string>; close: () => void; reviewRev?: number;
+function ExcerptForm({ draft, shot, current, ensureVersion, close, revision, reuseOnly = false }: {
+  draft: Draft; shot: Shot; current?: Excerpt; ensureVersion: () => Promise<string>; close: () => void; revision?: number; reuseOnly?: boolean;
 }) {
-  const reuseOnly = reviewRev !== undefined;
+  const [observedRev] = useState(revision);
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     form.current?.querySelector<HTMLElement>(reuseOnly ? '[name="reuseDecision"]' : 'select,input')?.focus();
@@ -251,7 +251,7 @@ function ExcerptForm({ draft, shot, current, ensureVersion, close, reviewRev }: 
     if (local && uploaded.current?.file !== local) uploaded.current = { file: local, id: (await upload(local)).id };
     const source = local ? { media: uploaded.current!.id } : captureId ? { captureId } : undefined;
     const versionId = await ensureVersion();
-    await op('video_excerpt', { versionId, shotId: shot.id, source, excerpt: settings, rev: reviewRev }, draft.workspaceId);
+    await op('video_excerpt', { versionId, shotId: shot.id, source, excerpt: settings, rev: observedRev }, draft.workspaceId);
     close();
   });
   return <form ref={form} className="prod-card prod-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
@@ -325,7 +325,7 @@ function ExcerptCard({ draft, shot, title, version, ensureVersion }: { draft: Dr
   const action = useAction();
   const stacked = (current?.layout ?? shot.excerpt) === 'stacked';
   return <>
-    {editing ? <ExcerptForm draft={draft} shot={shot} current={current} ensureVersion={ensureVersion} close={() => setEditing(false)} />
+    {editing ? <ExcerptForm draft={draft} shot={shot} current={current} revision={version?.rev} ensureVersion={ensureVersion} close={() => setEditing(false)} />
       : <section className="prod-card">
         <h4>{current ? media.get(current.original)?.name ?? 'Source excerpt' : 'Source excerpt'}</h4>
         {current && <ExcerptCredit excerpt={current} />}
@@ -334,7 +334,7 @@ function ExcerptCard({ draft, shot, title, version, ensureVersion }: { draft: Dr
         <div className="prod-actions">
           {current && <button type="button" className="btn sm" disabled={!!action.busy}
             onClick={() => void action.run('Detaching the excerpt…', async () => {
-              await op('video_excerpt', { versionId: version!.id, shotId: shot.id, excerpt: null }, draft.workspaceId);
+              await op('video_excerpt', { versionId: version!.id, shotId: shot.id, excerpt: null, rev: version!.rev }, draft.workspaceId);
               setEditing(true);
             })}>Detach</button>}
           {!current && shot.excerpt && <button type="button" className="btn sm" disabled={!!action.busy}
@@ -637,7 +637,7 @@ export function ShotSource({ draft, version, shot, title, locked }: { draft: Dra
   </section>;
 }
 
-export function ExcerptReview({ draft, version, onEdit }: { draft: Draft; version: Version; onEdit?: (shotId: string) => void }) {
+export function ExcerptReview({ draft, version, onEdit, onPause }: { draft: Draft; version: Version; onEdit?: (shotId: string) => void; onPause: () => void }) {
   const [review, setReview] = useState<{ versionId: string; rev: number; shot: Shot; title: string; excerpt: Excerpt } | null>(null);
   const state = cutState(draft.data, version.data);
   if (state === 'whole') return null;
@@ -655,14 +655,14 @@ export function ExcerptReview({ draft, version, onEdit }: { draft: Draft; versio
         <ExcerptCredit excerpt={excerpt} />
         {onEdit && shot && <button type="button" className="btn sm" aria-haspopup={reviewable ? 'dialog' : undefined} onClick={() => {
           if (!reviewable) { onEdit(id); return; }
-          setHead(version.id, { playing: false });
+          onPause();
           setReview({ versionId: version.id, rev: version.rev, shot, title, excerpt });
         }}>{reviewable ? 'Review reuse' : 'Open shot'}</button>}
       </div>;
     })}
     {onEdit && review?.versionId === version.id && <Dialog title={`Review reuse for ${review.title}`} close={() => setReview(null)}>
       <ExcerptForm draft={draft} shot={review.shot} current={review.excerpt} ensureVersion={() => Promise.resolve(version.id)}
-        reviewRev={review.rev} close={() => setReview(null)} />
+        reuseOnly revision={review.rev} close={() => setReview(null)} />
     </Dialog>}
   </section>;
 }

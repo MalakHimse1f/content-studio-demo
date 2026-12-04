@@ -522,7 +522,10 @@ test('a reaction exports the original source range with a separately timed host 
   await must('recording_use', { versionId: v, takeId: take.id }, ws);
   await must('video_edit', { versionId: v, shot: { id: answer, from: 0.4 } }, ws);
   await excerpt(answer, hostBeat, savedSource);
+  const beforeReview = version(v).rev;
   const { jobId } = await must('video_join', { versionId: v }, ws);
+  await excerpt(setup, { ...sourceBeat, rights: 'cleared', permission: 'Created for this test' });
+  assert.match((await op('video_excerpt', { versionId: v, shotId: setup, rev: beforeReview, excerpt: sourceBeat }, ws)).error!, /edit changed/i);
   const result = (await finished(jobId)).data.result!;
   const rendered = studio.media.file(result);
   const saved = version(v).data;
@@ -535,6 +538,7 @@ test('a reaction exports the original source range with a separately timed host 
   const yellow = picture(1.52, 540, 1440);
   assert.ok(yellow[0]! > 200 && yellow[1]! > 200 && yellow[2]! < 50, 'the host colour changes at its own trim time');
   assert.deepEqual(saved.edit.joined?.shotLengths, [0.8, 1.6]);
+  assert.equal(saved.edit.joined?.excerpts?.[setup]?.rights, 'cleared', 'the export keeps the decision recorded during its join');
   const info = probe(result);
   assert.deepEqual(info.streams.map((s: { codec_type: string }) => s.codec_type), ['video', 'audio']);
   assert.deepEqual([info.streams[0].width, info.streams[0].height], [1080, 1920]);
@@ -560,7 +564,6 @@ test('a reaction exports the original source range with a separately timed host 
 
   const approve = () => op('version_final', { projectId: project, versionId: v }, ws);
   assert.match((await approve()).error!, /Review reuse/);
-  await excerpt(setup, { ...sourceBeat, rights: 'cleared', permission: 'Created for this test' });
   await excerpt(answer, { ...hostBeat, rights: 'cleared', permission: 'Created for this test' });
   assert.equal(cutState(draftOf(draft.id).data, version(v).data), 'current', 'credit can be corrected without rendering again');
   await must('version_disclose', { versionId: v, nobody: true, key: disclosureTell(draftOf(draft.id).data, version(v).data)!.key }, ws);
