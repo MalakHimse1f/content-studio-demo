@@ -25,6 +25,7 @@ export const BUILTIN: Builtin[] = [
 - "Cinematic", "stunning", "8k", "masterpiece", "hyper-realistic". They produce the glossy look people spot at once.
 - Perfect symmetry, floating objects, evenly lit faces, spotless surfaces.
 - Headlines and captions inside the picture: set them in code on top. A product's own label is the exception. Attach its close-up and quote it, or lay the real label over the picture.
+- A subject that fills the bottom third when words go there. Ask for table, wall or shadow in that band and keep the subject above it.
 
 ## Check every result at full size
 - Hands, teeth, eyes, reflections, shadows that agree with the light.

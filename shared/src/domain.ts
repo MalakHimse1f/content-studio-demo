@@ -502,6 +502,8 @@ export const version = z.object({
   draftId: id.nullable().default(null),
   label: text(24),
   items: z.array(versionPlace).default([]),
+  /** The family the studio sets its words in over this set's pictures, to match the brand. Empty: the studio's own. */
+  typeface: text(80).default(''),
   edit: videoEdit.prefault({}),
   caption: text(5000).default(''),
   hashtags: z.array(text(80)).default([]),

@@ -109,7 +109,7 @@ export function createVersion(ctx: OpContext, project: Doc<'project'>, draft: Do
   const label = nextLabel(ctx, project, draft);
   return ctx.store.write(ctx.actor, `Started version ${label} of “${project.data.title}”`, (w) => {
     const doc = w.create('version', {
-      projectId: project.id, draftId: draft.id, label, items, ...(edit ? { edit } : {}), caption: draft.data.caption, hashtags: draft.data.hashtags, making, threadId, messageId,
+      projectId: project.id, draftId: draft.id, label, items, ...(from?.data.typeface ? { typeface: from.data.typeface } : {}), ...(edit ? { edit } : {}), caption: draft.data.caption, hashtags: draft.data.hashtags, making, threadId, messageId,
     }, { workspaceId: project.workspaceId });
     w.update('draft', draft.id, { showing: doc.id });
     if (project.data.stage !== 'done') w.update('project', project.id, { stage: 'media' });
@@ -155,7 +155,8 @@ export const MAKING_RULES = `How each place gets made:
 - Graphics, charts, lettering and motion: write them in HTML and have the studio draw them, free, with graphic_render or motion_render. Never use a video generator for motion graphics.
 - Where the draft describes a photograph, make a photograph. A drawing is no stand-in: if you can't make one, leave the place for their own file with only \`prompt\`, and say what to shoot. Draw it only if they ask for drawings, and then take any claim that it was photographed out of the words.
 - No words may say something was photographed, filmed or tested unless it was.
-- Words over a photograph stay out of the picture: put it with typeset true and the studio sets the headline and the line under it.
+- Words over a photograph stay out of the picture: put it with typeset true and the studio sets the headline and the line under it across the bottom third (a deeper band on tall slides). Compose for that: ask for calm space there with the subject above it, then media_view the \`composed\` picture version_put returns and remake the photograph if the words sit on the subject or a face.
+- A set reads as one: pass \`typeface\` to version_put (a fonts_list family) matching the brand and any slides you drew in code.
 - A person who should look real rather than produced (organic, UGC, creator-style, when the research says that is the right kind): start from a real photo of a similar scene, not one generated from nothing, and replace the person with the character from their sheet. Follow playbook_get real-photo. Save the photo with start_photo_save before you use it and pass its id as \`start\` to version_put, so its source and licence stay with the file.
 - A shot whose \`screen\` is set shows their real screen recording on a device someone is using. Don't generate the screen: follow playbook_get screen-in-hand. screen_get says what the shot still needs; the studio lays the recording itself, free.
 - Everything that repeats comes from the Library: library_get each sheet in the draft's refIds, attach its pictures as references, and list the sheets you used in refIds.
@@ -262,10 +263,16 @@ const putInput = z.object({
   typeset: z.boolean().optional(), headline: z.string().max(300).optional(), sub: z.string().max(500).optional(),
   prompt: z.string().max(8000).optional(), tool: z.string().max(120).optional(), note: z.string().max(300).optional(), refIds: z.array(id).max(20).optional(),
   start: id.nullable().optional().describe('The real photo it was made from (start_photo_save), kept with the file.'),
+  typeface: z.string().max(80).regex(/^[\w .'-]*$/, 'Give the family name alone, as fonts_list reports it.').optional().describe('The family the studio sets its words in on every slide of this version (fonts_list). Empty: the studio’s own.'),
 });
 
 /** Puts something in a place of a version, keeping what was there before. */
 export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>) {
+  if (input.typeface) {
+    // A computer that can't draw can't say; the words fall back to the studio's own type there.
+    const here = await ctx.making.renderer.fonts([input.typeface]).catch(() => null);
+    if (here && !here.length) throw new StoreError('invalid', `${input.typeface} isn't on this computer. fonts_list says which families are.`);
+  }
   const { version, project, draft } = versionFor(ctx, input.versionId);
   if (isFinal(project, version.id)) throw new StoreError('conflict', `${version.data.label} is picked as final. Start a new version from it (version_start with from) to change anything.`);
   const known = placesOf(draft.data).find((p) => p.id === input.place);
@@ -282,7 +289,8 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>) 
   const current = slotOf(version.data, input.place) ?? empty(draft.data, input.place);
   const swapping = input.media !== undefined && input.media !== current.media;
   if (swapping && isAgent(ctx) && current.own && current.media) throw new StoreError('conflict', `${known.label} holds their own file. Leave it, or ask them to take it out.`);
-  const { versionId: _, place, media, ...said } = input;
+  const { versionId: _, place, media, typeface, ...said } = input;
+  const retyped = typeface !== undefined && typeface !== (version.data.typeface ?? '');
   if (said.tool !== undefined) said.tool = madeWithWords([said.tool])[0] ?? '';
   const now = wordsFor(draft.data, place);
   const { from: trimBefore, ...before } = (swapping && media ? current.kept?.[media] : undefined) ?? ({} as Partial<Slot['kept'][string]>);
@@ -307,8 +315,10 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>) 
     const trim = swapping ? was.shots[place]?.from : undefined;
     if (trim && current.media && next.kept[current.media]) next.kept = { ...next.kept, [current.media]: { ...next.kept[current.media]!, from: trim } };
     const trimmed = swapping && (trim !== undefined || trimBefore !== undefined);
+    const items = held.some((i) => i.frameId === place) ? held.map((i) => (i.frameId === place ? next : i)) : [...held, next];
     w.update('version', version.id, {
-      items: held.some((i) => i.frameId === place) ? held.map((i) => (i.frameId === place ? next : i)) : [...held, next],
+      items: retyped ? items.map((i) => (i.typeset ? { ...i, composed: null } : i)) : items,
+      ...(retyped ? { typeface } : {}),
       ...(trimmed ? { edit: { ...was, shots: { ...was.shots, [place]: { ...was.shots[place], from: trimBefore } } } } : {}),
     });
   });
@@ -322,7 +332,7 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>) 
   if ((input.headline !== undefined || input.sub !== undefined) && draft.data.showing === version.id && draft.data.frames.some((f) => f.id === place)) {
     ctx.store.write(ctx.actor, 'Changed the words on a slide', (w) => w.update('draft', draft.id, { frames: draft.data.frames.map((f) => (f.id === place ? { ...f, headline: next.headline, sub: next.sub } : f)) }));
   }
-  if (next.typeset && next.media && !next.composed) await ctx.making.letter(version.id).catch((error: Error) => {
+  if (retyped || (next.typeset && next.media && !next.composed)) await ctx.making.letter(version.id).catch((error: Error) => {
     if (!(error instanceof StoreError)) throw error;
   });
   const after = ctx.store.get('version', version.id);
@@ -471,7 +481,7 @@ export const versionOps: Op[] = [
   }),
   defineOp({
     name: 'version_put', title: 'Put a picture or clip in a version',
-    description: 'Fills one place of a version with a file already in the studio (media_import brings yours in). Say what made it: `tool`, `prompt` and the Library sheets used in `refIds`. With typeset true the studio sets the headline and sub over the picture; use false when the picture already carries its words. What was there is kept and can be put back.',
+    description: 'Fills one place of a version with a file already in the studio (media_import brings yours in). Say what made it: `tool`, `prompt` and the Library sheets used in `refIds`. With typeset true the studio sets the headline and sub over the picture, in `typeface` when you give one, and returns the result as `composed`; use false when the picture already carries its words. What was there is kept and can be put back.',
     input: putInput,
     run: putPlace,
   }),

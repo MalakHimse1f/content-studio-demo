@@ -200,7 +200,7 @@ const PHOTOGRAPHIC = /\b(photo\w*|close[- ]up|camera|window light|lens|shot on)\
 
 /** Slides the draft planned as photographs that were drawn instead, by their number. */
 export function drawnForPhoto(draft: Pick<Draft, 'frames'>, version: Pick<Version, 'items'>): Array<{ frameId: string; number: number }> {
-  return draft.frames.flatMap((frame, i) => (slotOf(version, frame.id)?.media && slotOf(version, frame.id)!.tool === 'Drawn in code' && PHOTOGRAPHIC.test(frame.picture)
+  return draft.frames.flatMap((frame, i) => (slotOf(version, frame.id)?.media && madeWithWords([slotOf(version, frame.id)!.tool])[0] === 'Drawn in code' && PHOTOGRAPHIC.test(frame.picture)
     ? [{ frameId: frame.id, number: i + 1 }]
     : []));
 }
@@ -214,14 +214,15 @@ const escape = (words: string) => words.replace(/[&<>"]/g, (c) => ({ '&': '&amp;
  * The picture with its words set on it, laid out exactly as the canvas shows it (see `.slide.has` in
  * the web app's styles) and drawn at full size.
  */
-export function slideHtml({ picture, headline, sub, first, width, height, base }: {
-  picture: string; headline: string; sub: string; first: boolean; width: number; height: number; base: number;
+export function slideHtml({ picture, headline, sub, first, width, height, base, typeface = '' }: {
+  picture: string; headline: string; sub: string; first: boolean; width: number; height: number; base: number; typeface?: string;
 }): string {
+  const brand = typeface.replace(/[^\w .'-]/g, '').trim();
   const k = width / base;
   const tall = height / width > 1.5;
   return `<!doctype html><meta charset="utf-8"><style>
 html,body{margin:0;width:${width}px;height:${height}px;overflow:hidden;background:#000}
-#s{position:relative;zoom:${k};width:${base}px;height:${height / k}px;overflow:hidden;font-family:"Geist","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+#s{position:relative;zoom:${k};width:${base}px;height:${height / k}px;overflow:hidden;font-family:${brand ? `"${brand}",` : ''}"Geist","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 img{display:block;width:100%;height:100%;object-fit:cover}
 .ov{position:absolute;left:0;right:0;bottom:0;padding:34px 14px ${tall ? 62 : 15}px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.6))}
 .t{font-size:${first ? 22 : 17}px;font-weight:600;line-height:1.1;letter-spacing:-.03em;text-wrap:balance}

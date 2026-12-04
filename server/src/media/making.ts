@@ -117,12 +117,13 @@ export class Making {
       const first = draft.data.frames[0]?.id === item.frameId;
       const info = this.#media.get(item.media);
       const picture = `data:${info.mime};base64,${(await fs.promises.readFile(await this.#media.local(item.media))).toString('base64')}`;
-      const html = slideHtml({ picture, headline: item.headline, sub: item.sub, first, width: size.w, height: size.h, base: slideBase(draft.data.frames.length) });
+      const typeface = version.data.typeface ?? '';
+      const html = slideHtml({ picture, headline: item.headline, sub: item.sub, first, width: size.w, height: size.h, base: slideBase(draft.data.frames.length), typeface });
       const composed = (await this.#media.add(await this.renderer.still(html, { width: size.w, height: size.h }), `${draft.data.label}-slide.png`)).id;
       if (this.#closed) return;
       this.#store.write(SYSTEM, 'Set the words on a slide', (w) => {
         const current = this.#store.find('version', versionId);
-        if (!current) return;
+        if (!current || (current.data.typeface ?? '') !== typeface) return;
         const items = current.data.items.map((i) => (i.frameId === item.frameId && i.media === item.media && i.headline === item.headline && i.sub === item.sub ? { ...i, composed } : i));
         w.update('version', versionId, { items });
       });

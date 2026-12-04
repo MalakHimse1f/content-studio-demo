@@ -159,6 +159,12 @@ test('a run of pictures becomes a version, lettered by the studio, and the perso
   assert.ok(put.composed);
   assert.match(pages.at(-1)!, /The fix/);
 
+  // The set is lettered in the family asked for, and keeps it.
+  const typed = await must('version_put', { versionId, place: p.frames[1], typeface: 'Georgia' }, p.ws);
+  assert.ok(typed.composed);
+  assert.equal(version(versionId).data.typeface, 'Georgia');
+  assert.match(pages.at(-1)!, /font-family:"Georgia"/);
+
   // New words on the draft reach the slide.
   const lettered = version(versionId).data.items[1]!.composed;
   const draft = studio.store.get('draft', p.draft).data;
@@ -349,6 +355,9 @@ test('going back through a place walks its whole history and brings each file ba
 
 test('lettering is escaped and sized to the picture', () => {
   const html = slideHtml({ picture: 'data:image/png;base64,AA', headline: '<script>x</script>', sub: 'A & B', first: true, width: 1080, height: 1350, base: 270 });
+  assert.match(slideHtml({ picture: 'data:image/png;base64,AA', headline: 'x', sub: '', first: true, width: 1080, height: 1350, base: 270, typeface: 'Georgia"}<b>' }), /font-family:"Georgiab","Geist"/);
+  // A slide an older run recorded by the tool's code name is still a drawing.
+  assert.deepEqual(drawnForPhoto({ frames: [{ id: 'f1', headline: '', sub: '', picture: 'Photo of the loaf', refIds: [] }] }, { items: [{ frameId: 'f1', media: 'm_1', tool: 'graphic_render' }] } as never).map((s) => s.number), [1]);
   assert.doesNotMatch(html, /<script/);
   assert.match(html, /&lt;script&gt;/);
   assert.match(html, /zoom:4;/);
