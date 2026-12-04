@@ -34,7 +34,12 @@ export function usePiece(workspaceId: string, projectId: string) {
 export type Piece = ReturnType<typeof usePiece>;
 
 /** Where on a piece the person is: which part of the canvas, and what they asked to be taken to. */
-type View = { ws: string; goal: { ws: string; n: number } | null };
+export type CommentGoal = {
+  id: string; about: string; bid: string; stage: 'canvas' | 'edit' | 'final' | 'saved';
+  earlierFilm?: string; revision?: boolean; restore: () => void;
+};
+type Destination = { comment?: CommentGoal; cards?: string[]; versionId?: string };
+type View = { ws: string; goal: ({ ws: string; n: number } & Destination) | null };
 let views: ReadonlyMap<string, View> = new Map();
 const listeners = new Set<() => void>();
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
@@ -46,7 +51,15 @@ function put(projectId: string, view: View) {
 }
 
 export const useView = (projectId: string) => useSyncExternalStore(subscribe, () => views.get(projectId) ?? NOWHERE);
-export const goTo = (projectId: string, ws: string) => put(projectId, { ws, goal: { ws, n: (views.get(projectId)?.goal?.n ?? 0) + 1 } });
+export const goTo = (projectId: string, ws: string, destination?: Destination) =>
+  put(projectId, { ws, goal: { ws, n: (views.get(projectId)?.goal?.n ?? 0) + 1, ...destination } });
+export function closeComment(projectId: string, n: number, restore = true) {
+  const view = views.get(projectId);
+  if (view?.goal?.n !== n || !view.goal.comment) return;
+  const { comment, ...goal } = view.goal;
+  put(projectId, { ...view, goal });
+  if (restore) comment.restore();
+}
 /** Pieces where the person asked for another draft, so the canvas takes them to it when it lands. */
 export const wanted = new Set<string>();
 export const arrived = (projectId: string, ws: string) => {

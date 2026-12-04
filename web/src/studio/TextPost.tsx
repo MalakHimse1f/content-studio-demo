@@ -12,7 +12,7 @@ import { failed } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 import { CommentPop, type Target } from './CommentPop.tsx';
 import { finalWs } from './Final.tsx';
-import { goTo, type Piece } from './piece.ts';
+import { closeComment, goTo, useView, type Piece } from './piece.ts';
 import { track } from './send.ts';
 import { captionText, copy } from './versions.ts';
 
@@ -168,13 +168,23 @@ function Asked({ comments, onOpen }: { comments: Doc<'comment'>[]; onOpen: (c: D
 
 export function Writing({ workspace, project, piece, draft }: { workspace: Doc<'workspace'>; project: Project; piece: Piece; draft: Draft }) {
   const { drafts, comments } = piece;
-  const [asking, setAsking] = useState<{ target: Target; thread: Doc<'comment'> | null; at: DOMRect } | null>(null);
+  const [local, setAsking] = useState<{ target: Target; thread: Doc<'comment'> | null; at: DOMRect } | null>(null);
+  const main = useRef<HTMLElement>(null);
+  const view = useView(project.id);
+  const goal = view.goal?.comment?.stage === 'canvas' ? view.goal : null;
+  const reached = comments.find((c) => c.id === goal?.comment?.id);
+  useLayoutEffect(() => {
+    if (!reached || !goal?.comment || !main.current) { setAsking(null); return; }
+    const at = main.current.getBoundingClientRect();
+    setAsking({ at, thread: reached, target: { commentId: reached.id, bid: draft.id, about: goal.comment.about, anchor: reached.data.anchor } });
+  }, [goal?.n, reached?.id, draft.id]);
+  const asking = local;
   const open = comments.filter((c) => !c.data.resolved && c.data.anchor.targetId === draft.id && c.data.anchor.kind === 'text');
   const thread = asking?.thread ? comments.find((c) => c.id === asking.thread!.id) ?? null : null;
-  const ask = (quote: string, at: DOMRect) => setAsking({ at, thread: null, target: { commentId: null, bid: draft.id, about: `“${quote.length > 48 ? `${quote.slice(0, 46)}…` : quote}”`, anchor: { kind: 'text', targetId: draft.id, x: null, y: null, t: null, versionId: null, quote } } });
+  const ask = (quote: string, at: DOMRect) => setAsking({ at, thread: null, target: { commentId: null, bid: draft.id, about: `“${quote.length > 48 ? `${quote.slice(0, 46)}…` : quote}”`, anchor: { kind: 'text', targetId: draft.id, x: null, y: null, t: null, versionId: null, quote, stage: 'drafts' } } });
   const reopen = (c: Doc<'comment'>, at: DOMRect) => setAsking({ at, thread: c, target: { commentId: c.id, bid: draft.id, about: c.data.anchor.quote ? `“${c.data.anchor.quote.slice(0, 46)}”` : `draft ${draft.data.label}`, anchor: c.data.anchor } });
-  const left = asking ? Math.min(Math.max(asking.at.left, 16), innerWidth - 360) : 0;
-  const top = asking ? Math.min(asking.at.bottom + 10, innerHeight - 320) : 0;
+  const left = asking ? Math.max(8, Math.min(asking.at.left, innerWidth - 352)) : 0;
+  const top = asking ? Math.max(8, Math.min(asking.at.bottom + 10, innerHeight - 320)) : 0;
   return (
     <div className="tp-page">
       {drafts.length > 1 && (
@@ -188,7 +198,7 @@ export function Writing({ workspace, project, piece, draft }: { workspace: Doc<'
           ))}
         </div>
       )}
-      <article className="tp-main" aria-label={`Draft ${draft.data.label}`}>
+      <article className="tp-main" ref={main} aria-label={`Draft ${draft.data.label}`}>
         <header className="tp-main-h">
           <div><h2>Draft {draft.data.label}</h2>{draft.data.note && <p>{draft.data.note}</p>}</div>
         </header>
@@ -201,9 +211,9 @@ export function Writing({ workspace, project, piece, draft }: { workspace: Doc<'
         </div>
       </article>
       {asking && (
-        <CommentPop workspace={workspace} project={project} target={asking.target} thread={thread} style={{ position: 'fixed', left, top, width: 340 }}
+        <CommentPop key={goal?.n ?? asking.target.commentId ?? draft.id} workspace={workspace} project={project} target={asking.target} thread={thread} style={{ position: 'fixed', left, top, width: 'min(340px, calc(100vw - 16px))' }}
           onMade={(id) => setAsking((a) => (a ? { ...a, thread: comments.find((c) => c.id === id) ?? ({ id } as Doc<'comment'>) } : a))}
-          onClose={() => setAsking(null)} />
+          onClose={() => { setAsking(null); if (goal) closeComment(project.id, goal.n); }} />
       )}
     </div>
   );

@@ -10,8 +10,6 @@ import { monthCommitted } from '@studio/shared/spending';
 import { IdeaDetail } from '../idea/IdeaDetail.tsx';
 import { SlotDetail } from '../schedule/SlotDetail.tsx';
 import { editedDraft, headOf, useHead } from '../studio/edit.ts';
-import { isFinalStep } from '../studio/Final.tsx';
-import { PieceDetail } from '../studio/PieceDetail.tsx';
 import { useView } from '../studio/piece.ts';
 import { send, useChoice, useThread } from '../lib/ask.ts';
 import { useResearch } from '../lib/research.ts';
@@ -21,13 +19,14 @@ import { useDocs, useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { AskBox } from './AskBox.tsx';
 import { contextFor, type Action } from './context.ts';
+import { FeedbackRail } from './FeedbackRail.tsx';
 import { Estimate } from './Parts.tsx';
 import { RequestView } from './RequestView.tsx';
 import { outcome, requests, words, type Request } from './requests.ts';
 
-type Props = { workspace: Doc<'workspace'>; place: string; onLearning: () => void };
+type Props = { workspace: Doc<'workspace'>; place: string; onLearning: () => void; onFeedbackNavigate: (source: HTMLButtonElement, dialog: boolean) => () => void };
 
-export function ContextPane({ workspace, place, onLearning }: Props) {
+export function ContextPane({ workspace, place, onLearning, onFeedbackNavigate }: Props) {
   const thread = useThread(workspace.id, place);
   const allMessages = useDocs('message', workspace.id);
   const notes = useDocs('note', workspace.id);
@@ -56,9 +55,11 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
   const strategy = { locked: lockedStrategy(strategies), draft: draftStrategy(strategies), proposal: openProposal(proposals) };
   const view = useView(place.split(':')[1] ?? '');
   const allDrafts = useDocs('draft', workspace.id);
-  const edited = thing?.kind === 'project' ? editedDraft(view.ws, allDrafts.filter((d) => d.data.projectId === thing.id)) : undefined;
-  const cutting = useStudio((s) => (edited?.data.showing ? (s.docs.get(edited.data.showing) as Doc<'version'> | undefined)?.data.label : undefined));
-  const pickedShot = useHead(edited?.data.showing ?? '', (h) => h.shot);
+  const project = thing?.kind === 'project' ? thing as Doc<'project'> : undefined;
+  const edited = project ? editedDraft(view.ws, allDrafts.filter((d) => d.data.projectId === project.id)) : undefined;
+  const editingVersionId = edited ? view.goal?.versionId ?? edited.data.showing : null;
+  const cutting = useStudio((s) => (editingVersionId ? (s.docs.get(editingVersionId) as Doc<'version'> | undefined)?.data.label : undefined));
+  const pickedShot = useHead(editingVersionId ?? '', (h) => h.shot);
   const editingShot = (edited?.data.video?.shots.findIndex((s) => s.id === pickedShot) ?? -1) + 1;
   const allProjects = useDocs('project', workspace.id);
   const allSlots = useDocs('slot', workspace.id);
@@ -69,11 +70,11 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
   const pieces = useMemo(() => (thing?.kind === 'campaign' ? piecesOf(thing as Doc<'campaign'>, { concepts, projects: allProjects, slots: allSlots, checkins: allCheckins }) : []), [thing, concepts, allProjects, allSlots, allCheckins]);
   const context = contextFor(place, workspace, thing, { slotPiece, gap, canDraw, book, strategy, editing: cutting, editingShot, pieces, busy: Boolean(activity) });
 
-  const all = useMemo(() => {
-    if (!thread) return [];
+  const saved = useMemo(() => {
     // No receipt for the very thing on screen: the page shows it.
-    const here = (d: { id: string; data: { threadId: string | null } }) => d.data.threadId === thread.id && d.id !== thing?.id && d.id !== book?.doc?.id;
-    return requests(allMessages.filter((m) => m.data.threadId === thread.id), [
+    const here = (d: { id: string; data: { threadId: string | null } }) => Boolean(d.data.threadId)
+      && (project || d.data.threadId === thread?.id) && d.id !== thing?.id && d.id !== book?.doc?.id;
+    return [
       // On the Brand page what waits for an OK is at the top of the page, so the pane doesn't repeat it.
       ...notes.filter((n) => here(n) && (n.data.active || (n.data.proposed && !place.startsWith('brand')))),
       // A campaign's pieces are on the page beside it.
@@ -81,8 +82,9 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
       ...suggestions.filter((s) => here(s) && !(place.startsWith('brand') && s.data.status === 'open')), ...sheets.filter(here), ...playbooks.filter(here),
       // On the Brand page these are right there on the page.
       ...(place.startsWith('brand') ? [] : [...strategies.filter(here), ...proposals.filter(here), ...peers.filter(here)]),
-    ]);
-  }, [allMessages, notes, concepts, recipes, suggestions, sheets, playbooks, strategies, proposals, peers, place, thread?.id, thing?.id, book?.doc?.id]);
+    ];
+  }, [notes, concepts, recipes, suggestions, sheets, playbooks, strategies, proposals, peers, place, thread?.id, thing?.id, project?.id, book?.doc?.id]);
+  const all = useMemo(() => thread && !project ? requests(allMessages.filter((m) => m.data.threadId === thread.id), saved) : [], [allMessages, saved, thread?.id, project?.id]);
 
   // What is shown open: work under way or not yet seen, anything still waiting on the person, and what is next in line.
   const read = all.filter((r) => !r.queued);
@@ -97,10 +99,6 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
   const outside = place === 'backlog' ? estimates.filter((e) => !e.data.threadId && e.data.status === 'waiting' && e.workspaceId === workspace.id) : [];
   const agent = providers.find((p) => p.id === thread?.data.provider)?.label ?? 'The agent';
   const busy = Boolean(activity);
-  // Beside an edit, what is picked there comes first. Work asked for since it was opened, and anything waiting on them, stays above it.
-  const finishing = thing?.kind === 'project' && isFinalStep(view.ws) && allSlots.some((s) => s.data.projectId === thing.id);
-  const opened = useMemo(() => new Date().toISOString(), [edited?.id, finishing]);
-  const lead = (Boolean(edited && cutting) || finishing) && !activity && !held.length && !(current && (unanswered(current) || current.at > opened));
 
   useEffect(() => {
     following.current = true;
@@ -121,10 +119,11 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
     send(workspace.id, place, choice, { label: a.label, text: a.text }).catch(failed);
   };
   // Research is retried as research, so what it finds is counted with the run.
-  const asRun = research.runs.find((r) => r.data.messageId === current?.asked?.id);
-  const retry = current?.asked
-    ? asRun ? () => void research.start(asRun.data.prompt, asRun.data.trigger === 'agent' ? 'button' : asRun.data.trigger) : () => void send(workspace.id, place, choice, { text: current.asked!.data.prompt || words(current.asked), label: current.asked!.data.prompt ? words(current.asked) : undefined }).catch(failed)
-    : undefined;
+  const retry = (asked: Doc<'message'>) => {
+    const asRun = research.runs.find((r) => r.data.messageId === asked.id);
+    if (asRun) return void research.start(asRun.data.prompt, asRun.data.trigger === 'agent' ? 'button' : asRun.data.trigger);
+    void send(workspace.id, place, choice, { text: asked.data.prompt || words(asked), label: asked.data.prompt ? words(asked) : undefined }).catch(failed);
+  };
   const drop = (e: DragEvent) => {
     e.preventDefault();
     setOver(false);
@@ -157,13 +156,13 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
           </div>
         )}
       </header>
+      {project ? <FeedbackRail project={project} workspace={workspace} saved={saved} messages={allMessages} navigate={onFeedbackNavigate} retry={retry} /> :
       <div className="ctx-b" ref={scroller} onWheel={(e) => { if (e.deltaY < 0) following.current = false; }}>
-        {lead && thing?.kind === 'project' && <PieceDetail project={thing as Doc<'project'>} />}
         {outside.map((e) => <section className="rq" key={e.id}><div className="rq-q"><small>{e.createdBy} asks</small></div><Estimate id={e.id} /></section>)}
         {held.map((r) => <RequestView key={r.id} request={r} workspace={workspace} agent={agent} />)}
         {current && (
           <>
-            <RequestView key={current.id} request={current} workspace={workspace} activity={activity} agent={agent} retry={retry} />
+            <RequestView key={current.id} request={current} workspace={workspace} activity={activity} agent={agent} retry={current.asked ? () => retry(current.asked!) : undefined} />
             {!activity && !unanswered(current) && thread && (
               <button className="btn sm seen-b" onClick={() => op('agent_clear', { threadId: thread.id }).catch(failed)}>Done</button>
             )}
@@ -173,9 +172,8 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
         {queued.map((r) => <RequestView key={r.id} request={r} workspace={workspace} agent={agent} />)}
         {thing?.kind === 'concept' && <IdeaDetail idea={thing as Doc<'concept'>} />}
         {thing?.kind === 'slot' && <SlotDetail key={thing.id} slot={thing as Doc<'slot'>} />}
-        {!lead && thing?.kind === 'project' && <PieceDetail project={thing as Doc<'project'>} />}
         {earlier.length > 0 && <Earlier key={place} list={earlier} workspace={workspace} agent={agent} />}
-      </div>
+      </div>}
       <AskBox
         draftKey={`${workspace.id}/${place}`}
         placeholder={context.placeholder}
@@ -187,7 +185,7 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
         onFiles={() => setDropped(null)}
         onSend={async (text, attachments) => {
           following.current = true;
-          const on = edited && cutting ? edited.data.showing! : '';
+          const on = cutting ? editingVersionId : null;
           await send(workspace.id, place, choice, { text, attachments, looking: on ? { versionId: on, shotId: headOf(on).shot, t: Math.round(headOf(on).t * 10) / 10 } : undefined });
         }}
       />

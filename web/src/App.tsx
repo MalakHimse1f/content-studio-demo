@@ -99,6 +99,21 @@ export function App() {
   const place = placeOf(route);
   const paneKey = `${current.id}/${place}`;
   const paneOpen = paneAt === paneKey;
+  const paneName = route.page === 'project' ? 'Feedback' : 'About this';
+  const feedbackNavigate = (source: HTMLButtonElement, dialog: boolean) => {
+    const narrow = matchMedia('(max-width: 760px)').matches;
+    const origin = new WeakRef(source);
+    if (narrow) {
+      setPaneAt('');
+      if (!dialog) requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.pane-tab')?.focus());
+    }
+    return () => {
+      const button = origin.deref();
+      if (!button?.isConnected) return;
+      if (narrow) setPaneAt(paneKey);
+      requestAnimationFrame(() => button.focus({ preventScroll: true }));
+    };
+  };
   // Opening an idea selects it on the backlog, so the list stays where it was. The schedule does the same.
   const screen = ['backlog', 'brand', 'deck', 'knowledge', 'schedule'].includes(route.page) ? route.page : `${route.page}/${route.id}`;
   // What agents know has no pane to ask from: the right side is the note being read, or nothing.
@@ -118,13 +133,13 @@ export function App() {
         </main>
         {note && <Reader note={note} workspace={current} />}
         {route.page !== 'agents' && route.page !== 'backup' && route.page !== 'knowledge' && (
-          <aside className="right ctxpane" aria-label="About this">
-            <button type="button" className="pane-x" onClick={() => setPaneAt('')}><span>About this</span><span className="lk">Close</span></button>
-            <ContextPane key={`${current.id}/${place}`} workspace={current} place={place} onLearning={() => go('knowledge', 'add-taste')} />
+          <aside className="right ctxpane" aria-label={paneName}>
+            <button type="button" className="pane-x" onClick={() => setPaneAt('')}><span>{paneName}</span><span className="lk">Close</span></button>
+            <ContextPane key={`${current.id}/${place}`} workspace={current} place={place} onLearning={() => go('knowledge', 'add-taste')} onFeedbackNavigate={feedbackNavigate} />
           </aside>
         )}
         {route.page !== 'agents' && route.page !== 'backup' && route.page !== 'knowledge' && !paneOpen && (
-          <button type="button" className="pane-tab" onClick={() => setPaneAt(paneKey)}><Icon svg={IC.spark} /><span>About this</span></button>
+          <button type="button" className="pane-tab" onClick={() => setPaneAt(paneKey)}><Icon svg={IC.spark} /><span>{paneName}</span></button>
         )}
         {paneOpen && <div className="pane-veil" aria-hidden="true" onClick={() => setPaneAt('')} />}
       </div>

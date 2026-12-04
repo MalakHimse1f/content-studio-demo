@@ -1,6 +1,6 @@
 // A piece in the studio. The first time it opens, the agent puts its board together; from there the
 // person and the agent work on the same canvas.
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
 import { LiveStatus } from '../agent/Activity.tsx';
@@ -9,10 +9,12 @@ import { go } from '../lib/route.ts';
 import { useStudio } from '../lib/store.ts';
 import { ArticleDraft, ArticleFinal } from './Article.tsx';
 import { Canvas } from './Canvas.tsx';
+import { CommentPop } from './CommentPop.tsx';
 import { editedDraft } from './edit.ts';
 import { EditView } from './EditView.tsx';
+import { feedbackAnchor } from './feedbackAnchor.ts';
 import { FinalStep, finalWs, isFinalStep, useFinalVersion } from './Final.tsx';
-import { arrived, usePiece, useView } from './piece.ts';
+import { arrived, closeComment, goTo, usePiece, useView } from './piece.ts';
 import { buildBoard } from './send.ts';
 import { Writing } from './TextPost.tsx';
 import { useVersions } from './versions.ts';
@@ -29,9 +31,23 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
   const agent = useStudio((s) => s.providers.find((p) => p.id === (thread?.data.provider ?? choice.provider))?.label ?? 'The agent');
   const { project, idea, board, drafts } = piece;
   const versions = useVersions(workspace.id, projectId);
-  const at = useView(projectId).ws;
+  const { ws: at, goal } = useView(projectId);
+  const media = useStudio((s) => s.media);
+  const comment = goal?.comment && piece.comments.find((c) => c.id === goal.comment?.id);
+  const saved = goal?.comment?.stage === 'saved' ? comment : undefined;
+  useLayoutEffect(() => {
+    const target = goal?.comment;
+    if (!comment || !target || target.stage === 'saved') return;
+    if (target.revision && versions.some((v) => goal.ws === finalWs(v.id))) return;
+    // The cut or card can change while its feedback row is open.
+    const next = feedbackAnchor(piece, comment, versions, media, target.about);
+    if (next.ws === goal.ws && next.place.stage === target.stage && next.place.earlierFilm === target.earlierFilm) return;
+    goTo(projectId, next.ws, { versionId: next.versionId, comment: { ...next.place, id: target.id, restore: target.restore } });
+  }, [goal?.n, comment, piece, versions, media, projectId]);
+  const chosen = goal?.ws === at ? versions.find((v) => v.id === goal.versionId) : undefined;
   const edited = editedDraft(at, drafts);
-  const version = versions.find((v) => v.id === edited?.data.showing);
+  const version = chosen?.data.draftId === edited?.id && chosen ? chosen : versions.find((v) => v.id === edited?.data.showing);
+  const canvasDrafts = chosen ? drafts.map((d) => d.id === chosen.data.draftId ? { ...d, data: { ...d.data, showing: chosen.id } } : d) : drafts;
   const nothing = board.length === 0 && drafts.length === 0;
   // A post that is only words is written on a page made for words, not on the canvas.
   const written = project?.data.format === 'text_post' || project?.data.format === 'blog_post';
@@ -78,7 +94,13 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
           : <Writing key={project.id} workspace={workspace} project={project} piece={piece} draft={writing} />
         : edited && version
         ? <EditView key={version.id} workspace={workspace} project={project} drafts={drafts} versions={versions} draft={edited} version={version} />
-        : <Canvas key={project.id} workspace={workspace} piece={{ ...piece, project }} />}
+        : <Canvas key={project.id} workspace={workspace} piece={{ ...piece, project, drafts: canvasDrafts }} />}
+      {saved && goal?.comment && <CommentPop key={goal.n} workspace={workspace} project={project} thread={saved} saved docked
+        style={{ right: 12, top: 60, maxWidth: 'calc(100% - 24px)' }}
+        target={{ commentId: saved.id, anchor: saved.data.anchor, bid: '', about: goal.comment.about }}
+        onMade={() => {}} onClose={() => closeComment(project.id, goal.n)}
+        onReview={saved.data.anchor.review ? (revision) => goTo(project.id, finalWs(revision.versionId),
+          { comment: { ...goal.comment!, stage: 'final', revision: true } }) : undefined} />}
       {nothing && !showArticleFinal && (
         <div className="studio-empty" role="status">
           <h2>{activity ? 'Putting the board together' : project.data.title}</h2>

@@ -1,6 +1,6 @@
 // The edit of a video made of shots: what there is to use on the left, the video in the middle, and the
 // time line under both. What is picked here is described, and changed, in the pane beside it.
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent as Click } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as Click } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
 import { PLATFORM_LABEL } from '@studio/shared/labels';
@@ -12,6 +12,7 @@ import { IC, Icon } from '../ui/icons.tsx';
 import { Dock } from './Dock.tsx';
 import { bring, changeEdit, DRAG, headOf, putMedia, setHead, useHead, useJoin, useRunning } from './edit.ts';
 import { Lightbox } from './Lightbox.tsx';
+import { closeComment, useView } from './piece.ts';
 import { Arriving } from './Place.tsx';
 import { lengthOf, Preview, useShotTimes } from './Preview.tsx';
 import { Timeline, Wave, target, type Spot } from './Timeline.tsx';
@@ -108,17 +109,33 @@ export function EditView(props: Props) {
   const shown = times.find((s) => t < s.start + s.length) ?? times.at(-1);
   const shownNumber = times.findIndex((s) => s.id === shown?.id) + 1;
   const [commenting, setCommenting] = useState(false);
-  const [pop, setPop] = useState<{ target: Target; style: CSSProperties } | null>(null);
+  const [local, setPop] = useState<{ target: Target; style: CSSProperties } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const comments = useStudio((s) => s.docs);
+  const view = useView(project.id);
+  const goal = view.goal?.comment?.stage === 'edit' ? view.goal : null;
+  const reached = goal?.comment && comments.get(goal.comment.id) as Doc<'comment'> | undefined;
+  const pop = reached && goal?.comment ? {
+    target: { commentId: reached.id, anchor: reached.data.anchor, about: goal.comment.about, bid: '' },
+    style: { right: 12, top: 60, maxWidth: 'calc(100% - 24px)' },
+  } : local;
   const open = pop?.target.commentId ? (comments.get(pop.target.commentId) as Doc<'comment'> | undefined) ?? null : null;
   useEffect(() => { setCommenting(false); setPop(null); }, [version.id]);
+  useLayoutEffect(() => {
+    if (!reached) return;
+    const { t, targetId } = reached.data.anchor;
+    const shot = times.find((s) => s.id === targetId);
+    const moment = shot && (t === null || t < shot.start || t >= shot.start + shot.length) ? shot.start : t ?? 0;
+    setCommenting(false);
+    setPop(null);
+    setHead(version.id, { playing: false, shot: shot?.id ?? '', t: Math.min(moment, Math.max(total - 0.02, 0)) });
+  }, [goal?.n, reached?.id]);
   const spot: Spot = (anchor, about, at, commentId) => {
     const box = root.current!.getBoundingClientRect();
     const left = at.x - box.left + 18;
     setCommenting(false);
     setPop({
-      target: { commentId: commentId ?? null, anchor: { kind: 'time', versionId: version.id, ...anchor }, bid: '', about },
+      target: { commentId: commentId ?? null, anchor: { kind: 'time', versionId: version.id, stage: 'edit', ...anchor }, bid: '', about },
       style: { left: Math.max(8, left + 316 > box.width - 8 ? at.x - box.left - 334 : left), top: Math.max(8, Math.min(at.y - box.top - 30, box.height - 360)) },
     });
   };
@@ -187,8 +204,8 @@ export function EditView(props: Props) {
         </div>
       </div>
       <Timeline project={project} draft={draft} version={version} locked={locked} film={film} making={state === 'making'} commenting={commenting} onSpot={spot} />
-      {pop && <CommentPop key={pop.target.commentId ?? `${pop.target.anchor.targetId}${pop.target.anchor.t}`} workspace={workspace} project={project} target={pop.target} thread={open} style={pop.style}
-        onMade={(id) => setPop({ ...pop, target: { ...pop.target, commentId: id } })} onClose={() => setPop(null)} />}
+      {pop && <CommentPop key={goal?.n ?? pop.target.commentId ?? `${pop.target.anchor.targetId}${pop.target.anchor.t}`} workspace={workspace} project={project} target={pop.target} thread={open} style={pop.style}
+        onMade={(id) => { if (!goal) setPop({ ...pop, target: { ...pop.target, commentId: id } }); }} onClose={() => goal ? closeComment(project.id, goal.n) : setPop(null)} />}
       <Dock project={project} drafts={drafts} versions={versions} />
       <Lightbox workspace={workspace} project={project} drafts={drafts} versions={versions} />
     </div>

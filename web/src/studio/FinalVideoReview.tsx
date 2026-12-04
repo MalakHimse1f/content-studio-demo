@@ -7,12 +7,14 @@ import { useDocs, useStudio } from '../lib/store.ts';
 import { IC, Icon } from '../ui/icons.tsx';
 import { CommentPop, type Target } from './CommentPop.tsx';
 import { useRunning } from './edit.ts';
+import { finalRange } from './feedbackAnchor.ts';
+import { closeComment, useView } from './piece.ts';
 import { arrived, Preview } from './Preview.tsx';
 import { Timeline } from './Timeline.tsx';
 
 type Comment = Doc<'comment'>;
 type Revision = NonNullable<Comment['data']['messages'][number]['revision']>;
-export type ReviewLink = Revision & { commentId: string };
+export type ReviewLink = Revision & { commentId: string; restore?: () => void };
 type Selection = { lane: ReviewLane; origin: number; edge: number };
 type Drag = { pointerId: number; x: number; selection: Selection | null };
 type Props = {
@@ -21,28 +23,36 @@ type Props = {
 };
 
 const rangeLabel = (lane: ReviewLane, start: number, end: number) => `${LANE_NAMES[lane]} · ${start === end ? `${start}s` : `${start}–${end}s`}`;
-const about = ({ review, t }: Comment['data']['anchor']) => review ? rangeLabel(review.lane, review.start, review.end) : `comment at ${t ?? 0}s`;
-
-const targetOf = (comment: Comment): Target => ({ commentId: comment.id, anchor: comment.data.anchor, about: about(comment.data.anchor), bid: '' });
+const targetOf = (comment: Comment): Target => ({ commentId: comment.id, anchor: comment.data.anchor, about: comment.data.about || finalRange(comment.data.anchor), bid: '' });
 
 export function FinalVideoReview({ workspace, project, draft, version, show, seek, follow, onReview }: Props) {
   const media = useStudio((s) => s.media);
   const comments = useDocs('comment', workspace.id);
+  const view = useView(project.id);
+  const goal = view.goal?.comment?.stage === 'final' && view.goal.ws === `final:${version.id}` ? view.goal : null;
+  const earlierFilm = goal?.comment?.earlierFilm;
+  const reached = goal?.comment && comments.find((c) => c.id === goal.comment?.id && c.data.projectId === project.id);
   const [meta, setMeta] = useState<{ film: string; duration: number } | null>(null);
   const { duration, sources, sourceId, times, film, cutId } = useMemo(() => {
+    if (earlierFilm) return {
+      film: earlierFilm, duration: meta?.film === earlierFilm ? meta.duration : media.get(earlierFilm)?.durationSec ?? 0,
+      sources: false, sourceId: '', times: [], cutId: `media:${earlierFilm}`,
+    };
     const length = meta && meta.film === slotOf(version.data, CUT)?.media ? meta.duration : undefined;
     return finalReview(draft.data, version.data, (id) => media.get(id), length);
-  }, [draft.data, version.data, media, meta]);
+  }, [draft.data, version.data, media, meta, earlierFilm]);
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [commenting, setCommenting] = useState(false);
   const [selection, select] = useState<Selection | null>(null);
   const forwarded = follow?.versionId === version.id && follow.cutId === cutId
     ? comments.find((c) => c.id === follow.commentId && c.data.projectId === project.id) : undefined;
-  const [pop, setPop] = useState<Target | null>(() => forwarded ? targetOf(forwarded) : null);
+  const [local, setPop] = useState<Target | null>(() => forwarded ? targetOf(forwarded) : null);
+  const pop = reached && goal?.comment ? { ...targetOf(reached), about: goal.comment.about } : local;
   const thread = comments.find((c) => c.id === pop?.commentId) ?? null;
   const root = useRef<HTMLDivElement>(null);
   const commentButton = useRef<HTMLButtonElement>(null);
+  const playerButton = useRef<HTMLButtonElement>(null);
   const restore = useRef<HTMLElement | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -50,6 +60,7 @@ export function FinalVideoReview({ workspace, project, draft, version, show, see
     && (c.data.anchor.versionId === version.id || c.id === follow?.commentId || c.data.messages.some((m) => m.revision?.versionId === version.id))),
   [comments, project.id, version.id, follow?.commentId]);
   const matches = (anchor: Comment['data']['anchor']) => anchor.versionId === version.id && anchor.review?.cutId === cutId;
+  const showingRevision = Boolean(goal?.comment?.revision || (forwarded && local?.commentId === forwarded.id && !restore.current));
 
   const seekTo = (time: number) => {
     const next = Math.max(0, Math.min(time, duration));
@@ -87,6 +98,19 @@ export function FinalVideoReview({ workspace, project, draft, version, show, see
     // A submitted thread stays open when a new render lands. An unsent range belongs to the old cut.
     setPop((open) => open?.commentId ? open : null);
   }, [cutId]);
+  useLayoutEffect(() => {
+    if (!reached && !forwarded) return;
+    pause();
+    leaveMode();
+    if (reached) {
+      setPop(null);
+      if (!goal?.comment?.revision) seekTo(reached.data.anchor.review?.start ?? reached.data.anchor.t ?? 0);
+    }
+    if (showingRevision) {
+      playerButton.current?.focus({ preventScroll: true });
+      playerButton.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [goal?.n, reached?.id, forwarded?.id]);
   useEffect(() => {
     if (seek.pause) { pause(); return; }
     if (!sources || commenting || !seek.place) return;
@@ -108,6 +132,8 @@ export function FinalVideoReview({ workspace, project, draft, version, show, see
   const close = () => {
     setPop(null);
     leaveMode();
+    if (goal) return closeComment(project.id, goal.n);
+    if (showingRevision && follow?.restore) return follow.restore();
     requestAnimationFrame(() => {
       const target = restore.current?.isConnected ? restore.current : commentButton.current;
       target?.focus({ preventScroll: true });
@@ -116,7 +142,7 @@ export function FinalVideoReview({ workspace, project, draft, version, show, see
   };
   const start = () => {
     if (commenting || pop) return close();
-    if (duration <= 0) return;
+    if (duration <= 0 || earlierFilm) return;
     pause();
     restore.current = commentButton.current;
     setCommenting(true);
@@ -129,15 +155,16 @@ export function FinalVideoReview({ workspace, project, draft, version, show, see
   const open = (pick: Selection, source: HTMLElement) => {
     const { start, end } = reviewRange(pick.origin, pick.edge, duration);
     const anchor: Target['anchor'] = {
-      kind: 'time', versionId: version.id, targetId: draft.id, x: null, y: null, t: start,
+      kind: 'time', versionId: version.id, targetId: draft.id, x: null, y: null, t: start, stage: 'final',
       review: { cutId, lane: pick.lane, start, end, ...(sources ? { sourceId } : {}) },
     };
     restore.current = source;
     setCommenting(false);
     select(pick);
-    setPop({ commentId: null, anchor, about: about(anchor), bid: '' });
+    setPop({ commentId: null, anchor, about: finalRange(anchor), bid: '' });
   };
   const inspect = (comment: Comment, source: HTMLElement) => {
+    if (goal) closeComment(project.id, goal.n, false);
     pause();
     leaveMode();
     restore.current = source;
@@ -223,7 +250,7 @@ export function FinalVideoReview({ workspace, project, draft, version, show, see
       return <div key={c.id}>
         <i aria-hidden="true" className="fr-range" style={span(range.start, range.end)} />
         <button type="button" className="cpin fr-pin" style={{ left: `clamp(10px, ${percent(range.start)}, calc(100% - 10px))` }}
-          title={c.data.messages[0]?.text} aria-label={`Comment ${i + 1} on ${about(c.data.anchor)}`} onClick={(e) => inspect(c, e.currentTarget)}>{i + 1}</button>
+          title={c.data.messages[0]?.text} aria-label={`Comment ${i + 1} on ${finalRange(c.data.anchor)}`} onClick={(e) => inspect(c, e.currentTarget)}>{i + 1}</button>
       </div>;
     })}
   </>;
@@ -233,9 +260,17 @@ export function FinalVideoReview({ workspace, project, draft, version, show, see
     onFocus: () => { if (commenting && selection?.lane !== lane) select({ lane, origin: t, edge: t }); },
   });
   const player = (
-    <button type="button" className="lb-play" onClick={toggle} aria-label={playing ? 'Pause preview' : 'Play preview'} disabled={commenting}>
+    <button type="button" ref={playerButton} className="lb-play" onClick={toggle} aria-label={playing ? 'Pause preview' : 'Play preview'} disabled={commenting}>
       {film ? <video key={film} ref={video} src={`/media/${film}`} playsInline preload="auto" loop onLoadedData={arrived}
-        onLoadedMetadata={(e) => { if (Number.isFinite(e.currentTarget.duration)) setMeta({ film, duration: e.currentTarget.duration }); }}
+        onLoadedMetadata={(e) => {
+          if (!Number.isFinite(e.currentTarget.duration)) return;
+          setMeta({ film, duration: e.currentTarget.duration });
+          if (reached && !goal?.comment?.revision && matches(reached.data.anchor)) {
+            const start = Math.min(e.currentTarget.duration, reached.data.anchor.review?.start ?? 0);
+            e.currentTarget.currentTime = start;
+            setT(start);
+          }
+        }}
         onPlay={() => setPlaying(true)} onPause={() => { setPlaying(false); if (video.current) setT(video.current.currentTime); }} />
         : <Preview draft={draft} version={version} film={null} t={t} playing={playing} />}
       {!playing && !commenting && <span className="lb-pause"><Icon svg={IC.play} /></span>}
@@ -248,19 +283,19 @@ export function FinalVideoReview({ workspace, project, draft, version, show, see
         <Timeline project={project} draft={draft} version={version} film={film} commenting={commenting}
           review={{ t, playing, times, duration, sources, seek: (time) => { pause(); seekTo(time); }, toggle, gestures, row, marks,
             tools: <button type="button" className="btn sm" ref={commentButton} aria-pressed={commenting} aria-keyshortcuts="C"
-              disabled={duration <= 0} onClick={start}>Comment <kbd>C</kbd></button>,
+              disabled={duration <= 0 || Boolean(earlierFilm)} onClick={start}>Comment <kbd>C</kbd></button>,
           }} />
         {commenting && <p className="fr-hint" role="status">{active && <b>{rangeLabel(selection.lane, active.start, active.end)}. </b>}Click or drag a track, or use Shift + ←/→ and Enter.</p>}
         {projectComments.length > 0 && <div className="fr-comments" aria-label="Review comments">
           {projectComments.map((c, i) => <button key={c.id} type="button" className="chip" onClick={(e) => inspect(c, e.currentTarget)}>
-            {i + 1}. {about(c.data.anchor)}{!c.data.anchor.review ? ' · Cut unknown' : !matches(c.data.anchor) ? ' · Original cut' : c.data.resolved ? ' · Resolved' : ''}
+            {i + 1}. {finalRange(c.data.anchor)}{!c.data.anchor.review ? ' · Cut unknown' : !matches(c.data.anchor) ? ' · Original cut' : c.data.resolved ? ' · Resolved' : ''}
           </button>)}
         </div>}
-        {pop && <CommentPop docked key={pop.commentId ?? `${cutId}:${pop.anchor.t}`} workspace={workspace} project={project} target={pop} thread={thread}
+        {pop && <CommentPop docked key={goal?.n ?? pop.commentId ?? `${cutId}:${pop.anchor.t}`} workspace={workspace} project={project} target={pop} thread={thread} focusReply={!showingRevision}
           onMade={(id) => setPop((current) => current === pop ? { ...pop, commentId: id } : current)} onClose={close}
           onReview={(revision) => {
             if (revision.versionId === version.id) { pause(); seekTo(0); }
-            else if (pop.commentId) onReview({ ...revision, commentId: pop.commentId });
+            else if (pop.commentId) onReview({ ...revision, commentId: pop.commentId, restore: goal?.comment?.restore ?? follow?.restore });
           }} />}
       </div>
     </div>

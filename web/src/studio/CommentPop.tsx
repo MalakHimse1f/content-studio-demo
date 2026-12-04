@@ -1,5 +1,5 @@
 // A comment, answered where it was made.
-import { Fragment, useState, type CSSProperties, type FormEvent } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
 import { reviewRevisionReady } from '@studio/shared/finalReview';
@@ -22,14 +22,40 @@ const TRY: Record<string, string[]> = {
 };
 
 type Revision = NonNullable<Doc<'comment'>['data']['messages'][number]['revision']>;
-type Props = { workspace: Doc<'workspace'>; project: Doc<'project'>; target: Target; thread: Doc<'comment'> | null; style?: CSSProperties; onMade: (id: string) => void; onClose: () => void; onReview?: (revision: Revision) => void; docked?: boolean };
+type Props = { workspace: Doc<'workspace'>; project: Doc<'project'>; target: Target; thread: Doc<'comment'> | null; style?: CSSProperties; onMade: (id: string) => void; onClose: () => void; onReview?: (revision: Revision) => void; docked?: boolean; focusReply?: boolean; saved?: boolean };
+
+export function CommentStatus({ message, messages, request, revision, inThread }: {
+  message: Doc<'comment'>['data']['messages'][number]; messages: Doc<'comment'>['data']['messages'];
+  request?: Doc<'message'>; revision?: boolean; inThread?: boolean;
+}) {
+  const id = message.requestId ?? request?.id;
+  const asked = useStudio((s) => request ?? (id ? s.docs.get(id) as Doc<'message'> | undefined : undefined));
+  const activity = useStudio((s) => asked ? s.activity.get(asked.data.threadId) : undefined);
+  const label = useStudio((s) => s.providers.find((p) => p.id === asked?.data.use?.provider)?.label ?? 'The agent');
+  if (message.by !== 'user' || !id) return null;
+  const replies = messages.filter((reply) => reply.by === 'agent' && reply.requestId === id);
+  const show = (body: ReactNode) => inThread
+    ? <div className="msg" role="status"><i className="av ai"><Icon svg={IC.ai} /></i><b>Agent</b>{body}</div>
+    : body;
+  if (message.outcome === 'failed') return show(<p role="status">Couldn’t finish this request.</p>);
+  if (message.outcome === 'stopped') return show(<p role="status">Request stopped.</p>);
+  if (message.outcome === 'done') {
+    if (!replies.length) return show(<p>The agent finished without replying here.</p>);
+    if (revision && !replies.some((m) => m.revision)) return show(<p>Request finished. No revised cut was attached.</p>);
+    return null;
+  }
+  if (activity && activity.requestId === id) {
+    return show(activity.state === 'thinking' || activity.state === 'writing'
+      ? <p role="status" aria-label={`${label} is ${activity.state}`}><Dots /></p>
+      : <div className="cp-live"><LiveStatus activity={activity} agent={label} /></div>);
+  }
+  return asked?.data.queued ? show(<p role="status">Waiting for the agent.</p>) : null;
+}
 
 /** What has been said in a comment, with the agent shown at work on it only while it is. */
 export function Said({ workspace, messages, onReview }: { workspace: Doc<'workspace'>; messages: Doc<'comment'>['data']['messages']; onReview?: Props['onReview'] }) {
   const docs = useStudio((s) => s.docs);
-  const activities = useStudio((s) => s.activity);
   const media = useStudio((s) => s.media);
-  const providers = useStudio((s) => s.providers);
   const review = (revision: Revision) => {
     const version = docs.get(revision.versionId) as Doc<'version'> | undefined;
     const draft = version?.data.draftId ? docs.get(version.data.draftId) as Doc<'draft'> | undefined : undefined;
@@ -38,51 +64,30 @@ export function Said({ workspace, messages, onReview }: { workspace: Doc<'worksp
     }
     return <button type="button" className="btn sm" onClick={() => onReview?.(revision)}>Review {version.data.label}</button>;
   };
-  const status = (m: typeof messages[number]) => {
-    if (m.by !== 'user' || !m.requestId) return null;
-    const request = docs.get(m.requestId) as Doc<'message'> | undefined;
-    const activity = request && activities.get(request.data.threadId);
-    const answered = messages.some((reply) => reply.by === 'agent' && reply.requestId === m.requestId);
-    const label = providers.find((p) => p.id === request?.data.use?.provider)?.label ?? 'The agent';
-    if (m.outcome === 'failed') return <p>Couldn’t finish this request.</p>;
-    if (m.outcome === 'stopped') return <p>Request stopped.</p>;
-    if (m.outcome === 'done') {
-      if (!answered) return <p>The agent finished without replying here.</p>;
-      if (onReview && !messages.some((reply) => reply.by === 'agent' && reply.requestId === m.requestId && reply.revision)) {
-        return <p>Request finished. No revised cut was attached.</p>;
-      }
-      return null;
-    }
-    if (activity && activity.requestId === m.requestId) {
-      return activity.state === 'thinking' || activity.state === 'writing'
-        ? <p aria-label={`${label} is ${activity.state}`}><Dots /></p>
-        : <div className="cp-live"><LiveStatus activity={activity} agent={label} /></div>;
-    }
-    return request?.data.queued ? <p>Waiting for the agent.</p> : null;
-  };
   return (
     <>
-      {messages.map((m, i) => {
-        const progress = status(m);
-        return <Fragment key={i}>
+      {messages.map((m, i) => (
+        <Fragment key={i}>
           <div className="msg">
             <i className={`av${m.by === 'agent' ? ' ai' : ' f'}`}>{m.by === 'agent' ? <Icon svg={IC.ai} /> : 'Y'}</i>
             <b>{m.by === 'agent' ? 'Agent' : 'You'}</b>
             <p>{m.text}</p>
             {onReview && m.revision && <div className="cp-revision">{review(m.revision)}</div>}
           </div>
-          {progress && <div className="msg" role="status"><i className="av ai"><Icon svg={IC.ai} /></i><b>Agent</b>{progress}</div>}
-        </Fragment>;
-      })}
+          <CommentStatus message={m} messages={messages} revision={Boolean(onReview)} inThread />
+        </Fragment>
+      ))}
     </>
   );
 }
 
-export function CommentPop({ workspace, project, target, thread, style, onMade, onClose, onReview, docked = false }: Props) {
+export function CommentPop({ workspace, project, target, thread, style, onMade, onClose, onReview, docked = false, focusReply = true, saved = false }: Props) {
   const place = `project:${project.id}`;
   const [choice] = useChoice(workspace.id, place);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  const reply = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => { if (focusReply) reply.current?.focus(); }, [focusReply]);
   const messages = thread?.data.messages ?? [];
   const say = (words: string) => {
     if (!words.trim() || sending || (target.commentId && !thread)) return;
@@ -116,13 +121,14 @@ export function CommentPop({ workspace, project, target, thread, style, onMade, 
         {thread && <button type="button" className="lk" onClick={() => op('comment_resolve', { commentId: thread.id, resolved: !thread.data.resolved }, workspace.id).then(() => !thread.data.resolved && onClose()).catch(failed)}>{thread.data.resolved ? 'Reopen' : 'Resolve'}</button>}
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><Icon svg={IC.x} /></button>
       </div>
+      {saved && <p className="cp-saved">Saved comment · original location unavailable</p>}
       {messages.length > 0 && (
         <div className="cp-b"><Said workspace={workspace} messages={messages} onReview={onReview} /></div>
       )}
       <div className="cp-f">
         {messages.length === 0 && <div className="chips">{chips.map((c) => <button type="button" className="chip" key={c} disabled={sending || !choice.provider} onClick={() => say(c)}>{c}</button>)}</div>}
         <form onSubmit={submit}>
-          <input className="nin" autoFocus value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation(); }} placeholder={thread ? 'Reply' : 'What should change?'} maxLength={2000} aria-label="Comment" />
+          <input className="nin" ref={reply} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation(); }} placeholder={thread ? 'Reply' : 'What should change?'} maxLength={2000} aria-label="Comment" />
           <button className="btn sm pri" disabled={sending || !text.trim() || !choice.provider || Boolean(target.commentId && !thread)}>Send</button>
         </form>
       </div>

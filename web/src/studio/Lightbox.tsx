@@ -21,7 +21,7 @@ import { Checks, useChecks } from './Checks.tsx';
 import { Approved } from './Final.tsx';
 import { FinalVideoReview, type ReviewLink } from './FinalVideoReview.tsx';
 import { editOf, hasEdit, join, setHead, useJoin, useRunning } from './edit.ts';
-import { goTo } from './piece.ts';
+import { goTo, useView } from './piece.ts';
 import { arrived, lengthOf, Preview, useShotTimes } from './Preview.tsx';
 import { captionOf, copy, download, focusOf, makeMedia, preview, shownFiles, showVersion, stateOf, stateWords, useDrawing, usePreview, useWaiting } from './versions.ts';
 
@@ -205,6 +205,7 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
   const drawing = useDrawing(workspace.id);
   const state = stateOf(version, draft, project, waiting.has(version.id), drawing.has(version.id));
   const videoReview = Boolean(inline && draft.data.video);
+  const earlierFilm = useView(project.id).goal?.comment?.earlierFilm;
   const slot = pieceSlot(useDocs('slot', workspace.id), project.id);
   const postedId = slot?.data.status === 'posted'
     ? slot.data.versionId ?? project.data.finalVersionId ?? (versions.length === 1 ? version.id : null) : null;
@@ -348,7 +349,7 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
       ? { kind: 'time', targetId: place === CUT ? draft.id : place, x: null, y: null, t, versionId: version.id }
       : { kind: 'frame', targetId: onSlide!.id, x: null, y: null, t: null, versionId: version.id };
     op('comment_ask', {
-      projectId: project.id, anchor,
+      projectId: project.id, anchor: { ...anchor, stage: draft.data.video ? 'final' : 'drafts' },
       about: `${version.data.label} ${draft.data.video ? `at ${t}s` : remarking}`, text: remark.trim(),
       provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined,
     }, workspace.id).then(() => { setRemark(''); toast('Sent. The answer lands on the canvas.'); }).catch(failed);
@@ -373,6 +374,10 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
       {videoReview ? <FinalVideoReview key={version.id} workspace={workspace} project={project} draft={draft} version={version}
         show={show} seek={seek} follow={follow} onReview={(link) => { setFollow(link); inline?.pick(link.versionId); }} /> : show()}
       <aside className="lb-side">
+        {videoReview && earlierFilm ? <section className="in-sec">
+          <h3>Earlier cut of {version.data.label}</h3>
+          <button type="button" className="btn sm" onClick={() => turn(version.id)}>Back to the current cut</button>
+        </section> : <>
         <section className="in-sec">
           {videoReview ? <>
             <h3>Version {version.data.label}</h3>
@@ -489,6 +494,7 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
             </>
           )}
         </div>
+        </>}
       </aside>
     </div>
   );

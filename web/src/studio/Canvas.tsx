@@ -14,7 +14,7 @@ import { draftOrigins, DraftView, leadOf, SPACE } from './Drafts.tsx';
 import { Lightbox } from './Lightbox.tsx';
 import { previewing, useVersions } from './versions.ts';
 import { edge, handPath, type Box } from './hand.ts';
-import { arrived, goTo, useView, wanted, type Piece } from './piece.ts';
+import { arrived, closeComment, goTo, useView, wanted, type Piece } from './piece.ts';
 import { sendBoard } from './send.ts';
 import { Tools, type Tool } from './Tools.tsx';
 
@@ -94,6 +94,7 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
   const [linking, setLinking] = useState<{ from: string; x: number; y: number; over: string } | null>(null);
   const [fresh, setFresh] = useState('');
   const [commenting, setCommenting] = useState<Target | null>(null);
+  const focusedGoal = useRef(0);
   const [, redraw] = useState(0);
 
   const setCam = useCallback((next: Cam) => {
@@ -122,8 +123,8 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
   const spaces = ['board', ...drafts.map((d) => d.id)];
   const rectOf = (ws: string) => around([...boxes.values()].filter((b) => b.ws === ws));
   /** `whole` shows all of it however small; otherwise it stays readable and starts at its left edge. */
-  const fit = (ws: string, anim: boolean, whole = false) => {
-    const rect = rectOf(ws) ?? rectOf('board');
+  const fit = (ws: string, anim: boolean, whole = false, picked?: Box | null) => {
+    const rect = picked ?? rectOf(ws) ?? rectOf('board');
     const el = wrap.current;
     if (!rect || !el) return;
     const W = el.clientWidth;
@@ -151,10 +152,18 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
     if (shape && !held.current) fit(here, camera.current !== null);
   }, [shape]);
   useEffect(() => {
-    if (!view.goal) return;
-    held.current = false;
-    fit(view.goal.ws, true);
-  }, [view.goal?.n]);
+    const goal = view.goal;
+    if (!goal || focusedGoal.current === goal.n || !boxes.size) return;
+    focusedGoal.current = goal.n;
+    const target = goal.comment?.stage === 'canvas' ? goal.comment : undefined;
+    const cards = goal.cards?.flatMap((id) => boxes.get(id) ?? []) ?? [];
+    const onBoard = cards.filter((b) => b.ws === 'board');
+    const picked = target ? around(boxes.get(target.bid) ? [boxes.get(target.bid)!] : []) : around(onBoard.length ? onBoard : cards);
+    held.current = Boolean(picked);
+    fit(goal.ws, true, Boolean(picked), picked);
+    setSelected(cards.length === 1 ? goal.cards![0]! : '');
+    if (goal.comment || goal.cards) setCommenting(null);
+  }, [view.goal?.n, boxes]);
   // A draft that appears is worth gliding to.
   const known = useRef<string[] | null>(null);
   useEffect(() => {
@@ -162,7 +171,7 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
     const added = known.current && ids.find((d) => !known.current!.includes(d));
     known.current = ids;
     // Only from the board, or when they asked for another: never away from a draft they are reading.
-    if (added && (wanted.delete(project.id) || here === 'board')) goTo(project.id, added);
+    if (added && !view.goal?.comment && !view.goal?.cards && (wanted.delete(project.id) || here === 'board')) goTo(project.id, added);
   }, [drafts.map((d) => d.id).join()]);
   useEffect(() => arrived(project.id, here), [here]);
 
@@ -210,7 +219,10 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
     // Said while looking at pictures, it is about that version.
     const draft = drafts.find((d) => d.id === bid || d.data.frames.some((f) => f.id === bid) || d.data.video?.shots.some((s) => s.id === bid));
     const versionId = draft && (touched.startsWith('cut:') || draft.id !== bid) ? draft.data.showing : null;
-    setCommenting({ commentId: null, bid: touched.startsWith('cut:') ? touched : bid, about, anchor: { kind: spot ? 'spot' : kind, targetId: bid, x: spot?.x ?? null, y: spot?.y ?? null, t: null, versionId } });
+    setCommenting({ commentId: null, bid: touched.startsWith('cut:') ? touched : bid, about, anchor: {
+      kind: spot ? 'spot' : kind, targetId: bid, x: spot?.x ?? null, y: spot?.y ?? null, t: null, versionId,
+      stage: (draft?.id ?? piece.board.find((i) => i.id === bid)?.data.space ?? 'board') === 'board' ? 'board' : 'drafts', card: touched,
+    } });
   };
 
   /** Follows a drag until the button comes up. */
@@ -395,10 +407,11 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
   // Comments pinned where they were made, numbered in the order they came.
   const pins = comments.flatMap((c, i) => {
     const { targetId, versionId } = c.data.anchor;
+    if (c.data.anchor.review || c.data.anchor.stage === 'final') return [];
     const draft = drafts.find((d) => d.id === targetId || d.data.frames.some((f) => f.id === targetId) || d.data.video?.shots.some((s) => s.id === targetId));
     // What was said about one version's pictures stays with it.
     if (versionId && draft && draft.data.showing !== versionId) return [];
-    const bid = versionId && draft?.id === targetId ? `cut:${targetId}` : targetId;
+    const bid = c.data.anchor.card ?? (versionId && draft?.id === targetId ? `cut:${targetId}` : targetId);
     const box = boxes.get(bid);
     if (!box) return [];
     const { x, y } = c.data.anchor;
@@ -406,9 +419,13 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
     return [{ comment: c, bid, n: i + 1, left: x === null ? box.x + box.w - 12 : box.x + art.x + x * art.w, top: y === null ? box.y + 8 : box.y + art.y + y * art.h }];
   });
 
-  const open = commenting ? (commenting.commentId ? comments.find((c) => c.id === commenting.commentId) ?? null : null) : null;
+  const goal = view.goal?.comment?.stage === 'canvas' ? view.goal : null;
+  const reached = goal && comments.find((c) => c.id === goal.comment?.id);
+  const shownComment = reached && goal.comment
+    ? { commentId: reached.id, bid: goal.comment.bid, about: goal.comment.about, anchor: reached.data.anchor } : commenting;
+  const open = comments.find((c) => c.id === shownComment?.commentId) ?? null;
   const popAt = (): CSSProperties => {
-    const box = commenting && boxes.get(commenting.bid);
+    const box = shownComment && boxes.get(shownComment.bid);
     const el = wrap.current;
     if (!box || !cam || !el) return { right: 16, top: 60 };
     const right = cam.x + (box.x + box.w) * cam.k + 14;
@@ -468,18 +485,18 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
             </div>
           </div>
         )}
-        {items.map((i) => <BoardCard key={i.id} item={i} ws={spaceOf(i)} from={originOf(spaceOf(i))} project={project} selected={selected === i.id || linking?.over === i.id} fresh={fresh === i.id} onDropped={() => op('board_remove', { id: i.id }, workspace.id).catch(failed)} />)}
+        {items.map((i) => <BoardCard key={i.id} item={i} ws={spaceOf(i)} from={originOf(spaceOf(i))} project={project} selected={selected === i.id || linking?.over === i.id || Boolean(view.goal?.cards?.includes(i.id))} fresh={fresh === i.id} onDropped={() => op('board_remove', { id: i.id }, workspace.id).catch(failed)} />)}
         {drafts.map((d, i) => <DraftView key={d.id} draft={d} project={project} x={origins[i]!} selected={linking?.over || selected} />)}
         {pins.map((p) => (
           <button type="button" key={p.comment.id} className={`cpin${p.comment.data.resolved ? ' done' : ''}`} style={{ left: p.left, top: p.top }}
             aria-label={`Comment ${p.n}${p.comment.data.resolved ? ', resolved' : ''}`}
-            onClick={() => setCommenting({ commentId: p.comment.id, bid: p.bid, anchor: p.comment.data.anchor, about: named(piece, p.comment.data.anchor.targetId).about })}>
+            onClick={() => { if (goal) closeComment(project.id, goal.n, false); setCommenting({ commentId: p.comment.id, bid: p.bid, anchor: p.comment.data.anchor, about: p.comment.data.about || named(piece, p.comment.data.anchor.targetId).about }); }}>
             {p.n}
           </button>
         ))}
       </div>
-      {commenting && <CommentPop key={commenting.commentId ?? commenting.bid} workspace={workspace} project={project} target={commenting} thread={open} style={popAt()}
-        onMade={(id) => setCommenting({ ...commenting, commentId: id })} onClose={() => setCommenting(null)} />}
+      {shownComment && <CommentPop key={goal?.n ?? shownComment.commentId ?? shownComment.bid} workspace={workspace} project={project} target={shownComment} thread={open} style={popAt()}
+        onMade={(id) => { if (!goal) setCommenting({ ...shownComment, commentId: id }); }} onClose={() => goal ? closeComment(project.id, goal.n) : setCommenting(null)} />}
       {adding && <AddMenu workspace={workspace} project={project} onClose={() => setAdding(false)} />}
       <Tools tool={tool} adding={adding} zoom={cam?.k ?? 1}
         onTool={(t) => { setTool(t); setAdding(false); if (t === 'com' && selected && !selected.includes(':')) comment(selected); }}

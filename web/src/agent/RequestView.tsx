@@ -1,6 +1,7 @@
 // One request about the thing on screen, with its progress and results under it.
 import type { Doc } from '@studio/shared/domain';
 import type { Activity } from '@studio/shared/protocol';
+import type { ReactNode } from 'react';
 import { ago } from '../lib/format.ts';
 import { useStudio } from '../lib/store.ts';
 import { LiveStatus } from './Activity.tsx';
@@ -28,9 +29,9 @@ function Attached({ ids }: { ids: string[] }) {
   );
 }
 
-type Props = { request: Request; workspace: Doc<'workspace'>; activity?: Activity; agent: string; retry?: () => void };
+type Props = { request: Request; workspace: Doc<'workspace'>; activity?: Activity; agent: string; retry?: () => void; extras?: ReactNode };
 
-export function RequestView({ request, workspace, activity, agent, retry }: Props) {
+export function RequestView({ request, workspace, activity, agent, retry, extras }: Props) {
   const { asked, results, queued, at } = request;
   const lastReply = [...results].reverse().find((r) => r.kind === 'message' && (r as Doc<'message'>).data.role === 'agent')?.id;
   const decision = asked?.data.role === 'event';
@@ -41,6 +42,7 @@ export function RequestView({ request, workspace, activity, agent, retry }: Prop
           <small>{queued ? 'Next, when this finishes' : `You asked · ${ago(at)}`}</small>
           <p className={decision ? 'event' : ''}>{words(asked)}</p>
           <Attached ids={asked.data.parts.flatMap((p) => (p.type === 'image' ? [p.media] : []))} />
+          {extras}
         </div>
       )}
       {results.map((r) => {

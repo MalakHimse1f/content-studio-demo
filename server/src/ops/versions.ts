@@ -742,7 +742,7 @@ export const versionOps: Op[] = [
       if (isFinal(project, version.id)) throw new StoreError('conflict', `${version.data.label} is picked as final. Reopen the piece first.`);
       return ctx.store.write(ctx.actor, `Removed ${version.data.label}`, (w) => {
         for (const c of w.list('comment', project.workspaceId)) if (c.data.anchor.versionId === version.id) {
-          w.update('comment', c.id, c.data.anchor.review ? { resolved: true } : { resolved: true, anchor: { ...c.data.anchor, versionId: null } });
+          w.update('comment', c.id, { resolved: true, versionLabel: c.data.versionLabel ?? version.data.label });
         }
         w.remove(version.id);
         const left = w.list('version', project.workspaceId).filter((v) => v.data.draftId === draft.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));

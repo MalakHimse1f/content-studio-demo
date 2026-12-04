@@ -251,8 +251,8 @@ const choice = {
 type Choice = { provider?: 'claude' | 'codex' | 'antigravity'; model?: string; effort?: string };
 
 /** Hands the agent working on this piece something to do, in the piece's own place. */
-const ask = (ctx: OpContext, project: Doc<'project'>, label: string, text: string, { provider, model, effort }: Choice) =>
-  ctx.agents.send({ workspaceId: project.workspaceId, place: `project:${project.id}`, attachments: [], text, label: label.slice(0, 300), provider, model, effort });
+const ask = (ctx: OpContext, project: Doc<'project'>, label: string, text: string, { provider, model, effort }: Choice, boardSend?: Data<'message'>['boardSend']) =>
+  ctx.agents.send({ workspaceId: project.workspaceId, place: `project:${project.id}`, attachments: [], text, label: label.slice(0, 300), provider, model, effort, boardSend });
 
 /** A post that is only words gets its own way of being made: no pictures, no shots. */
 const textBoardTask = (p: Doc<'project'>) => `Put together the board for ${projectName(p)}, a post that is only words. Read project_get, the idea it came from, strategy_get, the team notes, the account's voice (account_get or workspace_overview), the playbook "text-posts" (playbook_get), the sources the idea borrows from (capture_get) and the account's own posts (captures_list; sources marked as their own writing). Then add to the board with board_add, text only:
@@ -568,7 +568,7 @@ export const studioOps: Op[] = [
         if (card && !card.data.sent) w.update('boardItem', card.id, { sent: true });
         return brief(current
           ? w.update('comment', current.id, { messages: [...current.data.messages, message], resolved: false })
-          : w.create('comment', { projectId: project.id, anchor, messages: [message], sent: true }, { id: commentId, workspaceId: project.workspaceId }));
+          : w.create('comment', { projectId: project.id, anchor, about: input.about, versionLabel: seen?.data.label, messages: [message], sent: true }, { id: commentId, workspaceId: project.workspaceId }));
       });
     },
   }),
@@ -646,8 +646,9 @@ export const studioOps: Op[] = [
       ];
       // A connector from something new is part of that one change.
       const count = said.length;
+      const cards = [...new Set([...fresh.map((i) => i.id), ...lines.flatMap((c) => [c.data.from, c.data.to])])];
       ask(ctx, project, count === 1 ? 'Sent 1 change on the board' : `Sent ${count} changes on the board`,
-        `Their changes to ${projectName(project)} since they last sent:\n${said.join('\n')}\nRead project_get. A sticky or note connected to something is about that thing. Change what each one points at (draft_save, board_change on your own cards, board_add), answer each of their stickies with a short sticky of yours with \`about\` set to it, and finish with a short list of what you did. ${versionsOf(ctx, project).length ? `Where a change needs a new picture on a draft that already has versions, open one (version_start with from set to the version on that draft's canvas, \`showing\`), make only what changed, and finish with version_finish.\n${MAKING_RULES}` : 'If something needs new pictures or video, say so; make none now.'}`, input);
+        `Their changes to ${projectName(project)} since they last sent:\n${said.join('\n')}\nRead project_get. A sticky or note connected to something is about that thing. Change what each one points at (draft_save, board_change on your own cards, board_add), answer each of their stickies with a short sticky of yours with \`about\` set to it, and finish with a short list of what you did. ${versionsOf(ctx, project).length ? `Where a change needs a new picture on a draft that already has versions, open one (version_start with from set to the version on that draft's canvas, \`showing\`), make only what changed, and finish with version_finish.\n${MAKING_RULES}` : 'If something needs new pictures or video, say so; make none now.'}`, input, { cards, count });
       ctx.store.write(ctx.actor, 'Sent board changes', (w) => {
         for (const i of fresh) w.update('boardItem', i.id, { sent: true });
         for (const c of lines) w.update('connector', c.id, { sent: true });

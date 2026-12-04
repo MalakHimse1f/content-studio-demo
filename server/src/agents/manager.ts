@@ -56,6 +56,7 @@ export type SendInput = {
   decision?: boolean;
   /** Asked of an agent that has seen none of the work so far, and may only look. */
   aside?: boolean;
+  boardSend?: Data<'message'>['boardSend'];
 };
 
 type Prefs = AgentPrefs & { connectors: Partial<Record<ProviderId, string[]>> };
@@ -346,7 +347,7 @@ export class AgentManager {
       else if (text) parts.push({ type: 'text', text });
       for (const file of files) parts.push({ type: 'image', media: file.id });
       const message = w.create('message', {
-        threadId: thread.id, role: input.decision ? 'event' : 'user', parts, queued: waiting, use, by: input.decision ? '' : 'you', prompt: input.label ? text : '', looking: input.looking ?? '',
+        threadId: thread.id, role: input.decision ? 'event' : 'user', parts, queued: waiting, use, by: input.decision ? '' : 'you', prompt: input.label ? text : '', looking: input.looking ?? '', boardSend: input.boardSend,
       }, { workspaceId: thread.workspaceId });
       return { threadId: thread.id, messageId: message.id };
     });

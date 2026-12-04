@@ -142,6 +142,21 @@
 .ctx-spend .meter{grid-column:1/-1}
 .ctx-b{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
 .ctx-b>*{flex:none}
+.feedback-head{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:8px 16px;border-block:1px solid var(--hair)}
+.feedback-head h4{margin:0 auto 0 0;font-size:13px;font-weight:600}
+.feedback-head .lk{font-size:11px;min-height:24px}
+.feedback-list{margin:0;padding:0;list-style:none}
+.feedback-list .rq{animation:none}
+.feedback-list .rq-q .lk,.feedback-review .lk{width:fit-content;margin-top:4px}
+.feedback-comment{border-bottom:1px solid var(--hair)}
+.feedback-comment>button{display:grid;gap:4px;width:100%;text-align:left;padding:13px 16px;background:none;border:0;color:var(--ink);font:inherit}
+.feedback-comment>button:hover{background:var(--f1)}
+.feedback-comment>button:focus-visible,.feedback-scroll:focus-visible{outline-offset:-2px}
+.feedback-comment>button span,.feedback-review p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.45}
+.feedback-comment small,.feedback-review small{font:400 10.5px var(--mono);color:var(--t2);overflow-wrap:anywhere}
+.feedback-progress:not(:empty){padding:0 16px 10px;font-size:12px;color:var(--t2)}
+.feedback-review ul{padding-left:18px;margin:0;font-size:12px;overflow-wrap:anywhere}
+.feedback-empty,.cp-saved{padding:10px 16px;color:var(--t2);font-size:12px}
 .tries{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
 .ctx-h .tries+.ctx-spend{margin-top:14px}
 .seen-b{align-self:flex-end;margin:10px 16px 12px}
@@ -1722,6 +1737,8 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
   .shell.live.paneo .right.ctxpane{transform:none;visibility:visible;transition:transform .4s var(--glide)}
   .pane-x{display:flex;flex:none;align-items:center;justify-content:space-between;padding:12px 16px 4px;font:500 11px var(--mono);color:var(--t2)}
   .pane-x .lk{font:500 12.5px var(--sans);color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+  .feedback-head h4{display:none}
+  .feedback-head{justify-content:space-between}
   .pane-tab{position:fixed;right:10px;top:8px;z-index:45;display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:16px;background:var(--ink);color:var(--on-ink);font-size:12.5px;font-weight:500}
   .shell.live:not(.making) .chead{padding-right:130px}
   .pane-tab svg{width:14px;height:14px}

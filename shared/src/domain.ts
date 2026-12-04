@@ -672,6 +672,8 @@ export const reviewRevision = z.object({ versionId: id, cutId: text(160) });
 
 export const comment = z.object({
   projectId: id,
+  about: text(200).optional(),
+  versionLabel: text(80).optional(),
   anchor: z.object({
     kind: z.enum(['project', 'item', 'frame', 'spot', 'time', 'text']),
     targetId: text(80).default(''),
@@ -682,6 +684,10 @@ export const comment = z.object({
     versionId: id.nullable().default(null),
     /** The words picked out, for a comment on part of a text. */
     quote: text(1000).optional(),
+    /** Where the person made the comment. Older comments are located using their anchor. */
+    stage: z.enum(['board', 'drafts', 'edit', 'final']).optional(),
+    /** Canvas card within the anchor, such as a shot's picture note. */
+    card: text(100).optional(),
     /** A range on the exact cut displayed by the Final player, in seconds. */
     review: z.object({
       cutId: text(160).min(1), lane: reviewLane, start: z.number().min(0), end: z.number().min(0),
@@ -942,6 +948,7 @@ export const message = z.object({
   prompt: text(80_000).default(''),
   /** What was on screen when it was sent, so “this” and “here” mean something. */
   looking: text(8000).default(''),
+  boardSend: z.object({ cards: z.array(id), count: z.number().int().positive() }).optional(),
 });
 
 export const DEVICES = ['phone', 'laptop', 'desktop'] as const;

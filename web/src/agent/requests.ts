@@ -7,7 +7,7 @@ export type Result = Doc<'message'> | Saved;
 export type Request = { id: string; asked: Doc<'message'> | null; results: Result[]; queued: boolean; at: string; latest: string };
 
 const when = (m: Doc<'message'>) => m.data.readAt || m.createdAt;
-const stamp = (r: Result) => (r.kind === 'message' ? when(r as Doc<'message'>) : (r as Saved).data.threadAt || r.createdAt);
+export const stamp = (r: Result) => (r.kind === 'message' ? when(r as Doc<'message'>) : (r as Saved).data.threadAt || r.createdAt);
 
 export function requests(messages: Doc<'message'>[], saved: Saved[]): Request[] {
   const read = messages.filter((m) => !m.data.queued).sort((a, b) => when(a).localeCompare(when(b)));

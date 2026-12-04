@@ -1,4 +1,4 @@
-// The pane beside a piece: its drafts, the comments still open, the facts still to fill in, what it opens
+// Details for a piece: its drafts, the facts still to fill in, what it opens
 // with and what it learned from.
 import { useState } from 'react';
 
@@ -36,17 +36,15 @@ function gaps(drafts: Doc<'draft'>[], article: boolean) {
 export function PieceDetail({ project }: { project: Doc<'project'> }) {
   const piece = usePiece(project.workspaceId!, project.id);
   const docs = useStudio((s) => s.docs);
-  const { idea, drafts, comments } = piece;
+  const { idea, drafts } = piece;
   const [leaving, setLeaving] = useState('');
-  const open = comments.filter((c) => !c.data.resolved);
   const article = project.data.format === 'blog_post';
   const missing = gaps(drafts, article);
-  const where = (target: string) => drafts.find((d) => d.id === target || d.data.frames.some((f) => f.id === target) || d.data.video?.shots.some((s) => s.id === target));
   const versions = useVersions(project.workspaceId!, project.id);
   const waiting = useWaiting(project.workspaceId!);
   const drawing = useDrawing(project.workspaceId!);
   const latest = versions.find((v) => v.id === project.data.finalVersionId) ?? versions.at(-1);
-  const view = useView(project.id).ws;
+  const { ws: view, goal } = useView(project.id);
   const edited = editedDraft(view, drafts);
   // On the Final step the versions and the check are already beside the preview.
   const beside = isFinalStep(view);
@@ -63,7 +61,7 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
   const awayDraft = drafts.find((d) => d.id === away?.data.draftId);
   /** Opens a version as a post, at a slide or shot when one is meant. */
   const openPost = (v: Doc<'version'>, place = '') => { void showVersion(v); if (v.data.draftId) goTo(project.id, v.data.draftId); preview(project.id, v.id, place); };
-  const cutting = versions.find((v) => v.id === edited?.data.showing);
+  const cutting = versions.find((v) => v.id === (goal?.versionId ?? edited?.data.showing));
   const remove = (draft: Doc<'draft'>) => op('draft_remove', { id: draft.id }, draft.workspaceId)
     .then(() => { setLeaving(''); goTo(project.id, 'board'); toast(`Removed draft ${draft.data.label}`); }).catch(failed);
   if (edited && cutting) {
@@ -140,17 +138,6 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
                   : <button type="button" className="lk part-x" onClick={() => setLeaving(d.id)}>Remove</button>}
               </li>
             ))}
-          </ul>
-        </section>
-      )}
-      {open.length > 0 && (
-        <section className="in-sec">
-          <h4>Open comments<span>{open.length}</span></h4>
-          <ul className="parts">
-            {open.map((c) => {
-              const draft = where(c.data.anchor.targetId);
-              return <li key={c.id}><button type="button" onClick={() => goTo(project.id, draft?.id ?? 'board')}><b>{draft ? `Draft ${draft.data.label}` : 'Board'}</b><small>{c.data.messages.at(-1)?.text}</small></button></li>;
-            })}
           </ul>
         </section>
       )}

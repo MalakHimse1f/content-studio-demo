@@ -135,6 +135,11 @@ earlier renders use Video and Mixed audio when the source timing cannot be verif
 The side rail reads oldest to newest with the latest at the bottom, and gathers all feedback given
 anywhere in the studio.
 
+The project Feedback rail links a comment to the original card, draft or cut when it is available.
+A saved comment keeps its original label even if its target was removed. Board sends, reviews
+and general requests appear in the same list. New replies follow the bottom while you are there.
+When you scroll back to read, use Latest feedback to return to the newest entry.
+
 ## R8. Comments on Board and Drafts
 
 The same comment mode on the Board and Drafts steps, as the way to send feedback about a specific thing.

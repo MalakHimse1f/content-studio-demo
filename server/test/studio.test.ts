@@ -133,7 +133,11 @@ test('an agent builds the board, answers a sticky without rewriting it, and only
     assert.ok((await use('board_add', { projectId: project, items: [{ kind: 'sticky', text: 'Hook now opens on your hands.', about: mine.id }] })).ok);
   };
   assert.equal((await op('board_send', { projectId: project }, ws)).result.sent, 1);
-  await studio.agents.settled(studio.store.list('thread', ws).find((t) => t.data.place === `project:${project}`)!.id);
+  const threadId = studio.store.list('thread', ws).find((t) => t.data.place === `project:${project}`)!.id;
+  await studio.agents.settled(threadId);
+  const sent = studio.store.list('message', ws).find((m) => m.data.threadId === threadId && m.data.boardSend)?.data.boardSend;
+  assert.equal(sent?.count, 1);
+  assert.deepEqual(new Set(sent?.cards), new Set([mine.id, hook]));
   assert.equal(during, null);
   assert.match((await op('board_send', { projectId: project }, ws)).error!, /Nothing has changed/);
   await op('board_change', { id: mine.id, text: 'Open on my hands and the glue.' }, ws);
