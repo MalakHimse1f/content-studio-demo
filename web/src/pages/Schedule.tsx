@@ -22,6 +22,7 @@ import { Pop } from '../ui/Pop.tsx';
 
 type Slot = Doc<'slot'>;
 type Account = Doc<'account'>;
+type OpenArticle = (slotId: string, source: HTMLButtonElement) => void;
 type Tone = 'you' | 'set' | 'done';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -44,7 +45,7 @@ export function slotState(slot: Slot, checkins: Doc<'checkin'>[]): { label: stri
 /** Which account each workspace's schedule was left showing. */
 const chosen = new Map<string, string>();
 
-export function Schedule({ workspace, selected }: { workspace: Doc<'workspace'>; selected: string }) {
+export function Schedule({ workspace, selected, onArticleSelect }: { workspace: Doc<'workspace'>; selected: string; onArticleSelect?: OpenArticle }) {
   const ws = workspace.id;
   const accounts = useDocs('account', ws).filter((a) => a.workspaceId === ws);
   const [only, setPicked] = useState(() => chosen.get(ws) ?? '');
@@ -135,7 +136,7 @@ export function Schedule({ workspace, selected }: { workspace: Doc<'workspace'>;
                     {days.map((day) => (
                       <li key={day} className={`ag-day${day === today ? ' today' : ''}${day < today ? ' past' : ''}`}>
                         <div className="ag-d"><b>{day === today ? 'Today' : weekdayIn(noon(day), 'UTC')}</b><small>{dateIn(noon(day), 'UTC')}</small></div>
-                        <ol>{list.filter((s) => dayIn(s.data.at, zone) === day).map((s) => <AgendaRow key={s.id} slot={s} project={project(s.data.projectId)} account={account(s.data.accountId)} state={slotState(s, checkins)} zone={zone} selected={selected === s.id} />)}</ol>
+                        <ol>{list.filter((s) => dayIn(s.data.at, zone) === day).map((s) => <AgendaRow key={s.id} slot={s} project={project(s.data.projectId)} account={account(s.data.accountId)} state={slotState(s, checkins)} zone={zone} selected={selected === s.id} onArticleSelect={onArticleSelect} />)}</ol>
                       </li>
                     ))}
                   </ol>
@@ -151,7 +152,7 @@ export function Schedule({ workspace, selected }: { workspace: Doc<'workspace'>;
                 {earlier.map((s) => (
                   <li key={s.id} className="ag-day past">
                     <div className="ag-d"><b>{weekdayIn(s.data.postedAt ?? s.data.at, zone)}</b><small>{dateIn(s.data.postedAt ?? s.data.at, zone)}</small></div>
-                    <ol><AgendaRow slot={s} project={project(s.data.projectId)} account={account(s.data.accountId)} state={slotState(s, checkins)} zone={zone} selected={selected === s.id} /></ol>
+                    <ol><AgendaRow slot={s} project={project(s.data.projectId)} account={account(s.data.accountId)} state={slotState(s, checkins)} zone={zone} selected={selected === s.id} onArticleSelect={onArticleSelect} /></ol>
                   </li>
                 ))}
               </ol>
@@ -177,7 +178,7 @@ function Pips({ have, want }: { have: number; want: number }) {
   );
 }
 
-function AgendaRow({ slot, project, account, state, zone, selected }: { slot: Slot; project: Doc<'project'> | undefined; account: Account | undefined; state: ReturnType<typeof slotState>; zone: string; selected: boolean }) {
+function AgendaRow({ slot, project, account, state, zone, selected, onArticleSelect }: { slot: Slot; project: Doc<'project'> | undefined; account: Account | undefined; state: ReturnType<typeof slotState>; zone: string; selected: boolean; onArticleSelect?: OpenArticle }) {
   const posted = slot.data.status === 'posted';
   const about = [PLATFORM_LABEL[slot.data.platform], project ? FORMAT_LABEL[project.data.format] : '', account?.data.name].filter(Boolean).join(' · ');
   const moved = useMoved(slot);
@@ -185,7 +186,12 @@ function AgendaRow({ slot, project, account, state, zone, selected }: { slot: Sl
   const was = slot.data.previous?.at ?? moved?.from;
   return (
     <li>
-      <button type="button" className={`ag-r${selected ? ' sel' : ''}${posted ? ' out' : ''}`} aria-current={selected || undefined} onClick={() => go('schedule', selected ? '' : slot.id)}>
+      <button type="button" className={`ag-r${selected ? ' sel' : ''}${posted ? ' out' : ''}`} aria-current={selected || undefined} onClick={(e) => {
+        if (onArticleSelect && project?.data.format === 'blog_post') {
+          onArticleSelect(slot.id, e.currentTarget);
+          go('schedule', slot.id);
+        } else go('schedule', selected ? '' : slot.id);
+      }}>
         <span className="ag-tm">{timeIn(posted ? slot.data.postedAt ?? slot.data.at : slot.data.at, zone)}</span>
         <span className="fi"><Icon svg={formatIcon(project?.data.format ?? 'image_post')} /></span>
         <span className="ag-t"><b>{project?.data.title ?? 'A removed piece'}</b><small>{about}{timed ? <em title={was ? `Was ${fullIn(was, zone)}` : undefined}>{timed.endsWith('agent') && <Icon svg={IC.spark} />}{timed}</em> : null}</small></span>

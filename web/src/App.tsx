@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
 import { playbooksFor } from '@studio/shared/playbooks';
@@ -33,6 +33,9 @@ import { Nav } from './shell/Nav.tsx';
 import { useSidebar } from './shell/sidebar.ts';
 import { Toasts, useOutsideChanges } from './shell/Toasts.tsx';
 import { IC, Icon } from './ui/icons.tsx';
+import { holdFocus } from './ui/focus.ts';
+
+const PANE_SHEET = '(max-width: 760px)';
 
 export function App() {
   const ready = useStudio((s) => s.ready);
@@ -53,6 +56,15 @@ export function App() {
   // On a phone the pane is a sheet, opened when it is wanted and closed again on the next screen.
   const [paneAt, setPaneAt] = useState('');
   const [decision, setDecision] = useState<Waiting | null>(null);
+  const [sheet, setSheet] = useState(() => matchMedia(PANE_SHEET).matches);
+  const articleReturn = useRef<HTMLButtonElement>(null);
+  const paneClose = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const query = matchMedia(PANE_SHEET);
+    const changed = () => setSheet(query.matches);
+    query.addEventListener('change', changed);
+    return () => query.removeEventListener('change', changed);
+  }, []);
   const sidebar = useSidebar(route);
   useOutsideChanges();
 
@@ -61,9 +73,13 @@ export function App() {
   const scheduledProject = parent?.kind === 'project' ? parent as Doc<'project'> : undefined;
   const articleDetails = current && scheduledProject?.data.format === 'blog_post' ? current.id + '/' + placeOf(route) : '';
 
+  const articleModal = Boolean(sheet && articleDetails && paneAt === articleDetails);
   useEffect(() => {
-    if (articleDetails && matchMedia('(max-width: 760px)').matches) setPaneAt(articleDetails);
-  }, [articleDetails]);
+    if (sheet && articleDetails) setPaneAt(articleDetails);
+  }, [sheet, articleDetails]);
+  useLayoutEffect(() => {
+    if (articleModal) paneClose.current?.focus({ preventScroll: true });
+  }, [articleModal]);
 
   useEffect(() => {
     if (ready && workspaces.length === 0) setWelcomed(false);
@@ -81,6 +97,21 @@ export function App() {
   if (!ready) return <div className="app boot">{problem ? <p>{problem}</p> : <i className="bar-load" role="status" aria-label="Opening the studio" />}</div>;
   if (!current || !welcomed) return <Welcome onDone={() => setWelcomed(true)} />;
 
+  const closePane = () => {
+    setPaneAt('');
+    if (!articleModal) return;
+    const opener = articleReturn.current;
+    requestAnimationFrame(() => {
+      const target = opener?.isConnected && opener.getAttribute('aria-current') === 'true'
+        ? opener : document.querySelector<HTMLButtonElement>('.ag-r[aria-current="true"]') ?? document.querySelector<HTMLButtonElement>('.pane-tab');
+      target?.focus({ preventScroll: true });
+    });
+  };
+  const openArticle = (slotId: string, source: HTMLButtonElement) => {
+    articleReturn.current = source;
+    setPaneAt(current.id + '/schedule:' + slotId);
+  };
+
   const book = route.page === 'library' && route.id.startsWith('how-') ? playbooksFor(playbooks, current.id).find((b) => `how-${b.key}` === route.id) : undefined;
   const page =
     elsewhere && found ? <Elsewhere thing={found} owner={elsewhere} back={route.page} />
@@ -92,7 +123,7 @@ export function App() {
       : <Library workspace={current} />
     )
     : route.page === 'brand' ? <Brand workspace={current} selected={route.id} />
-    : route.page === 'schedule' ? <Schedule workspace={current} selected={route.id} />
+    : route.page === 'schedule' ? <Schedule workspace={current} selected={route.id} onArticleSelect={sheet ? openArticle : undefined} />
     : route.page === 'records' ? <Records />
     : route.page === 'knowledge' ? <Knowledge workspace={current} selected={route.id} />
     : route.page === 'deck' ? <Deck workspace={current} selected={route.id} />
@@ -110,7 +141,7 @@ export function App() {
   const place = placeOf(route);
   const paneKey = `${current.id}/${place}`;
   const paneOpen = paneAt === paneKey;
-  const paneName = route.page === 'project' ? 'Feedback' : 'About this';
+  const paneName = articleModal ? 'Scheduled article' : route.page === 'project' ? 'Feedback' : 'About this';
   const action = decision?.place === place && (!decision.workspaceId || decision.workspaceId === current.id) ? decision : null;
   const openWaiting = (waiting: Waiting) => {
     if (!waiting.place.startsWith('project:')) return;
@@ -154,15 +185,20 @@ export function App() {
         </main>
         {note && <Reader note={note} workspace={current} />}
         {route.page !== 'agents' && route.page !== 'backup' && route.page !== 'knowledge' && (
-          <aside className="right ctxpane" aria-label={paneName}>
-            <button type="button" className="pane-x" onClick={() => setPaneAt('')}><span>{paneName}</span><span className="lk">Close</span></button>
+          <aside className="right ctxpane" aria-label={paneName}
+            role={articleModal ? 'dialog' : undefined} aria-modal={articleModal || undefined}
+            onKeyDown={articleModal ? (e) => {
+              if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePane(); }
+              else holdFocus(e);
+            } : undefined}>
+            <button ref={paneClose} type="button" className="pane-x" onClick={closePane}><span>{paneName}</span><span className="lk">Close</span></button>
             <ContextPane key={`${current.id}/${place}`} workspace={current} place={place} onLearning={() => go('knowledge', 'add-taste')} onFeedbackNavigate={feedbackNavigate} decision={action} onDecision={() => setDecision(null)} />
           </aside>
         )}
         {route.page !== 'agents' && route.page !== 'backup' && route.page !== 'knowledge' && !paneOpen && (
           <button type="button" className="pane-tab" onClick={() => setPaneAt(paneKey)}><Icon svg={IC.spark} /><span>{paneName}</span></button>
         )}
-        {paneOpen && <div className="pane-veil" aria-hidden="true" onClick={() => setPaneAt('')} />}
+        {paneOpen && <div className="pane-veil" aria-hidden="true" onClick={closePane} />}
       </div>
       <Watch />
       {!connected && <div className="offline" role="status">Reconnecting to the studio…</div>}
