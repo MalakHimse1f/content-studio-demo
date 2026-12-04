@@ -1078,7 +1078,7 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .fr-hint,.fr-comments{padding:7px 12px;border-top:1px solid var(--hair);font-size:11.5px;color:var(--t2)}
 .fr-comments{display:flex;gap:6px;overflow-x:auto}
 .fr-comments .chip{flex:none}
-.fr-dock .cpop{bottom:calc(100% + 8px);right:12px;width:min(340px,calc(100% - 24px));max-height:min(350px,45vh)}
+.fr-dock .cpop{position:relative;width:min(560px,calc(100% - 24px));max-height:min(360px,65vh);margin:8px auto 12px;box-shadow:none}
 .cp-revision{grid-column:2}
 @container app (max-width:760px){
   .lb.inline.final-video .final-review .lb-st{height:min(62vh,410px);flex:none}

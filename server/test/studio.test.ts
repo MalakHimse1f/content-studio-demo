@@ -240,7 +240,7 @@ test('a comment is answered in place, and only the person can start work', async
 test('Final ranges keep their exact cut, request and revision without changing approved media', async () => {
   const { ws, project } = await piece('Final ranges');
   studio.store.write({ type: 'user' }, 'Made it a video', (w) => w.update('project', project, { format: 'short_video' }));
-  const saved = await op('draft_save', { projectId: project, draft: { video: {
+  const saved = await op('draft_save', { projectId: project, draft: { caption: 'Approved caption.', hashtags: ['first'], video: {
     style: 'motion', durationSec: 5, continuity: {}, shots: [{ part: 'Title', from: 0, to: 5, sees: 'An animated title.' }],
   } } }, ws);
   assert.ok(saved.ok, saved.error);
@@ -259,6 +259,9 @@ test('Final ranges keep their exact cut, request and revision without changing a
   assert.ok((await op('version_disclose', { versionId: source, nobody: true }, ws)).ok);
   const approved = await op('version_final', { projectId: project, versionId: source }, ws);
   assert.ok(approved.ok, approved.error);
+  assert.ok((await op('draft_save', { id: draftId, draft: { caption: 'An unapproved draft caption.', hashtags: ['second'] } }, ws)).ok);
+  const approvedDraft = studio.store.get('draft', draftId).data.video;
+  const shotId = approvedDraft!.shots[0]!.id;
 
   const range = { kind: 'time', versionId: source, review: { cutId: `media:${original}`, lane: 'mixed', start: 8, end: 1.12345 } };
   const send = (anchor: typeof range) => op('comment_ask', { projectId: project, anchor, text: 'Quieter here.' }, ws);
@@ -279,10 +282,13 @@ test('Final ranges keep their exact cut, request and revision without changing a
     assert.match((await use('comment_reply', { commentId: second, text: 'Changed it.' })).text, /own request/);
     assert.match((await use('comment_reply', { commentId: first, text: 'Changed it.', reviewVersionId: unrelated })).text, /this comment request/);
     assert.match((await use('version_put', { versionId: source, place: 'cut', media: revised })).text, /reviewed cut/);
+    assert.match((await use('screen_set', { draftId, shotId, device: 'phone' })).text, /reviewed cut/);
+    assert.match((await use('restore', { id: source, rev: 1 })).text, /reviewed cut/);
     assert.match((await use('version_start', { draftId, from: unrelated })).text, /exact cut/);
     const opened = await use('version_start', { draftId, from: source, remake: ['cut'] });
     assert.ok(opened.ok, opened.text);
     revision = opened.result.id;
+    assert.deepEqual([opened.result.caption, opened.result.hashtags], ['Approved caption.', ['first']]);
     assert.match((await use('comment_reply', { commentId: first, text: 'Changed it.', reviewVersionId: revision })).text, /ready to watch/);
     assert.ok((await use('version_put', { versionId: revision, place: 'cut', media: revised })).ok);
     assert.ok((await use('version_finish', { versionId: revision })).ok);
@@ -318,6 +324,7 @@ test('Final ranges keep their exact cut, request and revision without changing a
   assert.deepEqual(firstThread.messages[1]?.revision, { versionId: revision, cutId: `media:${revised}` });
   assert.equal(studio.store.get('comment', second).data.messages.length, 1);
   assert.equal(studio.store.get('project', project).data.finalVersionId, source);
+  assert.deepEqual(studio.store.get('draft', draftId).data.video, approvedDraft);
   assert.equal(studio.store.get('version', source).data.items.find((i) => i.frameId === 'cut')?.media, original);
 
   // A subsequent replacement must neither accept a new old-cut pin nor repoint the saved comment.

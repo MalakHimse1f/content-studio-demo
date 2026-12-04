@@ -17,20 +17,21 @@ export function protectReviewedCut(ctx: OpContext, op: string, input: { id?: str
   const anchor = ctx.store.list('comment', ctx.workspaceId)
     .find((doc) => doc.data.anchor.review && doc.data.messages.some((message) => message.by === 'user' && message.requestId === requestId))?.data.anchor;
   if (!anchor?.review) return;
-  const original = anchor.versionId && ctx.store.find('version', anchor.versionId);
-  const draft = original && original.data.draftId && ctx.store.find('draft', original.data.draftId);
-  if (op === 'version_start' && draft && (input.draftId === draft.id || input.from === original.id)) {
-    const review = finalReview(draft.data, original.data, (file) => ctx.media.find(file));
-    if (input.from !== original.id || review.cutId !== anchor.review.cutId) {
+  const original = anchor.versionId ? ctx.store.find('version', anchor.versionId) : null;
+  const draftId = original?.data.draftId ?? anchor.targetId;
+  const draft = ctx.store.find('draft', draftId);
+  if (op === 'version_start' && (input.draftId === draftId || (anchor.versionId && input.from === anchor.versionId))) {
+    const review = original && draft && finalReview(draft.data, original.data, (file) => ctx.media.find(file));
+    if (!original || !review || input.from !== original.id || review.cutId !== anchor.review.cutId) {
       throw new StoreError('conflict', 'Start from the exact cut in the Final comment. If it changed, ask for the moment on the current cut.');
     }
     if (review.film && (!review.sources || review.sourceId !== anchor.review.sourceId) && !input.remake?.includes(CUT)) {
       throw new StoreError('conflict', 'Start with remake ["cut"] and use the exact finished file. The current shot tracks are not a timing reference for it.');
     }
-    return;
+    return original;
   }
-  if ((anchor.versionId && input.versionId === anchor.versionId) || (op === 'version_remove' && input.id === anchor.versionId)
-    || (draft && (op === 'draft_save' || op === 'draft_remove') && input.id === draft.id)) {
+  if ((anchor.versionId && (input.versionId === anchor.versionId || input.id === anchor.versionId))
+    || input.draftId === draftId || input.id === draftId) {
     throw new StoreError('conflict', 'Keep the reviewed cut and its draft intact. Make the change in a new version.');
   }
 }

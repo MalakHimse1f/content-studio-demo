@@ -2,6 +2,7 @@
 // That is what makes "the agent can do everything the user can do" true by construction.
 import { z } from 'zod';
 
+import type { Doc } from '@studio/shared/domain';
 import type { Actor } from '@studio/shared/protocol';
 import type { AgentManager } from '../agents/manager.ts';
 import type { Backup } from '../backup/backup.ts';
@@ -23,6 +24,7 @@ export type OpContext<S extends Services = Services> = S & {
   threadId: string | null;
   /** The person has just said yes to exactly this. */
   approved?: boolean;
+  reviewedSource?: Doc<'version'>;
 };
 
 export type Op = {
@@ -96,17 +98,20 @@ export class Registry {
     if (!parsed.success) {
       throw new StoreError('invalid', parsed.error.issues.slice(0, 6).map((i) => `${i.path.join('.') || name}: ${i.message}`).join('; '));
     }
-    if (!op.readOnly && ctx.actor.type === 'agent' && (parsed.data.versionId || parsed.data.id || name === 'version_start')) {
-      protectReviewedCut(ctx, name, parsed.data);
-    }
+    const guardedReview = !op.readOnly && ctx.actor.type === 'agent' && (parsed.data.versionId || parsed.data.draftId || parsed.data.id);
     const waits = (op.asksPerson && ctx.actor.type !== 'user') || (op.guarded && ctx.agents.hasReadWeb(ctx));
-    if (waits && !ctx.approved) return suggest(ctx, op, parsed.data);
+    if (waits && !ctx.approved) {
+      if (guardedReview) protectReviewedCut(ctx, name, parsed.data);
+      return suggest(ctx, op, parsed.data);
+    }
     if (op.web) ctx.agents.sawWeb(ctx);
     // A file named here may be needed here. If it can't be fetched, whatever needs it will say so.
     const named = [...mediaIn(parsed.data)];
     for (const file of named) await ctx.backup.fetch(file).catch(() => {});
     try {
-      return await op.run(ctx, parsed.data);
+      const reviewedSource = guardedReview
+        ? protectReviewedCut(ctx, name, parsed.data) : undefined;
+      return await op.run(reviewedSource ? { ...ctx, reviewedSource } : ctx, parsed.data);
     } finally {
       for (const file of named) ctx.backup.touch(file);
     }

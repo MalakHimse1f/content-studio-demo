@@ -22,7 +22,7 @@ const TRY: Record<string, string[]> = {
 };
 
 type Revision = NonNullable<Doc<'comment'>['data']['messages'][number]['revision']>;
-type Props = { workspace: Doc<'workspace'>; project: Doc<'project'>; target: Target; thread: Doc<'comment'> | null; style?: CSSProperties; onMade: (id: string) => void; onClose: () => void; onReview?: (revision: Revision) => void };
+type Props = { workspace: Doc<'workspace'>; project: Doc<'project'>; target: Target; thread: Doc<'comment'> | null; style?: CSSProperties; onMade: (id: string) => void; onClose: () => void; onReview?: (revision: Revision) => void; docked?: boolean };
 
 /** What has been said in a comment, with the agent shown at work on it only while it is. */
 export function Said({ workspace, messages, onReview }: { workspace: Doc<'workspace'>; messages: Doc<'comment'>['data']['messages']; onReview?: Props['onReview'] }) {
@@ -46,7 +46,13 @@ export function Said({ workspace, messages, onReview }: { workspace: Doc<'worksp
     const label = providers.find((p) => p.id === request?.data.use?.provider)?.label ?? 'The agent';
     if (m.outcome === 'failed') return <p>Couldn’t finish this request.</p>;
     if (m.outcome === 'stopped') return <p>Request stopped.</p>;
-    if (m.outcome === 'done') return answered ? null : <p>The agent finished without replying here.</p>;
+    if (m.outcome === 'done') {
+      if (!answered) return <p>The agent finished without replying here.</p>;
+      if (onReview && !messages.some((reply) => reply.by === 'agent' && reply.requestId === m.requestId && reply.revision)) {
+        return <p>Request finished. No revised cut was attached.</p>;
+      }
+      return null;
+    }
     if (activity && activity.requestId === m.requestId) {
       return activity.state === 'thinking' || activity.state === 'writing'
         ? <p aria-label={`${label} is ${activity.state}`}><Dots /></p>
@@ -72,7 +78,7 @@ export function Said({ workspace, messages, onReview }: { workspace: Doc<'worksp
   );
 }
 
-export function CommentPop({ workspace, project, target, thread, style, onMade, onClose, onReview }: Props) {
+export function CommentPop({ workspace, project, target, thread, style, onMade, onClose, onReview, docked = false }: Props) {
   const place = `project:${project.id}`;
   const [choice] = useChoice(workspace.id, place);
   const [text, setText] = useState('');
@@ -94,7 +100,16 @@ export function CommentPop({ workspace, project, target, thread, style, onMade, 
   const chips = audio ? TRY.sound! : target.anchor.kind === 'item' ? TRY.item! : target.anchor.kind === 'text' || target.anchor.review?.lane === 'words' ? TRY.text! : target.about.includes('shot') ? TRY.shot! : TRY.picture!;
   return (
     <div className="cpop on" style={style} onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onKeyDown={(e) => {
-      if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); }
+      if (!docked || e.key !== 'Tab') return;
+      const focusable = [...e.currentTarget.querySelectorAll<HTMLElement>('input:not(:disabled),button:not(:disabled),a[href]')];
+      const first = focusable[0];
+      const last = focusable.at(-1);
+      if (!first || !last) return;
+      if (e.shiftKey ? e.target === first : e.target === last) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
     }} role="dialog" aria-label={`Comment on ${target.about}`}>
       <div className="cp-h">
         <b>{target.about.replace(/^\w/, (c) => c.toUpperCase())}</b>
@@ -107,7 +122,7 @@ export function CommentPop({ workspace, project, target, thread, style, onMade, 
       <div className="cp-f">
         {messages.length === 0 && <div className="chips">{chips.map((c) => <button type="button" className="chip" key={c} disabled={sending || !choice.provider} onClick={() => say(c)}>{c}</button>)}</div>}
         <form onSubmit={submit}>
-          <input className="nin" autoFocus value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') onClose(); }} placeholder={thread ? 'Reply' : 'What should change?'} maxLength={2000} aria-label="Comment" />
+          <input className="nin" autoFocus value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation(); }} placeholder={thread ? 'Reply' : 'What should change?'} maxLength={2000} aria-label="Comment" />
           <button className="btn sm pri" disabled={sending || !text.trim() || !choice.provider || Boolean(target.commentId && !thread)}>Send</button>
         </form>
       </div>

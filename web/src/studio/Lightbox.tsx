@@ -204,8 +204,13 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
   const waiting = useWaiting(workspace.id);
   const drawing = useDrawing(workspace.id);
   const state = stateOf(version, draft, project, waiting.has(version.id), drawing.has(version.id));
-  // A piece that went out is finished, whether or not a final was ever picked for it.
-  const posted = pieceSlot(useDocs('slot', workspace.id), project.id)?.data.status === 'posted';
+  const videoReview = Boolean(inline && draft.data.video);
+  const slot = pieceSlot(useDocs('slot', workspace.id), project.id);
+  const postedId = slot?.data.status === 'posted'
+    ? slot.data.versionId ?? project.data.finalVersionId ?? (versions.length === 1 ? version.id : null) : null;
+  const posted = slot?.data.status === 'posted' && (!videoReview || postedId === version.id);
+  const postedElsewhere = videoReview && slot?.data.status === 'posted' && !posted;
+  const postedVersion = postedElsewhere ? versions.find((item) => item.id === postedId) : undefined;
   const done = state === 'final' || posted;
   const docs = useStudio((s) => s.docs);
   const media = useStudio((s) => s.media);
@@ -223,7 +228,6 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
   const stage = useRef<HTMLDivElement>(null);
   const post = useRef<HTMLDivElement>(null);
   const [follow, setFollow] = useState<ReviewLink | null>(null);
-  const videoReview = Boolean(inline && draft.data.video);
   const at = versions.findIndex((v) => v.id === version.id);
   const turn = (versionId: string) => {
     setFollow(null);
@@ -463,7 +467,15 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
           </section>
         )}
         <div className="lb-foot">
-          {done ? (
+          {postedElsewhere ? (
+            <>
+              <p>{postedVersion ? `Version ${postedVersion.data.label} was posted. You?re reviewing ${version.data.label}.` : 'This piece has a posted record. You?re viewing a review version.'}</p>
+              <div className="tries">
+                <button type="button" className="btn sm" onClick={edit}>Open the edit</button>
+                {postedVersion && <button type="button" className="btn sm pri" onClick={() => turn(postedVersion.id)}>View posted version</button>}
+              </div>
+            </>
+          ) : done ? (
             <Approved project={project} workspace={workspace} brief={Boolean(inline)} onReopen={state === 'final' && !posted ? () => void pickFinal({ versionId: null }) : undefined} />
           ) : (
             <>

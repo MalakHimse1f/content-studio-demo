@@ -93,6 +93,7 @@ export function createVersion(ctx: OpContext, project: Doc<'project'>, draft: Do
   from?: Doc<'version'> | null; remake?: string[]; fresh?: boolean; making: boolean; threadId: string | null; messageId: string | null;
 }): Doc<'version'> {
   const places = placesOf(draft.data);
+  const reviewed = from && ctx.reviewedSource?.id === from.id ? from.data : null;
   const cleared = new Set((remake ?? []).filter((p) => fresh || !footage(ctx, draft.data, from ? slotOf(from.data, p) : undefined)));
   const items = places.map((p) => {
     const carried = from ? slotOf(from.data, p.id) : undefined;
@@ -100,7 +101,7 @@ export function createVersion(ctx: OpContext, project: Doc<'project'>, draft: Do
     if (cleared.has(p.id)) return emptied(draft.data, carried);
     // Asked to be remade, it may be replaced here even when it is their own file.
     if (remake?.includes(p.id)) return { ...carried, own: false };
-    if (drawnIn(carried)) return carried;
+    if (reviewed || drawnIn(carried)) return carried;
     const words = wordsFor(draft.data, p.id);
     const same = words.headline === carried.headline && words.sub === carried.sub;
     return { ...carried, headline: words.headline, sub: words.sub, composed: same ? carried.composed : null };
@@ -115,7 +116,9 @@ export function createVersion(ctx: OpContext, project: Doc<'project'>, draft: Do
   const label = nextLabel(ctx, project, draft);
   return ctx.store.write(ctx.actor, `Started version ${label} of “${project.data.title}”`, (w) => {
     const doc = w.create('version', {
-      projectId: project.id, draftId: draft.id, label, items, ...(from?.data.typeface ? { typeface: from.data.typeface } : {}), ...(edit ? { edit } : {}), caption: draft.data.caption, hashtags: draft.data.hashtags, making, threadId, messageId,
+      projectId: project.id, draftId: draft.id, label, items, ...(from?.data.typeface ? { typeface: from.data.typeface } : {}), ...(edit ? { edit } : {}),
+      caption: reviewed?.caption ?? draft.data.caption, hashtags: reviewed?.hashtags ?? draft.data.hashtags,
+      ...(reviewed ? { aiLine: reviewed.aiLine } : {}), making, threadId, messageId,
     }, { workspaceId: project.workspaceId });
     w.update('draft', draft.id, { showing: doc.id });
     if (project.data.stage !== 'done') w.update('project', project.id, { stage: 'media' });

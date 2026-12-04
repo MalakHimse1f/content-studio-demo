@@ -17,7 +17,7 @@ type Selection = { lane: ReviewLane; origin: number; edge: number };
 type Drag = { pointerId: number; x: number; selection: Selection | null };
 type Props = {
   workspace: Doc<'workspace'>; project: Doc<'project'>; draft: Doc<'draft'>; version: Doc<'version'>;
-  show: (player: ReactNode) => ReactNode; seek: { place: string }; follow: ReviewLink | null; onReview: (link: ReviewLink) => void;
+  show: (player: ReactNode) => ReactNode; seek: { place: string; pause?: boolean }; follow: ReviewLink | null; onReview: (link: ReviewLink) => void;
 };
 
 const rangeLabel = (lane: ReviewLane, start: number, end: number) => `${LANE_NAMES[lane]} · ${start === end ? `${start}s` : `${start}–${end}s`}`;
@@ -88,6 +88,7 @@ export function FinalVideoReview({ workspace, project, draft, version, show, see
     setPop((open) => open?.commentId ? open : null);
   }, [cutId]);
   useEffect(() => {
+    if (seek.pause) { pause(); return; }
     if (!sources || commenting || !seek.place) return;
     const shot = times.find((s) => s.id === seek.place);
     if (shot) { pause(); seekTo(shot.start); }
@@ -107,7 +108,11 @@ export function FinalVideoReview({ workspace, project, draft, version, show, see
   const close = () => {
     setPop(null);
     leaveMode();
-    requestAnimationFrame(() => (restore.current?.isConnected ? restore.current : commentButton.current)?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => {
+      const target = restore.current?.isConnected ? restore.current : commentButton.current;
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: 'nearest' });
+    });
   };
   const start = () => {
     if (commenting || pop) return close();
@@ -149,8 +154,9 @@ export function FinalVideoReview({ workspace, project, draft, version, show, see
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as Element | null;
-      if (e.defaultPrevented || e.isComposing || e.altKey || e.metaKey || e.ctrlKey || target?.closest('input,textarea,select,[contenteditable],.cpop')) return;
+      if (e.defaultPrevented || e.isComposing || e.altKey || e.metaKey || e.ctrlKey || target?.closest('dialog[open],[aria-modal="true"],.cpop')) return;
       if (e.key === 'Escape' && (commenting || pop)) close();
+      else if (target?.closest('input,textarea,select,[contenteditable]')) return;
       else if (e.key.toLowerCase() === 'c' && !e.repeat) start();
       else if (!commenting && !pop && e.key === ' ' && !target?.closest('button,a')) toggle();
       else if (!commenting && !pop && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
@@ -246,7 +252,7 @@ export function FinalVideoReview({ workspace, project, draft, version, show, see
             {i + 1}. {about(c.data.anchor)}{!c.data.anchor.review ? ' · Cut unknown' : !matches(c.data.anchor) ? ' · Original cut' : c.data.resolved ? ' · Resolved' : ''}
           </button>)}
         </div>}
-        {pop && <CommentPop key={pop.commentId ?? `${cutId}:${pop.anchor.t}`} workspace={workspace} project={project} target={pop} thread={thread}
+        {pop && <CommentPop docked key={pop.commentId ?? `${cutId}:${pop.anchor.t}`} workspace={workspace} project={project} target={pop} thread={thread}
           onMade={(id) => setPop((current) => current === pop ? { ...pop, commentId: id } : current)} onClose={close}
           onReview={(revision) => {
             if (revision.versionId === version.id) { pause(); seekTo(0); }
