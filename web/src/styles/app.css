@@ -1969,11 +1969,11 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .rc2 .rc-t p{font-size:12.5px;color:var(--t2);margin-top:3px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .rc2{animation:insec .35s var(--glide) backwards}
 .rc-got{display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0}
-.rc-got li{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 11px 0 9px;border-radius:14px;background:var(--f1);font-size:12px;color:var(--ink)}
+.rc-got li{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px 0 8px;border-radius:12px;border:1px solid var(--bd);background:transparent;font-size:11.5px;color:var(--ink)}
 .rc-got li.none{color:var(--t3)}
-.rc-got .icn svg,.rc-got svg{width:13px;height:13px}
+.rc-got .icn svg,.rc-got svg{width:12px;height:12px}
 .rc-got i{display:inline-flex;gap:3px;margin-left:2px}
-.rc-got em{width:7px;height:7px;border-radius:50%;border:1px solid currentColor;opacity:.55}
+.rc-got em{width:6px;height:6px;border-radius:50%;border:1px solid currentColor;opacity:.55}
 .rc-got em.on{background:var(--ink);border-color:var(--ink);opacity:1;animation:pin .55s var(--spring) backwards}
 .rc2 .rc-sm{margin-top:4px;font-size:12px;color:var(--t2)}
 @media (max-width:560px){.rc2 .rc-t p{-webkit-line-clamp:3}}
@@ -1984,3 +1984,6 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .fly.low .rc-more{max-height:none}
 .dk-b.end{justify-content:flex-end;flex-wrap:wrap}
 .rc2 .rc-ft .btn:not(.pri){color:var(--ink)}
+
+/* The research card is a status surface, not a field: no ink outline while running. */
+.bl .rcard.rc2,.bl .rcard.rc2.live{border-color:var(--hair);background:var(--f1)}
