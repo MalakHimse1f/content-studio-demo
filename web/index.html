@@ -3,6 +3,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script>
+  (() => {
+    const root = document.documentElement;
+    const system = matchMedia('(prefers-color-scheme: dark)');
+    const scheme = document.querySelector('meta[name="color-scheme"]');
+    try {
+      const saved = localStorage.getItem('studio.appearance');
+      if (saved === 'light' || saved === 'dark') root.dataset.appearance = saved;
+    } catch {
+      // The system setting still applies when storage is unavailable.
+    }
+    const apply = () => {
+      const { appearance } = root.dataset;
+      const theme = appearance === 'dark' || (!appearance && system.matches) ? 'dark' : 'light';
+      root.dataset.theme = theme;
+      scheme.content = theme;
+    };
+    apply();
+    system.addEventListener('change', apply);
+    root.addEventListener('studio:appearance', apply);
+  })();
+</script>
 <title>Content Studio</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8'/><path fill='%23fff' d='M16 6l3 7 7 3-7 3-3 7-3-7-7-3 7-3z'/></svg>">
 </head>

@@ -5,6 +5,7 @@ import { STAGE_LABEL } from '@studio/shared/labels';
 import { go, goToPlace, type Route } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { chooseWorkspace, useWorkspace } from '../lib/workspace.ts';
+import { Appearance } from './Appearance.tsx';
 import { useTick } from '../lib/now.ts';
 import { byClient, useWaiting, type Waiting } from '../lib/waiting.ts';
 import { Pop } from '../ui/Pop.tsx';
@@ -140,6 +141,7 @@ export function Nav({ workspace, route, folded, onFold }: { workspace: Doc<'work
         <Item folded={folded} icon={IC.learn} label="What agents know" on={route.page === 'knowledge'} count={notes.filter((n) => n.data.proposed).length} quiet onClick={() => go('knowledge')} />
         <Item folded={folded} icon={IC.backup} label="Backup" on={route.page === 'backup'} onClick={() => go('backup')} />
         <Item folded={folded} icon={IC.agents} label="Agents" on={route.page === 'agents'} count={trouble ? 1 : 0} onClick={() => go('agents')} />
+        <Appearance />
         <Item folded={folded} icon={IC.side} label={folded ? 'Open sidebar' : 'Close sidebar'} onClick={onFold} />
       </div>
     </nav>
