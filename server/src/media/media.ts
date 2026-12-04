@@ -45,13 +45,15 @@ async function probe(file: string, mime: string): Promise<{ width: number | null
   const none = { width: null, height: null, durationSec: null };
   if (!/^(image|video|audio)\//.test(mime) || mime === 'image/svg+xml') return none;
   try {
-    const { stdout } = await run('ffprobe', ['-v', 'error', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', file], { timeout: 20_000, windowsHide: true });
+    const { stdout } = await run('ffprobe', ['-v', 'error', '-show_entries', 'stream=width,height:stream_side_data=rotation:format=duration', '-of', 'json', file], { timeout: 20_000, windowsHide: true });
     const out = JSON.parse(stdout);
     const video = (out.streams ?? []).find((s: { width?: number }) => s.width);
     const duration = Number(out.format?.duration);
+    // A video stored on its side is as wide as it is seen.
+    const turned = Math.abs(Number(video?.side_data_list?.find((d: { rotation?: number }) => d.rotation !== undefined)?.rotation ?? 0)) % 180 === 90;
     return {
-      width: video?.width ?? null,
-      height: video?.height ?? null,
+      width: (turned ? video?.height : video?.width) ?? null,
+      height: (turned ? video?.width : video?.height) ?? null,
       durationSec: !mime.startsWith('image/') && Number.isFinite(duration) ? Math.round(duration * 100) / 100 : null,
     };
   } catch {

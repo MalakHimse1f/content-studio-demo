@@ -216,6 +216,14 @@ test('the good part of a clip is kept and only the rest replaced', { timeout: 18
   assert.match(asked.prompt ?? JSON.stringify(asked.parts), /remake only the other 1\.6s/);
   assert.match(asked.prompt ?? JSON.stringify(asked.parts), /The hand melts/);
 
+  // A clip mended from the one there keeps how that footage was made; an unrelated file starts clean.
+  await must('version_put', { versionId: next.id, place: shot, prompt: 'One pour, window light.', tool: 'Camera' }, ws);
+  const mended = (await must('clip_splice', { parts: [{ media: red, to: 2.4 }, { media: blue }] }, ws)).media as string;
+  const swapped = await must('version_put', { versionId: next.id, place: shot, media: mended }, ws);
+  assert.deepEqual([swapped.prompt, swapped.tool], ['One pour, window light.', 'Camera']);
+  assert.equal((await must('version_put', { versionId: next.id, place: shot, media: blue }, ws)).prompt, '');
+  await must('version_put', { versionId: next.id, place: shot, media: red }, ws);
+
   // However a shot comes to be remade, its clip stays until another replaces it; only “everything again” clears it.
   const finish = async (id: string) => { await studio.agents.settled(next.threadId); studio.store.write({ type: 'system' }, 'Done', (w) => w.update('version', id, { making: false })); };
   await finish(next.id);

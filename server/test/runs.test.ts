@@ -85,6 +85,10 @@ test('what a run reads and pitches is kept with it, and it ends with the agentâ€
     again = (await op('research_start', {}, ws)).error ?? '';
     assert.match((await use('trend_save', { name: 'Repairs', direction: 'steady', note: 'Both open on the damage.', captureIds: [a, a] })).text, /two different posts/);
     const trend = (await use('trend_save', { name: 'Repairs', direction: 'steady', note: 'Both open on the damage.', captureIds: [a, b] })).result;
+    assert.match((await use('trend_save', { id: trend.id, name: 'Showing Broken Things Before Repairs', direction: 'steady', note: 'Both open on the damage.', captureIds: [a, b] })).text, /Not saved/);
+    const corrected = (await use('trend_save', { id: trend.id, name: 'Damage first', direction: 'steady', note: 'Both open on the damage.', captureIds: [a, b] })).result;
+    assert.deepEqual([corrected.id, corrected.name], [trend.id, 'Damage first']);
+    await use('trend_save', { id: trend.id, name: 'Repairs', direction: 'steady', note: 'Both open on the damage.', captureIds: [a, b] });
     assert.match((await use('concept_save', { idea: idea('A rambling opening', 'And another thing about it. '.repeat(8)) })).text, /under 160/);
     assert.match((await use('concept_save', { idea: idea('Labelled angle', 'Short hook here.', { angle: 'Pillar: Teach. Show it.' }) })).text, /in `pillar`/);
     assert.ok((await use('concept_save', { idea: idea('Mending a split gunwale', 'That crack is not the end of it.', { trendId: trend.id }) })).ok);

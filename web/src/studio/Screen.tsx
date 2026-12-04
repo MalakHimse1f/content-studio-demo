@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import type { Doc } from '@studio/shared/domain';
 import { DEVICES } from '@studio/shared/domain';
 import { slotOf } from '@studio/shared/media';
-import { DEVICE_NAMES, edgeWords, leadIn, lostWords, REUSE_WORDS, screenStep } from '@studio/shared/screen';
+import { DEVICE_NAMES, edgeWords, leadIn, lostWords, recordingWarning, REUSE_WORDS, screenStep } from '@studio/shared/screen';
 import { useChoice } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
 import { useDoc, useDocs, useStudio } from '../lib/store.ts';
@@ -163,6 +163,7 @@ export function ScreenSteps({ project, draft, version, shotId, number, locked, b
   const lost = d.report?.lost ?? [];
   const edges = d.report?.edges ?? [];
   const asking = !choice.provider;
+  const misfit = recordingWarning(device, rec);
   const seek = (t: number) => setHead(version.id, { t: Math.max(start, start + t - from), playing: false });
   const result = d.result ? media.get(d.result) : undefined;
   const aside = step === 'done' && Boolean(d.result) && slotOf(version.data, shotId)?.media !== d.result;
@@ -189,6 +190,7 @@ export function ScreenSteps({ project, draft, version, shotId, number, locked, b
         <Step n={1} done={Boolean(rec)} now={step === 'recording'} title="Your screen recording"
           actions={!locked && <button type="button" className={`btn sm${step === 'recording' ? ' pri' : ''}`} onClick={() => recFile.current?.click()}>{rec ? 'Change' : 'Add'}</button>}>
           <span>{rec ? `${rec.name}${rec.durationSec ? ` · ${secs(rec.durationSec)}` : ''}` : device === 'phone' ? 'Record it on a phone, in the real mobile app.' : 'Record the app the way it should look on screen.'}</span>
+          {misfit && <p className="limit warn" role="note">{misfit}</p>}
         </Step>
         <Step n={2} done={Boolean(d.photoId || d.plate)} now={step === 'photo'} title="A real photo to start from"
           actions={!locked && !d.plate && (

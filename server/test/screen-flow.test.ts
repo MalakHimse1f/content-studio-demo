@@ -9,7 +9,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 
 import { slotOf } from '@studio/shared/media';
-import { leadIn, screenNext, screenStep } from '@studio/shared/screen';
+import { leadIn, recordingWarning, screenNext, screenStep } from '@studio/shared/screen';
 import type { AgentDriver } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
 import { lay } from '../src/media/screen-run.ts';
@@ -70,6 +70,17 @@ after(async () => {
   fs.rmSync(files, { recursive: true, force: true });
 });
 
+test('a recording of the wrong shape for the device is pointed out', () => {
+  assert.equal(recordingWarning('phone', { width: 1170, height: 2532 }), null);
+  assert.equal(recordingWarning('phone', { width: 886, height: 1920 }), null);
+  assert.match(recordingWarning('phone', { width: 1920, height: 1080 })!, /isn’t the shape of an upright phone/);
+  assert.match(recordingWarning('phone', { width: 1080, height: 1350 })!, /isn’t the shape/);
+  assert.match(recordingWarning('phone', { width: 390, height: 844 })!, /only 390 px wide/);
+  assert.equal(recordingWarning('laptop', { width: 1440, height: 900 }), null);
+  assert.match(recordingWarning('desktop', { width: 1170, height: 2532 })!, /desktop screen is wide/);
+  assert.equal(recordingWarning('phone', null), null);
+});
+
 test('a screen-recording shot is set up, laid for free, says where the green was lost, and can be laid again', { timeout: 240_000 }, async () => {
   const ws = (await must('workspace_create', { name: 'Apps' }, null)).id as string;
   const idea = await must('concept_save', { idea: { platform: 'tiktok', format: 'short_video', title: 'The app nobody told you about', topic: 'apps', hook: 'Why did nobody tell me about this?', angle: 'Show it working.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'Phone in hand' }] } } }, ws);
@@ -92,6 +103,7 @@ test('a screen-recording shot is set up, laid for free, says where the green was
   const W = 270, H = 480, N = 30;
   const recording = await film('recording.mp4', 180, 390, Array.from({ length: 45 }, (_, i) => recordingFrame(i, 180, 390).data));
   const after1 = await must('screen_set', { draftId: draft.id, shotId: shot, recording }, ws);
+  assert.match(after1.recordingWarning, /only 180 px wide/, 'a window narrowed to phone width is pointed out');
   assert.match(after1.next, /photo of someone using a phone/);
 
   // The start photo: no face, and where it came from.

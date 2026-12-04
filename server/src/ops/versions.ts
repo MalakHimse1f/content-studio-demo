@@ -267,6 +267,13 @@ const putInput = z.object({
   typeface: z.string().max(80).regex(/^[\w .'-]*$/, 'Give the family name alone, as fonts_list reports it.').optional().describe('The family the studio sets its words in on every slide of this version (fonts_list). Empty: the studio’s own.'),
 });
 
+/** What a clip cut or joined from footage this place has held takes over: how that footage was made, and from what. */
+function cutFromHere(ctx: OpContext, current: Slot, media: string): Partial<Pick<Slot, 'prompt' | 'tool' | 'refIds' | 'start'>> {
+  const parts = JSON.parse(ctx.store.setting(`cutFrom:${media}`) ?? '[]') as string[];
+  const source = current.media && parts.includes(current.media) ? current : parts.map((p) => current.kept?.[p]).find(Boolean);
+  return source ? { prompt: source.prompt, tool: source.tool, refIds: source.refIds, start: source.start } : {};
+}
+
 /** Puts something in a place of a version, keeping what was there before. */
 export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>) {
   if (input.typeface) {
@@ -296,11 +303,13 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>) 
   if (said.tool !== undefined) said.tool = madeWithWords([said.tool])[0] ?? '';
   const now = wordsFor(draft.data, place);
   const { from: trimBefore, ...before } = (swapping && media ? current.kept?.[media] : undefined) ?? ({} as Partial<Slot['kept'][string]>);
+  const carried = swapping && media && !current.kept?.[media] ? cutFromHere(ctx, current, media) : {};
   const next: Slot = {
     ...current,
     // What arrives now was made for the words as they are now. A new file leaves the old one's story behind.
     ...(swapping ? { headline: now.headline, sub: now.sub, prompt: '', tool: '', note: '', refIds: [], start: null, composed: null, own: !isAgent(ctx) && Boolean(media) } : {}),
     ...(swapping && !isAgent(ctx) ? { typeset: Boolean(now.headline || now.sub) && !draft.data.video } : {}),
+    ...carried,
     // A file put back returns as it was; words the studio sets are today's.
     ...before,
     ...(before.typeset ? { headline: now.headline, sub: now.sub } : {}),

@@ -15,8 +15,11 @@ to each finding, is in `v1-panel-2.md`.
 | R1, a screen recording laid over a green phone screen | 500 | `screen-in-hand.mp4`, and `screen-in-hand-joined.mp4` with its words |
 | R2, two stills from real photos with the character and loaf sheets | 260 | the real-photo piece |
 | R2, two 4 s clips | 800 | `real-photo.mp4` |
-| R2, repair of the middle 3 s only | 300 | the same clip; a later drift was then cut out at no cost |
+| R2, repair of the middle 3 s only | 300 | the same clip; a later drift was then cut out at no cost, and the second shot ended before a hand smear |
 | R2, the same scene generated from nothing: one still, one take | 530 | `real-vs-nothing-stills.png`, `from-nothing-take.mp4` |
+
+`real-photo.mp4` runs 6.0 s over two shots, and all 181 frames were looked at after the last join.
+Where the drift was cut out, at about 1.8 s, the head shows a small jump.
 
 The side by side is one take each, which is too small a sample to rank the two. Both stills pass as
 phone photos. The one from a real photo looks more accidental; the one from nothing is more centred
@@ -42,6 +45,8 @@ the owner has not supplied; the playbook and the shot's first step now ask for o
 ## Not proven
 
 - A screen-in-hand clip made from a greened still, with a recording from a real mobile app.
+- A longer video of several generated shots, each started from the one before, keeping the same
+  person and product throughout. The real-photo piece is two shots, each from its own still.
 - Reading a person's own LinkedIn post list (LinkedIn needs a sign-in).
 - Antigravity making pictures.
 

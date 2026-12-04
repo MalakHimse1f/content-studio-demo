@@ -79,18 +79,20 @@ export const runOps: Op[] = [
   }),
   defineOp({
     name: 'trend_save', title: 'Note a pattern that is working',
-    description: 'While researching, save each pattern as you find it: a short name, one line on what you saw, and the captureIds of at least two posts you read that show it. `direction` is "rising" or "falling" only when the dates and numbers you read show that; otherwise "steady". Pass the returned id as trendId on the ideas that use it.',
-    input: z.object({ ...maybeWorkspace, name: z.string().min(3).max(44), direction: trend.shape.direction, note: z.string().min(10).max(200), captureIds: z.array(id).min(2).max(8) }),
+    description: 'While researching, save each pattern as you find it: a short name, one line on what you saw, and the captureIds of at least two posts you read that show it. `direction` is "rising" or "falling" only when the dates and numbers you read show that; otherwise "steady". Pass the returned id as trendId on the ideas that use it. To correct one saved before, pass its id.',
+    input: z.object({ ...maybeWorkspace, id: id.optional().describe('A pattern saved before, to correct it.'), name: z.string().min(3).max(44), direction: trend.shape.direction, note: z.string().min(10).max(200), captureIds: z.array(id).min(2).max(8) }),
     run: (ctx, input) => {
       const workspaceId = workspaceOf(ctx, input.workspaceId);
       const captureIds = [...new Set(input.captureIds)];
       if (captureIds.length < 2) throw new StoreError('invalid', 'A pattern needs at least two different posts.');
       for (const used of captureIds) citable(ctx, workspaceId, used);
-      humanized(ctx, workspaceId, [input.name, input.note]);
-      const runId = runningRun(ctx, workspaceId)?.id ?? null;
+      const earlier = input.id ? ctx.store.get('trend', input.id) : null;
+      if (earlier && earlier.workspaceId !== workspaceId) throw new StoreError('invalid', 'That pattern belongs to another client.');
+      humanized(ctx, workspaceId, [input.name, input.note], earlier ? [earlier.data.name, earlier.data.note] : undefined, [input.name === earlier?.data.name ? '' : input.name]);
+      const runId = earlier ? earlier.data.runId : runningRun(ctx, workspaceId)?.id ?? null;
       const data = { runId, name: input.name.trim(), direction: input.direction, note: input.note, captureIds };
-      const twin = ctx.store.list('trend', workspaceId).find((t) => t.workspaceId === workspaceId && t.data.runId === runId && t.data.name.toLowerCase() === data.name.toLowerCase());
-      return ctx.store.write(ctx.actor, `Spotted “${data.name}”`, (w) => brief(twin ? w.update('trend', twin.id, data) : w.create('trend', data, { workspaceId })));
+      const twin = earlier ?? ctx.store.list('trend', workspaceId).find((t) => t.workspaceId === workspaceId && t.data.runId === runId && t.data.name.toLowerCase() === data.name.toLowerCase());
+      return ctx.store.write(ctx.actor, earlier ? `Corrected “${data.name}”` : `Spotted “${data.name}”`, (w) => brief(twin ? w.update('trend', twin.id, data) : w.create('trend', data, { workspaceId })));
     },
   }),
 ];

@@ -10,6 +10,16 @@ export const REUSE_WORDS: Record<Data<'startPhoto'>['reuse'], string> = {
 
 export const DEVICE_NAMES: Record<Data<'screenDemo'>['device'], string> = { phone: 'Phone', laptop: 'Laptop', desktop: 'Desktop' };
 
+/** What looks wrong about a recording for the device in the shot, judged by its size. Only a warning: the person decides. */
+export function recordingWarning(device: Data<'screenDemo'>['device'], recording: { width: number | null; height: number | null } | null | undefined): string | null {
+  const w = recording?.width, h = recording?.height;
+  if (!w || !h) return null;
+  if (device !== 'phone') return h > w ? `This recording is upright (${w}×${h}), and a ${device} screen is wide. Record the app on a computer.` : null;
+  if (w / h > 0.66) return `This recording is ${w}×${h}, which isn’t the shape of an upright phone screen. Record it on a phone, in the real mobile app.`;
+  if (w < 700) return `This recording is only ${w} px wide. A phone’s own screen recorder gives more, so check it came from the real mobile app on a phone.`;
+  return null;
+}
+
 export type ScreenStep = 'recording' | 'photo' | 'plate' | 'laying' | 'failed' | 'stale' | 'done';
 type Stretch = { from: number; to: number };
 type Report = NonNullable<Data<'screenDemo'>['report']>;

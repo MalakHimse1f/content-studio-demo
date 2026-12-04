@@ -5,7 +5,7 @@ import { z } from 'zod';
 
 import { DEVICES, REUSE, screenSettings, startPhoto, type Data, type Doc } from '@studio/shared/domain';
 import { slotOf } from '@studio/shared/media';
-import { edgeWords, inputsOf, leadIn, lostWords, REUSE_WORDS, screenNext } from '@studio/shared/screen';
+import { edgeWords, inputsOf, leadIn, lostWords, recordingWarning, REUSE_WORDS, screenNext } from '@studio/shared/screen';
 import type { ScreenSettings } from '../media/screen.ts';
 import { StoreError } from '../store/store.ts';
 import { defineOp, workspaceOf, type Op, type OpContext } from './registry.ts';
@@ -53,9 +53,11 @@ function describe(ctx: OpContext, d: Setup) {
   const photo = d.data.photoId ? ctx.store.find('startPhoto', d.data.photoId) : null;
   const report = d.data.report;
   const start = leadIn(report);
+  const warning = recordingWarning(d.data.device, d.data.recording ? ctx.media.find(d.data.recording) : null);
   return {
     ...brief(d),
     next: screenNext(d.data, { job: job?.data ?? null }),
+    ...(warning ? { recordingWarning: `${warning} Tell them before you price or make anything.` } : {}),
     ...(photo ? { photo: { id: photo.id, media: photo.data.media, from: photo.data.url, licence: photo.data.licence, mayUse: REUSE_WORDS[photo.data.reuse] } } : {}),
     ...(d.data.plateFrom && d.data.plateFrom !== d.data.photoId ? { clipMadeFrom: d.data.plateFrom } : {}),
     ...(job?.data.status === 'failed' ? { failed: job.data.error } : {}),

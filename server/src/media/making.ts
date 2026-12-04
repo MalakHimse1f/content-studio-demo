@@ -315,7 +315,10 @@ export class Making {
       const out = path.join(dir, 'patched.mp4');
       const done = await spliceClips(stretches, dir, out, signal);
       const check = await this.#media.addFile(await seamSheet(out, done.seams, dir, signal), 'seams.jpg');
-      return { media: (await this.#media.addFile(out, 'patched.mp4')).id, ...done, check: check.id };
+      const media = (await this.#media.addFile(out, 'patched.mp4')).id;
+      // Which clips it was cut from, so a shot that takes it can keep the story of the footage in it.
+      this.#store.setSetting(`cutFrom:${media}`, JSON.stringify(parts.map((p) => p.media)));
+      return { media, ...done, check: check.id };
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
