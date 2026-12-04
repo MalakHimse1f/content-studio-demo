@@ -715,3 +715,16 @@ Findings and what changed are in `results/v1-panel-6.md`. Calls made without ask
 - Replaces the fifth panel's "offered and never required": a possible AI person has to be answered
   before approval, with the line or with "No, nobody is".
 - That answer covers the footage it was given for. New footage asks again.
+
+## AI answers and inspiration files (2026-12-03)
+
+- Before approving a version with any picture, video or sound, the person writes the AI line or
+  answers "No, nobody is". Text posts without media skip the question. A known AI person always
+  requires the written line.
+- The "No, nobody is" answer applies to the same media in the same order and to the same video
+  trim, length, framing, shot sound, voice and music. Edits to the words keep the answer.
+- When a finished video is attached whole, the AI checks consider that file alone. A new version
+  starts with an empty AI line.
+- Backed-up inspiration can leave this computer once every piece that used it has gone out.
+  A saved format, rival or suggested change can still cite it, and the file is fetched when needed.
+  A source stays here if an unposted piece uses it or no piece has used it.

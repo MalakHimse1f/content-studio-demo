@@ -27,3 +27,14 @@ On commit 8d67434, read only, same brief as the sixth.
 
 A fresh GPT-6.2 Sol passed it with one fix: a finished video an agent attached whole skipped both AI
 checks. It is checked like any footage now, with a test.
+
+## Second recheck
+
+Uploads, screen overlays and artwork drawn in code could skip the AI question. Trimming could
+keep an old answer, and unused shots could affect the checks on a finished video attached whole.
+The Final step now asks about every version with media. The answer follows the files and the video
+edit. Known AI people still require a written line, and new versions start without a copied line.
+
+Saved formats, rivals and suggested changes could keep downloaded inspiration on disk after all
+the pieces that used it had gone out. Those downloads are now removed once backed up. A source
+stays on disk if an unposted piece uses it or no piece has used it.

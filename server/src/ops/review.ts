@@ -25,7 +25,7 @@ export function tellsFor(ctx: OpContext, project: Project, draft: Draft, version
     strategies: ctx.store.list('strategy', ws), checkins: ctx.store.list('checkin', ws), boardItems: ctx.store.list('boardItem', ws), comments: ctx.store.list('comment', ws),
   });
   const waved = new Set(ctx.store.get('project', project.id).data.waved.map((w) => w.key));
-  const pictures = pictureTells(draft.data, version?.data, ctx.store.list('startPhoto', ws), ctx.store.list('libraryItem', ws));
+  const pictures = pictureTells(draft.data, version?.data, ctx.store.list('startPhoto', ws));
   return [...tellsIn(postedWords(draft.data, version?.data), rules, version?.data), ...pictures].filter((t) => !waved.has(t.key));
 }
 

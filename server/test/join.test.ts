@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 
-import { pictureTells } from '@studio/shared/tells';
+import { disclosureTell } from '@studio/shared/tells';
+import { draft as draftSchema, version as versionSchema, type Data } from '@studio/shared/domain';
 import { cutMark, cutSettings, cutState, gapsIn, postedGaps, screenWords, shotTimes, slotOf, stillShots, wordsHtml } from '@studio/shared/media';
 import type { AgentDriver } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
@@ -273,7 +274,7 @@ test('footage made for one shot stays made, with who it shows, wherever it is cu
   assert.deepEqual([(await must('version_put', { versionId: other, place: b, media: mine }, ws)).own], [true]);
 });
 
-test('a phone-style clip that may show an AI person waits for an answer, asked again of new footage', { timeout: 180_000 }, async () => {
+test('a joined clip asks again after trimming or replacing footage and keeps the answer after a word edit', { timeout: 180_000 }, async () => {
   const ws = (await must('workspace_create', { name: 'Answers' }, null)).id as string;
   const clip = (colour: string) => make(`${colour}.mp4`, ['-f', 'lavfi', '-i', `color=c=${colour}:size=360x640:rate=30:duration=2`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p']);
   const idea = await must('concept_save', { idea: { platform: 'tiktok', format: 'short_video', title: 'One shot', topic: 'brew', hook: 'Look.', angle: 'One shot.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'Pour' }] } } }, ws);
@@ -289,7 +290,7 @@ test('a phone-style clip that may show an AI person waits for an answer, asked a
     studio.store.write({ type: 'system' }, 'An agent made it', (w) => w.update('version', v, { items: version(v).data.items.map((i) => (i.frameId === shot ? { ...i, own: false, tool: 'Kling' } : i)) }));
     return v;
   };
-  const asked = (v: string) => pictureTells(draftOf(draft.id).data, version(v).data, [], []).find((t) => t.key.startsWith('disclose:'))!;
+  const asked = (v: string) => disclosureTell(draftOf(draft.id).data, version(v).data)!;
   const first = await made(await clip('navy'));
   const approve = (v: string) => op('version_final', { projectId: project, versionId: v }, ws);
   assert.match((await approve(first)).error!, /whether anyone here is made with AI/);
@@ -297,6 +298,20 @@ test('a phone-style clip that may show an AI person waits for an answer, asked a
   const done = await approve(first);
   assert.ok(done.ok, done.error);
   await must('version_final', { projectId: project, versionId: null }, ws);
+
+  const oldKey = asked(first).key;
+  const video = draftOf(draft.id).data.video!;
+  await must('draft_save', { id: draft.id, draft: { caption: 'Fresh today.', video: { ...video, shots: video.shots.map((s) => ({ ...s, onScreen: 'Fresh today' })) } } }, ws);
+  await finished((await must('video_join', { versionId: first }, ws)).jobId);
+  assert.equal(asked(first).key, oldKey);
+  assert.ok((await approve(first)).ok);
+  await must('version_final', { projectId: project, versionId: null }, ws);
+
+  await must('video_edit', { versionId: first, shot: { id: shot, from: 0.5 } }, ws);
+  await finished((await must('video_join', { versionId: first }, ws)).jobId);
+  assert.notEqual(asked(first).key, oldKey);
+  assert.match((await approve(first)).error!, /whether anyone here is made with AI/);
+
   const second = await made(await clip('maroon'));
   assert.notEqual(asked(second).key, asked(first).key);
   assert.match((await approve(second)).error!, /whether anyone here is made with AI/);
@@ -304,7 +319,7 @@ test('a phone-style clip that may show an AI person waits for an answer, asked a
   assert.ok((await approve(second)).ok);
 });
 
-test('a finished video an agent brought whole is asked about AI people like any footage', { timeout: 120_000 }, async () => {
+test('a whole finished video is asked about on its own and unused AI shots are ignored', { timeout: 120_000 }, async () => {
   const ws = (await must('workspace_create', { name: 'Whole' }, null)).id as string;
   const idea = await must('concept_save', { idea: { platform: 'instagram', format: 'short_video', title: 'In one', topic: 'brew', hook: 'Meet us.', angle: 'One take.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'Hello' }] } } }, ws);
   await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
@@ -314,10 +329,53 @@ test('a finished video an agent brought whole is asked about AI people like any 
   const v = (await must('version_start', { draftId: draft.id }, ws)).id as string;
   await must('version_put', { versionId: v, place: 'cut', media: whole }, ws);
   const approve = () => op('version_final', { projectId: project, versionId: v }, ws);
-  studio.store.write({ type: 'system' }, 'An agent brought it', (w) => w.update('version', v, { items: version(v).data.items.map((i) => (i.frameId === 'cut' ? { ...i, own: false } : i)) }));
+  assert.equal(slotOf(version(v).data, 'cut')!.own, true);
   assert.match((await approve()).error!, /whether anyone here is made with AI/);
-  await must('version_disclose', { versionId: v, line: 'The presenter in this video was made with AI.' }, ws);
+  const question = () => disclosureTell(draftOf(draft.id).data, version(v).data)!;
+  const { key, quote } = question();
+  await must('flag_wave', { projectId: project, key, quote }, ws);
+
+  const cast = await must('library_save', { workspaceId: ws, item: { kind: 'character', name: 'Bea', isAi: true } }, ws);
+  const shot = draft.video.shots[0].id as string;
+  const unused = await make('unused.mp4', ['-f', 'lavfi', '-i', 'color=c=purple:size=360x640:rate=30:duration=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p']);
+  await must('version_put', { versionId: v, place: shot, media: unused, refIds: [cast.id] }, ws);
+  studio.store.write({ type: 'system' }, 'An agent made the shot and brought the finished cut', (w) => {
+    w.update('version', v, { items: version(v).data.items.map((i) => ({ ...i, own: false, tool: 'Kling' })) });
+  });
+  await must('video_edit', { versionId: v, shot: { id: shot, from: 0.5, seconds: 1 } }, ws);
+  assert.equal(question().key, key);
   assert.ok((await approve()).ok);
+
+  await must('version_final', { projectId: project, versionId: null }, ws);
+  const replacement = await make('replacement.mp4', ['-f', 'lavfi', '-i', 'color=c=teal:size=360x640:rate=30:duration=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p']);
+  await must('version_put', { versionId: v, place: 'cut', media: replacement }, ws);
+  assert.notEqual(question().key, key);
+  assert.match((await approve()).error!, /whether anyone here is made with AI/);
+});
+
+test('the answer for a joined video follows its shot order, framing and sound settings', () => {
+  const draft = draftSchema.parse({
+    projectId: 'project', label: 'A', video: { style: 'ugc', aspect: '9:16', durationSec: 6, continuity: {}, shots: [
+      { id: 'a', part: 'Open', from: 0, to: 3, sees: 'First' },
+      { id: 'b', part: 'Close', from: 3, to: 6, sees: 'Second' },
+    ] },
+  });
+  const version = versionSchema.parse({
+    projectId: 'project', label: 'A1', items: [
+      { frameId: 'a', media: 'm_open' }, { frameId: 'b', media: 'm_close' }, { frameId: 'cut', media: 'm_joined' },
+    ], edit: { music: 'm_music', joined: { media: 'm_joined', from: 'previous' } },
+  });
+  const key = disclosureTell(draft, version)!.key;
+  const checkEdit = (change: Partial<Data<'version'>['edit']>) => disclosureTell(draft, { ...version, edit: { ...version.edit, ...change } })!.key;
+  for (const shot of [{ from: 0.5 }, { seconds: 2 }, { framing: 'close' }, { push: true }, { keepSound: false }, { sound: 'm_effect' }] satisfies Data<'version'>['edit']['shots'][string][]) {
+    assert.notEqual(checkEdit({ shots: { a: shot } }), key, JSON.stringify(shot));
+  }
+  for (const change of [{ voice: 'm_voice' }, { music: 'm_other' }, { musicVolume: 0.5 }, { musicFrom: 1 }]) {
+    assert.notEqual(checkEdit(change), key, JSON.stringify(change));
+  }
+  assert.equal(checkEdit({ shots: { a: { from: 0, words: 'off' } } }), key);
+  assert.notEqual(disclosureTell({ ...draft, video: { ...draft.video!, aspect: '4:5' } }, version)!.key, key);
+  assert.notEqual(disclosureTell({ ...draft, video: { ...draft.video!, shots: [...draft.video!.shots].reverse() } }, version)!.key, key);
 });
 
 test('words over a shot are escaped, and drawn on nothing', () => {

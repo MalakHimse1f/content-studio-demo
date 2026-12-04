@@ -6,7 +6,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 
-import { released } from '../src/backup/release.ts';
 import { authorization, sha256 } from '../src/backup/s3.ts';
 import { createStudio, type Studio } from '../src/app.ts';
 
@@ -192,16 +191,50 @@ test('keeps the pictures an unfinished drawing names, and fetches them with it',
   assert.ok(here(page) && here(inside), 'a kept page keeps what it draws');
 });
 
-test('a saved format keeps the posts it learned from', () => {
-  const doc = (id: string, kind: string, data: object) => ({ id, kind, workspaceId: ws, data }) as never;
-  const media = `m_${'a'.repeat(24)}`;
-  const docs = [
-    doc('cap_1', 'capture', { video: media }),
-    doc('idea_1', 'concept', { status: 'approved', inspiredBy: [{ captureId: 'cap_1' }] }),
-    doc('pc_1', 'project', { conceptId: 'idea_1', stage: 'done', record: 'posted' }),
-  ];
-  assert.ok(released(docs).has(media));
-  assert.equal(released([...docs, doc('f_1', 'format', { captureIds: ['cap_1'] })]).has(media), false);
+test('backed-up inspiration leaves only when every piece that used it was posted', async () => {
+  const [postedOnly, shared, unused] = await Promise.all(['inspiration', 'shared inspiration', 'unused inspiration'].map(async (name) =>
+    (await studio.media.add(picture(), name + '.png')).id));
+  const original = fs.readFileSync(studio.media.file(postedOnly!));
+  const posted = studio.store.write(SYS, 'Saved inspiration', (w) => {
+    const captureIds = [postedOnly!, shared!, unused!].map((media, i) => w.create('capture', {
+      url: 'https://example.com/inspiration/' + i, kind: 'video', platform: 'instagram', method: 'video-tool',
+      status: 'read', capturedAt: new Date().toISOString(), frames: [{ t: 0, media }],
+    }, { workspaceId: ws }).id);
+    w.create('recipe', {
+      name: 'Two steps', platform: 'instagram', format: 'image_post', summary: 'Show the repair.',
+      skeleton: [{ when: 'First', what: 'The crack' }, { when: 'Next', what: 'The fix' }],
+      fixed: ['Show a repair.'], contrast: 'They usually show only the fixed part.', captureIds,
+    }, { workspaceId: ws });
+    w.create('peer', { kind: 'competitor', name: 'Another shop', captureIds }, { workspaceId: ws });
+    w.create('proposal', {
+      summary: 'Show a repair', base: 1, next: { version: 2, goal: 'Explain repairs', pillars: [] },
+      changes: [{ kind: 'add', what: 'Show the fix', reason: 'Show how it is done', captureIds }],
+    }, { workspaceId: ws });
+    const piece = (title: string, stage: 'done' | 'media', sources: string[]) => {
+      const idea = w.create('concept', {
+        title, platform: 'linkedin', format: 'text_post', angle: 'Explain a fix', hook: 'Look closer.',
+        sketch: { kind: 'post', lines: [{ text: 'The fix' }] }, status: 'accepted',
+        inspiredBy: sources.map((captureId) => ({ captureId, borrow: 'The order' })),
+      }, { workspaceId: ws });
+      return w.create('project', { title, platform: 'linkedin', format: 'text_post', conceptId: idea.id, stage }, { workspaceId: ws }).id;
+    };
+    const posted = piece('Posted repair', 'done', captureIds.slice(0, 2));
+    const final = w.create('version', { projectId: posted, label: 'A1', caption: 'The fix' }, { workspaceId: ws });
+    w.update('project', posted, { finalVersionId: final.id });
+    piece('Upcoming repair', 'media', [captureIds[1]!]);
+    return posted;
+  });
+  await call('slot_posted', { id: posted });
+  try {
+    await settle();
+    assert.ok(stored(postedOnly!) && !here(postedOnly!), 'inspiration used only by posted work is backed up and removed');
+    assert.ok(here(shared!), 'an unposted piece still uses this example');
+    assert.ok(here(unused!), 'no piece has used this example');
+    assert.deepEqual(Buffer.from(await (await get(postedOnly!)).arrayBuffer()), original);
+  } finally {
+    await call('slot_posted', { id: posted, undo: true });
+    await settle();
+  }
 });
 
 test('changing the bucket in the middle of a copy never leaves a file somewhere forgotten', async () => {

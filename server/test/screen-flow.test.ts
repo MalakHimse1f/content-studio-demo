@@ -10,6 +10,7 @@ import { after, before, test } from 'node:test';
 
 import { slotOf } from '@studio/shared/media';
 import { inputsOf, leadIn, recordingWarning, screenNext, screenStep } from '@studio/shared/screen';
+import { aiPerson } from '@studio/shared/tells';
 import type { AgentDriver } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
 import { lay } from '../src/media/screen-run.ts';
@@ -169,10 +170,14 @@ test('a screen-recording shot is set up, laid for free, says where the green was
   assert.equal(setup(laid.id).data.settings.light, 0.2);
 
   // The start photo shows up in the checks when it may not be reused, and a swapped-in person must be disclosed.
-  await must('version_put', { versionId: v, place: draft.video.shots[1].id, media: photoMedia, start: person.id }, ws);
-  const tells = tellsFor({ ...studio.services, actor: { type: 'user' }, workspaceId: ws, threadId: null }, studio.store.get('project', project), studio.store.get('draft', draft.id), studio.store.get('version', v));
+  const shot2 = draft.video.shots[1].id;
+  await must('version_put', { versionId: v, place: shot2, media: photoMedia, start: person.id }, ws);
+  const heldDraft = studio.store.get('draft', draft.id);
+  const heldVersion = studio.store.get('version', v);
+  const tells = tellsFor({ ...studio.services, actor: { type: 'user' }, workspaceId: ws, threadId: null }, studio.store.get('project', project), heldDraft, heldVersion);
+  assert.equal(aiPerson(heldDraft.data, heldVersion.data, studio.store.list('startPhoto', ws), [])?.place, shot2);
   assert.ok(tells.some((t) => t.key === `photo:${person.id}`), 'a photo whose licence is unclear is flagged');
-  assert.ok(tells.some((t) => t.key === `disclose:${person.id}`), 'a person put there with AI needs a disclosure');
+  assert.ok(tells.some((t) => t.key.startsWith('disclose:media:')), 'a person put there with AI needs a disclosure');
   assert.ok(!tells.some((t) => t.key === `photo:${photo.id}`), 'a photo free to reuse is not');
 
   // A new recording that never got laid (the job failed or was stopped) leaves the old one in the shot: no approval.

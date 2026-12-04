@@ -67,27 +67,23 @@ export function released(docs: Doc[], inside: (id: string) => Iterable<string> =
   };
 
   // A source goes with the posts that learned from it, once nothing unposted is still leaning on it.
-  const users = new Map<string, boolean[]>();
-  const uses = (captureId: string, done: boolean) => users.set(captureId, [...(users.get(captureId) ?? []), done]);
+  const users = new Map<string, boolean>();
+  const uses = (captureId: string, piece: string) => users.set(captureId, out.has(piece) && users.get(captureId) !== false);
   for (const d of docs) {
+    const piece = owner(d);
+    if (byId.get(piece)?.kind !== 'project') continue;
     if (d.kind === 'concept' && field(d, 'status') !== 'rejected') {
-      const piece = pieceOf(d.id);
-      for (const used of (field(d, 'inspiredBy') ?? []) as Array<{ captureId: string }>) uses(used.captureId, Boolean(piece && out.has(piece)));
+      for (const used of (field(d, 'inspiredBy') ?? []) as Array<{ captureId: string }>) uses(used.captureId, piece);
     }
     if (d.kind === 'boardItem') {
       const ref = String(field(d, 'refId') ?? '');
-      if (byId.get(ref)?.kind === 'capture') uses(ref, out.has(owner(d)));
+      if (byId.get(ref)?.kind === 'capture') uses(ref, piece);
     }
-    // A saved format, a rival or a suggested change leans on its examples for as long as it is kept.
     if (d.kind !== 'concept' && d.kind !== 'capture' && d.kind !== 'message') {
-      for (const id of cited(d.data)) if (byId.get(id)?.kind === 'capture') uses(id, out.has(owner(d)));
+      for (const id of cited(d.data)) if (byId.get(id)?.kind === 'capture') uses(id, piece);
     }
   }
-  const goes = (d: Doc) => {
-    if (d.kind !== 'capture') return out.has(owner(d));
-    const used = users.get(d.id);
-    return Boolean(used?.length && used.every(Boolean));
-  };
+  const goes = (d: Doc) => d.kind === 'capture' ? users.get(d.id) === true : out.has(owner(d));
 
   const free = new Set<string>();
   const held = new Set<string>();

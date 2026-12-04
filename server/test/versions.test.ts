@@ -8,6 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 import { behindWords, drawnForPhoto, slideHtml, stillMissing } from '@studio/shared/media';
+import { disclosureTell } from '@studio/shared/tells';
 import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
 import type { Renderer } from '../src/media/render.ts';
@@ -88,6 +89,14 @@ const must = async (name: string, input: unknown, workspaceId: string | null) =>
 };
 const version = (id: string) => studio.store.get('version', id);
 const project = (id: string) => studio.store.get('project', id);
+const questionFor = (id: string) => {
+  const { data } = version(id);
+  return disclosureTell(studio.store.get('draft', data.draftId!).data, data);
+};
+const answerNobody = (p: { project: string; ws: string }, versionId: string) => {
+  const { key, quote } = questionFor(versionId)!;
+  return must('flag_wave', { projectId: p.project, key, quote }, p.ws);
+};
 const until = async (done: () => boolean) => {
   for (let i = 0; i < 200; i++) {
     if (done()) return;
@@ -136,6 +145,8 @@ test('a post with an AI person needs the person’s own line saying so, and blan
   await must('draft_save', { id: p.draft, draft: { caption: 'Bake week, since Monday.' } }, p.ws);
   studio.store.write({ type: 'system' }, 'Caption', (w) => w.update('version', v, { caption: 'Bake week, since Monday.' }));
   assert.match((await approve()).error!, /Write the line that says so/);
+  await answerNobody(p, v);
+  assert.match((await approve()).error!, /Write the line that says so/);
   // A note an agent left for the person is not the line viewers read.
   studio.store.write({ type: 'system' }, 'A note', (w) => w.update('version', v, { disclosure: 'Bea is made with AI; turn on the label.' }));
   assert.match((await approve()).error!, /Write the line that says so/);
@@ -144,6 +155,49 @@ test('a post with an AI person needs the person’s own line saying so, and blan
   assert.ok((await approve()).ok);
   assert.equal(version(v).data.aiLine, 'The person in this post was made with AI.');
   assert.match((await op('version_disclose', { versionId: v, line: '' }, p.ws)).error!, /is picked as final/);
+});
+
+test('an uploaded photograph needs an answer that follows the picture through word edits', async () => {
+  const p = await piece('Own photo', 'image_post', { frames: [{ headline: 'The first day' }], caption: 'Fresh today.' });
+  const v = (await must('version_start', { draftId: p.draft }, p.ws)).id as string;
+  await must('version_put', { versionId: v, place: p.frames[0], media: await upload(picture(), 'own.png') }, p.ws);
+  const approve = () => op('version_final', { projectId: p.project, versionId: v }, p.ws);
+  assert.equal(version(v).data.items[0]!.own, true);
+  assert.match((await approve()).error!, /whether anyone here is made with AI/);
+  await answerNobody(p, v);
+  const before = version(v).data.items[0]!.composed;
+  const frame = studio.store.get('draft', p.draft).data.frames[0]!;
+  await must('draft_save', { id: p.draft, draft: { frames: [{ ...frame, headline: 'The next day' }], caption: 'Fresh again.' } }, p.ws);
+  await studio.services.making.settled();
+  assert.notEqual(version(v).data.items[0]!.composed, before);
+  assert.ok((await approve()).ok);
+
+  await must('version_final', { projectId: p.project, versionId: null }, p.ws);
+  await must('version_put', { versionId: v, place: p.frames[0], media: await upload(picture(), 'next.png') }, p.ws);
+  assert.match((await approve()).error!, /whether anyone here is made with AI/);
+});
+
+test('a new version leaves the previous version’s AI line behind', async () => {
+  const p = await piece('New version', 'image_post', { frames: [{ headline: 'The baker' }] });
+  const v = (await must('version_start', { draftId: p.draft }, p.ws)).id as string;
+  await must('version_put', { versionId: v, place: p.frames[0], media: await upload(picture(), 'baker.png') }, p.ws);
+  const line = 'The baker in this post was made with AI.';
+  await must('version_disclose', { versionId: v, line }, p.ws);
+  await must('version_final', { projectId: p.project, versionId: v }, p.ws);
+
+  const next = (await must('version_start', { draftId: p.draft, from: v }, p.ws)).id as string;
+  assert.equal(version(next).data.items[0]!.media, version(v).data.items[0]!.media);
+  assert.equal(version(next).data.aiLine, '');
+  assert.equal(version(v).data.aiLine, line);
+  assert.match((await op('version_final', { projectId: p.project, versionId: next }, p.ws)).error!, /whether anyone here is made with AI/);
+});
+
+test('the Final screen asks about AI people with the affirmative answer on the right', () => {
+  const lightbox = fs.readFileSync(new URL('../../web/src/studio/Lightbox.tsx', import.meta.url), 'utf8');
+  const styles = fs.readFileSync(new URL('../../web/src/styles/app.css', import.meta.url), 'utf8');
+  assert.ok(lightbox.includes('Is anyone here made with AI?'));
+  assert.match(lightbox, /className="lb-ask"[^]*?No, nobody is[^]*?Add the line[^]*?<\/div>/);
+  assert.match(styles, /\.lb-ask\{[^}]*justify-content:flex-end/);
 });
 
 test('a run of pictures becomes a version, lettered by the studio, and the person picks it', async () => {
@@ -196,6 +250,7 @@ test('a run of pictures becomes a version, lettered by the studio, and the perso
   assert.notEqual(version(versionId).data.items[1]!.composed, lettered);
   assert.match(pages.at(-1)!, /The clean fix/);
 
+  await answerNobody(p, versionId);
   await must('version_final', { projectId: p.project, versionId }, p.ws);
   assert.equal(project(p.project).data.stage, 'done');
   assert.equal(project(p.project).data.finalVersionId, versionId);
@@ -312,6 +367,8 @@ test('a motion piece is drawn from code into its finished video', async () => {
   const cut = version(versionId).data.items.find((i) => i.frameId === 'cut')!;
   assert.equal(cut.media, said.media);
   assert.deepEqual(stillMissing(studio.store.get('draft', p.draft).data, version(versionId).data), []);
+  assert.match((await op('version_final', { projectId: p.project, versionId }, p.ws)).error!, /whether anyone here is made with AI/);
+  await answerNobody(p, versionId);
   await must('version_final', { projectId: p.project, versionId }, p.ws);
 });
 
@@ -320,6 +377,7 @@ test('words alone can be marked final; an incomplete or foreign thing cannot', a
   assert.match((await op('media_make', { draftId: p.draft }, p.ws)).error!, /words only/);
   const done = await must('version_final', { projectId: p.project, draftId: p.draft }, p.ws);
   assert.equal(done.stage, 'done');
+  assert.equal(questionFor(done.finalVersionId), undefined);
   assert.match((await op('draft_save', { id: p.draft, draft: { caption: 'Changed after the yes.' } }, p.ws)).error!, /words are approved/);
   await must('version_final', { projectId: p.project, versionId: null }, p.ws);
   assert.equal(project(p.project).data.finalVersionId, null);

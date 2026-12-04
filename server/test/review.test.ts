@@ -8,6 +8,7 @@ import { after, before, test } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
+import { videoEdit } from '@studio/shared/domain';
 import { cutPhrases, pictureTells, tellsIn } from '@studio/shared/tells';
 import { BUILTIN } from '@studio/shared/playbooks';
 import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
@@ -142,14 +143,15 @@ test('saying you did something yourselves is flagged unless a picture in it is y
 test('a phone-style video is flagged where it skipped the real photo, and AI people are owed a disclosure', () => {
   const draft = { frames: [], video: { style: 'ugc', shots: [{ id: 'a', part: 'Hook', chain: false }, { id: 'b', part: 'Proof', chain: true }] } };
   const slot = (frameId: string, more: object = {}) => ({ frameId, media: `m_${frameId}`, own: false, tool: 'Kling', start: null, refIds: [], ...more });
-  const keys = (items: object[], aiLine = '', style = 'ugc') => pictureTells({ ...draft, video: { ...draft.video, style } } as never, { items, aiLine, disclosure: 'Made with AI; check it.' } as never, [], [{ id: 'lib_bea', data: { kind: 'character', isAi: true } }] as never).map((t) => t.key.replace(/^(disclose:ai):.+/, '$1'));
-  assert.deepEqual(keys([slot('a'), slot('b')]), ['start:a', 'start:b', 'disclose:ai']);
+  const edit = videoEdit.parse({});
+  const keys = (items: object[], aiLine = '', style = 'ugc') => pictureTells({ ...draft, video: { ...draft.video, style } } as never, { items, aiLine, edit, disclosure: 'Made with AI; check it.' } as never, []).map((t) => t.key.split(':').slice(0, 2).join(':'));
+  assert.deepEqual(keys([slot('a'), slot('b')]), ['start:a', 'start:b', 'disclose:media']);
   assert.deepEqual(keys([slot('a', { start: 'startp_1' }), slot('b')], 'Made with AI.'), [], 'a shot that carries on shares the start');
-  assert.deepEqual(keys([slot('a', { own: true }), slot('b', { tool: 'Drawn in code' })]), [], 'their own clip and drawn cards owe nothing');
-  assert.deepEqual(keys([slot('a', { refIds: ['lib_bea'] })], '', 'brand'), ['disclose:ai'], 'an AI character in any style is said to be one');
-  assert.deepEqual(keys([slot('a')], '', 'brand'), ['disclose:ai'], 'nothing can see who is in a made picture, so it is asked in any style');
-  const poster = pictureTells({ frames: [{ id: 'f', role: 'Cover' }], video: null } as never, { items: [slot('f')], aiLine: '', disclosure: '' } as never, [], []);
-  assert.deepEqual(poster.map((t) => t.key.split(':').slice(0, 2).join(':')), ['disclose:ai'], 'a generated picture too');
+  assert.deepEqual(keys([slot('a', { own: true }), slot('b', { tool: 'Drawn in code' })]), ['disclose:media'], 'own clips and drawn cards are asked too');
+  assert.deepEqual(keys([slot('a', { refIds: ['lib_bea'] })], '', 'brand'), ['disclose:media'], 'an AI character in any style is said to be one');
+  assert.deepEqual(keys([slot('a')], '', 'brand'), ['disclose:media'], 'any video style is asked');
+  const poster = pictureTells({ frames: [{ id: 'f', role: 'Cover' }], video: null } as never, { items: [slot('f')], aiLine: '', edit } as never, []);
+  assert.deepEqual(poster.map((t) => t.key.split(':').slice(0, 2).join(':')), ['disclose:media'], 'a generated picture too');
 });
 
 test('what the rules flag follows the team’s notes and evidence, and waving a flag teaches agents why', async () => {

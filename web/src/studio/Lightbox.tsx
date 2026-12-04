@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { overlayBehind } from '@studio/shared/screen';
-import { aiPerson, pictureTells } from '@studio/shared/tells';
+import { aiPerson, disclosureTell } from '@studio/shared/tells';
 import { aspectOf, behindWords, CUT, cutState, drawnForPhoto, madeWithWords, PIXELS, placesOf, postedGaps, slotOf, stillMissing, stillShots, stillWords } from '@studio/shared/media';
 import { useChoice } from '../lib/ask.ts';
 import { useFinal } from '../schedule/tasks.ts';
@@ -168,7 +168,7 @@ function AiLine({ version, workspaceId, noun, locked, required, maybe }: { versi
   }
   return (
     <form className="lb-warn lb-disc" onSubmit={save}>
-      <b>{maybe ? 'Is a person here made with AI?' : 'A person made with AI'}</b>{maybe ? 'If so, say it in a line that goes out with the post, and turn on the platform’s AI label.' : 'This line goes out with the post. Turn on the platform’s AI label too.'}
+      <b>{maybe ? 'Is anyone here made with AI?' : 'A person made with AI'}</b>{maybe ? 'If so, say it in a line that goes out with the post, and turn on the platform’s AI label.' : 'This line goes out with the post. Turn on the platform’s AI label too.'}
       <textarea className="nin" rows={2} value={line} onChange={(e) => setLine(e.target.value)} maxLength={300} aria-label="Line saying a person was made with AI" />
       <div className="lb-ask">
         {maybe && <button type="button" className="btn sm" onClick={nobody}>No, nobody is</button>}
@@ -267,8 +267,8 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
   /** The first shot still showing a screen overlay from before a change. */
   const oldOverlay = done ? 0 : 1 + (draft.data.video?.shots ?? []).findIndex((s) => s.screen && setups.some((d) => d.data.shotId === s.id && d.data.result === slotOf(version.data, s.id)?.media));
   const unsaid = !done && Boolean(presenter) && !version.data.aiLine.trim();
-  /** Footage that may show a person made with AI, though nothing says for certain. */
-  const maybe = done || presenter || version.data.aiLine ? undefined : pictureTells(draft.data, version.data, photos, cast).find((t) => t.key.startsWith('disclose:') && !project.data.waved.some((w) => w.key === t.key));
+  const question = done || presenter ? undefined : disclosureTell(draft.data, version.data);
+  const maybe = question && !project.data.waved.some((w) => w.key === question.key) ? question : undefined;
   const checks = useChecks(project, draft, version, unsaid || Boolean(maybe));
   /** What the server will not let through. */
   const owed = oldOverlay ? `It can be approved once the screen recording on shot ${oldOverlay} is laid again.` : stale ? 'It can be approved once the video is joined again.' : blanks.length ? 'It can be approved once the blanks are filled in.' : unsaid ? 'It can be approved once the AI line is written.' : maybe ? 'It can be approved once you say whether anyone here is made with AI.' : '';

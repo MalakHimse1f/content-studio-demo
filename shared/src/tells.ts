@@ -1,7 +1,7 @@
 // What gives writing away as machine-made, checked the same way for the person and for agents. These
 // rules are free and instant. A reader who didn't make the piece (ops/review.ts) looks for the rest.
 import type { Data, Doc } from './domain.ts';
-import { CUT, madeWithWords, placesOf, screenWords, slotOf } from './media.ts';
+import { CUT, cutSettings, madeWithWords, mediaMark, placesOf, screenWords, slotOf } from './media.ts';
 import { playbooksFor } from './playbooks.ts';
 
 type Draft = Data<'draft'>;
@@ -157,15 +157,19 @@ export function ownPictures(version: Pick<Version, 'items'> | null | undefined, 
   return pictures.length > 0 && pictures.every((i) => i.own);
 }
 
-/** The places whose footage goes out: every picture and shot, and a finished video that arrived whole.
- * One the studio joined from the shots is made of footage already counted. */
-const goingOut = (draft: Pick<Draft, 'frames' | 'video'>, version: Pick<Version, 'items'> & Partial<Pick<Version, 'edit'>>) =>
-  placesOf(draft).filter((p) => p.id !== CUT || slotOf(version, CUT)?.media !== version.edit?.joined?.media);
+type MediaDraft = Pick<Draft, 'frames' | 'video'>;
+type MediaVersion = Pick<Version, 'items' | 'edit'>;
 
-/** The first place in a version that surely shows a person made or put there with AI: one swapped into
- * a real photo, or made from an AI character's sheet. A finished video they brought is their own. */
-export function aiPerson(draft: Pick<Draft, 'frames' | 'video'>, version: Pick<Version, 'items'> & Partial<Pick<Version, 'edit'>>, photos: Array<Doc<'startPhoto'>>, sheets: Array<Doc<'libraryItem'>>): { place: string; label: string } | null {
-  if (version.items.some((i) => i.frameId === CUT && i.media && i.own)) return null;
+/** A whole video takes the place of its planned shots. A joined video uses the shots in order. */
+function goingOut(draft: MediaDraft, version: MediaVersion) {
+  const places = placesOf(draft);
+  if (!draft.video) return places;
+  const cut = slotOf(version, CUT)?.media;
+  return cut && cut !== version.edit.joined?.media ? places.filter((p) => p.id === CUT) : places.filter((p) => p.id !== CUT);
+}
+
+/** The first place that shows a person swapped into a photo or made from an AI character's sheet. */
+export function aiPerson(draft: MediaDraft, version: MediaVersion, photos: Array<Doc<'startPhoto'>>, sheets: Array<Doc<'libraryItem'>>): { place: string; label: string } | null {
   const people = new Set(sheets.filter((s) => s.data.kind === 'character' && s.data.isAi).map((s) => s.id));
   for (const p of goingOut(draft, version)) {
     const item = slotOf(version, p.id);
@@ -177,18 +181,38 @@ export function aiPerson(draft: Pick<Draft, 'frames' | 'video'>, version: Pick<V
   return null;
 }
 
-/** What a version's pictures owe whoever sees them: a start photo that may be reused, a real start for
- * what should pass as a phone clip, and saying so when a person in it was made with AI. */
-export function pictureTells(draft: Draft, version: Version | null | undefined, photos: Array<Doc<'startPhoto'>>, sheets: Array<Doc<'libraryItem'>>): Tell[] {
+/** The question is answered for the files and edits that go out. The studio can redraw words or
+ * rejoin the same footage without changing that answer. */
+export function disclosureTell(draft: MediaDraft, version: MediaVersion & Pick<Version, 'aiLine'>): Tell | undefined {
+  if (version.aiLine.trim()) return;
+  const places = goingOut(draft, version);
+  const filled = places.flatMap((p) => {
+    const media = slotOf(version, p.id)?.media;
+    return media ? [{ ...p, media }] : [];
+  });
+  const first = filled[0];
+  if (!first) return;
+
+  const edit = version.edit;
+  const output = draft.video && first.id !== CUT
+    ? [draft.video.aspect, filled.map(({ id, media }) => {
+        const { from, seconds, framing, push, keepSound, sound } = cutSettings(draft, version, id);
+        return [media, from, seconds, framing, push, keepSound, sound];
+      }), edit.voice, edit.music ? [edit.music, edit.musicVolume, edit.musicFrom] : null]
+    : filled.map(({ media }) => media);
+  const key = 'disclose:media:' + mediaMark(JSON.stringify(output));
+  return {
+    id: key + '@' + first.id, key, place: first.id, label: first.label, quote: first.label,
+    why: 'If anyone here was made with AI, add a line on the Final step and turn on the platform’s AI label.',
+  };
+}
+
+/** What a version's pictures owe whoever sees them. */
+export function pictureTells(draft: Draft, version: Version | null | undefined, photos: Array<Doc<'startPhoto'>>): Tell[] {
   if (!version) return [];
   const out: Tell[] = [];
   const phoneClip = draft.video?.style === 'ugc';
   let started = false;
-  // A person swapped into a photo is certain; the rest is named only when nothing surer is there.
-  type Owed = { place: string; label: string; key: string } | null;
-  let swapped = null as Owed;
-  let likely = null as Owed;
-  const maybes: string[] = [];
   for (const p of goingOut(draft, version)) {
     const item = slotOf(version, p.id);
     if (!item?.media) continue;
@@ -200,12 +224,6 @@ export function pictureTells(draft: Draft, version: Version | null | undefined, 
         ? 'It starts from a photo that may not be reused or changed. Posting it can get the post taken down or claimed. Use your own photo or one whose licence allows it.'
         : 'It starts from a photo whose licence doesn’t clearly allow reuse and changes. Check it, or use your own photo or one that allows it.' });
     }
-    if (photo?.data.use === 'person') swapped ??= { place: p.id, label: p.label, key: `disclose:${photo.id}` };
-    // Nothing here can see who is in a generated picture, so anything made is asked about, in every format.
-    else if (made) {
-      likely ??= { place: p.id, label: p.label, key: 'disclose:ai' };
-      maybes.push(item.media);
-    }
     // A shot that carries on from the one before starts where that one did.
     const carried = started && Boolean(draft.video?.shots.find((s) => s.id === p.id)?.chain);
     if (phoneClip && made && p.id !== CUT && !item.start && !carried) {
@@ -213,12 +231,8 @@ export function pictureTells(draft: Draft, version: Version | null | undefined, 
     }
     if (item.start) started = true;
   }
-  // "Nobody here is" answers for the footage it was said of: other footage is asked about again.
-  const owed = swapped ?? (likely && { ...likely, key: `${likely.key}:${short(maybes.sort().join(' '))}` });
-  // Only the line that goes out settles it: a note the maker left is read by nobody but the person.
-  if (owed && !version.aiLine?.trim()) {
-    out.push({ id: `${owed.key}@${owed.place}`, key: owed.key, place: owed.place, label: owed.label, quote: owed.label, why: 'If a person in it was made or put there with AI, the post has to say so. The line is written on the Final step; turn on the platform’s AI label too.' });
-  }
+  const disclosure = disclosureTell(draft, version);
+  if (disclosure) out.push(disclosure);
   return out;
 }
 

@@ -6,7 +6,7 @@ import { cutShot, videoEdit, type Data, type Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { aspectOf, CUT, cutSettings, cutState, madeWithWords, PIXELS, placesOf, gapsIn, placesToMake, postedGaps, slotOf, stillMissing, unfilledShots, type Place } from '@studio/shared/media';
 import { overlayBehind } from '@studio/shared/screen';
-import { aiPerson, pictureTells } from '@studio/shared/tells';
+import { aiPerson, disclosureTell } from '@studio/shared/tells';
 import { MOST_SECONDS } from '../media/making.ts';
 import { KNOWN_FONTS } from '../media/render.ts';
 import { StoreError, type Writer } from '../store/store.ts';
@@ -112,7 +112,7 @@ export function createVersion(ctx: OpContext, project: Doc<'project'>, draft: Do
   const label = nextLabel(ctx, project, draft);
   return ctx.store.write(ctx.actor, `Started version ${label} of “${project.data.title}”`, (w) => {
     const doc = w.create('version', {
-      projectId: project.id, draftId: draft.id, label, items, ...(from?.data.typeface ? { typeface: from.data.typeface } : {}), ...(from?.data.aiLine ? { aiLine: from.data.aiLine } : {}), ...(edit ? { edit } : {}), caption: draft.data.caption, hashtags: draft.data.hashtags, making, threadId, messageId,
+      projectId: project.id, draftId: draft.id, label, items, ...(from?.data.typeface ? { typeface: from.data.typeface } : {}), ...(edit ? { edit } : {}), caption: draft.data.caption, hashtags: draft.data.hashtags, making, threadId, messageId,
     }, { workspaceId: project.workspaceId });
     w.update('draft', draft.id, { showing: doc.id });
     if (project.data.stage !== 'done') w.update('project', project.id, { stage: 'media' });
@@ -296,9 +296,16 @@ function noBlanks(gaps: string[]) {
   if (gaps.length) throw new StoreError('invalid', `Fill in ${gaps.slice(0, 4).join(', ')}${gaps.length > 4 ? ` and ${gaps.length - 4} more` : ''} first. ${gaps.length === 1 ? 'It' : 'They'} would be posted as written.`);
 }
 
-/** The place showing an AI person in a version that has no line saying so yet. */
-const undisclosed = (ctx: OpContext, workspaceId: string, draft: Data<'draft'>, version: Data<'version'>) =>
-  version.aiLine.trim() ? null : aiPerson(draft, version, ctx.store.list('startPhoto', workspaceId), ctx.store.list('libraryItem', workspaceId));
+/** The person answers for the media going out before this version can be approved. */
+function checkDisclosure(ctx: OpContext, project: Doc<'project'>, draft: Data<'draft'>, version: Data<'version'>) {
+  const question = disclosureTell(draft, version);
+  if (!question) return;
+  const presenter = aiPerson(draft, version, ctx.store.list('startPhoto', project.workspaceId!), ctx.store.list('libraryItem', project.workspaceId!));
+  if (presenter) throw new StoreError('invalid', `This shows a person made or put there with AI (${presenter.label}). Write the line that says so on the Final step first, and turn on the platform’s AI label.`);
+  if (!project.data.waved.some((w) => w.key === question.key)) {
+    throw new StoreError('invalid', 'Say first whether anyone here is made with AI. Add the line on the Final step, or answer that nobody is.');
+  }
+}
 
 /** Puts something in a place of a version, keeping what was there before. */
 export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>) {
@@ -596,15 +603,11 @@ export const versionOps: Op[] = [
         if (cut === 'behind') throw new StoreError('invalid', `The video of ${version.data.label} is missing the latest changes. Join it again, then approve it.`);
       }
       noBlanks(postedGaps(draft.data, version.data).all);
-      const presenter = undisclosed(ctx, project.workspaceId!, draft.data, version.data);
-      if (presenter) throw new StoreError('invalid', `This shows a person made or put there with AI (${presenter.label}). Write the line that says so on the Final step first, and turn on the platform’s AI label.`);
-      // Where one only may be, the person says which it is before it goes out.
-      const unanswered = pictureTells(draft.data, version.data, ctx.store.list('startPhoto', project.workspaceId!), ctx.store.list('libraryItem', project.workspaceId!))
-        .find((t) => t.key.startsWith('disclose:') && !project.data.waved.some((w) => w.key === t.key));
-      if (unanswered) throw new StoreError('invalid', `Say first whether anyone here is made with AI (${unanswered.label}): add the line on the Final step, or answer that nobody is.`);
-      // What gets posted has its words on it.
+      checkDisclosure(ctx, project, draft.data, version.data);
+      // What gets posted has its words on it. Check the answer again if something changed while it drew.
       await ctx.making.letter(version.id).catch(() => {});
-      const picked = version;
+      const picked = ctx.store.get('version', version.id);
+      checkDisclosure(ctx, ctx.store.get('project', project.id), ctx.store.get('draft', draft.id).data, picked.data);
       return ctx.store.write(ctx.actor, `Picked ${picked.data.label} as final for “${project.data.title}”`, (w) => {
         w.update('draft', draft.id, { showing: picked.id });
         return brief(w.update('project', project.id, { finalVersionId: picked.id, stage: 'done' }));

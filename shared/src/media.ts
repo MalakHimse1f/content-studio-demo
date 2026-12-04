@@ -120,7 +120,11 @@ export function cutMark(draft: Pick<Draft, 'video'>, version: Pick<Version, 'ite
     }),
     sound.voice, sound.music, sound.music ? [sound.musicVolume, sound.musicFrom] : null,
   ]);
-  // FNV-1a, twice over, which is plenty to notice a change.
+  return mediaMark(whole);
+}
+
+/** A short mark of ordered media and settings. */
+export function mediaMark(whole: string): string {
   let a = 0x811c9dc5;
   let b = 0x01000193;
   for (let i = 0; i < whole.length; i++) {

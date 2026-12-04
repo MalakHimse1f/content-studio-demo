@@ -44,14 +44,14 @@ export function useChecks(project: Project, draft: Draft | undefined, version: V
   return useMemo(() => {
     const waved = new Set(project.data.waved.map((w) => w.key));
     const placeLabel = (place: string) => (place === 'caption' ? 'Caption' : place === 'body' ? 'The text' : draft ? placesOf(draft.data).find((p) => p.id === place)?.label ?? 'The whole piece' : 'The whole piece');
-    const tells: Flag[] = rules && draft ? [...tellsIn(postedWords(draft.data, version?.data), rules, version?.data), ...pictureTells(draft.data, version?.data, photos, sheets).filter((t) => !(boxed && t.key.startsWith('disclose:')))].filter((t) => !waved.has(t.key))
+    const tells: Flag[] = rules && draft ? [...tellsIn(postedWords(draft.data, version?.data), rules, version?.data), ...pictureTells(draft.data, version?.data, photos).filter((t) => !(boxed && t.key.startsWith('disclose:')))].filter((t) => !waved.has(t.key))
       .map((t) => ({ id: t.id, key: t.key, place: t.place, label: t.label, said: t.why, fix: '', quote: t.quote, serious: false })) : [];
     const look = draft ? reviews.filter((r) => r.data.draftId === draft.id && r.data.versionId === (version?.id ?? null)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null : null;
     const stale = Boolean(look && draft && look.data.status === 'done' && look.data.mark !== lookMark(draft.data, version?.data));
     const seen: Flag[] = look?.data.status === 'done' ? look.data.findings.filter((f) => !waved.has(`look:${f.id}`))
       .map((f) => ({ id: f.id, key: `look:${f.id}`, place: f.place, label: placeLabel(f.place), said: f.seen, fix: f.fix, quote: f.seen, serious: f.serious })) : [];
     return { tells, seen, look, stale, open: tells.length + (stale ? 0 : seen.filter((f) => f.serious).length), noCutList: Boolean(rules && !rules.phrases.length) };
-  }, [rules, draft, version, reviews, project, photos, sheets, boxed]);
+  }, [rules, draft, version, reviews, project, photos, boxed]);
 }
 
 const fixText = (draft: Draft, version: Version | null, flags: Flag[]) => `A check of ${version ? `version ${version.data.label} (${version.id})` : `draft ${draft.data.label}`} of draft ${draft.id} flagged:
