@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { estimate, id } from '@studio/shared/domain';
 import { cutState } from '@studio/shared/media';
 import { monthCommitted, worstCase } from '@studio/shared/spending';
+import { bareName } from '../agents/paid.ts';
 import { StoreError } from '../store/store.ts';
 import { defineOp, workspaceOf, type Op, type OpContext } from './registry.ts';
 import { MAKING_RULES } from './versions.ts';
@@ -90,10 +91,12 @@ export const agentOps: Op[] = [
       const unit = input.unit ?? budget.unit;
       if (budget.monthlyLimit > 0 && unit.toLowerCase() !== budget.unit.toLowerCase()) throw new StoreError('invalid', `This workspace has a monthly limit counted in ${budget.unit}. Price the estimate in ${budget.unit}.`);
       const { total, ceiling } = worstCase(input.items, input.retries ?? 0);
+      // Agents often write a tool as their harness names it; the paid call is matched on the plain names.
+      const named = { tool: input.tool.replace(/^mcp__/, '').replace(/__.*$/, ''), uses: input.uses.map(bareName) };
       // Asked while making a version: that version is what waits for the answer.
       const waiting = ctx.threadId ? ctx.store.list('version', workspaceId).find((v) => v.data.making && v.data.threadId === ctx.threadId) : undefined;
       const doc = ctx.store.write(ctx.actor, `Asked to spend on ${input.title}`, (w) =>
-        w.create('estimate', { ...input, unit, projectId: input.projectId ?? waiting?.data.projectId ?? null, versionId: waiting?.id ?? null, threadId: ctx.threadId, ceiling, status: 'waiting', spent: 0, calls: 0 }, { workspaceId }));
+        w.create('estimate', { ...input, ...named, unit, projectId: input.projectId ?? waiting?.data.projectId ?? null, versionId: waiting?.id ?? null, threadId: ctx.threadId, ceiling, status: 'waiting', spent: 0, calls: 0 }, { workspaceId }));
       if (ctx.threadId) ctx.agents.attach(ctx.threadId, `estimate:${doc.id}`, { type: 'estimate', estimateId: doc.id });
       const next = ctx.threadId
         ? 'The user can see it now. End your turn; you will get a message when they answer. Do not call the paid tool before then.'

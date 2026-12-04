@@ -45,7 +45,10 @@ const slug = (name: string) => name.replace(/[^A-Za-z0-9_-]/g, '_');
 
 function describe(tool: string, input: Record<string, unknown>): string {
   const value = input.command ?? input.file_path ?? input.url ?? input.query ?? input.pattern ?? input.path ?? input.prompt ?? '';
-  return String(value).slice(0, 300);
+  // The person decides on what is shown, so a command is shown whole, up to what a question holds.
+  const text = String(value);
+  return text.length > 3000 ? `${text.slice(0, 2900)}
+… ${text.length - 2900} more characters` : text;
 }
 
 export function permission(spec: SessionSpec, signal: () => AbortSignal | undefined): CanUseTool {
@@ -63,7 +66,7 @@ export function permission(spec: SessionSpec, signal: () => AbortSignal | undefi
       if (cost === 'free') return allow(input);
       if (cost === 'unclear') {
         const question = unclearAsk(server, name);
-        return asked(input, question.title, question.detail);
+        return (await spec.ask(question)) ? allow(input) : deny(signal()?.aborted ? 'The user stopped the turn.' : 'The user said no.');
       }
       const paid = await spec.allowPaidTool(server, name, { id: options?.toolUseID ?? '', input });
       return paid.ok ? allow(input) : deny(paid.reason);

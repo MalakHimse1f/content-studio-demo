@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 
-import { toolCost } from '../src/agents/paid.ts';
+import { bareName, toolCost, unclearAsk } from '../src/agents/paid.ts';
 import { roomForOneMore, worstCase } from '@studio/shared/spending';
 import { createStudio, type Studio } from '../src/app.ts';
 
@@ -49,7 +49,10 @@ test('changing one field leaves every other as it was', async () => {
 test('only reading is free; making media needs an estimate; the rest is put to the person', () => {
   for (const name of ['get_generation_cost', 'list_generations', 'creative_get_flow_run_status', 'search_music', 'estimate_video_cost', 'preview_sound_effect', 'jobs_wait']) assert.equal(toolCost(name), 'free', name);
   for (const name of ['generate_image', 'creative_generate_video', 'upscale_video', 'apps_invoke', 'canvas_run', 'gpu_job_start', 'remove_background', 'creative_edit_image', 'create_voice', 'creative_run_flow_nodes', 'generate_video_preview']) assert.equal(toolCost(name), 'paid', name);
-  for (const name of ['send-email', 'create_folder', 'execute_sql', 'media_upload', 'publish_project']) assert.equal(toolCost(name), 'unclear', name);
+  for (const name of ['send-email', 'create_folder', 'execute_sql', 'media_upload', 'upload_image', 'publish_project']) assert.equal(toolCost(name), 'unclear', name);
+  assert.equal(toolCost('confirm_upload'), 'free');
+  assert.equal(bareName('mcp__claude_ai_Artlist__generate_video'), 'generate_video');
+  assert.equal(unclearAsk('claude_ai_Artlist', 'upload_image').title, 'Send a file to Artlist?');
 });
 
 test('the most an estimate can spend counts every call at the dearest price', () => {
