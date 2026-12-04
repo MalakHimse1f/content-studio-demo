@@ -1,7 +1,7 @@
 // What gives writing away as machine-made, checked the same way for the person and for agents. These
 // rules are free and instant. A reader who didn't make the piece (ops/review.ts) looks for the rest.
 import type { Data, Doc } from './domain.ts';
-import { screenWords, slotOf } from './media.ts';
+import { CUT, madeWithWords, placesOf, screenWords, slotOf } from './media.ts';
 import { playbooksFor } from './playbooks.ts';
 
 type Draft = Data<'draft'>;
@@ -134,12 +134,59 @@ export type TellRules = {
   dashes?: boolean;
 };
 
-/** Whether anything in a version is the person's own file: a photo or clip they took. */
-export const ownPictures = (version?: Pick<Version, 'items'> | null) => Boolean(version?.items.some((i) => i.own && i.media));
+/** Whether the words in a place go out with the person's own file: that picture for words on it, and
+ * every picture for words about the whole post. A finished video they brought covers all of it. */
+export function ownPictures(version: Pick<Version, 'items'> | null | undefined, place: string): boolean {
+  const filled = version?.items.filter((i) => i.media) ?? [];
+  if (filled.some((i) => i.frameId === CUT && i.own)) return true;
+  const here = filled.find((i) => i.frameId === place);
+  if (here) return here.own;
+  const pictures = filled.filter((i) => i.frameId !== CUT);
+  return pictures.length > 0 && pictures.every((i) => i.own);
+}
+
+/** What a version's pictures owe whoever sees them: a start photo that may be reused, a real start for
+ * what should pass as a phone clip, and saying so when a person in it was made with AI. */
+export function pictureTells(draft: Draft, version: Version | null | undefined, photos: Array<Doc<'startPhoto'>>, sheets: Array<Doc<'libraryItem'>>): Tell[] {
+  if (!version) return [];
+  const out: Tell[] = [];
+  const phoneClip = draft.video?.style === 'ugc';
+  const people = new Set(sheets.filter((s) => s.data.kind === 'character' && s.data.isAi).map((s) => s.id));
+  let started = false;
+  // A person swapped into a photo is certain; the rest is named only when nothing surer is there.
+  type Owed = { place: string; label: string; key: string } | null;
+  let swapped = null as Owed;
+  let likely = null as Owed;
+  for (const p of placesOf(draft)) {
+    if (p.id === CUT) continue;
+    const item = slotOf(version, p.id);
+    if (!item?.media) continue;
+    const photo = item.start ? photos.find((x) => x.id === item.start) : undefined;
+    const made = !item.own && madeWithWords([item.tool])[0] !== 'Drawn in code';
+    if (photo && (photo.data.reuse === 'ask' || photo.data.reuse === 'no')) {
+      const from = [photo.data.site, photo.data.author].filter(Boolean).join(', ') || 'a photo from elsewhere';
+      out.push({ id: `photo:${photo.id}@${p.id}`, key: `photo:${photo.id}`, place: p.id, label: p.label, quote: from, why: photo.data.reuse === 'no'
+        ? 'It starts from a photo that may not be reused or changed. Posting it can get the post taken down or claimed. Use your own photo or one whose licence allows it.'
+        : 'It starts from a photo whose licence doesn’t clearly allow reuse and changes. Check it, or use your own photo or one that allows it.' });
+    }
+    if (photo?.data.use === 'person') swapped ??= { place: p.id, label: p.label, key: `disclose:${photo.id}` };
+    else if (made && (phoneClip || item.refIds.some((id) => people.has(id)))) likely ??= { place: p.id, label: p.label, key: 'disclose:ai' };
+    // A shot that carries on from the one before starts where that one did.
+    const carried = started && Boolean(draft.video?.shots.find((s) => s.id === p.id)?.chain);
+    if (phoneClip && made && !item.start && !carried) {
+      out.push({ id: `start:${p.id}@${p.id}`, key: `start:${p.id}`, place: p.id, label: p.label, quote: p.label, why: 'This should pass as a real phone clip, but it didn’t start from a real photo. Start it from one, or leave it if nobody is in it.' });
+    }
+    if (item.start) started = true;
+  }
+  const owed = swapped ?? likely;
+  if (owed && !version.disclosure.trim()) {
+    out.push({ id: `${owed.key}@${owed.place}`, key: owed.key, place: owed.place, label: owed.label, quote: owed.label, why: 'If a person in it was made or put there with AI, say so in a disclosure line and turn on the platform’s AI label.' });
+  }
+  return out;
+}
 
 /** `version` is what the words go out with: a claim of having done something needs a picture the person took. */
 export function tellsIn(words: Words[], rules: TellRules, version?: Pick<Version, 'items'> | null): Tell[] {
-  const filmed = ownPictures(version);
   const found = new Map<string, Tell>();
   const add = (key: string, at: Words, quote: string, why: string) => {
     const id = `${key.slice(0, 300)}@${at.place}`;
@@ -157,11 +204,11 @@ export function tellsIn(words: Words[], rules: TellRules, version?: Pick<Version
       const verb = words.findIndex((w) => w.startsWith(flat(claim[1]!)));
       add(`claim:${words.slice(0, verb + 3).join(' ').replace(/[,;:]+$/, '')}`, at, claim[0].trim(), 'It says something happened. Post it only if it did.');
     }
-    const did = filmed ? null : DID.exec(at.text);
+    const did = ownPictures(version, at.place) ? null : DID.exec(at.text);
     if (did && !(claim && claim.index === did.index)) {
       const words = flat(did[0]).split(/\s+/);
       const verb = words.findIndex((w) => w === flat(did[1]!));
-      add(`did:${words.slice(0, verb + 3).join(' ').replace(/[,;:]+$/, '')}`, at, did[0].trim(), 'It says you did this yourselves, but no picture in it is one you took. Post it only if it happened, ideally with your own photo of it.');
+      add(`did:${words.slice(0, verb + 3).join(' ').replace(/[,;:]+$/, '')}`, at, did[0].trim(), 'It says you did this yourselves, and the pictures with it aren’t ones you took. Post it only if it happened, ideally with your own photo of it.');
     }
     for (const [figure] of at.text.matchAll(NUMBER)) {
       if (/^(?:19|20)\d\d$/.test(figure)) continue;

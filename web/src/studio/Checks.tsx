@@ -4,7 +4,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
 import { placesOf } from '@studio/shared/media';
-import { lookMark, postedWords, rulesFor, tellsIn } from '@studio/shared/tells';
+import { lookMark, pictureTells, postedWords, rulesFor, tellsIn } from '@studio/shared/tells';
 import { AgentPicker } from '../agent/AgentPicker.tsx';
 import { RequestView } from '../agent/RequestView.tsx';
 import { requests } from '../agent/requests.ts';
@@ -37,19 +37,20 @@ export function useChecks(project: Project, draft: Draft | undefined, version: V
   const boardItems = useDocs('boardItem', ws);
   const comments = useDocs('comment', ws);
   const reviews = useDocs('review', ws);
+  const photos = useDocs('startPhoto', ws);
   const rules = useMemo(() => (workspace ? rulesFor(project, { workspace, playbooks, notes, captures, sheets, strategies, checkins, boardItems, comments }) : null),
     [project, workspace, playbooks, notes, captures, sheets, strategies, checkins, boardItems, comments]);
   return useMemo(() => {
     const waved = new Set(project.data.waved.map((w) => w.key));
     const placeLabel = (place: string) => (place === 'caption' ? 'Caption' : place === 'body' ? 'The text' : draft ? placesOf(draft.data).find((p) => p.id === place)?.label ?? 'The whole piece' : 'The whole piece');
-    const tells: Flag[] = rules && draft ? tellsIn(postedWords(draft.data, version?.data), rules, version?.data).filter((t) => !waved.has(t.key))
+    const tells: Flag[] = rules && draft ? [...tellsIn(postedWords(draft.data, version?.data), rules, version?.data), ...pictureTells(draft.data, version?.data, photos, sheets)].filter((t) => !waved.has(t.key))
       .map((t) => ({ id: t.id, key: t.key, place: t.place, label: t.label, said: t.why, fix: '', quote: t.quote, serious: false })) : [];
     const look = draft ? reviews.filter((r) => r.data.draftId === draft.id && r.data.versionId === (version?.id ?? null)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null : null;
     const stale = Boolean(look && draft && look.data.status === 'done' && look.data.mark !== lookMark(draft.data, version?.data));
     const seen: Flag[] = look?.data.status === 'done' ? look.data.findings.filter((f) => !waved.has(`look:${f.id}`))
       .map((f) => ({ id: f.id, key: `look:${f.id}`, place: f.place, label: placeLabel(f.place), said: f.seen, fix: f.fix, quote: f.seen, serious: f.serious })) : [];
     return { tells, seen, look, stale, open: tells.length + (stale ? 0 : seen.filter((f) => f.serious).length), noCutList: Boolean(rules && !rules.phrases.length) };
-  }, [rules, draft, version, reviews, project]);
+  }, [rules, draft, version, reviews, project, photos, sheets]);
 }
 
 const fixText = (draft: Draft, version: Version | null, flags: Flag[]) => `A check of ${version ? `version ${version.data.label} (${version.id})` : `draft ${draft.data.label}`} of draft ${draft.id} flagged:

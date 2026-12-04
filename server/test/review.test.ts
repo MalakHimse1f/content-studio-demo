@@ -8,7 +8,7 @@ import { after, before, test } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
-import { cutPhrases, tellsIn } from '@studio/shared/tells';
+import { cutPhrases, pictureTells, tellsIn } from '@studio/shared/tells';
 import { BUILTIN } from '@studio/shared/playbooks';
 import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
@@ -133,6 +133,20 @@ test('saying you did something yourselves is flagged unless a picture in it is y
   ]) assert.deepEqual(at(plain), [], plain);
   // A test claim is the older rule's, and is not said twice.
   assert.deepEqual(at('We tested it for a week.'), ['claim:we tested it for']);
+  // Their own photo on one slide backs the words on it, and nothing said over the others.
+  const mixed = { items: [{ frameId: 'one', own: true, media: 'm_theirs' }, { frameId: 'two', own: false, media: 'm_made' }] };
+  const on = (place: string) => tellsIn([{ place, label: place, text: story }], rules, mixed as never).length;
+  assert.deepEqual([on('one'), on('two'), on('caption')], [0, 1, 1]);
+});
+
+test('a phone-style video is flagged where it skipped the real photo, and AI people are owed a disclosure', () => {
+  const draft = { frames: [], video: { style: 'ugc', shots: [{ id: 'a', part: 'Hook', chain: false }, { id: 'b', part: 'Proof', chain: true }] } };
+  const slot = (frameId: string, more: object = {}) => ({ frameId, media: `m_${frameId}`, own: false, tool: 'Kling', start: null, refIds: [], ...more });
+  const keys = (items: object[], disclosure = '', style = 'ugc') => pictureTells({ ...draft, video: { ...draft.video, style } } as never, { items, disclosure } as never, [], [{ id: 'lib_bea', data: { kind: 'character', isAi: true } }] as never).map((t) => t.key);
+  assert.deepEqual(keys([slot('a'), slot('b')]), ['start:a', 'start:b', 'disclose:ai']);
+  assert.deepEqual(keys([slot('a', { start: 'startp_1' }), slot('b')], 'Made with AI.'), [], 'a shot that carries on shares the start');
+  assert.deepEqual(keys([slot('a', { own: true }), slot('b', { tool: 'Drawn in code' })]), [], 'their own clip and drawn cards owe nothing');
+  assert.deepEqual(keys([slot('a', { refIds: ['lib_bea'] })], '', 'brand'), ['disclose:ai'], 'an AI character in any style is said to be one');
 });
 
 test('what the rules flag follows the team’s notes and evidence, and waving a flag teaches agents why', async () => {

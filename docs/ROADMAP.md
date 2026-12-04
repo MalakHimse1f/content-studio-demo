@@ -44,8 +44,16 @@ place, shown beside the result; checks for licence and disclosure.
 Tested with paid models (2026-12-03): two free-licence start photos, the character and product sheets
 swapped in with Nano Banana 2 (260 credits), animated with Kling 3.0 Pro (800). The hook clip went
 soft and lunged at the lens in the middle; the studio kept both good ends and remade only 3 s (300).
-All 138 frames of the repaired shot were reviewed. Not done: a side-by-side with the same shots
-generated from nothing.
+The agent's review passed that repair, but the second judge panel found the loaf still changed shape
+from about 1.8 s to 3.1 s. Those frames are now cut out for free (one jump cut, 3.2 s shot) and all
+214 frames of the rejoined video were reviewed.
+
+Side by side with the hook generated from nothing (same model, sheets, words and motion prompt; 130
+for the still, 400 for one 4 s take): both stills pass as phone photos. The one from nothing is more
+centred and tidy, with a posed smile; the one from a real photo keeps the odd framing, the crowded
+loaf and the crumbs on the counter. The take from nothing turned the loaf right round and broke into
+a wide grin; the first take from the real photo lunged at the lens. One take each is too small a
+sample to say which start animates better.
 
 ## R3. Text-only posts (built 2026-12-03)
 

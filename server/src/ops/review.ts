@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { id, type Data, type Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { CUT, placesOf, slotOf, stillMissing } from '@studio/shared/media';
-import { lookMark, postedWords, rulesFor, tellsIn, WAVED, type Tell } from '@studio/shared/tells';
+import { lookMark, pictureTells, postedWords, rulesFor, tellsIn, WAVED, type Tell } from '@studio/shared/tells';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { defineOp, type Op, type OpContext } from './registry.ts';
 
@@ -25,28 +25,8 @@ export function tellsFor(ctx: OpContext, project: Project, draft: Draft, version
     strategies: ctx.store.list('strategy', ws), checkins: ctx.store.list('checkin', ws), boardItems: ctx.store.list('boardItem', ws), comments: ctx.store.list('comment', ws),
   });
   const waved = new Set(ctx.store.get('project', project.id).data.waved.map((w) => w.key));
-  return [...tellsIn(postedWords(draft.data, version?.data), rules, version?.data), ...photoTells(ctx, draft, version)].filter((t) => !waved.has(t.key));
-}
-
-/** Pictures started from a real photo: whether it may be used, and whether the person in it is said to be made with AI. */
-function photoTells(ctx: OpContext, draft: Draft, version?: Version | null): Tell[] {
-  if (!version) return [];
-  const out: Tell[] = [];
-  for (const p of placesOf(draft.data)) {
-    const item = slotOf(version.data, p.id);
-    const photo = item?.media && item.start ? ctx.store.find('startPhoto', item.start) : null;
-    if (!photo) continue;
-    const from = [photo.data.site, photo.data.author].filter(Boolean).join(', ') || 'a photo from elsewhere';
-    if (photo.data.reuse === 'ask' || photo.data.reuse === 'no') {
-      out.push({ id: `photo:${photo.id}@${p.id}`, key: `photo:${photo.id}`, place: p.id, label: p.label, quote: from, why: photo.data.reuse === 'no'
-        ? 'It starts from a photo that may not be reused or changed. Posting it can get the post taken down or claimed. Use your own photo or one whose licence allows it.'
-        : 'It starts from a photo whose licence doesn’t clearly allow reuse and changes. Check it, or use your own photo or one that allows it.' });
-    }
-    if (photo.data.use === 'person' && !version.data.disclosure.trim()) {
-      out.push({ id: `disclose:${p.id}@${p.id}`, key: `disclose:${photo.id}`, place: p.id, label: p.label, quote: p.label, why: 'The person in it was put there with AI. Say so in a disclosure line and turn on the platform’s AI label.' });
-    }
-  }
-  return out;
+  const pictures = pictureTells(draft.data, version?.data, ctx.store.list('startPhoto', ws), ctx.store.list('libraryItem', ws));
+  return [...tellsIn(postedWords(draft.data, version?.data), rules, version?.data), ...pictures].filter((t) => !waved.has(t.key));
 }
 
 /** The same, said to the agent that is writing. */

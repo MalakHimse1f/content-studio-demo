@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { noteRev, type Doc } from '@studio/shared/domain';
+import { HUMANIZER_PLAYBOOK } from '@studio/shared/humanizer';
 import type { Actor } from '@studio/shared/protocol';
+import { surelyAi } from '@studio/shared/tells';
 import { newId, StoreError, type Store } from '../store/store.ts';
 import type { AgentDriver, AgentSession } from './types.ts';
 
@@ -36,7 +38,7 @@ export function asTitle(given: unknown): string {
   if (typeof given !== 'string') return '';
   const clean = given.replace(/\s+/g, ' ').trim().replace(/[.]+$/, '');
   const words = clean.split(' ').length;
-  return clean.length <= 80 && words >= 2 && words <= 10 ? clean : '';
+  return clean.length <= 80 && words >= 2 && words <= 10 && !surelyAi(clean).length ? clean : '';
 }
 
 export class Titles {
@@ -99,7 +101,9 @@ export class Titles {
     try {
       fs.mkdirSync(cwd, { recursive: true });
       session = await writer.driver.open({
-        cwd, readable: [], instructions: 'You write short titles for notes. Reply with only what is asked for.', model: writer.model, effort: writer.effort, resume: '',
+        cwd, readable: [], instructions: `You write short titles for notes. Reply with only what is asked for. Write every title under the rules below, silently: no draft or commentary in the reply.
+
+${HUMANIZER_PLAYBOOK}`, model: writer.model, effort: writer.effort, resume: '',
         mcp: { url: '', key: '' }, connectors: [], lookOnly: true, bare: true,
         ask: async () => false,
         allowPaidTool: async () => ({ ok: false, reason: 'Nothing is made or spent from here.' }),
