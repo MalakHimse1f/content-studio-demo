@@ -80,7 +80,7 @@ function Words({ workspace, project, draft }: { workspace: Doc<'workspace'>; pro
   const asPost = project.data.format === 'text_post';
   const written = (asPost ? postText(draft) : draft.data.body).trim();
   // A gap left for the person would go out as a bracket.
-  const unfilled = asPost ? gapsIn(written) : [];
+  const unfilled = gapsIn(written);
   const posted = pieceSlot(useDocs('slot', workspace.id), project.id)?.data.status === 'posted';
   const shown = asPost && written ? <FinalPost project={project} text={written} /> : <div className="fw-post">{written || 'Nothing is written yet.'}</div>;
   if (posted || project.data.finalVersionId) {

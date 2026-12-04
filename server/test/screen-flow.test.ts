@@ -223,6 +223,17 @@ test('laying again keeps the trim, never lays over a clip put there by hand, rem
   await must('screen_set', { draftId: draft.id, shotId: shot, settings: { from: 0 } }, ws);
   await finished(setup(laid.id).data.jobId!);
 
+  // The result goes to the version it was started for, whatever is on the canvas when it finishes.
+  const beside = (await must('version_start', { draftId: draft.id, from: v }, ws)).id as string;
+  const untouched = slotOf(studio.store.get('version', beside).data, shot)?.media;
+  await must('version_show', { draftId: draft.id, versionId: v }, ws);
+  const running = await must('screen_lay', { draftId: draft.id, shotId: shot, settings: { grain: 2 } }, ws);
+  await must('version_show', { draftId: draft.id, versionId: beside }, ws);
+  await finished(running.jobId);
+  assert.equal(slotOf(studio.store.get('version', v).data, shot)!.media, setup(laid.id).data.result);
+  assert.equal(slotOf(studio.store.get('version', beside).data, shot)?.media, untouched);
+  await must('version_show', { draftId: draft.id, versionId: v }, ws);
+
   // A clip put in the shot by hand (spliced, trimmed, their own) is never laid over: the lay waits aside.
   const byHand = (await must('clip_splice', { parts: [{ media: setup(laid.id).data.result, from: 0, to: 0.5 }, { media: setup(laid.id).data.result, from: 0.5 }] }, ws)).media as string;
   await must('version_put', { versionId: v, place: shot, media: byHand }, ws);
@@ -262,6 +273,12 @@ test('laying again keeps the trim, never lays over a clip put there by hand, rem
   assert.equal(slotOf(studio.store.get('version', next.id).data, shot)!.start, first.id, 'the shot still says which photo its clip came from');
 
   // Removing a photo something was made from puts it away: its licence warning stays with the shot.
+  // Switched off while it is being laid: the result is not put in.
+  const held = slotOf(studio.store.get('version', next.id).data, shot)!.media;
+  const late = await must('screen_set', { draftId: draft.id, shotId: shot, plate }, ws);
+  await must('screen_set', { draftId: draft.id, shotId: shot, off: true }, ws);
+  await finished(late.laying);
+  assert.equal(slotOf(studio.store.get('version', next.id).data, shot)!.media, held);
   const removed = await must('start_photo_remove', { id: first.id }, ws);
   assert.equal(removed.archived, first.id);
   assert.equal(studio.store.get('startPhoto', first.id).data.archived, true);

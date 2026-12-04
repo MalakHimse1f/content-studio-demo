@@ -196,7 +196,7 @@ export function Writing({ workspace, project, piece, draft }: { workspace: Doc<'
         <Gaps key={`g${draft.id}`} project={project} draft={draft} />
         <Asked comments={open} onOpen={reopen} />
         <div className="tp-go">
-          <button type="button" className="btn sm" onClick={() => void copy(postText(draft), 'Copied. Paste it into the post.')}><Icon svg={IC.copy} />Copy the text</button>
+          <CopyPost text={postText(draft)} />
           <button type="button" className="btn sm pri" onClick={() => goTo(project.id, finalWs(draft.id))}>Choose this one<Icon svg={IC.ar} /></button>
         </div>
       </article>
@@ -209,12 +209,18 @@ export function Writing({ workspace, project, piece, draft }: { workspace: Doc<'
   );
 }
 
+/** Taking the words, said to be a draft while something in them is still blank. */
+function CopyPost({ text }: { text: string }) {
+  const blank = gapsIn(text).length > 0;
+  return <button type="button" className="btn sm" onClick={() => void copy(text, blank ? 'Copied the draft. It still has blanks to fill in.' : 'Copied. Paste it into the post.')}><Icon svg={IC.copy} />{blank ? 'Copy the draft' : 'Copy the text'}</button>;
+}
+
 /** For the Final step and the schedule: the post as it goes out, with a way to take the words. */
 export function FinalPost({ project, text }: { project: Project; text: string }) {
   return (
     <div className="tp-final">
       <PostFrame project={project} text={text} />
-      <div className="tp-bar"><Count text={text} project={project} /><span className="grow" /><button type="button" className="btn sm" onClick={() => void copy(text, 'Copied. Paste it into the post.')}><Icon svg={IC.copy} />Copy the text</button></div>
+      <div className="tp-bar"><Count text={text} project={project} /><span className="grow" /><CopyPost text={text} /></div>
     </div>
   );
 }

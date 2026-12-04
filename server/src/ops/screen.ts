@@ -78,14 +78,22 @@ export function layNow(ctx: OpContext, setup: Setup): Doc<'job'> {
   const laid = inputsOf(d);
   const made = { plate: d.plate, recording: d.recording, from: d.settings.from };
   const system = { ...ctx, actor: { type: 'system' as const } };
+  // The result belongs to the version it was started for, whatever is on the canvas when it finishes.
+  const target = draft.data.showing;
   const job = ctx.making.screen(ctx.actor, project.workspaceId!, {
-    projectId: project.id, label: `Lay the screen recording on shot ${number}`, targets: draft.data.showing ? [draft.data.showing, d.shotId] : [], plate: d.plate, recording: d.recording, settings, device: d.device,
+    projectId: project.id, label: `Lay the screen recording on shot ${number}`, targets: target ? [target, d.shotId] : [], plate: d.plate, recording: d.recording, settings, device: d.device,
     then: async ({ media, report, looks }) => {
-      // Put in the version on the draft now, unless that is the final one, or the shot holds something
-      // this setup didn't put there (a trimmed or spliced clip, the person's own): then it waits here.
-      const current = ctx.store.get('draft', draft.id);
-      const version = current.data.showing ? ctx.store.find('version', current.data.showing) : null;
-      const was = ctx.store.find('screenDemo', setup.id)?.data ?? d;
+      // Put in that version, unless it is the final one now, or the shot holds something this setup
+      // didn't put there (a trimmed or spliced clip, the person's own): then it waits here.
+      const still = ctx.store.find('screenDemo', setup.id);
+      // Switched off, or given another clip, recording or setting while it was being laid: nothing to put in.
+      if (!still) return;
+      if (inputsOf(still.data) !== laid) {
+        ctx.store.write(system.actor, 'Set aside a lay of what has since changed', (w) => w.update('screenDemo', setup.id, { status: 'done', error: '' }));
+        return;
+      }
+      const version = target ? ctx.store.find('version', target) : null;
+      const was = still.data;
       const slot = version ? slotOf(version.data, d.shotId) : undefined;
       const ours = !slot?.media || slot.media === was.result || slot.media === d.plate;
       let versionId: string | null = null;

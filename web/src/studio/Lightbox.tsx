@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 
 import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
+import { aiPerson } from '@studio/shared/tells';
 import { aspectOf, behindWords, CUT, cutState, drawnForPhoto, madeWithWords, PIXELS, placesOf, postedGaps, slotOf, stillMissing, stillShots, stillWords } from '@studio/shared/media';
 import { useChoice } from '../lib/ask.ts';
 import { useFinal } from '../schedule/tasks.ts';
@@ -135,6 +136,22 @@ function Post({ workspace, project, draft, version, slide, setSlide, seek, onTim
 /** Shown as the piece's Final step rather than over the canvas: how to turn to another version there. */
 type Inline = { pick: (versionId: string) => void };
 
+/** The line an AI person owes whoever watches, written before the post can be approved. */
+function Disclose({ versionId, workspaceId, noun, where }: { versionId: string; workspaceId: string; noun: string; where: string }) {
+  const [line, setLine] = useState(`The person in this ${noun} was made with AI.`);
+  const add = (e: FormEvent) => {
+    e.preventDefault();
+    void op('version_disclose', { versionId, disclosure: line }, workspaceId).catch(failed);
+  };
+  return (
+    <form className="lb-warn lb-disc" onSubmit={add}>
+      <b>A person made with AI</b>{where} shows one, so the post has to say so. Turn on the platform’s AI label too.
+      <input className="nin" value={line} onChange={(e) => setLine(e.target.value)} maxLength={300} aria-label="Disclosure line" />
+      <button className="btn sm" disabled={!line.trim()}>Add the line</button>
+    </form>
+  );
+}
+
 export function Open({ workspace, project, drafts, versions, version, draft, inline }: Props & { version: Version; draft: Draft; inline?: Inline }) {
   const waiting = useWaiting(workspace.id);
   const drawing = useDrawing(workspace.id);
@@ -218,10 +235,14 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
   const drawn = drawnForPhoto(draft.data, version.data);
   const blanks = done ? [] : postedGaps(draft.data, version.data).all;
   const checks = useChecks(project, draft, version);
+  const photos = useDocs('startPhoto', workspace.id);
+  const cast = useDocs('libraryItem', workspace.id);
+  const presenter = done || version.data.disclosure.trim() ? null : aiPerson(draft.data, version.data, photos, cast);
+  /** What the server will not let through. */
+  const owed = blanks.length ? 'It can be approved once the blanks are filled in.' : presenter ? 'It can be approved once the disclosure line is written.' : '';
   const numbered = (of: Array<{ number: number }>) => (of.length === 1 ? `Slide ${of[0]!.number}` : of.length === slides ? 'Every slide' : `Slides ${of.map((s) => s.number).join(', ')}`);
   /** What is worth a second press before this is made the final. */
   const doubt = stale ? { why: 'The video is missing your latest changes.', pick: 'as it was joined' }
-    : blanks.length ? { why: `${blanks.length === 1 ? 'A blank is' : `${blanks.length} blanks are`} still unfilled.`, pick: `with the ${blanks.length === 1 ? 'blank' : 'blanks'}` }
     : behind.length ? { why: `${numbered(behind)} still ${behind.length === 1 ? 'shows' : 'show'} the old words.`, pick: 'with the old words' }
     : checks.look?.data.status === 'looking' ? { why: 'A fresh reader is still looking.', pick: 'without waiting' }
     : checks.open ? { why: `${checks.open === 1 ? 'Something is' : `${checks.open} things are`} still flagged above.`, pick: 'anyway' }
@@ -286,6 +307,7 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
           </div>
         ), true)}
         {version.data.disclosure && <p className="lb-warn" role="note"><b>Before you post</b>{version.data.disclosure}</p>}
+        {presenter && !missing.length && state !== 'making' && <Disclose key={version.id} versionId={version.id} workspaceId={workspace.id} noun={draft.data.video ? 'video' : 'post'} where={presenter.label} />}
         {behind.length > 0 && (
           <div className="lb-warn" role="note"><b>Old words in the picture</b>{numbered(behind)} {behind.length === 1 ? 'was' : 'were'} drawn before the words changed.
             <button type="button" className="btn sm" disabled={!choice.provider || state === 'making'} onClick={() => remake(behind, 'The words changed. Make these again with the draft’s words and change nothing else.')}>Make {behind.length === 1 ? `slide ${behind[0]!.number}` : 'them'} again</button>
@@ -330,7 +352,7 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
                 ? <span className="part-ask"><button type="button" className="lk" onClick={() => setLeaving(false)}>Keep it</button><button type="button" className="btn sm" onClick={() => void op('version_remove', { id: version.id }, workspace.id).then(close).catch(failed)}>Remove {version.data.label}</button></span>
                 : <button type="button" className="lk lb-rm" onClick={() => setLeaving(true)}>Remove this version</button>)}
               {files.length > 0 && <button type="button" className="btn sm" onClick={() => download(files, name, (id) => media.get(id)?.mime ?? '')}><Icon svg={IC.dl} />{files.length > 1 ? `Download ${files.length} files` : 'Download'}</button>}
-              {text && <button type="button" className="btn sm" onClick={() => void copy(text, 'Copied the caption')}><Icon svg={IC.copy} />Copy caption</button>}
+              {text && <button type="button" className="btn sm" onClick={() => void copy(text, blanks.length ? 'Copied. It still has blanks to fill in.' : 'Copied the caption')}><Icon svg={IC.copy} />{blanks.length ? 'Copy draft caption' : 'Copy caption'}</button>}
               {!inline && done && <button type="button" className="btn sm" onClick={edit}>{hasEdit(draft) ? 'Open the edit' : 'Edit on canvas'}</button>}
             </div>
           </section>
@@ -340,12 +362,12 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
             <Approved project={project} workspace={workspace} brief={Boolean(inline)} onReopen={state === 'final' && !posted ? () => void pickFinal({ versionId: null }) : undefined} />
           ) : (
             <>
-              <p role={anyway ? 'alert' : undefined}>{missing.length ? 'It can be approved once nothing is empty.' : unjoined ? (joining.error || 'Join the shots into one video, then approve it.') : anyway && doubt ? `${doubt.why} Press again to approve it anyway.` : 'Approving it finishes the piece, ready to schedule.'}</p>
+              <p role={anyway ? 'alert' : undefined}>{missing.length ? 'It can be approved once nothing is empty.' : unjoined ? (joining.error || 'Join the shots into one video, then approve it.') : owed ? owed : anyway && doubt ? `${doubt.why} Press again to approve it anyway.` : 'Approving it finishes the piece, ready to schedule.'}</p>
               <div className="tries">
                 <button type="button" className="btn sm" onClick={edit}>{hasEdit(draft) ? 'Open the edit' : 'Edit on canvas'}</button>
                 {unjoined
                   ? <button type="button" className="btn sm pri" disabled={state === 'making'} onClick={() => void join(version)}>{joining.running !== null ? `Joining · ${joining.running}%` : 'Join the video'}</button>
-                  : <button type="button" className="btn sm pri" disabled={missing.length > 0 || state === 'making'} onClick={() => (doubt && !anyway ? setAnyway(true) : void pickFinal({ versionId: version.id }))}><Icon svg={IC.ok} />{anyway && doubt ? `Approve ${version.data.label} ${doubt.pick}` : `Approve ${version.data.label} as final`}</button>}
+                  : <button type="button" className="btn sm pri" disabled={missing.length > 0 || state === 'making' || Boolean(owed)} onClick={() => (doubt && !anyway ? setAnyway(true) : void pickFinal({ versionId: version.id }))}><Icon svg={IC.ok} />{anyway && doubt ? `Approve ${version.data.label} ${doubt.pick}` : `Approve ${version.data.label} as final`}</button>}
               </div>
             </>
           )}

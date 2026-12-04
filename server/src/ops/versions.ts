@@ -4,7 +4,8 @@ import { z } from 'zod';
 
 import { cutShot, videoEdit, type Data, type Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
-import { aspectOf, CUT, cutSettings, cutState, madeWithWords, PIXELS, placesOf, placesToMake, slotOf, stillMissing, unfilledShots, type Place } from '@studio/shared/media';
+import { aspectOf, CUT, cutSettings, cutState, madeWithWords, PIXELS, placesOf, placesToMake, postedGaps, slotOf, stillMissing, unfilledShots, type Place } from '@studio/shared/media';
+import { aiPerson } from '@studio/shared/tells';
 import { MOST_SECONDS } from '../media/making.ts';
 import { KNOWN_FONTS } from '../media/render.ts';
 import { StoreError, type Writer } from '../store/store.ts';
@@ -274,6 +275,15 @@ function cutFromHere(ctx: OpContext, current: Slot, media: string): Partial<Pick
   return source ? { prompt: source.prompt, tool: source.tool, refIds: source.refIds, start: source.start } : {};
 }
 
+/** What would go out as a bracket. */
+function noBlanks(gaps: string[]) {
+  if (gaps.length) throw new StoreError('invalid', `Fill in ${gaps.slice(0, 4).join(', ')}${gaps.length > 4 ? ` and ${gaps.length - 4} more` : ''} first. ${gaps.length === 1 ? 'It' : 'They'} would be posted as written.`);
+}
+
+/** The place showing an AI person in a version that has no disclosure line yet. */
+const undisclosed = (ctx: OpContext, workspaceId: string, draft: Data<'draft'>, version: Data<'version'>) =>
+  version.disclosure.trim() ? null : aiPerson(draft, version, ctx.store.list('startPhoto', workspaceId), ctx.store.list('libraryItem', workspaceId));
+
 /** Puts something in a place of a version, keeping what was there before. */
 export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>) {
   if (input.typeface) {
@@ -505,6 +515,8 @@ export const versionOps: Op[] = [
       const { versionId, ...said } = input;
       if (said.note && SHOPTALK.test(said.note)) throw new StoreError('invalid', 'The note is for the person: one plain sentence, with no sizes, formats, code or tool names.');
       humanized(ctx, project.workspaceId!, [said.note, said.disclosure], [version.data.note, version.data.disclosure]);
+      // A line an approved post needs stays on it.
+      if (said.disclosure !== undefined && !said.disclosure.trim() && isFinal(project, versionId)) delete said.disclosure;
       if (said.madeWith) said.madeWith = madeWithWords(said.madeWith);
       const missing = stillMissing(draft.data, version.data);
       ctx.store.write(ctx.actor, `Finished ${version.data.label}`, (w) => {
@@ -546,6 +558,7 @@ export const versionOps: Op[] = [
         const { draft } = draftFor(ctx, input.draftId ?? '');
         if (draft.data.projectId !== project.id) throw new StoreError('invalid', 'That draft belongs to another piece.');
         if (placesOf(draft.data).length) throw new StoreError('invalid', 'Pick one of its versions.');
+        noBlanks(postedGaps(draft.data, { items: [], edit: videoEdit.parse({}), caption: draft.data.caption, hashtags: draft.data.hashtags }).all);
         version = createVersion(ctx, project, draft, { making: false, threadId: null, messageId: null });
       }
       if (version.data.projectId !== project.id) throw new StoreError('invalid', 'That version belongs to another piece.');
@@ -553,6 +566,9 @@ export const versionOps: Op[] = [
       const missing = stillMissing(draft.data, version.data);
       if (missing.length) throw new StoreError('invalid', `${version.data.label} isn’t complete: ${missing.map((p) => p.label.toLowerCase()).join(', ')} ${missing.length === 1 ? 'is' : 'are'} still empty.`);
       if (version.data.making || drawing(ctx, version)) throw new StoreError('conflict', `${version.data.label} is still being made.`);
+      noBlanks(postedGaps(draft.data, version.data).all);
+      const presenter = undisclosed(ctx, project.workspaceId!, draft.data, version.data);
+      if (presenter) throw new StoreError('invalid', `A person in ${presenter.label.toLowerCase()} was made or put there with AI. Write the disclosure line first, and turn on the platform’s AI label.`);
       // What gets posted has its words on it.
       await ctx.making.letter(version.id).catch(() => {});
       const picked = version;
@@ -560,6 +576,16 @@ export const versionOps: Op[] = [
         w.update('draft', draft.id, { showing: picked.id });
         return brief(w.update('project', project.id, { finalVersionId: picked.id, stage: 'done' }));
       });
+    },
+  }),
+  defineOp({
+    name: 'version_disclose', title: 'Write the disclosure line', personOnly: true,
+    description: 'The line the person puts with a post, for example that a person in it was made with AI.',
+    input: z.object({ versionId: id, disclosure: z.string().trim().max(300) }),
+    run: (ctx, input) => {
+      const { version, project, draft } = versionFor(ctx, input.versionId);
+      if (!input.disclosure && isFinal(project, version.id) && undisclosed(ctx, project.workspaceId!, draft.data, { ...version.data, disclosure: '' })) throw new StoreError('invalid', 'This post needs its disclosure line. Reopen the piece to change what is in it.');
+      return ctx.store.write(ctx.actor, `Wrote the disclosure line for ${version.data.label}`, (w) => brief(w.update('version', version.id, { disclosure: input.disclosure })));
     },
   }),
   defineOp({

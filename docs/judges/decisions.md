@@ -677,3 +677,13 @@ Findings and what changed are in `results/v1-panel-2.md`. Calls made without ask
 - A board opens at down to 62% when that shows every card across.
 - The phone-app sample stops here on the owner's word: a real one needs a recording from a real
   mobile app.
+
+## After the third v1 panel (2026-12-03)
+
+Findings and what changed are in `results/v1-panel-3.md`. Calls made without asking:
+
+- Approval is refused outright for blanks and for a known AI person with no disclosure line. Before,
+  pictures and videos could be approved with blanks on a second press.
+- "Known" means a person swapped into a real photo, or a made picture that used an AI character's
+  sheet. A phone-style clip with neither is still only flagged.
+- A recording of the wrong size for its device is warned about, never refused.

@@ -171,6 +171,10 @@ test('a text post is drafted as words for its platform: three takes, no pictures
   assert.match(pictured, /only words/);
   assert.match(long, /takes 3000 characters/);
   assert.ok(fine);
+  const blanked = studio.store.list('draft', ws).find((d) => d.data.projectId === project.id)!;
+  const early = await op('version_final', { projectId: project.id, draftId: blanked.id }, ws);
+  assert.match(early.error!, /Fill in \[What happened in the first week without it\] first/);
+  assert.equal(studio.store.list('version', ws).filter((v) => v.data.projectId === project.id).length, 0, 'nothing is left behind by a refusal');
   // The person can write as much as they like; the screen shows the count.
   const draft = studio.store.list('draft', ws).find((d) => d.data.projectId === project.id)!;
   assert.ok((await op('draft_save', { id: draft.id, draft: { caption: 'word '.repeat(700) } }, ws)).ok);

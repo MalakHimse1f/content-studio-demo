@@ -1,10 +1,10 @@
-# What has been tried for real, for the third v1 panel (2026-12-03)
+# What has been tried for real, for the v1 panels (2026-12-03)
 
 Screens: `../screens/v1-final` (not in git), taken from a copy of the studio the live tests ran in.
 Clips and numbered frame sheets: `../screens/v1-final/clips`. All studios and brands in them are
 made up. Pieces used to test one thing (the app video, the real-photo video, the motion piece) were
-started without a board, so their boards are empty. What the second panel found, and what happened
-to each finding, is in `v1-panel-2.md`.
+started without a board, so their boards are empty. What the second and third panels found, and what
+happened to each finding, is in `v1-panel-2.md` and `v1-panel-3.md`.
 
 ## Paid video
 

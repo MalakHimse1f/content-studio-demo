@@ -124,6 +124,23 @@ after(async () => {
   fs.rmSync(home, { recursive: true, force: true });
 });
 
+test('a post with an AI person needs its disclosure line, and blanks are filled, before it is approved', async () => {
+  const p = await piece('Said so', 'image_post', { frames: [{ headline: 'Meet Bea' }], caption: 'Bake week with [the day you started].' });
+  const bea = await must('library_save', { workspaceId: p.ws, item: { kind: 'character', name: 'Bea', isAi: true } }, p.ws);
+  const v = (await must('version_start', { draftId: p.draft }, p.ws)).id as string;
+  await must('version_put', { versionId: v, place: p.frames[0], media: await upload(picture(), 'bea.png'), refIds: [bea.id] }, p.ws);
+  // Their own upload of a made picture still names the sheet it came from.
+  studio.store.write({ type: 'system' }, 'Made by an agent', (w) => { const now = version(v).data; w.update('version', v, { items: now.items.map((i) => ({ ...i, own: false })) }); });
+  const approve = () => op('version_final', { projectId: p.project, versionId: v }, p.ws);
+  assert.match((await approve()).error!, /Fill in \[the day you started\] first/);
+  await must('draft_save', { id: p.draft, draft: { caption: 'Bake week, since Monday.' } }, p.ws);
+  studio.store.write({ type: 'system' }, 'Caption', (w) => w.update('version', v, { caption: 'Bake week, since Monday.' }));
+  assert.match((await approve()).error!, /Write the disclosure line first/);
+  await must('version_disclose', { versionId: v, disclosure: 'The person in this post was made with AI.' }, p.ws);
+  assert.ok((await approve()).ok);
+  assert.match((await op('version_disclose', { versionId: v, disclosure: '' }, p.ws)).error!, /needs its disclosure line/);
+});
+
 test('a run of pictures becomes a version, lettered by the studio, and the person picks it', async () => {
   const p = await piece('Slides');
   let release!: () => void;

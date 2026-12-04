@@ -157,6 +157,21 @@ export function ownPictures(version: Pick<Version, 'items'> | null | undefined, 
   return pictures.length > 0 && pictures.every((i) => i.own);
 }
 
+/** The first place in a version that surely shows a person made or put there with AI: one swapped into
+ * a real photo, or made from an AI character's sheet. A finished video they brought is their own. */
+export function aiPerson(draft: Pick<Draft, 'frames' | 'video'>, version: Pick<Version, 'items'>, photos: Array<Doc<'startPhoto'>>, sheets: Array<Doc<'libraryItem'>>): { place: string; label: string } | null {
+  if (version.items.some((i) => i.frameId === CUT && i.media && i.own)) return null;
+  const people = new Set(sheets.filter((s) => s.data.kind === 'character' && s.data.isAi).map((s) => s.id));
+  for (const p of placesOf(draft)) {
+    const item = p.id === CUT ? undefined : slotOf(version, p.id);
+    if (!item?.media) continue;
+    const swapped = Boolean(item.start && photos.find((x) => x.id === item.start)?.data.use === 'person');
+    const fromSheet = !item.own && madeWithWords([item.tool])[0] !== 'Drawn in code' && item.refIds.some((id) => people.has(id));
+    if (swapped || fromSheet) return { place: p.id, label: p.label };
+  }
+  return null;
+}
+
 /** What a version's pictures owe whoever sees them: a start photo that may be reused, a real start for
  * what should pass as a phone clip, and saying so when a person in it was made with AI. */
 export function pictureTells(draft: Draft, version: Version | null | undefined, photos: Array<Doc<'startPhoto'>>, sheets: Array<Doc<'libraryItem'>>): Tell[] {
