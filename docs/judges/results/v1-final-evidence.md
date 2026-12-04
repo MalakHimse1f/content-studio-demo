@@ -1,27 +1,46 @@
-# What has been tried for real, for the second v1 panel (2026-12-03)
+# What has been tried for real, for the third v1 panel (2026-12-03)
 
 Screens: `../screens/v1-final` (not in git), taken from a copy of the studio the live tests ran in.
 Clips and numbered frame sheets: `../screens/v1-final/clips`. All studios and brands in them are
 made up. Pieces used to test one thing (the app video, the real-photo video, the motion piece) were
-started without a board, so their boards are empty.
+started without a board, so their boards are empty. What the second panel found, and what happened
+to each finding, is in `v1-panel-2.md`.
 
-| Open item from the first panel | Tried |
+## Paid video
+
+2,390 of the 6,000 credits the owner allowed have been spent.
+
+| Test | Credits | Where to look |
+|---|---|---|
+| R1, a screen recording laid over a green phone screen | 500 | `screen-in-hand.mp4`, and `screen-in-hand-joined.mp4` with its words |
+| R2, two stills from real photos with the character and loaf sheets | 260 | the real-photo piece |
+| R2, two 4 s clips | 800 | `real-photo.mp4` |
+| R2, repair of the middle 3 s only | 300 | the same clip; a later drift was then cut out at no cost |
+| R2, the same scene generated from nothing: one still, one take | 530 | `real-vs-nothing-stills.png`, `from-nothing-take.mp4` |
+
+The side by side is one take each, which is too small a sample to rank the two. Both stills pass as
+phone photos. The one from a real photo looks more accidental; the one from nothing is more centred
+and posed, and its take turned the loaf right round with a wide grin.
+
+**The screen-in-hand sample is a test of the overlay and nothing more.** The owner: "in a real
+scenario we would need to capture screen recording of a real mobile app. The UI doesn't fit here. So
+lets please stop that generation." It shows the studio's web interface at phone width. No more is
+being generated for it. A real piece needs a recording made on a phone in a real mobile app, which
+the owner has not supplied; the playbook and the shot's first step now ask for one.
+
+## Live runs
+
+| What | Evidence |
 |---|---|
-| Real video, real photo, paid repair | R1 and R2 with Artlist, 1,860 credits; see `../decisions.md`, "Paid tests and live runs" |
-| Campaign workflow | Built. A live Claude agent planned `campaign-plan*.png` from the brief in about ten minutes: five pieces, a thread, sources, and questions only the owner can answer |
-| An outside agent connecting | A separate `claude` session in a terminal, given only the settings the Agents page shows, listed the six workspaces and saved a team note |
-| Research on Instagram and TikTok | Sources from both are in the sample (`research*.png`); LinkedIn text posts in `exec-research*.png` |
-| Sample Library sheets | `library*.png` |
+| Campaign planned by a live Claude agent from a brief | `campaign-plan*.png` |
+| A separate `claude` session in a terminal, given only the Agents page settings, listed the workspaces and saved a team note | reported by the builder |
+| Research on Instagram, TikTok and LinkedIn text posts | `research*.png`, `exec-research*.png` |
+| Text-only posts: a made-up executive's voice learned from four pasted posts, ideas and drafts with blanks for what only the person knows | `exec-*.png`, `studio-text-post-*.png` |
+| Sample writing rewritten by a live agent under the writing check, which refused several saves until they were fixed | board, brand and backlog screens |
+| 13 old notes named by a live Claude run after two Windows faults were fixed | `knowledge.png` |
 
-Asked for since the first panel:
+## Not proven
 
-- **Text-only posts.** `exec-*.png`, `studio-text-post-*.png`. A live agent learned a made-up
-  executive's voice from four pasted posts, researched, pitched four ideas and wrote drafts, leaving
-  what only the person knows as bracketed blanks.
-- **Humanizer on everything written.** blader/humanizer is a built-in playbook that every agent is
-  told to apply. The campaign and the fourth text draft were made under it: both agents read it, and
-  the campaign's 114 written strings and the draft held none of the tells the studio refuses. Sample
-  content made earlier was not rewritten, and the studio now flags long dashes in it.
-
-Not proven: a screen-in-hand clip generated from a greened still; reading a person's own LinkedIn
-post list (LinkedIn needs a sign-in); Antigravity making pictures.
+- A screen-in-hand clip made from a greened still, with a recording from a real mobile app.
+- Reading a person's own LinkedIn post list (LinkedIn needs a sign-in).
+- Antigravity making pictures.

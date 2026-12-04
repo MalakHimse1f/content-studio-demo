@@ -666,3 +666,14 @@ left one slide drawn. Versions now carry a `typeface`; the making rules ask for 
 words and a look at the lettered result; drawn slides recorded under the tool's code name are offered
 for a photograph again.
 
+
+## After the second v1 panel (2026-12-03)
+
+Findings and what changed are in `results/v1-panel-2.md`. Calls made without asking:
+
+- Notes an agent writes, and notes the studio writes from a check-in or a waved flag, are named
+  without being asked. Notes the person types keep the tick box.
+- Posts the person pasted and marked as their own are not "the web". Anyone else's pasted post is.
+- A board opens at down to 62% when that shows every card across.
+- The phone-app sample stops here on the owner's word: a real one needs a recording from a real
+  mobile app.
