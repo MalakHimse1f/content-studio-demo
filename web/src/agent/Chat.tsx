@@ -119,11 +119,21 @@ export function Chat({ workspace, route, place, placeholder, decision, onDecisio
     box.current.style.setProperty('--oy', `${Math.round(b.top + b.height / 2 - p.top)}px`);
   });
 
-  const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Escape' && !e.defaultPrevented && !box.current?.querySelector('.pick-pop.on')) {
+  // Escape closes it from inside it, and from anywhere while it covers the page or nothing else has the focus.
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || box.current?.querySelector('.pick-pop.on')) return;
+      const at = document.activeElement;
+      if (!modal && !box.current?.contains(at) && at !== button.current && at !== document.body) return;
       e.preventDefault();
-      show(false);
-    } else if (modal) holdFocus(e);
+      showRef.current(false);
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, [open, modal]);
+  const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (modal) holdFocus(e);
   };
   const status = live ? live.label || 'Working' : '';
   const name = `${agent} chat`;

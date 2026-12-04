@@ -1741,6 +1741,7 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 @container app (max-width:760px){
   .chat-b{right:12px;bottom:12px}
   .shell.making~.chat-b{bottom:72px}
+  .right.ctxpane .ctx-b{padding-bottom:env(safe-area-inset-bottom)}
   .chat{left:8px;right:8px;bottom:8px;width:auto;height:min(88dvh,calc(100dvh - 24px));border-radius:16px;padding-bottom:env(safe-area-inset-bottom)}
   .chat-b.on{opacity:0;transform:scale(.9);pointer-events:none}
 }
@@ -1755,7 +1756,7 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .pane-tab,.pane-x,.pane-veil{display:none}
 @container app (max-width:760px){
   .shell.live,.shell.live.solo{grid-template:minmax(0,1fr)/56px minmax(0,1fr)}
-  .shell.live .right.ctxpane{position:fixed;left:0;right:0;bottom:0;height:min(80%,680px);z-index:60;border:1px solid var(--bd);border-bottom:0;border-radius:14px 14px 0 0;box-shadow:0 -24px 60px -30px rgba(0,0,0,.45);transform:translateY(102%);visibility:hidden;transition:transform .4s var(--glide),visibility 0s linear .4s}
+  .shell.live .right.ctxpane{position:fixed;left:0;right:0;bottom:0;height:auto;max-height:min(80%,680px);z-index:60;border:1px solid var(--bd);border-bottom:0;border-radius:14px 14px 0 0;box-shadow:0 -24px 60px -30px rgba(0,0,0,.45);transform:translateY(102%);visibility:hidden;transition:transform .4s var(--glide),visibility 0s linear .4s}
   .shell.live.paneo .right.ctxpane{transform:none;visibility:visible;transition:transform .4s var(--glide)}
   .pane-x{display:flex;flex:none;align-items:center;justify-content:space-between;padding:12px 16px 4px;font:500 11px var(--mono);color:var(--t2)}
   .pane-x .lk{font:500 12.5px var(--sans);color:var(--ink);text-decoration:underline;text-underline-offset:3px}
