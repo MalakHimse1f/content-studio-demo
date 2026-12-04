@@ -21,8 +21,7 @@ Extract the whole folder. Double-click `Open Content Studio.cmd` on Windows or
 For a first draft, install Chrome or Edge so Studio can read sources, then install the Codex CLI
 and sign in with your own ChatGPT account. Claude Code or Antigravity can also be used. In **Your
 agents**, refresh with **Check again** and look for your account or plan on the agent card.
-[Codex CLI for Windows](https://learn.chatgpt.com/docs/enterprise/windows-deployment#choose-an-installation-method)
-· [Codex CLI for Mac](https://learn.chatgpt.com/docs/codex/cli#install-codex)
+[Codex CLI setup for Windows and Mac](https://learn.chatgpt.com/docs/codex/cli#getting-started)
 
 `Start Here.txt` takes you from setting up a brand to reviewing research and making a first draft.
 The [format guide](docs/FORMAT-SKILLS.md) shows which built-in playbooks and optional skills help

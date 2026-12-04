@@ -29,9 +29,6 @@ function Card({ agent, full, isDefault }: { agent: ProviderInfo; full: boolean; 
   const ready = agent.state === 'ready';
   const command = FIX[agent.id][agent.state];
   const needsCodex = agent.id === 'codex' && agent.state === 'missing';
-  const codexSetup = navigator.userAgent.includes('Windows')
-    ? 'https://learn.chatgpt.com/docs/enterprise/windows-deployment#choose-an-installation-method'
-    : 'https://learn.chatgpt.com/docs/codex/cli#install-codex';
   const on = agent.connectors.filter((c) => c.on).length;
   const [tools, setTools] = useState(false);
   return (
@@ -52,8 +49,8 @@ function Card({ agent, full, isDefault }: { agent: ProviderInfo; full: boolean; 
         <div className="fix">
           <p>{agent.detail}</p>
           {needsCodex && <>
-            <a className="btn sm" href={codexSetup} target="_blank" rel="noreferrer">Install Codex CLI</a>
-            <p>After installing, run <code>codex login</code> in a terminal, then choose <b>Check again</b>.</p>
+            <a className="btn sm" href="https://learn.chatgpt.com/docs/codex/cli#getting-started" target="_blank" rel="noreferrer">Install Codex CLI</a>
+            <p>Choose Windows or macOS/Linux in the guide. After installing, open a new PowerShell window on Windows or Terminal on Mac. Paste <code>codex login</code> and press Enter. Finish signing in, then choose <b>Check again</b> here.</p>
           </>}
           {command && <Command text={command} />}
         </div>
