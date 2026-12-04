@@ -1,16 +1,15 @@
-// The top of the backlog: where today's research stands, and the one thing to do about it.
-import { useEffect, useRef, useState } from 'react';
+// The top of the backlog: where research stands, and the one thing to do about it.
+import { useEffect, useRef } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
-import { needsFirstIdea, wasRead } from '@studio/shared/research';
+import { TYPE_LABEL } from '@studio/shared/posts';
+import { progressOf, unreadLinks, wasRead } from '@studio/shared/research';
 import { LiveStatus } from '../agent/Activity.tsx';
 import { useThread } from '../lib/ask.ts';
 import { isToday, narrowDeck, useResearch } from '../lib/research.ts';
 import { go } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
-import { AskIdeas } from './AskIdeas.tsx';
-import { typesInWords } from '@studio/shared/posts';
-import { WorkspaceTypes } from './TypePick.tsx';
+import { openGenerate } from './Generate.tsx';
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -31,6 +30,10 @@ function Patterns({ trends, ideas }: { trends: Doc<'trend'>[]; ideas: Doc<'conce
   );
 }
 
+/** Per type: saved against wanted. */
+const progressLine = (run: Doc<'run'>, ideas: Doc<'concept'>[]) =>
+  progressOf(run.data, ideas.filter((c) => c.data.runId === run.id)).map((p) => `${TYPE_LABEL[p.type]} ${p.made}${p.count ? ` of ${p.count}` : ''}`).join(' · ');
+
 export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>; ideas: Doc<'concept'>[] }) {
   const research = useResearch(workspace.id);
   const captures = useDocs('capture', workspace.id);
@@ -38,7 +41,6 @@ export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>
   const thread = useThread(workspace.id, 'backlog');
   const activity = useStudio((s) => (thread ? s.activity.get(thread.id) : undefined));
   const agent = useStudio((s) => s.providers.find((p) => p.id === thread?.data.provider)?.label ?? 'The agent');
-  const [asking, setAsking] = useState(false);
   const { running, runs } = research;
   const today = runs.filter((r) => isToday(r.data.startedAt));
   const ran = new Set(today.map((r) => r.id));
@@ -56,6 +58,7 @@ export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>
       go('deck');
     }
   }, [running?.id]);
+  const review = () => { narrowDeck(''); go('deck'); };
 
   if (running) {
     const since = running.data.startedAt;
@@ -66,10 +69,10 @@ export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>
     return (
       <section className="rcard live" aria-label="Research in progress">
         <div className="rc-h">
-          <div className="rc-t" role="status"><h2>{running.data.firstIdea ? 'Finding your first idea' : running.data.prompt ? 'Finding ideas' : 'Researching'}</h2><p>{running.data.prompt || 'Reading what is working right now, then pitching from it.'}{running.data.formats.length > 0 && <span className="rc-as"> As {typesInWords(running.data.formats)}.</span>}</p></div>
+          <div className="rc-t" role="status"><h2>{running.data.firstIdea ? 'Finding your first idea' : 'Finding ideas'}</h2><p>{running.data.prompt || 'Reading what is working right now, then pitching from it.'}</p><p className="rc-as rc-prog">{progressLine(running, ideas)}</p></div>
           <div className="rc-a">
             <button type="button" className="btn sm" onClick={research.stop}>Stop</button>
-            {undecided.length > 0 && <button type="button" className="btn sm pri" onClick={() => { narrowDeck(''); go('deck'); }}>Review {undecided.length} so far</button>}
+            {undecided.length > 0 && <button type="button" className="btn sm pri" onClick={review}>Review {undecided.length} so far</button>}
           </div>
         </div>
         <div className="rc-read">
@@ -84,42 +87,42 @@ export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>
     );
   }
 
+  const last = today[0];
+  if (!last && !undecided.length) return null;
   const todays = ideas.filter((c) => c.data.runId && ran.has(c.data.runId));
-  const finished = today.some((r) => r.data.status === 'done');
-  const broke = !finished && today.length > 0;
-  const daily = today.some((r) => !r.data.prompt && !r.data.firstIdea && r.data.status === 'done');
-  const firstIdea = needsFirstIdea(runs, ideas);
-  const needsSource = firstIdea && runs.some((run) => run.data.firstIdea && run.data.status === 'done');
-  const hasSource = captures.some(({ data }) => wasRead(data));
+  const fromLast = last ? ideas.filter((c) => c.data.runId === last.id) : [];
   const kept = todays.filter((c) => c.data.status === 'accepted').length;
   const refused = todays.filter((c) => c.data.status === 'rejected').length;
-  const [title, line] = undecided.length
-    ? [`${count(undecided.length, 'idea')} to decide`, todays.length ? 'See what each idea learned from.' : 'These ideas are ready to review.']
-    : finished && todays.length ? [`Today: ${count(todays.length, 'idea')}, ${kept} kept, ${refused} turned down`, 'Your reasons are read before the next run.']
-    : needsSource ? ['No sourced idea yet', hasSource ? 'Try again with your saved sources.' : 'Add a post, video or page worth reading, then try again.']
-    : finished ? ['Research finished without new ideas', 'What it found is beside this page.']
-    : broke ? ['Research stopped early', 'What it saved is kept.']
-    : ['Today’s research hasn’t run', 'Reads competitors and creators, what is working now and why you turned ideas down. Takes a few minutes.'];
-  const addSource = needsSource && !undecided.length;
-  const start = () => void research.start();
-  const startLabel = firstIdea ? 'Find one idea' : broke ? 'Try again' : 'Start today’s research';
+  const read = last ? captures.filter((c) => wasRead(c.data) && c.createdAt >= last.data.startedAt && (!last.data.finishedAt || c.createdAt <= last.data.finishedAt)) : [];
+  const short = last ? progressOf(last.data, fromLast).filter((p) => p.made < p.count) : [];
+  const unread = last ? unreadLinks(last.data.links, captures.map((c) => c.data)) : [];
+  const broke = last && last.data.status !== 'done';
+  const nothing = last?.data.status === 'done' && !fromLast.length;
+  const [title, line] = broke
+    ? ['Research stopped', last.data.status === 'stopped' ? 'You stopped it. What it saved is kept.' : `${last.data.summary.trim() || 'The agent stopped on an error.'} What it saved is kept.`]
+    : nothing ? ['Research finished without new ideas', read.length ? `It read ${count(read.length, 'post')}, from ${[...new Set(read.map((c) => c.data.account || c.data.title).filter(Boolean))].slice(0, 3).join(', ') || 'the web'}.` : 'It found no post it could read.']
+    : undecided.length ? [`${count(undecided.length, 'idea')} to decide`, todays.length ? 'See what each idea learned from.' : 'These ideas are ready to review.']
+    : [`Today: ${count(todays.length, 'idea')}, ${kept} kept, ${refused} turned down`, 'Your reasons are read before the next run.'];
+  // What the agent said about it matters when something came back short.
+  const report = last && !broke && (nothing || short.length > 0) ? last.data.summary.trim() : '';
   return (
     <section className="rcard">
       <div className="rc-h">
         <div className="rc-t"><h2>{title}</h2><p>{line}</p></div>
-        {!asking && (
-          <div className="rc-a">
-            {research.ready
-              ? <button type="button" className="btn sm" disabled={research.busy} onClick={() => setAsking(true)}>Ask for ideas</button>
-              : <button type="button" className="btn sm" onClick={() => go('agents')}>Connect an agent</button>}
-            {addSource && <button type="button" className={`btn sm${hasSource ? '' : ' pri'}`} onClick={() => go('research')}>Add a source</button>}
-            {!daily && <button type="button" className={`btn sm${undecided.length || (addSource && !hasSource) ? '' : ' pri'}`} disabled={!research.ready || research.busy} onClick={start}>{startLabel}</button>}
-            {undecided.length > 0 && <button type="button" className="btn sm pri" onClick={() => { narrowDeck(''); go('deck'); }}>Review {undecided.length === 1 ? 'it' : `all ${undecided.length}`}</button>}
-          </div>
-        )}
+        <div className="rc-a">
+          {last && (broke || nothing) && <button type="button" className="btn sm" onClick={() => research.again(last)} disabled={!research.ready}>Try again</button>}
+          {nothing && <button type="button" className="btn sm" onClick={(e) => openGenerate(workspace.id, e.currentTarget)}>Change types</button>}
+          {undecided.length > 0 && <button type="button" className="btn sm pri" onClick={review}>Review {undecided.length === 1 ? 'it' : `all ${undecided.length}`}</button>}
+        </div>
       </div>
-      {research.ready && <div className="rc-kinds"><small>Ideas as</small><WorkspaceTypes workspaceId={workspace.id} compact /></div>}
-      {asking && <AskIdeas workspaceId={workspace.id} onDone={() => setAsking(false)} />}
+      {last && (last.data.asks.length > 0 || unread.length > 0 || report) && (
+        <div className="rc-why">
+          {last.data.asks.length > 0 && <p className="rc-as rc-prog">{progressLine(last, ideas)}</p>}
+          {!broke && !nothing && short.length > 0 && <p>{short.map((p) => `${TYPE_LABEL[p.type]} came back ${p.made ? 'short' : 'empty'}`).join('. ')}.</p>}
+          {report && <p>{report}</p>}
+          {unread.map((l) => <p key={l}>Couldn’t read <a className="lk" href={l} target="_blank" rel="noreferrer">{l}</a>. Research carried on without it.</p>)}
+        </div>
+      )}
       <Patterns trends={trends.filter((t) => t.data.runId && ran.has(t.data.runId))} ideas={todays} />
     </section>
   );

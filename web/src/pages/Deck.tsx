@@ -5,7 +5,7 @@ import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { timesUsual } from '@studio/shared/research';
 import { tooClose } from '@studio/shared/similar';
-import { AskIdeas } from '../backlog/AskIdeas.tsx';
+import { openGenerate } from '../backlog/Generate.tsx';
 import { Reel } from '../idea/Reel.tsx';
 import { WhyNot } from '../idea/WhyNot.tsx';
 import { Strip } from '../idea/Sketch.tsx';
@@ -25,7 +25,7 @@ type Idea = Doc<'concept'>;
 const side = (kept: boolean, x = 0) => ({ '--x': `${x}px`, '--to': kept ? '640px' : '-640px', '--r': kept ? '8deg' : '-8deg' }) as CSSProperties;
 const clamp = (v: number, most: number) => Math.max(-most, Math.min(most, v));
 
-function Face({ idea, flags, live, onLike }: { idea: Idea; flags: string[]; live?: boolean; onLike?: () => void }) {
+function Face({ idea, flags, live, onLike }: { idea: Idea; flags: string[]; live?: boolean; onLike?: (anchor: HTMLElement) => void }) {
   const c = idea.data;
   const docs = useStudio((s) => s.docs);
   const trend = c.trendId ? (docs.get(c.trendId) as Doc<'trend'> | undefined) : undefined;
@@ -44,23 +44,24 @@ function Face({ idea, flags, live, onLike }: { idea: Idea; flags: string[]; live
       {sources.length > 0 ? <Reel sources={sources} live={Boolean(live)} /> : (
         <div className="cm dsk">
           <Strip sketch={c.sketch} max={4} />
-          <small>Nothing to watch yet: no source has been read for this one.</small>
+          <small>{c.inspiredBy.length ? 'Its example has since been removed. What it borrowed is beside the card.' : 'Nothing to watch yet: no source has been read for this one.'}</small>
         </div>
       )}
       <div className="cb">
         <div className="ck">
-          <span><Icon svg={formatIcon(c.format)} />{[account && severalAccounts ? account.data.name : '', PLATFORM_LABEL[c.platform], FORMAT_LABEL[c.format], parts].filter(Boolean).join(' · ')}</span>
+          <span><Icon svg={formatIcon(c.format)} />{[account && severalAccounts ? account.data.name : '', PLATFORM_LABEL[c.platform], FORMAT_LABEL[c.format], c.seenFormat, parts].filter(Boolean).join(' · ')}</span>
         </div>
         <h3 className="ct">{c.title}</h3>
         <p className="hookline">{c.hook}</p>
         <p className="ca">{c.angle}</p>
         <p className="cev"><b>{STRENGTH[c.strength]}</b>{[
           trend ? ` · ${trend.data.name}${trend.data.direction === 'steady' ? '' : `, ${trend.data.direction}`}` : '',
-          sources.length ? ` · learned from ${sources.length} ${sources.length === 1 ? 'source' : 'sources'}` : ' · no source yet',
+          sources.length ? ` · learned from ${sources.length} ${sources.length === 1 ? 'source' : 'sources'}` : c.inspiredBy.length ? '' : ' · no source yet',
+          c.inspiredBy.length > sources.length ? ` · ${c.inspiredBy.length - sources.length} gone` : '',
           best >= 1.5 ? ` · best ${best}× usual` : '',
         ].join('')}</p>
         {(flags.length > 0 || c.pillar) && <div className="cflags">{[c.pillar, ...flags].filter(Boolean).map((f) => <span className="tag" key={f}>{f}</span>)}</div>}
-        {onLike && <button type="button" className="lk like" onClick={onLike}>More like this</button>}
+        {onLike && <button type="button" className="lk like" onClick={(e) => onLike(e.currentTarget)}>More like this</button>}
       </div>
     </>
   );
@@ -83,7 +84,6 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
   // The filter is handed over on the way in and goes no further, so it can't hide ideas later.
   useEffect(() => () => narrowDeck(''), []);
   const everything = () => { narrowDeck(''); setOnly(''); };
-  const [asking, setAsking] = useState(false);
   const [drag, setDrag] = useState<number | null>(null);
   const start = useRef({ x: 0, y: 0, at: 0, lastX: 0, lastAt: 0, speed: 0 });
 
@@ -121,8 +121,8 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
   useEffect(() => {
     if (!firstHandoff || !firstKept || !firstProject || leaving) return;
     setConfirmed(firstKept);
-    if (!asking) openStudio.current?.focus();
-  }, [firstHandoff, firstKept, firstProject?.id, leaving, asking]);
+    openStudio.current?.focus();
+  }, [firstHandoff, firstKept, firstProject?.id, leaving]);
 
   useEffect(() => {
     if (!leaving) return;
@@ -219,7 +219,7 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
       idea.data.aiLook === 'intentionally_ai' ? 'Meant to look AI' : '',
     ].filter(Boolean);
   };
-  const like = (idea: Idea) => void (everything(), research.start(`Two or three more ideas like “${idea.data.title}” (idea ${idea.id}), each different enough to stand as its own piece`.slice(0, 600), 'ask'));
+  const like = (idea: Idea, anchor: HTMLElement) => openGenerate(workspace.id, anchor, { id: idea.id, title: idea.data.title });
   const run = front?.data.runId ? research.runs.find((r) => r.id === front.data.runId) : undefined;
   const kept = history.filter((h) => h.kept).length;
 
@@ -231,10 +231,9 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
             <h2>{run && !run.data.prompt ? 'Today’s ideas' : 'Ideas to decide'}</h2>
             <p>{front && !firstHandoff ? <><b>{history.length + 1} of {total}</b>{run ? ` · researched ${ago(run.data.startedAt)}` : ''}</> : `${history.length} decided`}</p>
           </div>
-          {!asking && !firstHandoff && <button type="button" className="btn sm" disabled={!research.ready || research.busy} onClick={() => { everything(); setAsking(true); }}>Ask for ideas</button>}
+          {!firstHandoff && <button type="button" className="btn sm" onClick={(e) => openGenerate(workspace.id, e.currentTarget)}>Ask for ideas</button>}
         </div>
         <div className="dk-x">
-          {asking && <AskIdeas workspaceId={workspace.id} onDone={() => setAsking(false)} />}
           {research.running && !firstHandoff && <div className="ask-run" role="status"><i />Researching. New ideas land at the back. <button type="button" className="lk" onClick={() => go('backlog')}>Watch</button></div>}
           {narrowed && <span className="fchip">{narrowed.data.name}<button type="button" aria-label="Show every idea" onClick={everything}><Icon svg={IC.x} /></button></span>}
         </div>
@@ -258,7 +257,7 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
                 >
                   <i className="dlab r" style={{ opacity: x !== null && x > 40 ? 1 : 0 }}>Keep</i>
                   <i className="dlab l" style={{ opacity: x !== null && x < -40 ? 1 : 0 }}>Not for us</i>
-                  <Face idea={idea} flags={flagsFor(idea)} live={at === 0} onLike={at === 0 && research.ready && !research.busy ? () => like(idea) : undefined} />
+                  <Face idea={idea} flags={flagsFor(idea)} live={at === 0} onLike={at === 0 ? (anchor) => like(idea, anchor) : undefined} />
                 </article>
               );
             })}

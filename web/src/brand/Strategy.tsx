@@ -9,6 +9,7 @@ import { useTask, useThread } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
 import { ago } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
+import { openGenerate } from '../backlog/Generate.tsx';
 import { useResearch } from '../lib/research.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { changePlan, draftPlan, recheckIdeas } from '../lib/tasks.ts';
@@ -228,7 +229,7 @@ export function Strategy({ workspace }: { workspace: Doc<'workspace'> }) {
       {current?.data.version === 1 && ideas.length === 0 && !ideasRun.busy && (
         <div className="nextup">
           <div><b>Now find the first ideas</b><span>Pitched inside this strategy, from what is working right now.</span></div>
-          <button type="button" className="btn pri" disabled={!ideasRun.ready} onClick={() => { go('backlog'); void ideasRun.start('', 'setup'); }}>Find ideas</button>
+          <button type="button" className="btn pri" onClick={() => { go('backlog'); openGenerate(workspace.id); }}>Find ideas</button>
         </div>
       )}
     </>

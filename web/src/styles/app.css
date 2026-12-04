@@ -1956,3 +1956,41 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .src-post{display:flex;flex-direction:column;gap:8px;min-width:0}
 .src-shape{font-size:12px;color:var(--t2)}
 .src-top>.src-post{flex:1 1 340px;max-width:540px}
+
+/* Generate ideas: the main action on the Backlog and the popover it opens. */
+.bl-act{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.btn.gen{height:38px;padding:0 16px;font-size:13.5px}
+.btn.gen svg{width:14px;height:14px}
+.gi{display:flex;flex-direction:column;gap:12px;min-width:0}
+.gi-need{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;padding:9px 11px;border:1px solid var(--bd);border-radius:9px;font-size:12px;line-height:1.45;color:var(--t2)}
+.gi-l{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.gi-l li{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-top:1px solid var(--hair)}
+.gi-l li:first-child{border-top:0;padding-top:2px}
+.gi-r{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.gi-r>b{font-size:13px;font-weight:600}
+.gi .stp{flex:none;height:30px;padding-right:8px}
+.gi .stp button{width:28px;height:28px}
+.gi .stp b{min-width:22px;font:600 13px var(--mono)}
+.gi .stp small{margin-left:2px;font:400 11px var(--mono);color:var(--t3)}
+.gi-warn{font-size:11.5px;line-height:1.45;color:var(--t2)}
+.gi-img{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.gi-img>span{position:relative;width:44px;height:44px;border-radius:8px;overflow:hidden;border:1px solid var(--hair)}
+.gi-img img{width:100%;height:100%;object-fit:cover;display:block}
+.gi-img>span button{position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:var(--raised);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.gi-img>span button svg{width:8px;height:8px}
+.gi-sum{display:flex;flex-direction:column;gap:10px;margin:0}
+.gi-sum>div{display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px;font-size:12.5px;line-height:1.45}
+.gi-sum dt{font:400 11.5px/1.6 var(--mono);color:var(--t3)}
+.gi-sum dd{margin:0;overflow-wrap:anywhere}
+.gi-prog{font:400 11.5px/1.45 var(--mono);color:var(--t2)}
+.gi-f{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:2px}
+.gi-f small{margin-right:auto;font:400 11px var(--mono);color:var(--t3)}
+.fly.low .gi .stp{height:36px}
+.fly.low .gi .stp button{width:34px;height:34px}
+.rc-why{display:flex;flex-direction:column;gap:4px;font-size:12.5px;line-height:1.45;color:var(--t2)}
+.rc-prog.rc-as{font:400 11.5px/1.45 var(--mono);color:var(--ink);overflow-wrap:anywhere}
+.rc-why .lk{overflow-wrap:anywhere;color:inherit}
+.gi .fchip{align-self:flex-start;max-width:100%}
+.in-fmt{font-size:12px;color:var(--t2);margin-top:8px}
+@container app (max-width:560px){.bl .pg-h .bl-act{width:100%}.bl .pg-h .btn.gen{flex:1}}
+.gi-r .gi-d{margin-left:auto;font-size:12px;color:var(--t2)}

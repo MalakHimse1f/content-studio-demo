@@ -46,7 +46,8 @@ export function IdeaDetail({ idea }: { idea: Doc<'concept'> }) {
           })}
         </ul>
       ) : <p>No sources yet, so treat it as a guess until one is read.</p>}
-      {format && <button type="button" className="lk" onClick={() => go('research', format.id)}>Made in the format “{format.data.name}”</button>}
+      {format ? <button type="button" className="lk" onClick={() => go('research', format.id)}>Made in the format “{format.data.name}”</button>
+        : c.seenFormat && <p className="in-fmt">Made in the format of these posts: {c.seenFormat}</p>}
     </section>
   );
   return (

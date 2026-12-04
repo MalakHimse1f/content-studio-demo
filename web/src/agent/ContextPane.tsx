@@ -20,6 +20,7 @@ import { useDocs, useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { AskBox } from './AskBox.tsx';
 import { contextFor, type Action } from './context.ts';
+import { openGenerate } from '../backlog/Generate.tsx';
 import { FeedbackRail } from './FeedbackRail.tsx';
 import { Estimate } from './Parts.tsx';
 import { RequestView } from './RequestView.tsx';
@@ -116,13 +117,13 @@ export function ContextPane({ workspace, place, onLearning, onFeedbackNavigate, 
   const act = (a: Action) => {
     if (a.kind === 'learning') return onLearning();
     following.current = true;
-    if (a.kind === 'research') return void research.start();
+    if (a.kind === 'research') return void openGenerate(workspace.id, document.activeElement instanceof HTMLElement ? document.activeElement : null);
     send(workspace.id, place, choice, { label: a.label, text: a.text }).catch(failed);
   };
   // Research is retried as research, so what it finds is counted with the run.
   const retry = (asked: Doc<'message'>) => {
     const asRun = research.runs.find((r) => r.data.messageId === asked.id);
-    if (asRun) return void research.start(asRun.data.prompt, asRun.data.trigger === 'agent' ? 'button' : asRun.data.trigger);
+    if (asRun) return void research.again(asRun);
     void send(workspace.id, place, choice, { text: asked.data.prompt || words(asked), label: asked.data.prompt ? words(asked) : undefined }).catch(failed);
   };
   const drop = (e: DragEvent) => {
@@ -147,7 +148,7 @@ export function ContextPane({ workspace, place, onLearning, onFeedbackNavigate, 
         <p>{context.blurb}</p>
         {context.actions.length > 0 && (
           <div className="tries">
-            {context.actions.map((a) => <button key={a.label} className="try" disabled={a.kind === 'run' ? !choice.provider || busy : a.kind === 'research' && (!research.ready || research.busy)} onClick={() => act(a)}>{a.label}</button>)}
+            {context.actions.map((a) => <button key={a.label} className="try" disabled={a.kind === 'run' && (!choice.provider || busy)} onClick={() => act(a)}>{a.label}</button>)}
           </div>
         )}
         {budget.monthlyLimit > 0 && (

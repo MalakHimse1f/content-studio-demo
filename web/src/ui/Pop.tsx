@@ -42,8 +42,11 @@ export function Pop({ anchor, title, sub, onClose, children, width = 380, align 
 
   useEffect(() => {
     const find = (q: string) => box.current?.querySelector<HTMLElement>(q);
-    const first = find('[data-first]') ?? find('.fly-b :is(input:not([type="hidden"]), textarea, select)') ?? find('.fly-b button');
-    (first ?? box.current)?.focus({ preventScroll: true });
+    // A frame later: until it has been placed the box is hidden, and a hidden button can't take the focus.
+    const frame = requestAnimationFrame(() => {
+      const first = find('[data-first]') ?? find('.fly-b :is(input:not([type="hidden"]), textarea, select)') ?? find('.fly-b button');
+      (first ?? box.current)?.focus({ preventScroll: true });
+    });
     const away = (e: PointerEvent) => {
       const t = e.target as Node;
       if (box.current?.contains(t) || anchor?.contains(t)) return;
@@ -58,6 +61,7 @@ export function Pop({ anchor, title, sub, onClose, children, width = 380, align 
     addEventListener('pointerdown', away, true);
     addEventListener('keydown', key, true);
     return () => {
+      cancelAnimationFrame(frame);
       removeEventListener('pointerdown', away, true);
       removeEventListener('keydown', key, true);
       if (anchor?.isConnected) anchor.focus({ preventScroll: true });

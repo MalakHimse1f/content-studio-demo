@@ -46,19 +46,21 @@ Open http://127.0.0.1:4317.
 
 Data lives in `~/.content-studio` (set `STUDIO_HOME` to move it, `STUDIO_PORT` to change the port).
 
-## Backlog and the daily research
+## Backlog and Generate ideas
 
-**Start today's research** has your agent read competitors and creators, find what is working right
-now, save the patterns it sees and pitch ideas from them. You watch the counts climb, then decide the
-ideas one card at a time: **Keep** (→), **Not for us** (←) or **Undo** (Z), by button, key or swipe.
-Turning one down asks why, and every agent reads your reasons before pitching again. Ask for ideas
-about anything, or **More like this** on a card. There are no made-up scores: each idea shows the real
-posts it learned from and how far above usual they did.
+**Generate ideas** asks which types the brand wants: Text, Image, Carousel, Short form video and Long
+form video, with how many ideas of each and, if you like, a few words on what you want from it. Formats
+such as UGC, motion graphics or a viral style come from research, inside those types. The choice is
+remembered for the brand; until you make one, it follows the accounts and the locked strategy. You can
+then steer the run with words, a link or an image, or leave it empty and start. Every way to ask for
+ideas (the side pane, Strategy, the deck, **More like this** on a card) opens the same steps.
 
-**Ideas as** under the research button picks the kinds of posts you want: text, image, carousel,
-short video and so on. The same choice appears when an idea is asked for the first time and on a new
-campaign. It is remembered for the workspace. Until you pick, it follows what the accounts post (a
-LinkedIn person gets text, image and carousel). Agents are refused any other kind.
+Your agent reads competitors and creators, finds what is working in the niche and pitches the brand's
+own version of it. Every idea cites at least one real post and how it did against its account's usual,
+and names the format it came from. You watch the counts climb, then decide the ideas one card at a
+time: **Keep** (→), **Not for us** (←) or **Undo** (Z), by button, key or swipe. Turning one down asks
+why, and every agent reads your reasons before pitching again. Agents may start research with the
+brand's types but can't change them, and any idea of another type is refused.
 
 ## Campaigns
 

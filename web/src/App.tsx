@@ -28,6 +28,7 @@ import { Source } from './pages/Source.tsx';
 import { Studio } from './studio/Studio.tsx';
 import { Welcome } from './pages/Welcome.tsx';
 import { Watch } from './research/Watch.tsx';
+import { GenerateHost } from './backlog/Generate.tsx';
 import { Header } from './shell/Header.tsx';
 import { Nav } from './shell/Nav.tsx';
 import { useSidebar } from './shell/sidebar.ts';
@@ -201,6 +202,7 @@ export function App() {
         {paneOpen && <div className="pane-veil" aria-hidden="true" onClick={closePane} />}
       </div>
       <Watch />
+      <GenerateHost workspace={current} />
       {!connected && <div className="offline" role="status">Reconnecting to the studio…</div>}
     </div>
   );

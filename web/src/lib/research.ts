@@ -1,9 +1,12 @@
 // Starting research and knowing where it stands, the same from every button.
-import type { Doc } from '@studio/shared/domain';
+import type { Data, Doc } from '@studio/shared/domain';
 import { useChoice, useTask } from './ask.ts';
 import { op } from './api.ts';
 import { useDocs } from './store.ts';
 import { failed } from '../shell/Toasts.tsx';
+
+/** What a run is asked for: the types and numbers (the brand's when left out) and this run's steering. */
+export type Asked = { asks?: Data<'run'>['asks']; prompt?: string; links?: string[]; images?: string[] };
 
 export const isToday = (iso: string) => new Date(iso).toDateString() === new Date().toDateString();
 
@@ -17,8 +20,13 @@ export function useResearch(workspaceId: string) {
     running,
     ready: Boolean(choice.provider),
     busy: task.busy || running !== null,
-    start: (prompt = '', trigger: 'button' | 'ask' | 'setup' = 'button') =>
-      op('research_start', { workspaceId, prompt, trigger, provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined }, workspaceId).catch(failed),
+    start: (ask: Asked = {}, trigger: 'button' | 'ask' | 'setup' = 'button') =>
+      op('research_start', { workspaceId, ...ask, trigger, provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined }, workspaceId),
+    /** The same types and steering as a run that ended. */
+    again: (run: Doc<'run'>) => void op('research_start', {
+      workspaceId, asks: run.data.asks.length ? run.data.asks : undefined, prompt: run.data.prompt, links: run.data.links, images: run.data.images,
+      trigger: run.data.trigger === 'agent' ? 'button' : run.data.trigger, provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined,
+    }, workspaceId).catch(failed),
     stop: () => running?.data.threadId && op('agent_stop', { threadId: running.data.threadId }, workspaceId).catch(failed),
   };
 }

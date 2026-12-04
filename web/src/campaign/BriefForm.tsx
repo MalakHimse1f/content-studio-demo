@@ -6,6 +6,7 @@ import { PLATFORMS, type Data, type Doc } from '@studio/shared/domain';
 import { PLATFORM_LABEL } from '@studio/shared/labels';
 import { useDocs } from '../lib/store.ts';
 import { dayIn, zoneOf } from '../schedule/when.ts';
+import { typeOf } from '@studio/shared/posts';
 import { TypePick, usePostTypes } from '../backlog/TypePick.tsx';
 
 export type Brief = Pick<Data<'campaign'>, 'name' | 'goal' | 'audience' | 'from' | 'to' | 'platforms' | 'accountIds' | 'known' | 'postTypes'>;
@@ -39,7 +40,7 @@ export function BriefForm({ workspace, current, saveLabel, onSave, onCancel }: {
   const [picked, setPicked] = useState<string[]>(current?.accountIds ?? []);
   const [name, setName] = useState(current?.name ?? '');
   const remembered = usePostTypes(workspace.id);
-  const [kinds, setKinds] = useState<Brief['postTypes']>(current?.postTypes?.length ? current.postTypes : remembered.types);
+  const [kinds, setKinds] = useState<Brief['postTypes']>(current?.postTypes?.length ? [...new Set(current.postTypes.map(typeOf))] : remembered.types);
   const [all, setAll] = useState(false);
   const [sending, setSending] = useState(false);
   const shown = all || !theirs.length ? [...PLATFORMS] : [...new Set([...theirs, ...platforms])];
