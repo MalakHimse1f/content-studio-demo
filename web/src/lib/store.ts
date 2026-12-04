@@ -46,6 +46,15 @@ export const useDoc = <K extends Kind>(kind: K, id: string | null | undefined) =
 
 export const onChanges = (listener: (event: Extract<ServerEvent, { type: 'changes' }>) => void) => (changeListeners.add(listener), () => void changeListeners.delete(listener));
 
+/** Resolves once the server's push has brought a document just made, or after a few seconds without it. */
+export const arrived = (id: string) => new Promise<Doc | null>((resolve) => {
+  const found = state.docs.get(id);
+  if (found) return resolve(found);
+  const done = (doc: Doc | null) => { stop(); clearTimeout(timer); resolve(doc); };
+  const stop = onChanges(() => { const doc = state.docs.get(id); if (doc) done(doc); });
+  const timer = setTimeout(() => done(null), 4000);
+});
+
 function apply(event: ServerEvent) {
   if (event.type === 'changes') {
     const docs = new Map(state.docs);

@@ -4,6 +4,7 @@ import type { Doc } from '@studio/shared/domain';
 import { send, useChoice } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
 import { go, swap } from '../lib/route.ts';
+import { arrived } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { BriefForm } from './BriefForm.tsx';
 
@@ -17,11 +18,11 @@ export function NewCampaign({ workspace }: { workspace: Doc<'workspace'> }) {
       <BriefForm workspace={workspace} saveLabel={choice.provider ? 'Plan it' : 'Save'} onCancel={() => history.length > 1 ? history.back() : go('backlog')}
         onSave={async (brief) => {
           try {
-            const made = await op<Doc<'campaign'> & { id: string }>('campaign_save', brief, workspace.id);
-            const doc = { id: made.id, kind: 'campaign', workspaceId: workspace.id, data: { ...brief, accountIds: [], thread: '', why: '', captureIds: [], pieces: [], status: 'active', threadId: null, threadAt: '' } } as unknown as Doc<'campaign'>;
+            const made = await op<{ id: string }>('campaign_save', brief, workspace.id);
+            const doc = (await arrived(made.id)) as Doc<'campaign'> | null;
             // Back from the campaign returns to where they started, not to an empty form.
             swap('campaign', made.id);
-            if (choice.provider) {
+            if (choice.provider && doc) {
               const ask = planTask(doc, workspace.data.name);
               await send(workspace.id, `campaign:${made.id}`, choice, ask);
             }

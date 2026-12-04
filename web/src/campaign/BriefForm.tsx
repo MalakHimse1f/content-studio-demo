@@ -7,7 +7,7 @@ import { PLATFORM_LABEL } from '@studio/shared/labels';
 import { useDocs } from '../lib/store.ts';
 import { dayIn, zoneOf } from '../schedule/when.ts';
 
-export type Brief = Pick<Data<'campaign'>, 'name' | 'goal' | 'audience' | 'from' | 'to' | 'platforms' | 'known'>;
+export type Brief = Pick<Data<'campaign'>, 'name' | 'goal' | 'audience' | 'from' | 'to' | 'platforms' | 'accountIds' | 'known'>;
 
 const LENGTHS: Array<[number, string]> = [[7, '1 week'], [14, '2 weeks'], [28, '4 weeks']];
 const plus = (day: string, days: number) => {
@@ -35,6 +35,7 @@ export function BriefForm({ workspace, current, saveLabel, onSave, onCancel }: {
   const [length, setLength] = useState(current ? between(current.from, current.to) : 14);
   const [platforms, setPlatforms] = useState<Brief['platforms']>(current?.platforms ?? theirs.slice(0, 2));
   const [known, setKnown] = useState(current?.known ?? '');
+  const [picked, setPicked] = useState<string[]>(current?.accountIds ?? []);
   const [name, setName] = useState(current?.name ?? '');
   const [all, setAll] = useState(false);
   const [sending, setSending] = useState(false);
@@ -46,7 +47,7 @@ export function BriefForm({ workspace, current, saveLabel, onSave, onCancel }: {
     e.preventDefault();
     if (!ready) return;
     setSending(true);
-    onSave({ name: name.trim() || named(goal), goal: goal.trim(), audience: audience.trim(), from, to, platforms, known: known.trim() }).finally(() => setSending(false));
+    onSave({ name: name.trim() || named(goal), goal: goal.trim(), audience: audience.trim(), from, to, platforms, accountIds: picked.filter((id) => accounts.some((a) => a.id === id)), known: known.trim() }).finally(() => setSending(false));
   };
   const toggle = (p: Brief['platforms'][number]) => setPlatforms(platforms.includes(p) ? platforms.filter((x) => x !== p) : [...platforms, p]);
 
@@ -77,6 +78,14 @@ export function BriefForm({ workspace, current, saveLabel, onSave, onCancel }: {
           {!all && theirs.length > 0 && theirs.length < PLATFORMS.length && <button type="button" className="lk" onClick={() => setAll(true)}>More</button>}
         </div>
       </div>
+      {accounts.length > 1 && (
+        <div className="field">
+          <span>Which accounts?<em>{picked.length ? '' : 'any that fit'}</em></span>
+          <div className="chips" role="group" aria-label="Which accounts">
+            {accounts.map((a) => <button type="button" key={a.id} className={`rchip${picked.includes(a.id) ? ' on' : ''}`} aria-pressed={picked.includes(a.id)} onClick={() => setPicked(picked.includes(a.id) ? picked.filter((x) => x !== a.id) : [...picked, a.id])}>{a.data.name}</button>)}
+          </div>
+        </div>
+      )}
       <label className="field">
         <span>Anything else to know?<em>optional</em></span>
         <textarea className="nin area" rows={2} value={known} onChange={(e) => setKnown(e.target.value)} maxLength={2000} placeholder="$22 for 12 oz. No discounts. The roaster can be filmed on Tuesdays." />

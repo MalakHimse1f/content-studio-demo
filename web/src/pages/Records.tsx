@@ -16,6 +16,7 @@ export function Records() {
   const { all } = useWorkspace();
   const day = useDay();
   const projects = useDocs('project');
+  const campaigns = useDocs('campaign');
   const records = useDocs('record');
   const [client, setClient] = useState('');
   const [status, setStatus] = useState<Status | ''>('');
@@ -27,7 +28,9 @@ export function Records() {
   const history = records.filter((r) => inClient(r.workspaceId) && (!status || r.data.status === status)).sort((a, b) => b.data.at.localeCompare(a.data.at));
   const clients = all.filter((w) => inClient(w.id) && (w.data.status === 'active' || recordsOf(records, w.id).length > 0));
   const open = (p: Doc<'project'>) => { chooseWorkspace(p.workspaceId!); go('project', p.id); };
-  const what = (r: Doc<'record'>) => (r.data.targetKind === 'workspace' ? name(r.data.targetId) : projects.find((p) => p.id === r.data.targetId)?.data.title ?? 'A removed piece');
+  const what = (r: Doc<'record'>) => (r.data.targetKind === 'workspace' ? name(r.data.targetId)
+    : r.data.targetKind === 'campaign' ? campaigns.find((c) => c.id === r.data.targetId)?.data.name ?? 'A removed campaign'
+    : projects.find((p) => p.id === r.data.targetId)?.data.title ?? 'A removed piece');
 
   return (
     <div className="doc-in recs">

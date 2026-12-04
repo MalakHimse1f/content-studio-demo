@@ -249,6 +249,8 @@ export const concept = z.object({
 /** A day, written YYYY-MM-DD, in the workspace's own time zone. */
 export const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a day as YYYY-MM-DD');
 
+export const RECORD_STATUSES = ['not_sent', 'in_review', 'sent', 'changes_requested', 'approved', 'rejected', 'posted', 'archived'] as const;
+
 /**
  * A run of pieces that work together toward one end, for a while. The person says what they know;
  * an agent plans the thread and the pieces from research. Each piece is an ordinary idea, kept or turned down.
@@ -279,15 +281,19 @@ export const campaign = z.object({
     why: text(400).default(''),
     /** A turned-down piece this one was planned to replace. */
     replaces: id.nullable().default(null),
+    /** It runs as a paid ad rather than an organic post. */
+    paid: z.boolean().default(false),
+    /** The idea existed before it joined the plan, so taking it out never deletes it. */
+    joined: z.boolean().default(false),
   })).max(40).default([]),
   status: z.enum(['active', 'archived']).default('active'),
+  /** Where it stands with the client. */
+  record: z.enum(RECORD_STATUSES).default('not_sent'),
   threadId: id.nullable().default(null),
   threadAt: iso.default(''),
 });
 
 export const STAGES = ['todo', 'board', 'draft', 'media', 'done'] as const;
-export const RECORD_STATUSES = ['not_sent', 'in_review', 'sent', 'changes_requested', 'approved', 'rejected', 'posted', 'archived'] as const;
-
 export const project = z.object({
   conceptId: id.nullable().default(null),
   title: text(160),
@@ -687,7 +693,7 @@ export const plan = z.object({
 });
 
 export const record = z.object({
-  targetKind: z.enum(['project', 'version', 'workspace']),
+  targetKind: z.enum(['project', 'version', 'workspace', 'campaign']),
   targetId: id,
   status: z.enum(RECORD_STATUSES),
   recipient: text(200).default(''),

@@ -2,7 +2,7 @@
 // what waits on the person, and how it did. Planning and changes are asked for in the pane beside it.
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { piecesOf, planTask, resultsOf, unreplaced, type Piece } from '@studio/shared/campaign';
+import { held, piecesOf, planTask, resultsOf, unreplaced, type Piece } from '@studio/shared/campaign';
 import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { Dots, LiveStatus } from '../agent/Activity.tsx';
@@ -17,6 +17,7 @@ import { compact } from '../lib/format.ts';
 import { useTick } from '../lib/now.ts';
 import { go } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
+import { RecordSection } from '../records/Records.tsx';
 import { nameOf, Thumb } from '../research/Thumb.tsx';
 import { watch } from '../research/watching.ts';
 import { TimePop } from '../schedule/TimePop.tsx';
@@ -25,19 +26,24 @@ import { failed, toast } from '../shell/Toasts.tsx';
 import { formatIcon, IC, Icon } from '../ui/icons.tsx';
 import { Menu } from '../ui/Menu.tsx';
 import { Pop } from '../ui/Pop.tsx';
+import { AddIdea } from './AddIdea.tsx';
 import { BriefForm } from './BriefForm.tsx';
-
-const noon = (day: string) => `${day}T12:00:00Z`;
-const short = (day: string) => `${weekdayIn(noon(day), 'UTC')} ${dateIn(noon(day), 'UTC')}`;
-const range = (from: string, to: string) => `${dateIn(noon(from), 'UTC')} – ${dateIn(noon(to), 'UTC')}`;
-const days = (from: string, to: string) => {
-  const out: string[] = [];
-  for (let d = new Date(noon(from)); d.toISOString().slice(0, 10) <= to && out.length < 130; d.setUTCDate(d.getUTCDate() + 1)) out.push(d.toISOString().slice(0, 10));
-  return out;
-};
+import { days, noon, range, short, shownDay } from './dates.ts';
 
 /** How a piece's place is marked, the same way the backlog marks it. */
 const toneOf = (p: Piece) => (p.needs ? 'you' : p.stand === 'turned' || p.stand === 'gone' ? 'away' : p.stand === 'making' ? 'going' : 'set');
+
+const posts = (n: number) => (n === 1 ? 'post' : 'posts');
+
+/** The brief's own words, less the part the heading already says. */
+function beyond(goal: string, name: string) {
+  const g = goal.trim();
+  if (!g.toLowerCase().startsWith(name.trim().toLowerCase())) return g;
+  const rest = g.slice(name.trim().length);
+  if (rest && !/^\s*[.:;,–—-]/.test(rest)) return g;
+  const more = rest.replace(/^[\s.:;,–—-]+/, '');
+  return more ? more[0]!.toUpperCase() + more.slice(1) : '';
+}
 
 /** The groups the at-a-glance bar counts. */
 const GROUPS: Array<[string, (p: Piece) => boolean]> = [
@@ -62,14 +68,35 @@ export function Campaign({ workspace, campaign }: { workspace: Doc<'workspace'>;
   const task = useTask(ws, place);
   const [editing, setEditing] = useState(false);
   const [doomed, setDoomed] = useState(false);
+  const [adding, setAdding] = useState<HTMLElement | null>(null);
+  const [keeping, setKeeping] = useState(false);
   useTick();
   const c = campaign.data;
   const zone = zoneOf(workspace);
-  const pieces = useMemo(() => piecesOf(campaign, { concepts, projects, slots, checkins }), [campaign, concepts, projects, slots, checkins]);
+  // In the order they really go out: a time on the schedule, or the day it went, comes before the day first planned.
+  const pieces = useMemo(() => piecesOf(campaign, { concepts, projects, slots, checkins }).sort((a, b) => shownDay(a, zone).localeCompare(shownDay(b, zone))), [campaign, concepts, projects, slots, checkins, zone]);
   const live = pieces.filter((p) => p.stand !== 'turned' && p.stand !== 'gone');
   const results = resultsOf(pieces);
   const waiting = pieces.filter((p) => p.needs);
   const turned = unreplaced(pieces);
+  const undecided = pieces.filter((p) => p.stand === 'decide' && p.concept);
+  const posting = [...new Set(live.map((p) => p.concept?.data.accountId).filter(Boolean))] as string[];
+  const only = posting.length === 1 ? accounts.find((a) => a.id === posting[0])?.data.name : undefined;
+  const said = beyond(c.goal, c.name);
+  const keepAll = async () => {
+    setKeeping(true);
+    const done: string[] = [];
+    try {
+      for (const p of undecided) {
+        await op('concept_decide', { id: p.conceptId, decision: 'keep' }, ws);
+        done.push(p.conceptId);
+      }
+    } catch (error) {
+      failed(error);
+    }
+    setKeeping(false);
+    if (done.length) toast(`Kept ${done.length}. They’re in Making.`, { label: 'Undo', run: () => void Promise.all(done.map((id) => op('concept_decide', { id, decision: 'reopen' }, ws))).catch(failed) });
+  };
   const sources = c.captureIds.map((id) => docs.get(id) as Doc<'capture'> | undefined).filter((s): s is Doc<'capture'> => Boolean(s));
   const agent = providers.find((p) => p.id === thread?.data.provider)?.label ?? 'The agent';
   const planning = Boolean(activity);
@@ -87,7 +114,7 @@ export function Campaign({ workspace, campaign }: { workspace: Doc<'workspace'>;
   if (editing) {
     return (
       <div className="doc-in cp">
-        <div className="pg-h"><div><h1>Change the brief</h1><p className="doc-l">The plan stays as it is. Ask for changes beside it.</p></div></div>
+        <div className="pg-h"><div><h1>Change the brief</h1><p className="doc-l">Pieces without a time on the schedule move with the dates. Ask for anything else beside the plan.</p></div></div>
         <BriefForm workspace={workspace} current={c} saveLabel="Save" onCancel={() => setEditing(false)}
           onSave={(brief) => op('campaign_save', { id: campaign.id, ...brief }, ws).then(() => { setEditing(false); toast('Saved'); }).catch(failed)} />
       </div>
@@ -98,9 +125,9 @@ export function Campaign({ workspace, campaign }: { workspace: Doc<'workspace'>;
     <div className="doc-in cp">
       <div className="pg-h">
         <div className="cp-head">
-          <span className="cp-eye">Campaign · {range(c.from, c.to)}{where ? ` · ${where}` : ''}</span>
+          <span className="cp-eye">Campaign · {range(c.from, c.to)}{where ? ` · ${where}` : ''}{only ? ` · ${only}` : ''}</span>
           <h1>{c.name}</h1>
-          <p className="doc-l">{c.goal}</p>
+          {said && <p className="doc-l">{said}</p>}
           {(c.audience || c.known) && <p className="cp-for">{c.audience && <span>For {c.audience.replace(/^for\s+/i, '').replace(/^\p{Lu}(?!\p{Lu})/u, (l) => l.toLowerCase())}</span>}{c.known && <span>{c.known}</span>}</p>}
         </div>
         <Menu about={c.name} items={[
@@ -143,12 +170,19 @@ export function Campaign({ workspace, campaign }: { workspace: Doc<'workspace'>;
           <p>
             {GROUPS.map(([n, f]) => [n, live.filter(f).length] as const).filter(([, k]) => k > 0).map(([n, k]) => <span key={n} data-g={n}><i aria-hidden="true" />{k} {n}</span>)}
           </p>
-          <Timeline from={c.from} to={c.to} today={today} pieces={live} onPick={jump} />
+          <Timeline from={c.from} to={c.to} today={today} zone={zone} pieces={live} onPick={jump} />
         </section>
       )}
 
       <section className="sc-sec cp-sec">
         <h2>The plan<span>{live.length ? `${live.length} ${live.length === 1 ? 'piece' : 'pieces'}` : ''}</span>{waiting.length > 0 && <em title="Waiting on you">{waiting.length}</em>}</h2>
+        {!planning && (
+          <div className="cp-tools">
+            <button type="button" className="btn sm" aria-haspopup="dialog" onClick={(e) => setAdding(e.currentTarget)}>Add an idea you have</button>
+            {undecided.length > 1 && <button type="button" className="btn sm" disabled={keeping} onClick={() => void keepAll()}>Keep all {undecided.length}</button>}
+          </div>
+        )}
+        {adding && <AddIdea anchor={adding} workspace={workspace} campaign={campaign} pieces={pieces} onClose={() => setAdding(null)} />}
         {pieces.length === 0 && !planning && task.ready && (
           <div className="bl-note lead">
             <span><b>Nothing planned yet.</b> The agent reads what works for this audience, then lays out the pieces.</span>
@@ -157,7 +191,7 @@ export function Campaign({ workspace, campaign }: { workspace: Doc<'workspace'>;
         )}
         {(pieces.length > 0 || planning) && (
           <ol className="need-l cp-l" ref={list}>
-            {pieces.map((p) => <PieceRow key={p.conceptId} piece={p} zone={zone} workspace={workspace} accounts={accounts} />)}
+            {pieces.map((p) => <PieceRow key={p.conceptId} piece={p} all={pieces} campaign={campaign} zone={zone} workspace={workspace} accounts={posting.length > 1 ? accounts : []} onJump={jump} />)}
             {planning && (
               <li className="cp-next" aria-live="polite">
                 {activity!.state === 'writing'
@@ -177,24 +211,27 @@ export function Campaign({ workspace, campaign }: { workspace: Doc<'workspace'>;
           <h2>How it did<span>{results.posted} of {results.planned} out · {results.checked} checked in</span></h2>
           {results.checked ? (
             <div className="cp-res">
-              <span><b>{results.above}</b>above usual</span>
-              <span><b>{results.within}</b>as usual</span>
-              <span><b>{results.below}</b>below usual</span>
+              <span><b>{results.above}</b>{posts(results.above)} above usual</span>
+              <span><b>{results.within}</b>{posts(results.within)} as usual</span>
+              <span><b>{results.below}</b>{posts(results.below)} below usual</span>
             </div>
           ) : <p className="sc-calm">Numbers show here once a check-in is confirmed on the schedule.</p>}
         </section>
       )}
+      <div className="cp-record"><RecordSection campaign={campaign} /></div>
       {doomed && <Delete campaign={campaign} onClose={() => setDoomed(false)} />}
     </div>
   );
 }
 
-function Timeline({ from, to, today, pieces, onPick }: { from: string; to: string; today: string; pieces: Piece[]; onPick: (id: string) => void }) {
-  const all = days(from, to);
+function Timeline({ from, to, today, zone, pieces, onPick }: { from: string; to: string; today: string; zone: string; pieces: Piece[]; onPick: (id: string) => void }) {
+  // A piece that went out, or is timed, outside the campaign's days still has its place.
+  const used = pieces.map((p) => shownDay(p, zone));
+  const all = days([from, ...used].sort()[0]!, [to, ...used].sort().at(-1)!);
   return (
     <div className="cp-tl" role="list" aria-label="When each piece goes out">
       {all.map((d) => {
-        const here = pieces.filter((p) => p.day === d);
+        const here = pieces.filter((p) => shownDay(p, zone) === d);
         return (
           <div key={d} role="listitem" className={`cp-d${d === today ? ' now' : ''}${d < today ? ' past' : ''}`}>
             <small>{weekdayIn(noon(d), 'UTC').slice(0, 2)}</small>
@@ -207,9 +244,12 @@ function Timeline({ from, to, today, pieces, onPick }: { from: string; to: strin
   );
 }
 
-function PieceRow({ piece: p, zone, workspace, accounts }: { piece: Piece; zone: string; workspace: Doc<'workspace'>; accounts: Doc<'account'>[] }) {
+function PieceRow({ piece: p, all, campaign, zone, workspace, accounts, onJump }: {
+  piece: Piece; all: Piece[]; campaign: Doc<'campaign'>; zone: string; workspace: Doc<'workspace'>; accounts: Doc<'account'>[]; onJump: (conceptId: string) => void;
+}) {
   const [open, setOpen] = useState(false);
-  const [pop, setPop] = useState<{ kind: 'turn' | 'time'; anchor: HTMLElement } | null>(null);
+  const [pop, setPop] = useState<{ kind: 'turn' | 'time' | 'day'; anchor: HTMLElement } | null>(null);
+  const corner = useRef<HTMLDivElement>(null);
   const [sending, setSending] = useState(false);
   const docs = useStudio((s) => s.docs);
   const ws = workspace.id;
@@ -237,23 +277,49 @@ function PieceRow({ piece: p, zone, workspace, accounts }: { piece: Piece; zone:
   else if (p.stand === 'yes') acts = [{ label: 'Review the time', pri: true, run: toSchedule }];
   else if (p.stand === 'late') acts = [{ label: 'Mark it', pri: true, run: toSchedule }];
   else if (p.stand === 'check') acts = [{ label: p.label === 'Numbers to check' ? 'Check the numbers' : 'Add a screenshot', pri: true, run: toSchedule }];
-  if (p.slot && (p.stand === 'scheduled' || p.stand === 'yes' || p.stand === 'late')) line = `${weekdayIn(p.slot.data.at, zone)}, ${dateIn(p.slot.data.at, zone)} · ${timeIn(p.slot.data.at, zone)}${p.slot.data.at.slice(0, 10) !== p.day && dayIn(p.slot.data.at, zone) !== p.day ? ` (planned for ${short(p.day)})` : ''}`;
+  const when = shownDay(p, zone);
+  if (p.slot && (held(p) || p.stand === 'yes')) {
+    const moment = p.slot.data.postedAt ?? p.slot.data.at;
+    const went = p.stand === 'posted' || p.stand === 'check';
+    line = `${went ? 'Went out ' : ''}${weekdayIn(moment, zone)}, ${dateIn(moment, zone)} · ${timeIn(moment, zone)}${dayIn(moment, zone) !== p.day ? ` (planned for ${short(p.day)})` : ''}`;
+  }
+  const alive = (q: Piece) => q.stand !== 'turned' && q.stand !== 'gone';
+  const stoodIn = p.stand === 'turned' ? all.find((q) => q.replaces === p.conceptId && alive(q)) : undefined;
+  // Bringing back a piece that was replaced leaves two doing the same job; say so on the one planned in its place.
+  const twin = p.replaces && alive(p) ? all.find((q) => q.conceptId === p.replaces && alive(q)) : undefined;
+  const change = (patch: { day?: string; paid?: boolean }) => op('campaign_piece_save', { campaignId: campaign.id, conceptId: p.conceptId, day: p.day, ...patch }, ws);
+  const more = [
+    { label: p.paid ? 'Make it organic' : 'Mark as a paid ad', icon: IC.send, run: () => void change({ paid: !p.paid }).catch(failed) },
+    ...(held(p) ? [] : [{ label: 'Change the day…', icon: IC.sch, run: () => setPop({ kind: 'day', anchor: corner.current! }) }]),
+    ...(p.joined ? [{ label: 'Take out of the campaign', icon: IC.undo, apart: true, run: () => void op('campaign_piece_remove', { campaignId: campaign.id, conceptId: p.conceptId }, ws).then(() => toast('Taken out. The idea stays in the backlog.')).catch(failed) }] : []),
+  ];
   const numbers = p.checkins.filter((c) => c.data.status === 'done').flatMap((c) => c.data.metrics).slice(0, 4);
 
   return (
     <li className={`need cp-p${p.stand === 'turned' ? ' away' : ''}${open ? ' open' : ''}`} data-id={p.conceptId}>
-      <div className="cp-when"><small>{weekdayIn(noon(p.day), 'UTC')}</small><b>{Number(p.day.slice(8))}</b><small>{dateIn(noon(p.day), 'UTC').split(' ')[0]}</small></div>
+      <div className="cp-when"><small>{weekdayIn(noon(when), 'UTC')}</small><b>{Number(when.slice(8))}</b><small>{dateIn(noon(when), 'UTC').split(' ')[0]}</small></div>
       <div className="need-t">
         <button type="button" onClick={openIt} aria-expanded={p.project && p.stand !== 'decide' && p.stand !== 'turned' ? undefined : open}>{title}</button>
         <small>
           <span className={`mk ${toneOf(p)}`}><i aria-hidden="true" />{p.label}</span>
           {p.role && <span className="cp-role">{p.role}</span>}
+          {p.paid && <i className="tag">Ad</i>}
           {idea && <span className="cp-kind"><Icon svg={formatIcon(idea.data.format)} />{PLATFORM_LABEL[idea.data.platform]} {FORMAT_LABEL[idea.data.format].toLowerCase()}</span>}
           {account && <span>{account}</span>}
         </small>
         {idea?.data.hook && p.stand !== 'turned' && <p className="cp-hook">“{idea.data.hook}”</p>}
         {p.why && p.stand !== 'turned' && <p className="need-why">{p.why}</p>}
         {line && <p className={p.stand === 'turned' ? 'cp-why-not' : ''}>{line}</p>}
+        {stoodIn && <p>Replaced by <button type="button" className="lk" onClick={() => onJump(stoodIn.conceptId)}>{stoodIn.concept?.data.title}</button></p>}
+        {twin && <p>Does the same job as <button type="button" className="lk" onClick={() => onJump(twin.conceptId)}>{twin.concept?.data.title}</button>, which is back in the plan. Keep one, or both.</p>}
+        {!open && p.stand !== 'turned' && sources.length > 0 && (
+          <div className="cp-src cp-refs">
+            {sources.slice(0, 3).map(({ used, source }) => (
+              <button type="button" key={used.captureId} title={used.borrow} aria-label={`Borrows from ${nameOf(source!)}`} aria-haspopup="dialog" onClick={(e) => watch(source!.id, e.currentTarget, used.borrow, e.currentTarget.querySelector('.thumb'))}><Thumb source={source!} /></button>
+            ))}
+            {sources.length > 3 && <em>+{sources.length - 3}</em>}
+          </div>
+        )}
         {numbers.length > 0 && (
           <p className="cp-nums">{numbers.map((m) => <span key={m.name} data-v={m.verdict}><b>{m.value}</b>{m.name.toLowerCase()}</span>)}</p>
         )}
@@ -277,12 +343,18 @@ function PieceRow({ piece: p, zone, workspace, accounts }: { piece: Piece; zone:
           </div>
         )}
       </div>
-      <div className="need-a">
+      <div className="need-a" ref={corner}>
+        {p.stand !== 'gone' && <Menu about={title} items={more} />}
         {acts.map((a) => <button type="button" key={a.label} className={`btn sm${a.pri ? ' pri' : ''}`} disabled={sending} aria-haspopup={a.popup ? 'dialog' : undefined} onClick={(e) => a.run(e.currentTarget)}>{a.label}</button>)}
       </div>
       {pop?.kind === 'turn' && idea && (
         <Pop anchor={pop.anchor} title="Why not this one?" sub={title} onClose={() => setPop(null)} width={400}>
           <Reason onCancel={() => setPop(null)} onSave={(why) => { setPop(null); setSending(true); decideIdea(idea, 'reject', why).catch(failed).finally(() => setSending(false)); }} />
+        </Pop>
+      )}
+      {pop?.kind === 'day' && (
+        <Pop anchor={pop.anchor} title="Which day?" sub={title} onClose={() => setPop(null)} width={320}>
+          <DayPick from={campaign.data.from} to={campaign.data.to} day={p.day} onCancel={() => setPop(null)} onSave={(day) => change({ day }).then(() => setPop(null)).catch(failed)} />
         </Pop>
       )}
       {pop?.kind === 'time' && p.project && (
@@ -291,6 +363,16 @@ function PieceRow({ piece: p, zone, workspace, accounts }: { piece: Piece; zone:
           agent={{ project: p.project, place: `project:${p.project.id}` }} />
       )}
     </li>
+  );
+}
+
+function DayPick({ from, to, day, onSave, onCancel }: { from: string; to: string; day: string; onSave: (day: string) => Promise<unknown>; onCancel: () => void }) {
+  const [value, setValue] = useState(day);
+  return (
+    <form className="cp-day" onSubmit={(e) => { e.preventDefault(); void onSave(value); }}>
+      <input type="date" className="nin" value={value} min={from} max={to} required onChange={(e) => setValue(e.target.value)} aria-label="The day it goes out" />
+      <div className="form-f cp-form-f"><button type="button" className="btn sm" onClick={onCancel}>Cancel</button><button className="btn sm pri" disabled={value === day}>Move</button></div>
+    </form>
   );
 }
 

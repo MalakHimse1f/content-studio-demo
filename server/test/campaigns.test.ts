@@ -142,7 +142,8 @@ test('the campaign shows where each piece is, then how it did once its post is c
   studio.store.write({ type: 'user' }, 'Checked in', (w) => w.create('checkin', { slotId: slot.id, dueAt: '2026-12-12T15:00:00Z', status: 'done', metrics: [{ name: 'Saves', value: '310', verdict: 'above' }, { name: 'Reach', value: '4,100', verdict: 'within' }] }, { workspaceId: ws }));
   const pieces = piecesOf(studio.store.get('campaign', c.id), docs());
   assert.equal(pieces.find((p) => p.role === 'Launch')!.stand, 'posted');
-  assert.deepEqual(resultsOf(pieces), { posted: 1, planned: 2, checked: 1, above: 1, within: 1, below: 0 });
+  // Counted in posts: one post with a figure above usual and one as usual is one post above usual.
+  assert.deepEqual(resultsOf(pieces), { posted: 1, planned: 2, checked: 1, above: 1, within: 0, below: 0 });
   const read = (await call('campaign_get', { id: c.id })).result;
   assert.equal(read.pieces.find((p: any) => p.role === 'Launch').numbers[0].metrics[0].name, 'Saves');
 });
@@ -157,6 +158,41 @@ test('asking about a campaign tells the agent which one, and the plan asks for r
   const { threadId } = (await op('agent_ask', { text: task.text, label: task.label, place: `campaign:${c.id}` })).result;
   await studio.agents.settled(threadId);
   assert.match(prompts.at(-1)!, new RegExp(`campaign "Winter blend" open \\(campaign ${c.id}`));
+});
+
+test('new dates carry the pieces that have no time with them, and leave a posted one where it went', async () => {
+  const c = studio.store.list('campaign', ws)[0]!;
+  const was = new Map(c.data.pieces.map((p) => [p.conceptId, p.day]));
+  const posted = piecesOf(c, docs()).find((p) => p.stand === 'posted')!;
+  const other = piecesOf(c, docs()).find((p) => p.stand !== 'posted')!;
+  assert.ok((await op('campaign_save', { id: c.id, from: '2026-12-15', to: '2026-12-18' })).ok);
+  const now = studio.store.get('campaign', c.id).data.pieces;
+  assert.equal(now.find((p) => p.conceptId === posted.conceptId)!.day, was.get(posted.conceptId));
+  const day = now.find((p) => p.conceptId === other.conceptId)!.day;
+  assert.ok(day >= '2026-12-15' && day <= '2026-12-18', day);
+  // The posted piece keeps its earlier day and can still be marked.
+  assert.ok((await call('campaign_piece_save', { campaignId: c.id, conceptId: posted.conceptId, day: posted.day, paid: true })).ok);
+  assert.equal(studio.store.get('campaign', c.id).data.pieces.find((p) => p.conceptId === posted.conceptId)!.paid, true);
+  assert.match((await call('campaign_piece_save', { campaignId: c.id, conceptId: other.conceptId, day: '2026-12-02' })).text, /outside the campaign/);
+});
+
+test('an idea the person already has can join a plan, and taking it out never deletes it', async () => {
+  const c = studio.store.list('campaign', ws)[0]!;
+  const made = await call('concept_save', { workspaceId: ws, idea: idea('The grinder that never gets cleaned', 'Open it and look.') });
+  assert.ok(made.ok, made.text);
+  const mine = studio.store.list('concept', ws).find((x) => x.data.title === 'The grinder that never gets cleaned')!;
+  assert.ok((await call('campaign_piece_save', { campaignId: c.id, conceptId: mine.id, day: '2026-12-16' })).ok);
+  assert.equal(studio.store.get('concept', mine.id).data.campaignId, c.id);
+  assert.equal(studio.store.get('campaign', c.id).data.pieces.find((p) => p.conceptId === mine.id)!.joined, true);
+  assert.ok((await call('campaign_piece_remove', { campaignId: c.id, conceptId: mine.id })).ok);
+  assert.equal(studio.store.get('concept', mine.id).data.campaignId, null);
+});
+
+test('a campaign has a client status of its own, with its history', async () => {
+  const c = studio.store.list('campaign', ws)[0]!;
+  assert.ok((await op('record_set', { targetKind: 'campaign', targetId: c.id, status: 'approved', recipient: 'Dana' })).ok);
+  assert.equal(studio.store.get('campaign', c.id).data.record, 'approved');
+  assert.ok(studio.store.list('record', ws).some((r) => r.data.targetKind === 'campaign' && r.data.targetId === c.id));
 });
 
 test('removing a campaign keeps what the person decided as ordinary ideas', async () => {

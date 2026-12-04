@@ -41,8 +41,13 @@ us** asks why, and agents learn from the reason; **Plan one in place** asks for 
 for any change to the plan in the side pane.
 
 The campaign page shows at a glance where every piece is, what needs you next, and, once posts are
-checked in, how many did above, as or below usual. Undecided pieces stay off the idea deck and table
-until kept. Campaigns live on the Backlog; there is no campaign canvas.
+checked in, how many posts did above, as or below usual. A piece sits on the day it is timed for or
+went out, not only the day first planned. **Keep all** takes every undecided piece at once, **Add an
+idea you have** brings one into the plan, and a piece's **…** menu marks it as a paid ad or moves its
+day. Changing the campaign's dates moves the pieces that have no time yet along with the start. A
+campaign keeps its own client status, and an archived one stays reachable under **put away** on the
+Backlog. Undecided pieces stay off the idea deck and table until kept. Campaigns live on the Backlog;
+there is no campaign canvas.
 
 ## Studio
 

@@ -572,3 +572,15 @@ Review of the idea cards (Opus, read only) and what changed:
   spending: no video tool was connected there, so it priced nothing and said so. Its first
   `draft_save` failed on `screen: ""`, which the app itself also sends; that is fixed and covered by
   `join.test.ts`.
+
+## Campaigns, after review (2026-12-03)
+
+- Results count posts, not figures: a post is above usual when its latest confirmed check-in has more
+  figures above than below, below when the reverse, otherwise as usual.
+- A piece shows on its real day once timed or posted, with the planned day beside it. New campaign
+  dates carry only pieces with no fixed day.
+- An idea that already existed can join a plan (`joined`). Taking it out, or deleting the campaign,
+  never deletes it; ideas the plan created and nobody decided still go with it.
+- Paid is a mark on the piece (**Ad**), not a separate kind of campaign. The campaign has its own
+  client record; recording it as archived also puts it away.
+- Not done: planning budgets or ad spend per paid piece, and a campaign canvas.

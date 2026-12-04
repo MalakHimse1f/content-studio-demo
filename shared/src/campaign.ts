@@ -11,6 +11,8 @@ export type Piece = {
   role: string;
   why: string;
   replaces: string | null;
+  paid: boolean;
+  joined: boolean;
   concept: Doc<'concept'> | null;
   project: Doc<'project'> | null;
   slot: Doc<'slot'> | null;
@@ -55,22 +57,36 @@ export function piecesOf(campaign: Doc<'campaign'>, { concepts, projects, slots,
 /** Turned-down pieces that nothing has been planned in place of yet. */
 export const unreplaced = (pieces: Piece[]) => pieces.filter((p) => p.stand === 'turned' && !pieces.some((q) => q.replaces === p.conceptId && q.stand !== 'turned'));
 
+/** Counted in posts: one with a confirmed check-in is above, within or below what is usual for it. */
 export type Results = { posted: number; planned: number; checked: number; above: number; within: number; below: number };
+
+/** One post's verdict from its latest confirmed numbers: more of them above usual than below, the reverse, or neither. */
+function verdictOf(checkins: Doc<'checkin'>[]): 'above' | 'within' | 'below' | null {
+  const latest = checkins
+    .filter((c) => c.data.status === 'done' && c.data.metrics.some((m) => m.verdict !== 'unknown'))
+    .sort((a, b) => b.data.dueAt.localeCompare(a.data.dueAt))[0];
+  if (!latest) return null;
+  const count = (v: string) => latest.data.metrics.filter((m) => m.verdict === v).length;
+  return count('above') > count('below') ? 'above' : count('below') > count('above') ? 'below' : 'within';
+}
 
 /** How it did, from the check-ins the person confirmed. */
 export function resultsOf(pieces: Piece[]): Results {
   const live = pieces.filter((p) => p.stand !== 'turned' && p.stand !== 'gone');
-  const done = live.flatMap((p) => p.checkins.filter((c) => c.data.status === 'done'));
-  const verdicts = done.flatMap((c) => c.data.metrics.map((m) => m.verdict));
+  const verdicts = live.map((p) => verdictOf(p.checkins));
+  const of = (v: string) => verdicts.filter((x) => x === v).length;
   return {
     posted: live.filter((p) => p.stand === 'posted' || p.stand === 'check').length,
     planned: live.length,
-    checked: new Set(done.map((c) => c.data.slotId)).size,
-    above: verdicts.filter((v) => v === 'above').length,
-    within: verdicts.filter((v) => v === 'within').length,
-    below: verdicts.filter((v) => v === 'below').length,
+    checked: live.filter((p) => p.checkins.some((c) => c.data.status === 'done')).length,
+    above: of('above'),
+    within: of('within'),
+    below: of('below'),
   };
 }
+
+/** The pieces whose day is already fixed by a time on the schedule or by having gone out. */
+export const held = (p: Piece) => p.stand === 'scheduled' || p.stand === 'late' || p.stand === 'posted' || p.stand === 'check';
 
 const DAY = 86_400_000;
 export const daysIn = (c: Data<'campaign'>) => Math.round((Date.parse(`${c.to}T00:00:00Z`) - Date.parse(`${c.from}T00:00:00Z`)) / DAY) + 1;
@@ -83,7 +99,7 @@ export const planTask = (campaign: Doc<'campaign'>, workspace: string) => {
     text: `Plan the campaign “${c.name}” (campaign ${campaign.id}) for ${workspace}. Read campaign_get first: what it is for, who it is for, ${c.from} to ${c.to} (${daysIn(c)} days), posting on ${where(c)}, and what I already know. Then read strategy_get, the team notes, concepts_list (everything pitched, made and turned down, and why: repeat none of it, and learn from the reasons), captures_list, peer_list and any formats learned (read kind recipe). Where that research doesn't show what works for this audience on these platforms, read real posts first (account_scan, capture_url, capture_analyze).
 Then:
 1. campaign_frame: the thread, one line a viewer would recognise in every piece; why the plan is shaped this way, in two or three sentences resting on what you read; and the captureIds it rests on.
-2. campaign_piece_save, one piece at a time, in the order they go out, each as soon as it is ready: its day, its role in two or three words (Tease, Launch, Proof, Last call), why it is there in one sentence, and the idea itself as concept_save asks for it, citing what it borrows from. Plan only as many pieces as the accounts can make and the posting plan allows, and keep posts of one account at least a day apart.
+2. campaign_piece_save, one piece at a time, in the order they go out, each as soon as it is ready: its day, its role in two or three words (Tease, Launch, Proof, Last call), why it is there in one sentence, whether it runs as a paid ad (\`paid\`, only if what I said calls for ads), and the idea itself as concept_save asks for it, citing what it borrows from. Plan only as many pieces as the accounts can make and the posting plan allows, and keep posts of one account at least a day apart.
 Decide none of them: I keep or turn them down. Finish with two sentences: the shape of the plan, and anything only I can answer.`,
   };
 };

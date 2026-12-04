@@ -9,7 +9,7 @@ import { dateIn, zoneOf } from '../schedule/when.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 
 type Status = Data<'record'>['status'];
-type Target = { kind: 'project' | 'workspace'; id: string; workspaceId: string };
+type Target = { kind: 'project' | 'workspace' | 'campaign'; id: string; workspaceId: string };
 
 /** The date a thing happened, in the time zone of the client it concerns. */
 export const useDay = () => {
@@ -57,17 +57,18 @@ export function RecordLine({ record, what }: { record: Doc<'record'>; what?: str
 
 export const recordsOf = (records: Doc<'record'>[], id: string) => records.filter((r) => r.data.targetId === id).sort((a, b) => b.data.at.localeCompare(a.data.at) || b.createdAt.localeCompare(a.createdAt));
 
-/** Beside a piece. */
-export function RecordSection({ project }: { project: Doc<'project'> }) {
-  const records = recordsOf(useDocs('record', project.workspaceId!), project.id);
+/** Beside a piece, and under a campaign. */
+export function RecordSection({ project, campaign }: { project?: Doc<'project'>; campaign?: Doc<'campaign'> }) {
+  const of = (project ?? campaign)!;
+  const records = recordsOf(useDocs('record', of.workspaceId!), of.id);
   const [open, setOpen] = useState(false);
-  const status = project.data.record;
+  const status = of.data.record ?? 'not_sent';
   return (
     <section className="in-sec">
       <h4>Your record<span>{RECORD_LABEL[status]}</span></h4>
       {records.length > 0 && <ul className="rec-l">{records.slice(0, 6).map((r) => <li key={r.id}><RecordLine record={r} /></li>)}</ul>}
       {open
-        ? <RecordForm target={{ kind: 'project', id: project.id, workspaceId: project.workspaceId! }} current={status} onDone={() => setOpen(false)} />
+        ? <RecordForm target={{ kind: project ? 'project' : 'campaign', id: of.id, workspaceId: of.workspaceId! }} current={status} onDone={() => setOpen(false)} />
         : <button type="button" className="lk" onClick={() => setOpen(true)}>{records.length ? 'Record what happened next' : 'Mark it sent, approved or rejected'}</button>}
     </section>
   );

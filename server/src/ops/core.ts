@@ -202,12 +202,12 @@ export const coreOps: Op[] = [
 
   defineOp({
     name: 'record_set', title: 'Set a client status', guarded: true,
-    description: 'Record that a piece, a version or a whole client project is in review, sent, needs changes, approved, rejected, posted or archived, with who it went to, how, and a note. Keeps the full history.',
+    description: 'Record that a piece, a version, a campaign or a whole client project is in review, sent, needs changes, approved, rejected, posted or archived, with who it went to, how, and a note. Keeps the full history.',
     input: z.object({ targetKind: record.shape.targetKind, targetId: id, status: record.shape.status, recipient: z.string().max(200).optional(), channel: z.string().max(120).optional(), note: z.string().max(1500).optional() }),
     run: (ctx, input) => ctx.store.write(ctx.actor, `Marked ${input.status.replace('_', ' ')}`, (w) => {
       const target = ctx.store.get(input.targetKind, input.targetId);
       const workspaceId = input.targetKind === 'workspace' ? target.id : target.workspaceId;
-      if (input.targetKind !== 'workspace') w.update(input.targetKind, input.targetId, { record: input.status } as never);
+      if (input.targetKind !== 'workspace') w.update(input.targetKind, input.targetId, { record: input.status, ...(input.targetKind === 'campaign' && input.status === 'archived' ? { status: 'archived' } : {}) } as never);
       else if (input.status === 'archived') w.update('workspace', input.targetId, { status: 'archived' });
       return brief(w.create('record', { ...input, by: ctx.actor.type === 'user' ? 'user' : 'agent', at: now() }, { workspaceId }));
     }),
