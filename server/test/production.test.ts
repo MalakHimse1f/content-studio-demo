@@ -151,6 +151,8 @@ test('a shot requests proven media, keeps alternate takes and joins timed captio
       'Caption “Read the latch” falls outside the cut.',
       'The video uses 1.0 s of 2.0 s of voice.',
     ]);
+    const legacy = { ...final, edit: { ...final.edit, joined: { media: final.edit.joined!.media, from: final.edit.joined!.from } } };
+    assert.deepEqual(productionTimingIssues(latestDraft, legacy, (id) => studio.media.find(id)).map(({ message }) => message), warnings.map(({ message }) => message));
     const shot = latestDraft.video!.shots[0]!;
     const voiceDraft = { ...latestDraft, video: { ...latestDraft.video!, shots: [{ ...shot, recording: { ...shot.recording!, kind: 'voice' as const } }] } };
     const voiceCut = { ...final, edit: { ...final.edit, shots: { [shotId]: { seconds: 1 } },

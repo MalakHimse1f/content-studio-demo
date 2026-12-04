@@ -265,6 +265,7 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
   const files = shownFiles(version, draft);
   const cut = hasEdit(draft) ? cutState(draft.data, version.data) : 'whole';
   const timing = cut === 'current' ? productionTimingIssues(draft.data, version.data, (id) => media.get(id)) : [];
+  const cutDuration = version.data.edit.joined ? media.get(version.data.edit.joined.media)?.durationSec : null;
   const joinedMark = version.data.edit.joined?.from;
   const timingKey = `${version.id}:${joinedMark}`;
   const timingReviewed = timingChecked === timingKey ? joinedMark : undefined;
@@ -394,7 +395,7 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
         <ProductionSoundReview draft={draft} version={version} />
         {timing.length > 0 && (
           <section className="prod-card prod-review prod-warning" aria-label="Timing changes">
-            <h4>Captions or voice were cut short</h4>
+            <h4>{cutDuration ? `Review timing in this ${cutDuration.toFixed(1)} s cut` : 'Review caption and voice timing'}</h4>
             {timing.map((issue) => <div className="prod-row" key={issue.id}>
               <p>{issue.message}</p>
               {!done && <button type="button" className="btn sm" onClick={() => {

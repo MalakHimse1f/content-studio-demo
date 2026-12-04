@@ -1,5 +1,5 @@
 import type { Data, Doc } from './domain.ts';
-import { CUT, cutSettings, cutState, productionEdits, shotTimes, slotOf } from './media.ts';
+import { CUT, cutSettings, cutState, inFrames, productionEdits, shotTimes, slotOf } from './media.ts';
 
 type Draft = Pick<Data<'draft'>, 'video' | 'preset'>;
 type Version = Pick<Data<'version'>, 'items' | 'edit'>;
@@ -48,8 +48,18 @@ export function productionTimingIssues(draft: Draft, version: Version, media: (i
     return info?.mime.startsWith('video/') ? info.durationSec : null;
   });
   const { captions, takes } = productionEdits(draft, version);
+  const joined = version.edit.joined;
+  const duration = joined ? media(joined.media)?.durationSec : null;
+  const savedLengths = joined?.shotLengths?.length === times.length;
+  const last = times.at(-1);
+  const estimated = last ? last.start + last.length : 0;
+  // Old cuts can tell us the total, even when they did not keep the individual shot lengths.
+  if (!savedLengths && duration && times.length === 1) times[0]!.length = Math.min(inFrames(duration), times[0]!.length);
+  const length = !savedLengths && duration ? duration : (last ? last.start + last.length : 0);
+  const uncertain = !savedLengths && duration && times.length > 1 && Math.abs(estimated - duration) > 0.1
+    && (captions.some((cue) => cue.shotId) || Object.values(takes).some((take) => take.kind === 'voice'));
   const clipped = captions.flatMap((cue) => {
-    const timing = atTime(cue, times);
+    const timing = cue.shotId ? atTime(cue, times) : cue.at < length ? { start: cue.at, end: length } : null;
     if (timing && timing.end - timing.start >= cue.seconds - 0.05) return [];
     const detail = timing ? 'ends early' : 'falls outside the cut';
     return [{ id: cue.id, shotId: cue.shotId, start: times.find((time) => time.id === cue.shotId)?.start ?? 0, message: `Caption “${cue.words}” ${detail}.` }];
@@ -61,11 +71,12 @@ export function productionTimingIssues(draft: Draft, version: Version, media: (i
     const name = draft.video?.shots[index]?.part || `Shot ${index + 1}`;
     return [{ id: take.takeId, shotId: time.id, start: time.start, message: `${name} uses ${time.length.toFixed(1)} s of ${(duration - take.from).toFixed(1)} s of voice.` }];
   });
-  const end = times.at(-1);
-  const length = end ? end.start + end.length : 0;
   const wholeVoice = version.edit.voice && media(version.edit.voice)?.durationSec;
   const voice = wholeVoice && wholeVoice > length + 0.3
     ? [{ id: 'whole-voice', shotId: null, start: 0, message: `The video uses ${length.toFixed(1)} s of ${wholeVoice.toFixed(1)} s of voice.` }]
     : [];
-  return [...clipped, ...speech, ...voice];
+  return [
+    ...(uncertain ? [{ id: 'earlier-timings', shotId: null, start: 0, message: 'Check the captions and voice in this older cut. Join again to see the exact timing for each shot.' }] : []),
+    ...clipped, ...speech, ...voice,
+  ];
 }
