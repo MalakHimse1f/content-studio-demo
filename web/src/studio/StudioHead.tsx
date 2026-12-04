@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
 import { placesOf } from '@studio/shared/media';
+import { missingRecordings } from '@studio/shared/production';
 import { useChoice, useTask } from '../lib/ask.ts';
 import { go } from '../lib/route.ts';
 import { useStudio } from '../lib/store.ts';
@@ -58,9 +59,12 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
   // The next step is about the draft being looked at, or the first one.
   const target = spot ?? drafts[0];
   const shown = versions.find((v) => v.id === target?.data.showing);
+  const recordingsLeft = target && hasEdit(target) ? missingRecordings(target.data, shown?.data).length : 0;
+  const recordingNext = viewing === 1 && !final && recordingsLeft > 0;
   const pictured = target ? placesOf(target.data).length > 0 : false;
   const moving = Boolean(target?.data.video);
   const underway = versions.some((v) => v.data.draftId === target?.id && (v.data.making || drawing.has(v.id)));
+  const makeLabel = underway ? 'Being made' : shown ? (edited ? 'New version' : 'Make again') : moving ? 'Make the video' : 'Make pictures';
   const finish = () => jump(finalWs(final?.id ?? shown?.id ?? target!.id));
   const finishable = Boolean(final || shown || (target && !pictured));
   // What pressing Make will do, said before it is pressed.
@@ -110,7 +114,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
           </button>
         )}
         {!finishing && here !== 'board' && !final && target && hasEdit(target)
-          && <ProductionEntry key={target.id} draft={target} version={shown} editing={Boolean(edited)} />}
+          && <ProductionEntry key={target.id} draft={target} version={shown} editing={Boolean(edited)} missing={recordingsLeft} next={recordingNext} />}
         {drafts.length === 0
           ? <button type="button" className="btn sm pri" disabled={!ready || board.length === 0} onClick={() => void makeDrafts(workspace.id, projectId, choice, project.data.format === 'text_post' ? 3 : 2)}><Icon svg={IC.spark} /><span>{busy && board.length > 0 ? 'Working' : 'Make drafts'}</span></button>
           : !finishing && (<>
@@ -125,8 +129,8 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
             </div>
             {here !== 'board' && !final && target && pictured && (
               <div className="wsw end">
-                <button type="button" className={`btn sm${shown ? '' : ' pri'}`} disabled={!choice.provider || underway} onClick={() => setMenu(menu === 'make' ? '' : 'make')} aria-expanded={menu === 'make'}>
-                  <Icon svg={IC.spark} /><span>{underway ? 'Being made' : shown ? (edited ? 'New version' : 'Make again') : moving ? 'Make the video' : 'Make pictures'}</span>
+                <button type="button" className={`btn sm${shown || recordingNext ? '' : ' pri'}`} disabled={!choice.provider || underway} onClick={() => setMenu(menu === 'make' ? '' : 'make')} aria-expanded={menu === 'make'} aria-label={makeLabel} title={makeLabel}>
+                  <Icon svg={IC.spark} /><span className="t">{makeLabel}</span>
                 </button>
                 <div className={`wsm wide make${menu === 'make' ? ' on' : ''}`}>
                   <p><b>{will || `Draft ${target.data.label}`}</b> {makingWords(provider, target.data.video?.style === 'motion')}</p>
@@ -141,7 +145,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
               : final ? <Next to="Final" onClick={finish} />
               : edited ? shown && <Next to="Final" onClick={finish} />
               : !pictured ? <Next to="Final" onClick={finish} />
-              : shown && (hasEdit(target) ? <Next to="Edit" onClick={() => jump(editOf(target!.id))} why="Shots, time line and sound" /> : <Next to="Final" onClick={finish} />)}
+              : shown && !recordingNext && (hasEdit(target) ? <Next to="Edit" onClick={() => jump(editOf(target!.id))} why="Shots, time line and sound" /> : <Next to="Final" onClick={finish} />)}
           </>)}
       </div>
     </div>

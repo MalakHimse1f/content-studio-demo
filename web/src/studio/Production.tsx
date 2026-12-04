@@ -2,12 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { PRODUCTION_PRESETS, SOUND_ROLES, SOUND_ROLE_LABEL, type Data, type Doc } from '@studio/shared/domain';
 import { playbooksFor, versionOf } from '@studio/shared/playbooks';
-import { licenceLabel, missingRecordings, soundForMedia, usedSounds } from '@studio/shared/production';
+import { licenceLabel, soundForMedia, usedSounds } from '@studio/shared/production';
 import { cutSettings, inFrames, slotOf, type Shot } from '@studio/shared/media';
 import { op, upload } from '../lib/api.ts';
 import { go } from '../lib/route.ts';
 import { arrived, useDocs, useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
+import { IC, Icon } from '../ui/icons.tsx';
 
 type Draft = Doc<'draft'>;
 type Version = Doc<'version'>;
@@ -416,10 +417,9 @@ function Dialog({ title, tab, choose, close, children }: { title: string; tab: T
   </dialog>;
 }
 
-export function ProductionEntry({ draft, version, editing }: { draft: Draft; version?: Version; editing: boolean }) {
+export function ProductionEntry({ draft, version, editing, missing, next }: { draft: Draft; version?: Version; editing: boolean; missing: number; next: boolean }) {
   const [tab, setTab] = useState<Tab | null>(null);
   const starting = useRef<Promise<string> | null>(null);
-  const missing = missingRecordings(draft.data, version?.data);
   const ensureVersion = () => {
     if (version) return Promise.resolve(version.id);
     starting.current ??= op<{ id: string }>('version_start', { draftId: draft.id }, draft.workspaceId).then(async ({ id }) => {
@@ -430,8 +430,11 @@ export function ProductionEntry({ draft, version, editing }: { draft: Draft; ver
   };
   const create = useAction();
   return <>
-    <button type="button" className={`btn sm${missing.length && !version ? ' pri' : ''}`} onClick={() => setTab(missing.length ? 'Recordings' : editing ? 'Captions' : draft.data.video?.shots.some((s) => s.recording) ? 'Recordings' : 'Preset')}>
-      {missing.length ? `Recordings (${missing.length})` : editing ? 'Captions and sound' : 'Production'}
+    <button type="button" className={`btn sm${next ? ' pri next prod-next' : ''}`} aria-haspopup="dialog"
+      aria-label={next ? `Next: Recordings (${missing} left)` : undefined}
+      onClick={() => setTab(missing ? 'Recordings' : editing ? 'Captions' : draft.data.video?.shots.some((s) => s.recording) ? 'Recordings' : 'Preset')}>
+      {next ? <><span><span className="prod-next-prefix">Next: </span>Recordings ({missing}<span className="prod-next-left"> left</span>)</span><Icon svg={IC.ar} /></>
+        : missing ? `Recordings (${missing})` : editing ? 'Captions and sound' : 'Production'}
     </button>
     {tab && <Dialog title={`Production for draft ${draft.data.label}`} tab={tab} choose={setTab} close={() => setTab(null)}>
       {tab === 'Recordings' ? <Recordings draft={draft} version={version} ensureVersion={ensureVersion} />

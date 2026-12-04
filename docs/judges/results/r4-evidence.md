@@ -15,4 +15,6 @@ The commit review found that uploading the original sound directly could bypass 
 
 The recheck exposed another timing difference using a recording with 1 s of picture and 2 s of sound. Join now saves the rendered shot lengths with the cut. The test confirms that Final uses the rendered 1 s, flags both shortened and missing captions, and includes voice added for the whole video.
 
+After merging, a fresh UX review moved the Drafts action to the next missing recording. A Windows browser walkthrough showed two recordings left, then one, then **Next: Edit**, without closing the picker during take selection.
+
 [Recording requests](../screens/r4/02-recording-requests.png) · [Selected takes](../screens/r4/03-takes-selected.png) · [Captions](../screens/r4/04-timed-captions.png) · [Sound cues](../screens/r4/06-sound-cues.png) · [Final review](../screens/r4/08-final-review.png) · [First frame sheet](../screens/r4/09-frame-sheet-01.jpg) · [Second frame sheet](../screens/r4/09-frame-sheet-02.jpg)

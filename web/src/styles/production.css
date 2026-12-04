@@ -1,5 +1,16 @@
 ﻿.prod-dialog{position:fixed;inset:0;margin:auto;width:min(680px,calc(100% - 32px));max-height:min(820px,calc(100dvh - 40px));padding:0;border:1px solid var(--b1,#ddd);border-radius:14px;background:var(--bg,#fff);color:var(--t1,#171717);box-shadow:0 14px 42px #0002;overflow:hidden}
 .prod-dialog[open]{display:flex;flex-direction:column}
+.hact>.prod-next{order:1}
+@container head (max-width:350px){
+  .studio-head:has(.prod-next) .crumb2,.prod-next-prefix{display:none}
+  .hact:has(.prod-next){gap:4px}
+}
+@container head (max-width:280px){
+  .studio-head:has(.prod-next){gap:6px}
+  .hact:has(.prod-next){flex:1;min-width:0;justify-content:flex-end}
+  .hact>.prod-next{padding-inline:7px}
+  .prod-next>.icn,.prod-next-left{display:none}
+}
 .prod-dialog::backdrop{background:#17171759}
 .prod-head,.prod-dialog nav{display:flex;align-items:center;gap:6px;padding:12px 18px;border-bottom:1px solid var(--b1,#ddd)}
 .prod-head{justify-content:space-between}

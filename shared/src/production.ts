@@ -54,7 +54,7 @@ export function productionTimingIssues(draft: Draft, version: Version, media: (i
   const last = times.at(-1);
   const estimated = last ? last.start + last.length : 0;
   // Old cuts can tell us the total, even when they did not keep the individual shot lengths.
-  if (!savedLengths && duration && times.length === 1) times[0]!.length = Math.min(inFrames(duration), times[0]!.length);
+  if (!savedLengths && duration && times.length === 1) times[0]!.length = Math.min(inFrames(duration + 0.005), times[0]!.length);
   const length = !savedLengths && duration ? duration : (last ? last.start + last.length : 0);
   const uncertain = !savedLengths && duration && times.length > 1 && Math.abs(estimated - duration) > 0.1
     && (captions.some((cue) => cue.shotId) || Object.values(takes).some((take) => take.kind === 'voice'));
