@@ -734,6 +734,8 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .cwhy h5{margin:0 0 4px}
 .ccard .like{align-self:flex-start;font-size:12px}
 .dk-b{flex-wrap:wrap}
+.dk-first{max-width:100%;overflow-wrap:anywhere}
+.dk-first .row2{flex-wrap:wrap}
 /* The answers stay in reach however tall the card is. */
 .dk-foot{position:sticky;bottom:0;z-index:8;display:flex;flex-direction:column;gap:8px;padding:8px 0 12px;background:linear-gradient(transparent,var(--paper) 12px)}
 .whyask{background:var(--paper);box-shadow:0 -18px 40px -26px rgba(0,0,0,.35);border:1px solid var(--bd);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:9px;animation:insec .45s var(--glide) backwards}

@@ -71,7 +71,11 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
   const concepts = useDocs('concept', workspace.id).filter((c) => c.workspaceId === workspace.id && !(c.data.campaignId && c.data.status === 'new'));
   const trends = useDocs('trend', workspace.id);
   const research = useResearch(workspace.id);
+  const projects = useDocs('project', workspace.id);
   const [history, setHistory] = useState<Gone[]>([]);
+  const [firstKept, setFirstKept] = useState('');
+  const [undoing, setUndoing] = useState(false);
+  const openStudio = useRef<HTMLButtonElement>(null);
   const [leaving, setLeaving] = useState<(Gone & { idea: Idea; x: number }) | null>(null);
   const [came, setCame] = useState<Gone | null>(null);
   const [why, setWhy] = useState('');
@@ -103,12 +107,17 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
 
   // After the last one, back to the backlog, once any question about it is answered.
   const empty = !front && !research.running;
+  const firstHandoff = Boolean(empty && firstKept && history.at(-1)?.id === firstKept);
+  const firstProject = firstKept ? projects.find((project) => project.data.conceptId === firstKept) : undefined;
   useEffect(() => {
-    if (!empty || why) return;
+    if (!empty || why || firstHandoff) return;
     // Nothing to decide on arrival: swap, so Back doesn't land here again.
     const wait = setTimeout(() => (history.length ? go('backlog') : swap('backlog')), history.length ? 2200 : 0);
     return () => clearTimeout(wait);
-  }, [empty, why]);
+  }, [empty, why, firstHandoff, history.length]);
+  useEffect(() => {
+    if (firstHandoff && firstProject && !leaving && !asking) openStudio.current?.focus();
+  }, [firstHandoff, firstProject?.id, leaving, asking]);
 
   useEffect(() => {
     if (!leaving) return;
@@ -122,27 +131,34 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
     setDrag(null);
     setCame(null);
     setLeaving({ id: idea.id, kept, idea, x });
+    if (kept && research.runs.some((run) => run.id === idea.data.runId && run.data.firstIdea)
+      && !concepts.some((item) => item.id !== idea.id && item.data.status === 'new')) {
+      setFirstKept(idea.id);
+    }
     setHistory((h) => [...h, { id: idea.id, kept }]);
     setWhy(kept ? '' : idea.id);
     op('concept_decide', { id: idea.id, decision: kept ? 'keep' : 'reject' }, workspace.id)
       .catch((error) => {
         setHistory((h) => h.filter((g) => g.id !== idea.id));
+        setFirstKept((id) => id === idea.id ? '' : id);
         setWhy('');
         failed(error);
       });
   };
   const undo = () => {
     const last = history.at(-1);
-    if (!last) return;
+    if (!last || undoing || (last.id === firstKept && !firstProject)) return;
+    setUndoing(true);
     op('concept_decide', { id: last.id, decision: 'reopen' }, workspace.id)
       .then(() => {
         setHistory((h) => h.filter((g) => g.id !== last.id));
+        setFirstKept((id) => id === last.id ? '' : id);
         setWhy('');
         setLeaving(null);
         setCame(last);
         swap('deck', last.id);
       })
-      .catch(failed);
+      .catch(failed).finally(() => setUndoing(false));
   };
 
   const keys = useRef({ decide, undo });
@@ -245,17 +261,29 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
           </div>
         ) : research.running ? (
           <div className="dk-end" role="status"><h3>More on the way</h3><i className="bar-load" /><p>Ideas appear here as they are saved.</p></div>
+        ) : firstHandoff ? (
+          <div className="dk-end dk-first">
+            {firstProject ? <>
+              <h3>Idea kept</h3>
+              <p>{firstProject.data.title}</p>
+              <button type="button" className="btn pri" disabled={undoing} ref={openStudio} onClick={() => go('project', firstProject.id)}>Open in studio</button>
+              <div className="row2">
+                <button type="button" className="btn sm" disabled={undoing} onClick={undo}>Undo</button>
+                <button type="button" className="btn sm" onClick={() => go('backlog')}>Back to Backlog</button>
+              </div>
+            </> : <p role="status">Keeping your idea…</p>}
+          </div>
         ) : history.length > 0 ? (
           <div className="dk-end"><h3>That’s every idea</h3><p>{kept} kept · {history.length - kept} turned down</p></div>
         ) : null}
-        <div className="dk-foot">
+        {!firstHandoff && <div className="dk-foot">
         {asked?.data.status === 'rejected' && <WhyNot key={asked.id} idea={asked} onDone={() => setWhy('')} />}
         <div className="dk-b">
           <button type="button" className="btn" disabled={!front} onClick={() => decide(false)}><Icon svg={IC.x} /> Not for us <kbd>←</kbd></button>
-          <button type="button" className="btn" disabled={!history.length} onClick={undo}><Icon svg={IC.undo} /> Undo <kbd>Z</kbd></button>
+          <button type="button" className="btn" disabled={!history.length || undoing} onClick={undo}><Icon svg={IC.undo} /> Undo <kbd>Z</kbd></button>
           <button type="button" className="btn pri" disabled={!front} onClick={() => decide(true)}><Icon svg={IC.ok} /> Keep <kbd>→</kbd></button>
         </div>
-        </div>
+        </div>}
       </div>
     </div>
   );

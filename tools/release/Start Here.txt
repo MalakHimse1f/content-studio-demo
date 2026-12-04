@@ -24,9 +24,11 @@ CONTENT STUDIO
    say what you sell and who buys it. Under What kinds of posts?, select
    Text and clear other formats for a first draft you can make without media.
    Choose Save and find ideas. Open the sources behind an idea and choose
-   one that fits your customers. After you choose Keep, find the piece
-   under Backlog > Making and open it. When its board is ready, choose
-   Make drafts. Open Drafts to read the result.
+   one that fits your customers. Choose Keep, then Open in studio when
+   offered. You can also choose Open beside the piece in Backlog > Making.
+   When its board is ready, choose Make drafts. Open Drafts to read the result.
+   If no usable source turns up, choose Add a source and paste a link in
+   Research. Return to Backlog after it is read and choose Find one idea.
 
 4. To quit, go to the launcher window and press Enter once. Closing the
    browser tab leaves the Studio running. Double-click the launcher again
