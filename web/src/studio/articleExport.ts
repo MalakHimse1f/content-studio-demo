@@ -34,8 +34,13 @@ export async function articleArchive({ markdown, paths }: Handoff, read = fetch)
     const response = await read(mediaUrl(id));
     if (!response.ok || !response.body) throw new Error('An article image could not be downloaded.');
     const file = add(path);
-    for await (const chunk of response.body as ReadableStream<Uint8Array> & AsyncIterable<Uint8Array>) file.push(chunk);
-    file.push(new Uint8Array(), true);
+    const reader = response.body.getReader();
+    try {
+      for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) file.push(chunk.value);
+      file.push(new Uint8Array(), true);
+    } finally {
+      reader.releaseLock();
+    }
   }
   zip.end();
   return new Blob(chunks, { type: 'application/zip' });

@@ -56,6 +56,15 @@ export function App() {
   const sidebar = useSidebar(route);
   useOutsideChanges();
 
+  const scheduled = route.page === 'schedule' && thing?.kind === 'slot' ? thing as Doc<'slot'> : undefined;
+  const parent = scheduled && docs.get(scheduled.data.projectId);
+  const scheduledProject = parent?.kind === 'project' ? parent as Doc<'project'> : undefined;
+  const articleDetails = current && scheduledProject?.data.format === 'blog_post' ? current.id + '/' + placeOf(route) : '';
+
+  useEffect(() => {
+    if (articleDetails && matchMedia('(max-width: 760px)').matches) setPaneAt(articleDetails);
+  }, [articleDetails]);
+
   useEffect(() => {
     if (ready && workspaces.length === 0) setWelcomed(false);
   }, [ready, workspaces.length]);
