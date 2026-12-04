@@ -10,6 +10,7 @@ import { useBusyPlaces } from '../lib/ask.ts';
 import { initials } from '../lib/format.ts';
 import { formatIcon, IC, Icon } from '../ui/icons.tsx';
 import { NewWorkspace } from '../pages/NewWorkspace.tsx';
+import { needsOf } from '../schedule/needs.ts';
 
 /** Where its name goes when it is only an icon. */
 const place = (el: HTMLElement) => { const box = el.getBoundingClientRect(); el.style.setProperty('--ty', `${box.top + box.height / 2}px`); };
@@ -76,8 +77,8 @@ export function Nav({ workspace, route, folded, onFold }: { workspace: Doc<'work
   const waiting = useWaiting();
   const inStudio = projects.filter((p) => ['board', 'draft', 'media'].includes(p.data.stage)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 6);
   const undecided = concepts.filter((c) => c.data.status === 'new').length;
-  const asking = checkins.filter((c) => c.workspaceId === workspace.id && (c.data.status === 'review' || (c.data.status === 'waiting' && Date.parse(c.data.dueAt) <= Date.now()))).length
-    + slots.filter((s) => s.workspaceId === workspace.id && s.data.status === 'proposed').length;
+  // The same list the schedule leads with, so the count and the page agree.
+  const asking = needsOf(projects.filter((p) => p.workspaceId === workspace.id), slots.filter((s) => s.workspaceId === workspace.id), checkins.filter((c) => c.workspaceId === workspace.id)).length;
   const reading = captures.some((c) => c.data.status === 'reading');
   const working = (page: string) => [...busy].some((place) => place === page || place.startsWith(`${page}:`));
   const trouble = providers.length > 0 && !providers.some((p) => p.state === 'ready' || p.state === 'checking');
@@ -102,6 +103,7 @@ export function Nav({ workspace, route, folded, onFold }: { workspace: Doc<'work
         {waiting.length > 0 && <Item folded={folded} icon={IC.wait} label="Waiting for you" count={waiting.length} onClick={() => { const w = waiting[0]!; if (w.workspaceId) chooseWorkspace(w.workspaceId); goToPlace(w.place); }} />}
         <Item folded={folded} icon={IC.paste} label="Records" on={route.page === 'records'} busy={working('records')} onClick={() => go('records')} />
         <Item folded={folded} icon={IC.learn} label="What agents know" on={route.page === 'knowledge'} count={notes.filter((n) => n.data.proposed).length} quiet onClick={() => go('knowledge')} />
+        <Item folded={folded} icon={IC.backup} label="Backup" on={route.page === 'backup'} onClick={() => go('backup')} />
         <Item folded={folded} icon={IC.agents} label="Agents" on={route.page === 'agents'} count={trouble ? 1 : 0} onClick={() => go('agents')} />
         <Item folded={folded} icon={IC.side} label={folded ? 'Open sidebar' : 'Close sidebar'} onClick={onFold} />
       </div>

@@ -8,6 +8,7 @@ import { go, placeOf, swap, useRoute } from './lib/route.ts';
 import { useWorkspace } from './lib/workspace.ts';
 import { Agents } from './pages/Agents.tsx';
 import { Backlog } from './pages/Backlog.tsx';
+import { Backup } from './pages/Backup.tsx';
 import { Brand } from './pages/Brand.tsx';
 import { Deck } from './pages/Deck.tsx';
 import { Format } from './pages/Format.tsx';
@@ -57,6 +58,7 @@ export function App() {
   const book = route.page === 'library' && route.id.startsWith('how-') ? playbooksFor(playbooks, current.id).find((b) => `how-${b.key}` === route.id) : undefined;
   const page =
     route.page === 'agents' ? <Agents />
+    : route.page === 'backup' ? <Backup />
     : route.page === 'library' ? (
       book ? <Playbook key={book.key} workspace={current} book={book} />
       : thing?.kind === 'libraryItem' && thing.workspaceId === current.id ? <Sheet key={thing.id} workspace={current} item={thing as Doc<'libraryItem'>} />
@@ -78,7 +80,7 @@ export function App() {
   const screen = ['backlog', 'brand', 'deck', 'knowledge', 'schedule'].includes(route.page) ? route.page : `${route.page}/${route.id}`;
   // What agents know has no pane to ask from: the right side is the note being read, or nothing.
   const note = route.page === 'knowledge' && thing?.kind === 'note' ? thing as Doc<'note'> : null;
-  const alone = route.page === 'agents' || (route.page === 'knowledge' && !note);
+  const alone = route.page === 'agents' || route.page === 'backup' || (route.page === 'knowledge' && !note);
   return (
     <div className="app">
       <div className={`shell live${alone ? ' solo' : ''}${note ? ' reading' : ''}${route.page === 'deck' ? ' deciding' : ''}${route.page === 'project' ? ' making' : ''}${sidebar.folded ? ' navc' : ''}${sidebar.over ? ' navo' : ''}`}>
@@ -92,7 +94,7 @@ export function App() {
           </div>
         </main>
         {note && <Reader note={note} workspace={current} />}
-        {route.page !== 'agents' && route.page !== 'knowledge' && (
+        {route.page !== 'agents' && route.page !== 'backup' && route.page !== 'knowledge' && (
           <aside className="right ctxpane" aria-label="About this">
             <ContextPane key={`${current.id}/${place}`} workspace={current} place={place} onLearning={() => go('knowledge', 'add-taste')} />
           </aside>

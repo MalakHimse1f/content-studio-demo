@@ -458,3 +458,27 @@ Review of the idea cards (Opus, read only) and what changed:
 
 - Every idea and piece is one line, to search, filter, sort and move along. The owner found this pass poor;
   the review and schedule screens are going to Opus on High for a redesign.
+
+## Feedback B3, backup to Cloudflare R2
+
+- Every file is copied. Only files that posted work alone points at are removed, after a read-back whose
+  hash matches. Anything reusable or unaccounted for stays.
+- A removed file is still watchable (streamed from the bucket) and comes back when work needs it.
+- Nothing is removed while anything is working, or within 15 minutes of something asking for the file.
+- Keys are the person's alone to set; agents can only see the state and ask for a copy now.
+- Checked against a real R2 bucket (a 25 MB video and a picture): copy, removal, whole and ranged
+  playback, undo, stop. The review (Opus, read only) found two ways a file could be lost or pulled from
+  under a reader; both are fixed and tested.
+- Not closed: a program running as the person can read `backup.json`, and could call the app's own
+  address. That is true of every action only the person is meant to take.
+- Not done: sending very large files in parts. One file is held in memory while it is copied.
+
+## Feedback B3, review and schedule redesigned (Opus on High)
+
+- The owner found the first table poor. Design and reasons: `docs/design/review-schedule/DESIGN.md`.
+- Fixed after looking at its screens: titles were cut off in the table; the side pane's buttons wrapped;
+  the "Mark as posted" fields sat squeezed against the right edge (an older bug).
+- Backup got its own page in the sidebar. Walked in the app against a stand-in bucket; the copying and
+  removing itself was checked against real R2.
+- Not checked: "Let an agent pick" and screenshot reading with real agents.
+

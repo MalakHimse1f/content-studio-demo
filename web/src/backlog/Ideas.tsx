@@ -1,18 +1,18 @@
 // The backlog as a table: every idea and piece, to sort, narrow, open and move along from where it is.
+// What waits on the person comes first, and each line carries the one or two buttons that move it on.
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL, RECORD_LABEL } from '@studio/shared/labels';
-import { Decide } from '../idea/Decide.tsx';
+import { decideIdea } from '../idea/Decide.tsx';
+import { Reason } from '../idea/Reason.tsx';
 import { op } from '../lib/api.ts';
-import { useTask } from '../lib/ask.ts';
 import { ago } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
 import { useDocs } from '../lib/store.ts';
 import { RecordForm } from '../records/Records.tsx';
-import { SetTime } from '../schedule/SetTime.tsx';
-import { findTime } from '../schedule/tasks.ts';
+import { TimePop } from '../schedule/TimePop.tsx';
 import { dateIn, timeIn, weekdayIn, zoneOf } from '../schedule/when.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { finalWs } from '../studio/Final.tsx';
@@ -20,10 +20,11 @@ import { goTo } from '../studio/piece.ts';
 import { holdFocus } from '../ui/focus.ts';
 import { formatIcon, IC, Icon } from '../ui/icons.tsx';
 import { Menu, type Item } from '../ui/Menu.tsx';
+import { Pop } from '../ui/Pop.tsx';
 import { isAway, kindOf, rowsOf, sorted, STANDS, type Row, type Sort, type Stand } from './rows.ts';
 
 type View = { stand: Stand | ''; query: string; format: string; platform: string; sort: Sort };
-const FRESH: View = { stand: '', query: '', format: '', platform: '', sort: { by: 'updated', down: true } };
+const FRESH: View = { stand: '', query: '', format: '', platform: '', sort: { by: 'next', down: false } };
 /** How each workspace's table was left, so going into a piece and back doesn't undo it. */
 const left = new Map<string, View>();
 
@@ -37,25 +38,27 @@ const NONE: Record<Stand, string> = {
   archived: 'Nothing is archived.',
 };
 
-const COLUMNS: Array<[Sort['by'], string, string]> = [['title', 'Idea', 'c-idea'], ['format', 'Format', 'c-fmt'], ['stage', 'Stage', 'c-stage'], ['when', 'Goes out', 'c-when'], ['updated', 'Updated', 'c-up']];
+const COLUMNS: Array<[Sort['by'], string, string]> = [['title', 'Idea', 'c-idea'], ['stage', 'Stage', 'c-stage'], ['when', 'Goes out', 'c-when'], ['updated', 'Updated', 'c-up']];
 /** Names run A to Z first; dates start with the newest, or the next to go out. */
 const first = (by: Sort['by']): boolean => by === 'updated';
 const SORTS: Array<[string, Sort]> = [
-  ['Latest change', { by: 'updated', down: true }], ['Name', { by: 'title', down: false }], ['Stage', { by: 'stage', down: false }],
-  ['Goes out soonest', { by: 'when', down: false }], ['Format', { by: 'format', down: false }],
+  ['Needs you first', { by: 'next', down: false }], ['Latest change', { by: 'updated', down: true }], ['Name', { by: 'title', down: false }],
+  ['Stage', { by: 'stage', down: false }], ['Goes out soonest', { by: 'when', down: false }],
 ];
 
-type Panel = { id: string; kind: 'time' | 'record' | 'turn' };
+type PopKind = 'time' | 'record' | 'turn';
+type Open = { id: string; kind: PopKind; anchor: HTMLElement };
 
 export function Ideas({ workspace, selected }: { workspace: Doc<'workspace'>; selected: string }) {
   const ws = workspace.id;
   const concepts = useDocs('concept', ws).filter((c) => c.workspaceId === ws);
   const projects = useDocs('project', ws).filter((p) => p.workspaceId === ws);
   const slots = useDocs('slot', ws).filter((s) => s.workspaceId === ws);
+  const checkins = useDocs('checkin', ws).filter((c) => c.workspaceId === ws);
   const accounts = useDocs('account', ws).filter((a) => a.workspaceId === ws);
-  const rows = rowsOf(concepts, projects, slots);
+  const rows = rowsOf(concepts, projects, slots, checkins);
   const [view, setView] = useState<View>(() => left.get(ws) ?? FRESH);
-  const [panel, setPanel] = useState<Panel | null>(null);
+  const [open, setOpen] = useState<Open | null>(null);
   const [doomed, setDoomed] = useState<string>('');
   const zone = zoneOf(workspace);
   const change = (to: Partial<View>) => setView((v) => ({ ...v, ...to }));
@@ -86,23 +89,30 @@ export function Ideas({ workspace, selected }: { workspace: Doc<'workspace'>; se
   const mixed = new Set(rows.map((r) => r.accountId)).size > 1;
   const order = (by: Sort['by']) => change({ sort: view.sort.by === by ? { by, down: !view.sort.down } : { by, down: first(by) } });
   const select = (r: Row) => (r.concept ? go('backlog', r.id === selected ? '' : r.id) : go('project', r.project!.id));
+  const opened = open ? rows.find((r) => r.id === open.id) : undefined;
+  const close = () => setOpen(null);
+  // Sorted by what needs doing, the table says where waiting on you ends.
+  const grouped = view.sort.by === 'next' && !view.stand && shown.some((r) => r.needs) && shown.some((r) => !r.needs);
 
   return (
     <section className="bt-wrap" aria-label="Ideas">
-      <div className="kn-find">
+      <div className="bt-bar">
         <label className="kn-q"><Icon svg={IC.research} /><input value={view.query} onChange={(e) => change({ query: e.target.value })} placeholder="Search ideas" aria-label="Search ideas" />{view.query && <button type="button" onClick={() => change({ query: '' })} aria-label="Clear search"><Icon svg={IC.x} /></button>}</label>
-        {(formats.length > 1 || view.format) && <select className="nin" value={view.format} onChange={(e) => change({ format: e.target.value })} aria-label="Format"><option value="">All formats</option>{formats.map((f) => <option key={f} value={f}>{FORMAT_LABEL[f]}</option>)}</select>}
-        {(platforms.length > 1 || view.platform) && <select className="nin" value={view.platform} onChange={(e) => change({ platform: e.target.value })} aria-label="Platform"><option value="">All platforms</option>{platforms.map((p) => <option key={p} value={p}>{PLATFORM_LABEL[p]}</option>)}</select>}
-        <select className="nin bt-sort" value={`${view.sort.by}:${view.sort.down}`} onChange={(e) => change({ sort: SORTS.find(([, s]) => `${s.by}:${s.down}` === e.target.value)?.[1] ?? view.sort })} aria-label="Sort by">
-          {!SORTS.some(([, s]) => s.by === view.sort.by && s.down === view.sort.down) && <option value={`${view.sort.by}:${view.sort.down}`}>Sorted</option>}
-          {SORTS.map(([name, s]) => <option key={name} value={`${s.by}:${s.down}`}>{name}</option>)}
-        </select>
+        <div className="bt-sel">
+          {(formats.length > 1 || view.format) && <select className="nin" value={view.format} onChange={(e) => change({ format: e.target.value })} aria-label="Format"><option value="">All formats</option>{formats.map((f) => <option key={f} value={f}>{FORMAT_LABEL[f]}</option>)}</select>}
+          {(platforms.length > 1 || view.platform) && <select className="nin" value={view.platform} onChange={(e) => change({ platform: e.target.value })} aria-label="Platform"><option value="">All platforms</option>{platforms.map((p) => <option key={p} value={p}>{PLATFORM_LABEL[p]}</option>)}</select>}
+          <select className="nin" value={`${view.sort.by}:${view.sort.down}`} onChange={(e) => change({ sort: SORTS.find(([, s]) => `${s.by}:${s.down}` === e.target.value)?.[1] ?? view.sort })} aria-label="Sort by">
+            {!SORTS.some(([, s]) => s.by === view.sort.by && s.down === view.sort.down) && <option value={`${view.sort.by}:${view.sort.down}`}>Sorted by column</option>}
+            {SORTS.map(([name, s]) => <option key={name} value={`${s.by}:${s.down}`}>{name}</option>)}
+          </select>
+        </div>
       </div>
-      <div className="kn-tabs">
+      <div className="bt-tabs" role="group" aria-label="Show">
         {STANDS.map(([stand, name]) => {
           const count = narrowed.filter((r) => here(r, stand)).length;
           if ((stand === 'turned' || stand === 'archived') && view.stand !== stand && !rows.some((r) => r.stand === stand)) return null;
-          return <button type="button" key={name} aria-pressed={view.stand === stand} onClick={() => change({ stand })}>{name}{count > 0 && <em>{count}</em>}</button>;
+          const waiting = stand && narrowed.some((r) => r.stand === stand && r.needs);
+          return <button type="button" key={name} className={isAway(stand as Stand) ? 'away' : ''} aria-pressed={view.stand === stand} onClick={() => change({ stand })}>{name}{count > 0 && <em className={waiting ? 'you' : ''}>{count}</em>}</button>;
         })}
       </div>
       {shown.length ? (
@@ -118,19 +128,12 @@ export function Ideas({ workspace, selected }: { workspace: Doc<'workspace'>; se
             </tr>
           </thead>
           <tbody>
-            {shown.map((r) => (
+            {shown.map((r, i) => (
               <Fragment key={r.id}>
+                {grouped && (i === 0 ? r.needs : shown[i - 1]!.needs && !r.needs) && <tr className="bt-grp"><th colSpan={COLUMNS.length + 1} scope="rowgroup">{r.needs ? 'Waiting on you' : 'Everything else'}</th></tr>}
                 <Line row={r} zone={zone} account={mixed ? accounts.find((a) => a.id === r.accountId)?.data.name : undefined}
-                  on={selected === r.id} open={panel?.id === r.id} onSelect={() => select(r)} onPanel={(kind) => setPanel(kind ? { id: r.id, kind } : null)} onDelete={() => setDoomed(r.id)} panel={panel?.id === r.id ? panel.kind : null} />
-                {panel?.id === r.id && (
-                  <tr className="bt-p">
-                    <td colSpan={COLUMNS.length + 1}>
-                      {panel.kind === 'time' && r.project && <Time project={r.project} zone={zone} place={r.concept ? `backlog:${r.id}` : `project:${r.project.id}`} onAsk={() => { if (r.concept && selected !== r.id) go('backlog', r.id); }} onDone={() => setPanel(null)} />}
-                      {panel.kind === 'record' && r.project && <RecordForm target={{ kind: 'project', id: r.project.id, workspaceId: ws }} current={r.project.data.record} onDone={() => setPanel(null)} />}
-                      {panel.kind === 'turn' && r.concept && <Decide idea={r.concept} asking={() => setPanel(null)} />}
-                    </td>
-                  </tr>
-                )}
+                  on={selected === r.id} popped={open?.id === r.id ? open.kind : null} onSelect={() => select(r)}
+                  onPop={(kind, anchor) => setOpen(open?.id === r.id && open.kind === kind ? null : { id: r.id, kind, anchor })} onDelete={() => setDoomed(r.id)} />
               </Fragment>
             ))}
           </tbody>
@@ -140,14 +143,31 @@ export function Ideas({ workspace, selected }: { workspace: Doc<'workspace'>; se
       ) : (
         <div className="kn-none"><p>{NONE[view.stand]}</p><button type="button" className="btn sm" onClick={() => change({ stand: '' })}>Show all</button></div>
       )}
+      {open && opened && open.kind === 'time' && opened.project && (
+        <TimePop anchor={open.anchor} title="When should it go out?" sub={opened.title} zone={zone} saveLabel="Schedule" onClose={close}
+          onSave={(at) => op('slot_save', { projectId: opened.project!.id, at }, ws).then(() => toast('Scheduled'))}
+          agent={{ project: opened.project, place: opened.concept ? `backlog:${opened.id}` : `project:${opened.project.id}`, onAsk: () => { if (opened.concept && selected !== opened.id) go('backlog', opened.id); } }} />
+      )}
+      {open && opened && open.kind === 'record' && opened.project && (
+        <Pop anchor={open.anchor} title="Client record" sub={opened.title} onClose={close} width={420}>
+          <RecordForm target={{ kind: 'project', id: opened.project.id, workspaceId: ws }} current={opened.project.data.record} onDone={close} />
+        </Pop>
+      )}
+      {open && opened && open.kind === 'turn' && opened.concept && (
+        <Pop anchor={open.anchor} title="Why not this one?" sub={opened.title} onClose={close} width={400}>
+          <Reason onCancel={close} onSave={(why) => { close(); decideIdea(opened.concept!, 'reject', why).catch(failed); }} />
+        </Pop>
+      )}
       {gone?.concept && <Delete idea={gone.concept} onClose={(deleted) => { setDoomed(''); if (deleted && selected === gone.id) go('backlog'); }} />}
     </section>
   );
 }
 
-function Line({ row: r, zone, account, on, open, panel, onSelect, onPanel, onDelete }: {
-  row: Row; zone: string; account: string | undefined; on: boolean; open: boolean; panel: Panel['kind'] | null;
-  onSelect: () => void; onPanel: (kind: Panel['kind'] | null) => void; onDelete: () => void;
+type Act = { label: string; pri?: boolean; run: (anchor: HTMLElement) => void; pop?: PopKind };
+
+function Line({ row: r, zone, account, on, popped, onSelect, onPop, onDelete }: {
+  row: Row; zone: string; account: string | undefined; on: boolean; popped: PopKind | null;
+  onSelect: () => void; onPop: (kind: PopKind, anchor: HTMLElement) => void; onDelete: () => void;
 }) {
   const [sending, setSending] = useState(false);
   const { concept, project, slot, stand } = r;
@@ -156,44 +176,49 @@ function Line({ row: r, zone, account, on, open, panel, onSelect, onPanel, onDel
     setSending(true);
     op(name, input, ws).then(() => { if (done) toast(done); }).catch(failed).finally(() => setSending(false));
   };
+  const decide = (decision: 'keep' | 'reopen') => { setSending(true); decideIdea(concept!, decision).catch(failed).finally(() => setSending(false)); };
   const studio = () => go('project', project!.id);
   const final = () => { goTo(project!.id, finalWs('')); studio(); };
   const posted = () => run('slot_posted', { id: slot?.id ?? project!.id }, 'Marked posted. Add the link on the schedule.');
   const schedule = () => go('schedule', slot?.id ?? '');
-  const passed = stand === 'scheduled' && slot!.data.status === 'scheduled' && Date.parse(slot!.data.at) < Date.now();
   const record = project && !['not_sent', 'posted', 'archived'].includes(project.data.record) ? RECORD_LABEL[project.data.record] : '';
   const finishing = stand === 'making' && project?.data.stage === 'media';
+  const pop = (kind: PopKind) => (anchor: HTMLElement) => onPop(kind, anchor);
 
-  // The one thing that moves this line along.
-  const next: { label: string; pri?: boolean; run: () => void; expanded?: boolean } | null =
-    stand === 'decide' ? { label: 'Review', pri: true, run: () => go('deck', r.id) }
-    : stand === 'making' ? (finishing ? { label: 'Finalize', pri: true, run: final } : project ? { label: 'Open', run: studio } : null)
-    : stand === 'approved' ? { label: 'Schedule', pri: true, expanded: panel === 'time', run: () => onPanel(panel === 'time' ? null : 'time') }
-    : stand === 'scheduled' ? (slot!.data.status === 'proposed' ? { label: 'Review time', pri: true, run: schedule } : { label: 'Mark posted', pri: passed, run: posted })
-    : stand === 'posted' ? (slot ? { label: 'Results', run: schedule } : project ? { label: 'Open', run: studio } : null)
-    : stand === 'turned' ? { label: 'Bring back', run: () => run('concept_decide', { id: concept!.id, decision: 'reopen' }) }
-    : { label: 'Restore', run: () => run('record_set', { targetKind: 'project', targetId: project!.id, status: slot?.data.status === 'posted' ? 'posted' : 'not_sent' }, 'Back in the backlog') };
+  // What moves this line along, affirmative last. Only what waits on the person is filled in.
+  const acts: Act[] =
+    stand === 'decide' ? [{ label: 'Not for us', run: pop('turn'), pop: 'turn' }, { label: 'Keep', pri: true, run: () => decide('keep') }]
+    : stand === 'making' ? (finishing ? [{ label: 'Pick the final', run: final }] : project ? [{ label: 'Open', run: studio }] : [])
+    : stand === 'approved' ? [{ label: 'Schedule', pri: true, run: pop('time'), pop: 'time' }]
+    : stand === 'scheduled' ? (slot!.data.status === 'proposed' ? [{ label: 'Review the time', pri: true, run: schedule }] : [{ label: 'Mark posted', pri: r.late, run: posted }])
+    : stand === 'posted' ? (r.needs ? [{ label: r.label === 'Numbers to check' ? 'Check numbers' : 'Add numbers', pri: true, run: schedule }] : slot ? [{ label: 'Results', run: schedule }] : project ? [{ label: 'Open', run: studio }] : [])
+    : stand === 'turned' ? [{ label: 'Bring back', run: () => decide('reopen') }]
+    : [{ label: 'Restore', run: () => run('record_set', { targetKind: 'project', targetId: project!.id, status: slot?.data.status === 'posted' ? 'posted' : 'not_sent' }, 'Back in the backlog') }];
 
+  const anchorOf = useRef<HTMLDivElement>(null);
+  const viaMenu = (kind: PopKind) => () => { const b = anchorOf.current?.querySelector<HTMLElement>('.kmenu-b'); if (b) onPop(kind, b); };
   const items: Item[] = [
-    ...(project && !(next?.label === 'Open') ? [{ label: 'Open in the studio', icon: IC.pencil, run: studio }] : []),
-    ...(stand === 'making' && !finishing && project && (project.data.stage === 'draft') ? [{ label: 'Go to the final step', icon: IC.okb, run: final }] : []),
+    ...(stand === 'decide' ? [{ label: 'Review with its sources', icon: IC.play, run: () => go('deck', r.id) }] : []),
+    ...(project && !acts.some((a) => a.label === 'Open') ? [{ label: 'Open in the studio', icon: IC.pencil, run: studio }] : []),
+    ...(stand === 'making' && !finishing && project?.data.stage === 'draft' ? [{ label: 'Go to the final step', icon: IC.okb, run: final }] : []),
     ...(['approved', 'scheduled', 'posted'].includes(stand) && project?.data.finalVersionId ? [{ label: 'See the final', icon: IC.okb, run: final }] : []),
     ...(stand === 'approved' ? [{ label: 'Mark as posted', icon: IC.send, run: posted }] : []),
     ...(stand === 'scheduled' ? [{ label: 'See it on the schedule', icon: IC.sch, run: schedule }] : []),
     ...(project && !isAway(stand) && stand !== 'decide' ? [
-      { label: 'Record client status…', icon: IC.people, run: () => onPanel('record') },
+      { label: 'Client record…', icon: IC.people, run: viaMenu('record') },
       { label: 'Archive', icon: IC.lib, run: () => run('record_set', { targetKind: 'project', targetId: project.id, status: 'archived' }, 'Archived') },
     ] : []),
     // An idea with work under way is archived instead: turning it down is for what hasn't been started.
-    ...(concept && (stand === 'decide' || (stand === 'making' && (!project || project.data.stage === 'todo'))) ? [{ label: 'Turn down…', icon: IC.x, run: () => onPanel('turn') }] : []),
+    ...(concept && stand === 'making' && (!project || project.data.stage === 'todo') ? [{ label: 'Turn down…', icon: IC.x, run: viaMenu('turn') }] : []),
     ...(concept && !project ? [{ label: 'Delete idea…', icon: IC.trash, run: onDelete, apart: true }] : []),
   ];
 
-  let when: ReactNode = null;
+  let when: ReactNode = <span className="bt-none">{stand === 'approved' ? 'No time yet' : ''}</span>;
   if (r.when) when = <><span>{weekdayIn(r.when, zone)}, {dateIn(r.when, zone)}</span><small>{timeIn(r.when, zone)}</small></>;
+  const sub = [kindOf(r), account].filter(Boolean).join(' · ');
 
   return (
-    <tr className={`bt-r${on ? ' sel' : ''}${open ? ' open' : ''}${isAway(stand) ? ' away' : ''}`} data-id={r.id}
+    <tr className={`bt-r${on ? ' sel' : ''}${popped ? ' open' : ''}${isAway(stand) ? ' away' : ''}`} data-id={r.id}
       onClick={(e) => { if (!(e.target as Element).closest('button, a, .kmenu')) onSelect(); }}
       onDoubleClick={(e) => { if (project && !(e.target as Element).closest('button, a, .kmenu')) studio(); }}>
       <td className="c-idea">
@@ -201,43 +226,26 @@ function Line({ row: r, zone, account, on, open, panel, onSelect, onPanel, onDel
           <span className="fi"><Icon svg={formatIcon(r.format)} /></span>
           <div>
             <button type="button" onClick={onSelect} aria-current={on || undefined}>{r.title}</button>
-            <small className="bt-kind">{kindOf(r)}</small>
-            {stand === 'turned' && concept?.data.rejectReason ? <small>{concept.data.rejectReason}</small> : account ? <small>{account}</small> : null}
+            <small>{stand === 'turned' && concept?.data.rejectReason ? `“${concept.data.rejectReason}”` : sub}</small>
           </div>
         </div>
       </td>
-      <td className="c-fmt"><span>{FORMAT_LABEL[r.format]}</span><small>{PLATFORM_LABEL[r.platform]}</small></td>
       <td className="c-stage">
-        <i className={`tag${stand === 'decide' || passed || r.label === 'Needs your yes' ? ' f' : ''}`}>{passed ? 'Did it go out?' : r.label}</i>
+        <span className={`mk ${r.tone}`}><i aria-hidden="true" />{r.label}</span>
         {record && <small>Client: {record.toLowerCase()}</small>}
       </td>
       <td className="c-when">{when}</td>
       <td className="c-up">{ago(r.updated)}</td>
       <td className="c-do">
-        <div className="bt-a">
+        <div className="bt-a" ref={anchorOf}>
           {items.length > 0 && <Menu about={r.title} items={items} />}
-          {next && <button type="button" className={`btn sm${next.pri ? ' pri' : ''}`} disabled={sending} aria-expanded={next.expanded} onClick={next.run}>{next.label}</button>}
+          {acts.map((a) => (
+            <button type="button" key={a.label} className={`btn sm${a.pri ? ' pri' : ''}`} disabled={sending} aria-haspopup={a.pop ? 'dialog' : undefined} aria-expanded={a.pop ? popped === a.pop : undefined}
+              onClick={(e) => a.run(e.currentTarget)}>{a.label}</button>
+          ))}
         </div>
       </td>
     </tr>
-  );
-}
-
-/** Giving an approved piece its time without leaving the table. */
-function Time({ project, zone, place, onAsk, onDone }: { project: Doc<'project'>; zone: string; place: string; onAsk: () => void; onDone: () => void }) {
-  const task = useTask(project.workspaceId!, place);
-  const [setting, setSetting] = useState(false);
-  const ask = findTime(project);
-  if (setting) {
-    return <SetTime zone={zone} label="Schedule" onCancel={() => setSetting(false)} onSave={(at) => op('slot_save', { projectId: project.id, at }, project.workspaceId).then(() => { toast('Scheduled'); onDone(); }).catch(failed)} />;
-  }
-  return (
-    <div className="bt-time">
-      <span>{task.ready ? 'When should it go out?' : 'Set a time, or connect an agent to find one.'}</span>
-      <button type="button" className="lk" onClick={onDone}>Cancel</button>
-      <button type="button" className="btn sm" onClick={() => setSetting(true)}>Set it myself</button>
-      <button type="button" className="btn sm pri" disabled={!task.ready || task.busy} onClick={() => { onAsk(); void task.run(ask.label, ask.text); }}>{task.doing(ask.label) ? 'Finding a time' : 'Find a time'}</button>
-    </div>
   );
 }
 

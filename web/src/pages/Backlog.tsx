@@ -37,15 +37,15 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
         <div><h1>Backlog</h1><p className="doc-l">Ideas for {name}, from first spark to posted.</p></div>
       </div>
       {unlocked && (
-        <div className="nextup">
-          <div><b>Your strategy is drafted</b><span>Read it and lock it, and ideas are pitched inside it.</span></div>
-          <button type="button" className="btn pri" onClick={() => go('brand', 'strategy')}>Read the strategy</button>
+        <div className="bl-note">
+          <span><b>Your strategy is drafted.</b> Lock it and every idea is pitched inside it.</span>
+          <button type="button" className="btn sm" onClick={() => go('brand', 'strategy')}>Read the strategy</button>
         </div>
       )}
       {empty && !ready && (
-        <div className="nextup lead">
-          <div><b>Connect an agent</b><span>Claude, ChatGPT or Gemini, on your own subscription. It does the research and the writing.</span></div>
-          <button type="button" className="btn pri" onClick={() => go('agents')}>Connect</button>
+        <div className="bl-note lead">
+          <span><b>Connect an agent.</b> Claude, ChatGPT or Gemini, on your own subscription. It does the research and the writing.</span>
+          <button type="button" className="btn sm pri" onClick={() => go('agents')}>Connect</button>
         </div>
       )}
       {beginning && ready && !task.busy && (

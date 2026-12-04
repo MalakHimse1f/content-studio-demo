@@ -65,8 +65,10 @@ export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>
       <section className="rcard live" aria-label="Research in progress">
         <div className="rc-h">
           <div className="rc-t" role="status"><h2>{running.data.prompt ? 'Finding ideas' : 'Researching'}</h2><p>{running.data.prompt || 'Reading what is working right now, then pitching from it.'}</p></div>
-          {undecided.length > 0 && <button type="button" className="btn sm" onClick={() => { narrowDeck(''); go('deck'); }}>Review {undecided.length} so far</button>}
-          <button type="button" className="lk" onClick={research.stop}>Stop</button>
+          <div className="rc-a">
+            <button type="button" className="btn sm" onClick={research.stop}>Stop</button>
+            {undecided.length > 0 && <button type="button" className="btn sm pri" onClick={() => { narrowDeck(''); go('deck'); }}>Review {undecided.length} so far</button>}
+          </div>
         </div>
         <div className="rc-read">
           <div><b>{read}</b><span>{read === 1 ? 'post read' : 'posts read'}</span></div>
@@ -87,8 +89,8 @@ export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>
   const kept = todays.filter((c) => c.data.status === 'accepted').length;
   const refused = todays.filter((c) => c.data.status === 'rejected').length;
   const [title, line] = undecided.length
-    ? [`${count(undecided.length, 'idea')} to decide`, daily ? 'One at a time. Keep what is worth making.' : 'Today’s research hasn’t run yet.']
-    : finished && todays.length ? [`Today: ${count(todays.length, 'idea')} · ${kept} kept · ${refused} turned down`, 'Your reasons are read before the next run.']
+    ? [`${count(undecided.length, 'idea')} to decide`, daily ? 'From today’s research. One at a time, with what each one learned from.' : 'Today’s research hasn’t run yet.']
+    : finished && todays.length ? [`Today: ${count(todays.length, 'idea')}, ${kept} kept, ${refused} turned down`, 'Your reasons are read before the next run.']
     : finished ? ['Research finished without new ideas', 'What it said is beside this page.']
     : broke ? ['Research stopped early', 'What it saved is kept.']
     : ['Today’s research hasn’t run', 'Reads competitors and creators, what is working now and why you turned ideas down. Takes a few minutes.'];
@@ -98,18 +100,18 @@ export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>
     <section className="rcard">
       <div className="rc-h">
         <div className="rc-t"><h2>{title}</h2><p>{line}</p></div>
-        {undecided.length > 0 && <button type="button" className="btn pri" onClick={() => { narrowDeck(''); go('deck'); }}>Review</button>}
-        {!daily && <button type="button" className={`btn${undecided.length ? '' : ' pri'}`} disabled={!research.ready || research.busy} onClick={start}>{startLabel}</button>}
-      </div>
-      <Patterns trends={trends.filter((t) => t.data.runId && ran.has(t.data.runId))} ideas={todays} />
-      {asking
-        ? <AskIdeas workspaceId={workspace.id} onDone={() => setAsking(false)} />
-        : (
-          <div className="rc-ft">
-            <button type="button" className="lk" disabled={!research.ready || research.busy} onClick={() => setAsking(true)}>Ask for ideas about something</button>
-            {!research.ready && <button type="button" className="lk" onClick={() => go('agents')}>Connect an agent first</button>}
+        {!asking && (
+          <div className="rc-a">
+            {research.ready
+              ? <button type="button" className="btn sm" disabled={research.busy} onClick={() => setAsking(true)}>Ask for ideas</button>
+              : <button type="button" className="btn sm" onClick={() => go('agents')}>Connect an agent</button>}
+            {!daily && <button type="button" className={`btn sm${undecided.length ? '' : ' pri'}`} disabled={!research.ready || research.busy} onClick={start}>{startLabel}</button>}
+            {undecided.length > 0 && <button type="button" className="btn sm pri" onClick={() => { narrowDeck(''); go('deck'); }}>Review {undecided.length === 1 ? 'it' : `all ${undecided.length}`}</button>}
           </div>
         )}
+      </div>
+      {asking && <AskIdeas workspaceId={workspace.id} onDone={() => setAsking(false)} />}
+      <Patterns trends={trends.filter((t) => t.data.runId && ran.has(t.data.runId))} ideas={todays} />
     </section>
   );
 }

@@ -63,9 +63,9 @@ export function SlotDetail({ slot }: { slot: Slot }) {
             {leaving
               ? <><button type="button" className="lk" onClick={() => setLeaving(false)}>Keep it</button><button type="button" className="btn sm" onClick={() => void op('slot_remove', { id: slot.id }, ws).then(() => { go('schedule'); toast('Unscheduled. It stays finished.'); }).catch(failed)}>Take it off</button></>
               : <button type="button" className="lk" onClick={() => setLeaving(true)}>Unschedule</button>}
-            <button type="button" className="btn sm" onClick={() => setMoving(true)}>Change time</button>
-            {was && <button type="button" className="btn sm" onClick={() => void run(ws, 'slot_save', { id: slot.id, revert: true })}>{d.status === 'proposed' ? `Keep ${fullIn(was.at, zone)}` : 'Put it back'}</button>}
-            {d.status === 'proposed' && <button type="button" className="btn sm pri" onClick={() => void run(ws, 'slot_save', { id: slot.id, approve: true })}>Approve this time</button>}
+            <button type="button" className="btn sm" onClick={() => setMoving(true)}>Change</button>
+            {was && <button type="button" className="btn sm" onClick={() => void run(ws, 'slot_save', { id: slot.id, revert: true })}>{d.status === 'proposed' ? (was.by === 'user' ? 'Keep yours' : 'Keep the old one') : 'Put it back'}</button>}
+            {d.status === 'proposed' && <button type="button" className="btn sm pri" onClick={() => void run(ws, 'slot_save', { id: slot.id, approve: true })}>Approve</button>}
           </div>
         )}
       </section>

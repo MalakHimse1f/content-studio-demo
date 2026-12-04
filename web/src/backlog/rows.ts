@@ -1,4 +1,4 @@
-// Every idea of a workspace as one line: where it stands, when it goes out, and what it is.
+// Every idea of a workspace as one line: where it stands, whether it is waiting on the person, and when it goes out.
 import type { Data, Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL, STAGE_LABEL } from '@studio/shared/labels';
 
@@ -8,6 +8,9 @@ export const STANDS: Array<[Stand | '', string]> = [['', 'All'], ['decide', 'To 
 
 /** Put away: only shown when asked for. */
 export const isAway = (stand: Stand) => stand === 'turned' || stand === 'archived';
+
+/** How a line's stage is marked: waiting on you, under way, settled, or put away. */
+export type Tone = 'you' | 'going' | 'set' | 'away';
 
 export type Row = {
   id: string;
@@ -20,6 +23,11 @@ export type Row = {
   accountId: string | null;
   stand: Stand;
   label: string;
+  tone: Tone;
+  /** Nothing moves until the person does something. */
+  needs: boolean;
+  /** Its time came and it hasn't been marked posted. */
+  late: boolean;
   /** How far along, for sorting. */
   step: number;
   /** When it goes out, or went. */
@@ -39,43 +47,54 @@ function standOf(concept: Doc<'concept'> | null, project: Doc<'project'> | null,
   return project?.data.stage === 'done' ? 'approved' : 'making';
 }
 
-function row(concept: Doc<'concept'> | null, project: Doc<'project'> | null, slots: Doc<'slot'>[]): Row {
+function row(concept: Doc<'concept'> | null, project: Doc<'project'> | null, slots: Doc<'slot'>[], checkins: Doc<'checkin'>[], now: number): Row {
   const mine = project ? slots.filter((s) => s.data.projectId === project.id && s.data.status !== 'skipped').sort((a, b) => b.data.at.localeCompare(a.data.at)) : [];
   // A time still ahead of it says more than a post already out.
   const slot = mine.find((s) => s.data.status !== 'posted') ?? mine[0] ?? null;
   const stand = standOf(concept, project, slot);
   const what = (project ?? concept)!.data;
+  const asks = slot ? checkins.filter((c) => c.data.slotId === slot.id) : [];
+  const late = stand === 'scheduled' && slot!.data.status === 'scheduled' && Date.parse(slot!.data.at) < now;
   const [step, label] = stand === 'decide' ? [0, 'To decide']
     : stand === 'making' ? (project ? [MAKING[project.data.stage], STAGE_LABEL[project.data.stage]] : [1, 'Kept'])
     : stand === 'scheduled' && slot?.data.status === 'proposed' ? [6, 'Needs your yes']
+    : late ? [6, 'Did it go out?']
+    : stand === 'posted' && asks.some((c) => c.data.status === 'review') ? [7, 'Numbers to check']
+    : stand === 'posted' && asks.some((c) => c.data.status === 'waiting' && Date.parse(c.data.dueAt) <= now) ? [7, 'Check-in due']
     : AFTER[stand];
+  const needs = stand === 'decide' || stand === 'approved' || label === 'Needs your yes' || late || label === 'Numbers to check' || label === 'Check-in due';
+  const tone: Tone = needs ? 'you' : isAway(stand) ? 'away' : stand === 'making' ? 'going' : 'set';
   return {
     id: concept?.id ?? project!.id, concept, project, slot,
     title: what.title, platform: what.platform, format: what.format, accountId: what.accountId,
-    stand, label: label as string, step: step as number,
+    stand, label: label as string, tone, needs, late, step: step as number,
     when: stand === 'scheduled' ? slot!.data.at : stand === 'posted' && slot ? slot.data.postedAt ?? slot.data.at : null,
     updated: [concept?.updatedAt, project?.updatedAt, slot?.updatedAt].filter(Boolean).sort().at(-1)!,
   };
 }
 
-export function rowsOf(concepts: Doc<'concept'>[], projects: Doc<'project'>[], slots: Doc<'slot'>[]): Row[] {
+export function rowsOf(concepts: Doc<'concept'>[], projects: Doc<'project'>[], slots: Doc<'slot'>[], checkins: Doc<'checkin'>[] = [], now = Date.now()): Row[] {
   const taken = new Set<string>();
   const rows = concepts.map((c) => {
     const project = projects.find((p) => p.data.conceptId === c.id) ?? null;
     if (project) taken.add(project.id);
-    return row(c, project, slots);
+    return row(c, project, slots, checkins, now);
   });
   // A piece started without an idea, or whose idea was removed, is still here to be managed.
-  return [...rows, ...projects.filter((p) => !taken.has(p.id)).map((p) => row(null, p, slots))];
+  return [...rows, ...projects.filter((p) => !taken.has(p.id)).map((p) => row(null, p, slots, checkins, now))];
 }
 
-export type Sort = { by: 'title' | 'format' | 'stage' | 'when' | 'updated'; down: boolean };
+/** `next` puts what waits on the person first, then runs from the start of the pipeline to the end. */
+export type Sort = { by: 'next' | 'title' | 'stage' | 'when' | 'updated'; down: boolean };
 
 export const kindOf = (r: Row) => `${PLATFORM_LABEL[r.platform]} · ${FORMAT_LABEL[r.format]}`;
 
 export function sorted(rows: Row[], { by, down }: Sort): Row[] {
-  const key = (r: Row) => (by === 'title' ? r.title : by === 'format' ? `${FORMAT_LABEL[r.format]} ${PLATFORM_LABEL[r.platform]}` : by === 'stage' ? String(r.step) : by === 'when' ? r.when ?? '' : r.updated);
+  const key = (r: Row) => (by === 'title' ? r.title : by === 'stage' ? String(r.step) : by === 'when' ? r.when ?? '' : r.updated);
   return [...rows].sort((a, b) => {
+    if (by === 'next') {
+      return Number(b.needs) - Number(a.needs) || a.step - b.step || (a.when ?? '9').localeCompare(b.when ?? '9') || b.updated.localeCompare(a.updated) || a.id.localeCompare(b.id);
+    }
     // Whichever way the dates run, a line without one goes last.
     if (by === 'when' && Boolean(a.when) !== Boolean(b.when)) return a.when ? -1 : 1;
     const order = key(a).localeCompare(key(b), undefined, { sensitivity: 'base', numeric: true });

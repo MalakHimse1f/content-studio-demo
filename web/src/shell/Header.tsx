@@ -6,7 +6,7 @@ import { useDocs, useStudio } from '../lib/store.ts';
 import { today } from '../lib/format.ts';
 import { StudioHead } from '../studio/StudioHead.tsx';
 
-const PAGES: Record<string, string> = { backlog: 'Backlog', deck: 'Ideas to decide', research: 'Research', library: 'Library', brand: 'Brand', agents: 'Agents', schedule: 'Schedule', records: 'Records', knowledge: 'What agents know' };
+const PAGES: Record<string, string> = { backlog: 'Backlog', deck: 'Ideas to decide', research: 'Research', library: 'Library', brand: 'Brand', agents: 'Agents', schedule: 'Schedule', records: 'Records', knowledge: 'What agents know', backup: 'Backup' };
 
 export function Header({ workspace, route }: { workspace: Doc<'workspace'>; route: Route }) {
   const thing = useStudio((s) => s.docs.get(route.id));
