@@ -248,9 +248,9 @@ function ExcerptForm({ draft, shot, current, ensureVersion, close, version, reus
   const reset = (creator: string, reference: string) => set({ ...settings, creator, reference, from: 0, to: wanted, rights: 'unreviewed', permission: '' });
   const patch = (changes: Partial<ExcerptSettings>) => set({ ...settings, ...changes });
   const save = () => void action.run(reuseOnly ? 'Saving the reuse decision…' : 'Preparing the source excerpt…', async () => {
+    if (version?.id !== observed?.id) throw new Error('The selected version changed. Reopen the source to review this version.');
     if (local && uploaded.current?.file !== local) uploaded.current = { file: local, id: (await upload(local)).id };
     const source = local ? { media: uploaded.current!.id } : captureId ? { captureId } : undefined;
-    if (observed && version?.id !== observed.id) throw new Error('The selected version changed. Reopen the source to review this version.');
     const versionId = observed?.id ?? await ensureVersion();
     await op('video_excerpt', { versionId, shotId: shot.id, source, excerpt: settings, rev: observed?.rev }, draft.workspaceId);
     close();
