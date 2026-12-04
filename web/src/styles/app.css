@@ -1985,5 +1985,28 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .dk-b.end{justify-content:flex-end;flex-wrap:wrap}
 .rc2 .rc-ft .btn:not(.pri){color:var(--ink)}
 
-/* The research card is a status surface, not a field: no ink outline while running. */
-.bl .rcard.rc2,.bl .rcard.rc2.live{border-color:var(--hair);background:var(--f1)}
+/* Research status: a row with a mark, the headline and a line, and the next step on the right. No box, so it never reads as a field. */
+.rstat{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;padding:14px 2px;border-block:1px solid var(--hair);animation:insec .35s var(--glide) backwards}
+.rst-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--f1);color:var(--t2)}
+.rst-mark svg{width:15px;height:15px}
+.rstat.ready .rst-mark{background:var(--ink);color:var(--on-ink);animation:pin .6s var(--spring) backwards}
+.rstat.warn .rst-mark{color:var(--ink)}
+.rst-spin{width:16px;height:16px;border-radius:50%;border:2px solid var(--bd);border-top-color:var(--ink);animation:rst-spin .8s linear infinite}
+@keyframes rst-spin{to{transform:rotate(360deg)}}
+.rst-body{min-width:0}
+.rst-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;row-gap:6px}
+.rst-h h2{font-size:14.5px;font-weight:600;letter-spacing:-.01em;line-height:1.3}
+.rst-l{display:flex;align-items:baseline;gap:8px;margin-top:2px;font-size:12.5px;line-height:1.45}
+.rst-l p{flex:1;min-width:0;color:var(--t2);display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.rst-l .rc-sm{flex:none}
+.rst-l .rc-sm{font-size:12.5px;color:var(--ink);margin:0}
+.rst-act{display:flex;gap:8px;align-items:center}
+.rst-act:empty{display:none}
+.rst-act .btn:not(.pri){color:var(--ink)}
+.rstat .rc-got li{height:22px;font-size:11px}
+@media (max-width:640px){
+  .rstat{grid-template-columns:auto minmax(0,1fr);align-items:start}
+  .rst-act{grid-column:2;justify-content:flex-start}
+  .rst-l p{-webkit-line-clamp:2}
+}
+@media (prefers-reduced-motion:reduce){.rst-spin{animation-duration:2.4s}}

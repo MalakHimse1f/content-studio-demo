@@ -5,14 +5,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Doc } from '@studio/shared/domain';
 import { TYPE_LABEL } from '@studio/shared/posts';
 import { gist, progressInWords, progressOf, reportSections, unreadLinks, wasRead } from '@studio/shared/research';
-import { LiveStatus } from '../agent/Activity.tsx';
 import { Markdown } from '../agent/Markdown.tsx';
 import { useThread } from '../lib/ask.ts';
 import { ago } from '../lib/format.ts';
 import { isToday, narrowDeck, useResearch } from '../lib/research.ts';
 import { go } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
-import { formatIcon, Icon } from '../ui/icons.tsx';
+import { formatIcon, IC, Icon } from '../ui/icons.tsx';
 import { Pop } from '../ui/Pop.tsx';
 import { openGenerate } from './Generate.tsx';
 
@@ -74,12 +73,20 @@ function Details({ run, progress, sources, unread, anchor, onClose }: {
   );
 }
 
-function Card({ live, title, line, more, children, actions }: { live?: boolean; title: string; line: ReactNode; more?: ReactNode; children?: ReactNode; actions: ReactNode }) {
+type Tone = 'live' | 'ready' | 'quiet' | 'warn';
+const MARK: Record<Tone, string> = { live: '', ready: IC.spark, quiet: IC.research, warn: IC.wait };
+
+/** A status row, not a box: a mark for the state, the headline and a line, and the next step on the right. */
+function Card({ tone = 'quiet', mark, title, line, more, children, actions }: { tone?: Tone; mark?: string; title: string; line: ReactNode; more?: ReactNode; children?: ReactNode; actions: ReactNode }) {
+  const live = tone === 'live';
   return (
-    <section className={`rcard rc2${live ? ' live' : ''}`} aria-label={live ? 'Research in progress' : 'Research'}>
-      <div className="rc-t" role={live ? 'status' : undefined}><h2>{title}</h2><p>{line}</p>{more}</div>
-      {children}
-      <div className="rc-ft">{actions}</div>
+    <section className={`rstat ${tone}`} aria-label={live ? 'Research in progress' : 'Research'}>
+      <span className="rst-mark" aria-hidden="true">{live ? <i className="rst-spin" /> : <Icon svg={mark ?? MARK[tone]} />}</span>
+      <div className="rst-body" role={live ? 'status' : undefined}>
+        <div className="rst-h"><h2>{title}</h2>{children}</div>
+        <div className="rst-l"><p>{line}</p>{more}</div>
+      </div>
+      <div className="rst-act">{actions}</div>
     </section>
   );
 }
@@ -90,7 +97,6 @@ export function ResearchCard({ workspace, ideas, connected }: { workspace: Doc<'
   const peers = useDocs('peer', workspace.id).filter((p) => p.workspaceId === workspace.id);
   const thread = useThread(workspace.id, 'backlog');
   const activity = useStudio((s) => (thread ? s.activity.get(thread.id) : undefined));
-  const agent = useStudio((s) => s.providers.find((p) => p.id === thread?.data.provider)?.label ?? 'The agent');
   const [more, setMore] = useState<HTMLElement | null>(null);
   const { running, runs } = research;
   const undecided = ideas.filter((c) => c.data.status === 'new');
@@ -112,7 +118,7 @@ export function ResearchCard({ workspace, ideas, connected }: { workspace: Doc<'
 
   if (!running && !connected) {
     return (
-      <Card title="Connect an agent to find ideas" line="Claude, ChatGPT or Gemini, on your own subscription. It does the research and the writing."
+      <Card mark={IC.agents} title="Connect an agent to find ideas" line="Claude, ChatGPT or Gemini, on your own subscription. It does the research and the writing."
         actions={<button type="button" className="btn sm pri" onClick={() => go('agents')}>Connect an agent</button>} />
     );
   }
@@ -122,14 +128,13 @@ export function ResearchCard({ workspace, ideas, connected }: { workspace: Doc<'
     const fresh = mine.filter((c) => c.data.status === 'new').length;
     const { who } = sourcesOf(running, captures, peers);
     return (
-      <Card live title={running.data.prompt ? 'Finding ideas you asked for' : 'Finding ideas'}
-        line={who.length ? `Reading ${names(who)}.` : 'Looking for what works in your niche.'}
+      <Card tone="live" title={running.data.prompt ? 'Finding ideas you asked for' : 'Finding ideas'}
+        line={activity && (activity.state === 'tool' || activity.state === 'working') && activity.label ? activity.label : who.length ? `Reading ${names(who)}.` : 'Looking for what works in your niche.'}
         actions={<>
           <button type="button" className="btn sm" onClick={research.stop}>Stop</button>
           {fresh > 0 && <button type="button" className="btn sm pri" onClick={review}>Review {fresh} so far</button>}
         </>}>
         <Got progress={progressOf(running.data, mine)} />
-        {activity ? <LiveStatus activity={activity} agent={agent} /> : <i className="bar-load" />}
       </Card>
     );
   }
@@ -137,7 +142,7 @@ export function ResearchCard({ workspace, ideas, connected }: { workspace: Doc<'
   const last = runs.find((r) => isToday(r.data.startedAt));
   if (!last) {
     if (!undecided.length) return null;
-    return <Card title={`${count(undecided.length, 'idea')} to decide`} line="From earlier research." actions={<button type="button" className="btn sm pri" onClick={review}>Review</button>} />;
+    return <Card tone="ready" title={`${count(undecided.length, 'idea')} to decide`} line="From earlier research." actions={<button type="button" className="btn sm pri" onClick={review}>Review</button>} />;
   }
 
   const mine = ideas.filter((c) => c.data.runId === last.id);
@@ -161,14 +166,14 @@ export function ResearchCard({ workspace, ideas, connected }: { workspace: Doc<'
   let card: ReactNode;
   if (last.data.status === 'stopped') {
     card = (
-      <Card title="Research stopped" line={`You stopped it. ${kept}`}
+      <Card mark={IC.stop} title="Research stopped" line={`You stopped it. ${kept}`}
         actions={<><button type="button" className={`btn sm${reviewButton ? '' : ' pri'}`} onClick={generate}>Generate again</button>{reviewButton}</>}>
         <Got progress={progress} />
       </Card>
     );
   } else if (last.data.status !== 'done') {
     card = (
-      <Card title="Research didn’t finish" line={`${gist(report || 'The agent stopped on an error.', 110)} ${kept}`}
+      <Card tone="warn" title="Research didn’t finish" line={`${gist(report || 'The agent stopped on an error.', 110)} ${kept}`}
         more={showMore} actions={<button type="button" className="btn sm pri" disabled={!research.ready} onClick={() => research.again(last)}>Try again</button>}>
         <Got progress={progress} />
       </Card>
@@ -182,14 +187,14 @@ export function ResearchCard({ workspace, ideas, connected }: { workspace: Doc<'
     );
   } else if (short.length) {
     card = (
-      <Card title={`${mine.length} of ${asked} ideas found`} line={`${short.map((p) => TYPE_LABEL[p.type]).join(', ')} came back short.${why ? ` ${why}` : ''}`}
+      <Card tone={fresh ? 'ready' : 'quiet'} title={`${mine.length} of ${asked} ideas found`} line={`${short.map((p) => TYPE_LABEL[p.type]).join(', ')} came back short.${why ? ` ${why}` : ''}`}
         more={showMore} actions={reviewButton}>
         <Got progress={progress} />
       </Card>
     );
   } else {
     card = (
-      <Card title={`${count(mine.length, 'new idea')}`} line={fresh ? `Ready to decide${earlier > 0 ? `, with ${count(earlier, 'earlier idea')}` : ''}.` : 'All decided. Your reasons are read before the next run.'}
+      <Card tone={fresh ? 'ready' : 'quiet'} mark={fresh ? undefined : IC.ok} title={`${count(mine.length, 'new idea')}`} line={fresh ? `Ready to decide${earlier > 0 ? `, with ${count(earlier, 'earlier idea')}` : ''}.` : 'All decided. Your reasons are read before the next run.'}
         more={showMore} actions={reviewButton}>
         <Got progress={progress} />
       </Card>
