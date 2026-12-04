@@ -363,3 +363,29 @@ test('Final ranges keep their exact cut, request and revision without changing a
   await studio.agents.settled(studio.store.list('thread', ws)[0]!.id);
   assert.deepEqual(studio.store.get('comment', first).data.anchor, firstThread.anchor);
 });
+
+test('a scoped comment follows its field and becomes saved when the quote is ambiguous or the owner goes away', async () => {
+  const { ws, project } = await piece('Scoped comments');
+  const added = await op('board_add', { projectId: project, items: [{ kind: 'sticky', text: 'Give the buyer exact steps.' }] }, ws);
+  const [{ id }] = added.result;
+  const anchor = { kind: 'text', stage: 'board', targetId: id, card: id, field: 'text', quote: 'exact steps' };
+  const send = (target: typeof anchor) => op('comment_ask', { projectId: project, anchor: target, text: 'Move this to the opening.' }, ws);
+  const created = await send(anchor);
+  assert.equal(created.ok, true);
+  const thread = studio.store.list('thread', ws).find((t) => t.data.place === 'project:' + project)!;
+  await studio.agents.settled(thread.id);
+  assert.match(asked, /field text.*exact steps/);
+  assert.equal(studio.store.get('boardItem', id).data.sent, false, 'the card still goes with Board Send');
+
+  assert.equal((await op('board_change', { id, text: 'Before the examples, give the buyer exact steps.' }, ws)).ok, true);
+  assert.equal((await send(anchor)).ok, true, 'the unique phrase follows edits within the field');
+  await studio.agents.settled(thread.id);
+  assert.equal((await op('board_change', { id, text: 'Give exact steps, then repeat the exact steps.' }, ws)).ok, true);
+  assert.match((await send(anchor)).error ?? '', /appear once/);
+  assert.equal((await op('board_remove', { id }, ws)).ok, true);
+  const commentId = created.result.id;
+  assert.equal((await op('comment_ask', { projectId: project, commentId, text: 'Can you still make the change?' }, ws)).ok, true);
+  await studio.agents.settled(thread.id);
+  assert.match(asked, /original target is unavailable/);
+  assert.equal(studio.store.get('comment', commentId).data.anchor.targetId, id);
+});

@@ -9,6 +9,7 @@ import { op } from '../lib/api.ts';
 import { useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { editOf, hasEdit } from './edit.ts';
+import { commentMark } from './commentMode.tsx';
 import { Editable } from './Editable.tsx';
 import { jitter } from './hand.ts';
 import { goTo } from './piece.ts';
@@ -37,7 +38,7 @@ export function draftOrigins(drafts: Draft[], boardRight: number): number[] {
 
 const at = (left: number, top: number, width?: number, seed?: string) => ({ left, top, width, '--r': seed ? `${jitter(seed, 0.6)}deg` : '0deg' }) as CSSProperties;
 
-export function DraftView({ draft, project, x, selected }: { draft: Draft; project: Doc<'project'>; x: number; selected: string }) {
+export function DraftView({ draft, project, x, selected, commenting }: { draft: Draft; project: Doc<'project'>; x: number; selected: string; commenting: boolean }) {
   const d = draft.data;
   const docs = useStudio((s) => s.docs);
   const account = project.data.accountId ? (docs.get(project.data.accountId) as Doc<'account'> | undefined) : undefined;
@@ -48,8 +49,9 @@ export function DraftView({ draft, project, x, selected }: { draft: Draft; proje
   const save = (patch: Record<string, unknown>) => track(op('draft_save', { id: draft.id, rev: draft.rev, draft: patch }, draft.workspaceId)).catch(failed);
   const frame = (id: string, change: Partial<Frame>) => save({ frames: d.frames.map((f) => (f.id === id ? { ...f, ...change } : f)) });
   const shot = (id: string, change: Partial<Shot>) => d.video && save({ video: { ...d.video, shots: d.video.shots.map((s) => (s.id === id ? { ...s, ...change } : s)) } });
-  const text = (value: string, onSave: (v: string) => void, className: string, placeholder = '', lines = true) => <Editable value={value} onSave={onSave} className={className} placeholder={placeholder} lines={lines} />;
-  const mark = (bid: string) => ({ 'data-bid': bid, 'data-ws': draft.id });
+  const text = (value: string, onSave: (v: string) => void, className: string, field: string, label: string, placeholder = '', paragraphs = false, owner?: string) =>
+    <Editable value={value} onSave={onSave} className={className} placeholder={placeholder} comment={{ active: commenting, field, label, paragraphs, owner }} />;
+  const mark = (bid: string, label: string, field?: string) => ({ 'data-bid': bid, 'data-ws': draft.id, ...commentMark(commenting, label, field) });
   const waiting = useWaiting(draft.workspaceId!);
   const version = d.showing ? (docs.get(d.showing) as Doc<'version'> | undefined) : undefined;
   const settled = Boolean(version && project.data.finalVersionId === version.id);
@@ -58,14 +60,14 @@ export function DraftView({ draft, project, x, selected }: { draft: Draft; proje
   const art_ = (place: string, turn: number) => <PlaceArt draft={draft} version={version} state={state} place={place} turn={turn} settled={settled} />;
   const sel = (bid: string) => (selected === bid ? ' sel' : '');
   const hashtags = d.hashtags.length > 0 && <div className="hs">{d.hashtags.map((h) => (h.startsWith('#') ? h : `#${h}`)).join(' ')}</div>;
-  const caption = (value: string) => text(value, (v) => void save({ caption: v }), 'captext', 'Caption');
+  const caption = (value: string) => text(value, (v) => void save({ caption: v }), 'captext', 'caption', 'Caption', 'Caption', true, draft.id);
 
   /** The sheets a frame or shot must be made from, pinned under it. */
   const refs = (owner: string, ids: string[], left: number, top: number, down = false) => ids.map((id, i) => {
     const sheet = docs.get(id) as Doc<'libraryItem'> | undefined;
     if (!sheet) return null;
     return (
-      <div className="lsh" key={`${owner}${id}`} data-ws={draft.id} data-bid={`ref:${owner}:${id}`} style={at(down ? left : left + i * 108, down ? top + i * 130 : top, 104, `${owner}${id}`)}>
+      <div className="lsh" key={`${owner}${id}`} {...mark(`ref:${owner}:${id}`, sheet.data.name)} style={at(down ? left : left + i * 108, down ? top + i * 130 : top, 104, `${owner}${id}`)}>
         {sheet.data.media[0] ? <div className="med ready"><img src={`/media/${sheet.data.media[0].media}`} alt="" draggable={false} /></div> : null}
         <div className="t2">{sheet.data.name}</div>
       </div>
@@ -73,9 +75,9 @@ export function DraftView({ draft, project, x, selected }: { draft: Draft; proje
   });
 
   const picture = (f: Frame, i: number, left: number, top: number) => (
-    <div className={`inote${d.frames.length > 1 ? ' over' : ''}`} key={`pic${f.id}`} data-ws={draft.id} data-bid={`pic:${f.id}`} style={at(left, top, undefined, `pic${f.id}`)}>
+    <div className={`inote${d.frames.length > 1 ? ' over' : ''}`} key={`pic${f.id}`} {...mark(`pic:${f.id}`, 'Picture brief ' + (i + 1), 'picture')} style={at(left, top, undefined, `pic${f.id}`)}>
       <div className="k2">{d.frames.length > 1 ? `Picture ${i + 1}` : 'The picture'}</div>
-      {text(f.picture, (v) => void frame(f.id, { picture: v }), 'tx', 'Say what it shows')}
+      {text(f.picture, (v) => void frame(f.id, { picture: v }), 'tx', 'picture', 'Picture brief ' + (i + 1), 'Say what it shows')}
     </div>
   );
 
@@ -85,15 +87,15 @@ export function DraftView({ draft, project, x, selected }: { draft: Draft; proje
     const words = settled && item ? item : f;
     const bare = Boolean(item?.media && !item.typeset);
     return (
-      <div className={`slide${item?.media ? ' has' : ''}`} style={{ width: size.w, height: size.h }}>
+      <div className={`slide${item?.media ? ' has' : ''}`} style={{ width: size.w, height: size.h }} {...commentMark(commenting, 'Slide ' + (i + 1) + ' artwork', undefined, 'spot')}>
         {art_(f.id, i)}
         {!bare && (
           <div className="ov bot dr">
             {(words.headline || words.sub) && (settled
               ? <><div className={`ov-t${i ? ' sm' : ''}`}>{words.headline}</div>{words.sub && <div className="ov-s">{words.sub}</div>}</>
               : <>
-                {text(f.headline, (v) => void frame(f.id, { headline: v }), `ov-t${i ? ' sm' : ''}`)}
-                {f.sub && text(f.sub, (v) => void frame(f.id, { sub: v }), 'ov-s')}
+                {text(f.headline, (v) => void frame(f.id, { headline: v }), `ov-t${i ? ' sm' : ''}`, 'headline', 'Slide headline')}
+                {f.sub && text(f.sub, (v) => void frame(f.id, { sub: v }), 'ov-s', 'sub', 'Slide subtitle')}
               </>)}
           </div>
         )}
@@ -104,7 +106,7 @@ export function DraftView({ draft, project, x, selected }: { draft: Draft; proje
   let body: ReactNode;
   if (project.data.format === 'blog_post') {
     body = (
-      <div className={`dfr${sel(draft.id)}`} {...mark(draft.id)} style={at(x, LAYOUT.written.y, d.body ? LAYOUT.written.longW : LAYOUT.written.shortW)}>
+      <div className={`dfr${sel(draft.id)}`} {...mark(draft.id, 'Article draft ' + d.label)} style={at(x, LAYOUT.written.y, d.body ? LAYOUT.written.longW : LAYOUT.written.shortW)}>
         <div className="fl2"><span>Article</span><span>Draft {d.label}</span></div>
         <div className="article-board">
           {d.article?.headline && <b>{d.article.headline}</b>}
@@ -120,17 +122,17 @@ export function DraftView({ draft, project, x, selected }: { draft: Draft; proje
     const cut = version && slotOf(version.data, CUT)?.media;
     body = (<>
       {version && (
-        <div className={`vcut dfr${sel(`cut:${draft.id}`)}`} {...mark(`cut:${draft.id}`)} style={at(x - leadOf(draft), 0, CUT_W)}>
+        <div className={`vcut dfr${sel(`cut:${draft.id}`)}`} {...mark(`cut:${draft.id}`, 'Finished video')} style={at(x - leadOf(draft), 0, CUT_W)}>
           <div className="vh"><span>Finished video</span>{hasEdit(draft) ? <button type="button" className="lk" onClick={() => goTo(project.id, editOf(draft.id))}>Edit {version.data.label}</button> : <em>{version.data.label}</em>}</div>
-          <div className="vw tall" style={{ aspectRatio: `${PIXELS[video.aspect].w} / ${PIXELS[video.aspect].h}` }}>{art_(CUT, 0)}</div>
+          <div className="vw tall" {...commentMark(commenting, 'Finished video image', undefined, 'spot')} style={{ aspectRatio: `${PIXELS[video.aspect].w} / ${PIXELS[video.aspect].h}` }}>{art_(CUT, 0)}</div>
           <button type="button" className="btn sm wide" onClick={() => preview(project.id, version.id)}>{cut ? 'Watch it as a post' : 'See it as a post'}</button>
         </div>
       )}
-      <div className={`bcard bsame dfr${sel(draft.id)}`} {...mark(`same:${draft.id}`)} style={at(x, 0, V.sameW)}>
+      <div className={`bcard bsame dfr${sel(draft.id)}`} {...mark(`same:${draft.id}`, 'Continuity')} style={at(x, 0, V.sameW)}>
         <div className="bk"><b>Stays the same</b><span>{video.durationSec}s · {video.aspect}</span></div>
         <div className="bb">
-          {same.map(([k, v]) => <p key={k}><b>{k[0]!.toUpperCase() + k.slice(1)}</b> {v}</p>)}
-          {video.music && <p><b>Music</b> {video.music}</p>}
+          {same.map(([k, v]) => <p key={k}><b>{k[0]!.toUpperCase() + k.slice(1)}</b> <span {...commentMark(commenting, 'Continuity ' + k, k)}>{v}</span></p>)}
+          {video.music && <p><b>Music</b> <span {...commentMark(commenting, 'Continuity music', 'music')}>{video.music}</span></p>}
           {same.length === 0 && !video.music && <p>Nothing fixed yet.</p>}
         </div>
       </div>
@@ -141,19 +143,19 @@ export function DraftView({ draft, project, x, selected }: { draft: Draft; proje
       {video.shots.map((s, i) => {
         const left = x + V.shotsX + i * V.step;
         return [
-          <div className={`vshot dfr${sel(s.id)}`} key={s.id} {...mark(s.id)} style={at(left, 0, V.shotW, s.id)}>
+          <div className={`vshot dfr${sel(s.id)}`} key={s.id} {...mark(s.id, s.part + ' shot')} style={at(left, 0, V.shotW, s.id)}>
             <div className="vh"><span>{s.part}</span><em>{s.from}–{s.to}s</em></div>
-            <div className="vw">{version ? art_(s.id, i) : <div className="hatch"><small>{s.chain ? 'continues the last shot' : 'new shot'}</small></div>}{s.onScreen && text(s.onScreen, (v) => void shot(s.id, { onScreen: v }), 'vos')}</div>
+            <div className="vw" {...commentMark(commenting, s.part + ' shot artwork', undefined, 'spot')}>{version ? art_(s.id, i) : <div className="hatch"><small>{s.chain ? 'continues the last shot' : 'new shot'}</small></div>}{s.onScreen && text(s.onScreen, (v) => void shot(s.id, { onScreen: v }), 'vos', 'onScreen', s.part + ' on-screen words')}</div>
             <div className="vb">
-              {text(s.sees, (v) => void shot(s.id, { sees: v }), 'sees')}
-              {s.camera && <small>{s.camera}</small>}
+              {text(s.sees, (v) => void shot(s.id, { sees: v }), 'sees', 'sees', s.part + ' picture brief')}
+              {s.camera && <small {...commentMark(commenting, s.part + ' camera', 'camera')}>{s.camera}</small>}
             </div>
           </div>,
-          s.voice ? <div className="vsay" key={`say${s.id}`} data-ws={draft.id} data-bid={`say:${s.id}`} style={at(left, V.sayY, V.shotW)}><small>Voice</small>{text(s.voice, (v) => void shot(s.id, { voice: v }), '')}</div> : null,
+          s.voice ? <div className="vsay" key={`say${s.id}`} {...mark(`say:${s.id}`, s.part + ' voice line', 'voice')} style={at(left, V.sayY, V.shotW)}><small>Voice</small>{text(s.voice, (v) => void shot(s.id, { voice: v }), '', 'voice', s.part + ' voice line')}</div> : null,
           ...refs(s.id, s.refIds, left, V.refsY),
         ];
       })}
-      <div className={`dcap${sel(draft.id)}`} data-ws={draft.id} data-bid={draft.id} style={at(x + V.shotsX + video.shots.length * V.step, 0, V.captionW, draft.id)}>
+      <div className={`dcap${sel(draft.id)}`} {...mark(draft.id, 'Caption')} style={at(x + V.shotsX + video.shots.length * V.step, 0, V.captionW, draft.id)}>
         <div className="cc-p"><span>Caption</span></div>{caption(d.caption)}{hashtags}
       </div>
     </>);
@@ -163,14 +165,14 @@ export function DraftView({ draft, project, x, selected }: { draft: Draft; proje
         const left = x + i * LAYOUT.carousel.step;
         return [
           picture(f, i, left + 15, 0),
-          <div className={`dfr${sel(f.id)}`} key={f.id} {...mark(f.id)} style={at(left, LAYOUT.carousel.frameY, SLIDE.w, f.id)}>
+          <div className={`dfr${sel(f.id)}`} key={f.id} {...mark(f.id, 'Slide ' + (i + 1))} style={at(left, LAYOUT.carousel.frameY, SLIDE.w, f.id)}>
             <div className="fl2"><span><b>{i + 1}</b> of {d.frames.length}</span><span>{aspectOf(project.data, d)}</span></div>
             {art(f, i, SLIDE)}
           </div>,
           ...refs(f.id, f.refIds, left, LAYOUT.carousel.refsY),
         ];
       })}
-      <div className={`dcap${sel(draft.id)}`} data-ws={draft.id} data-bid={draft.id} style={at(x + d.frames.length * LAYOUT.carousel.step, LAYOUT.carousel.frameY, LAYOUT.carousel.captionW, draft.id)}>
+      <div className={`dcap${sel(draft.id)}`} {...mark(draft.id, 'Caption')} style={at(x + d.frames.length * LAYOUT.carousel.step, LAYOUT.carousel.frameY, LAYOUT.carousel.captionW, draft.id)}>
         <div className="cc-p"><span>Caption · {PLATFORM_LABEL[project.data.platform]}</span></div>{caption(d.caption)}{hashtags}
       </div>
     </>);
@@ -181,7 +183,7 @@ export function DraftView({ draft, project, x, selected }: { draft: Draft; proje
     const tall = Math.round((LAYOUT.single.frameW * shape.h) / shape.w);
     body = (<>
       {picture(f, 0, x, 120)}
-      <div className={`dfr${sel(f.id)}`} key={f.id} {...mark(f.id)} style={at(x + LAYOUT.single.frameX, LAYOUT.single.frameY, LAYOUT.single.frameW, f.id)}>
+      <div className={`dfr${sel(f.id)}`} key={f.id} {...mark(f.id, 'Draft ' + d.label + ' artwork card')} style={at(x + LAYOUT.single.frameX, LAYOUT.single.frameY, LAYOUT.single.frameW, f.id)}>
         <div className="fl2"><span><b>{PLATFORM_LABEL[project.data.platform]}</b></span><span>{FORMAT_LABEL[project.data.format]}</span></div>
         <div className={professional ? 'lip' : 'igp'}>
           <div className="ih2">{face}<div><b>{professional ? name : handle}</b><small>{professional ? account?.data.role ?? '' : name}</small></div></div>
@@ -195,11 +197,11 @@ export function DraftView({ draft, project, x, selected }: { draft: Draft; proje
   } else {
     const long = Boolean(d.body);
     body = (
-      <div className={`dfr${sel(draft.id)}`} {...mark(draft.id)} style={at(x, LAYOUT.written.y, long ? LAYOUT.written.longW : LAYOUT.written.shortW)}>
+      <div className={`dfr${sel(draft.id)}`} {...mark(draft.id, 'Draft ' + d.label)} style={at(x, LAYOUT.written.y, long ? LAYOUT.written.longW : LAYOUT.written.shortW)}>
         <div className="fl2"><span><b>{PLATFORM_LABEL[project.data.platform]}</b></span><span>{FORMAT_LABEL[project.data.format]}</span></div>
         <div className={long ? 'bpage' : 'lip'}>
           {!long && <div className="ih2">{face}<div><b>{name}</b><small>{account?.data.role ?? ''}</small></div></div>}
-          <div className={long ? 'bbody' : 'lt'}>{long ? text(d.body, (v) => void save({ body: v }), '') : <>{caption(d.caption)}{hashtags}</>}</div>
+          <div className={long ? 'bbody' : 'lt'}>{long ? text(d.body, (v) => void save({ body: v }), '', 'body', 'Draft body', '', true) : <>{caption(d.caption)}{hashtags}</>}</div>
         </div>
       </div>
     );

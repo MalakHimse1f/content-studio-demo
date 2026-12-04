@@ -17,7 +17,7 @@ export function Tools({ tool, adding, zoom, onTool, onAdd, onZoom, onFit }: Prop
   return (
     <div className="tools" role="toolbar" aria-label="Canvas tools">
       {TOOLS.map(([id, label, key, icon]) => (
-        <button type="button" key={id} className={`tl${tool === id ? ' on' : ''}`} onClick={() => onTool(id)} title={`${label} (${key})`} aria-label={label} aria-pressed={tool === id}>
+        <button type="button" key={id} className={`tl${tool === id ? ' on' : ''}`} onClick={() => onTool(id)} title={`${label} (${key})`} aria-label={label} aria-keyshortcuts={key} aria-pressed={tool === id}>
           <span className="icn" aria-hidden="true" dangerouslySetInnerHTML={{ __html: icon }} /><kbd>{key}</kbd>
         </button>
       ))}

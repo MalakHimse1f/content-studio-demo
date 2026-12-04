@@ -75,10 +75,10 @@ export function articleProblems(article: Article, hasImage: (id: string) => bool
 const plain = (value: string) => value.replace(/\s*\r?\n\s*/g, ' ').trim().replace(/[!-/:-@[-\x60{-~]/g, '\\$&');
 
 /** The same document feeds the preview and export. Only the image paths differ. */
-export function articleMarkdown(article: Article, path: (id: string) => string) {
-  const figure = ({ media, alt, caption }: ArticleImage) => {
+export function articleMarkdown(article: Article, path: (id: string, figure: string) => string) {
+  const figure = ({ id, media, alt, caption }: ArticleImage) => {
     if (!media) return '';
-    const image = '![' + plain(alt) + '](<' + path(media) + '>)';
+    const image = '![' + plain(alt) + '](<' + path(media, id) + '>)';
     return caption.trim() ? image + '\n\n*' + plain(caption) + '*' : image;
   };
   const positions = new Map(articleSections(article.body).map(({ key, end }) => [key, end]));

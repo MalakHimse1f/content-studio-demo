@@ -2,6 +2,7 @@
 // Ctrl-scroll to zoom. It follows the work as it appears until the person takes the camera.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 
+import { commentTarget } from '@studio/shared/commentTarget';
 import type { Doc } from '@studio/shared/domain';
 import { op } from '../lib/api.ts';
 import { useChoice } from '../lib/ask.ts';
@@ -9,6 +10,7 @@ import { failed, toast } from '../shell/Toasts.tsx';
 import { addPictures, AddMenu } from './AddMenu.tsx';
 import { BoardCard } from './BoardCard.tsx';
 import { CommentPop, type Anchor, type Target } from './CommentPop.tsx';
+import { commentElement, highlightComment, isCommentKey, pickComment, quoteLabel, type PickedComment } from './commentMode.tsx';
 import { Dock } from './Dock.tsx';
 import { draftOrigins, DraftView, leadOf, SPACE } from './Drafts.tsx';
 import { Lightbox } from './Lightbox.tsx';
@@ -94,6 +96,8 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
   const [linking, setLinking] = useState<{ from: string; x: number; y: number; over: string } | null>(null);
   const [fresh, setFresh] = useState('');
   const [commenting, setCommenting] = useState<Target | null>(null);
+  const [composer, nextComposer] = useState(0);
+  const restoreFocus = useRef<HTMLElement | null>(null);
   const focusedGoal = useRef(0);
   const [, redraw] = useState(0);
 
@@ -173,7 +177,11 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
     // Only from the board, or when they asked for another: never away from a draft they are reading.
     if (added && !view.goal?.comment && !view.goal?.cards && (wanted.delete(project.id) || here === 'board')) goTo(project.id, added);
   }, [drafts.map((d) => d.id).join()]);
-  useEffect(() => arrived(project.id, here), [here]);
+  useEffect(() => {
+    arrived(project.id, here);
+    setTool((t) => t === 'com' ? 'sel' : t);
+    setCommenting(null);
+  }, [here]);
 
   const zoom = (factor: number, px?: number, py?: number) => {
     const c = camera.current;
@@ -209,20 +217,41 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
   };
   const connect = (from: string, to: string) => op('board_connect', { projectId: project.id, from, to }, workspace.id).catch(failed);
 
-  const comment = (touched: string, spot?: { x: number; y: number }) => {
-    const bid = owner(touched);
-    const found = named(piece, bid);
-    const { kind } = found;
-    const about = touched.startsWith('pic:') ? `the picture note on ${found.about}` : touched.startsWith('say:') ? `the voice line of ${found.about}`
-      : touched.startsWith('same:') ? found.about.replace('the words of', 'what stays the same in')
-      : touched.startsWith('cut:') ? found.about.replace('the words of', 'the finished video of') : found.about;
-    // Said while looking at pictures, it is about that version.
-    const draft = drafts.find((d) => d.id === bid || d.data.frames.some((f) => f.id === bid) || d.data.video?.shots.some((s) => s.id === bid));
-    const versionId = draft && (touched.startsWith('cut:') || draft.id !== bid) ? draft.data.showing : null;
-    setCommenting({ commentId: null, bid: touched.startsWith('cut:') ? touched : bid, about, anchor: {
-      kind: spot ? 'spot' : kind, targetId: bid, x: spot?.x ?? null, y: spot?.y ?? null, t: null, versionId,
-      stage: (draft?.id ?? piece.board.find((i) => i.id === bid)?.data.space ?? 'board') === 'board' ? 'board' : 'drafts', card: touched,
-    } });
+  const comment = ({ el, label, field, quote, spot }: PickedComment) => {
+    const card = el.closest<HTMLElement>('[data-bid]');
+    if (!card || card.dataset.ws !== here) return;
+    const bid = card.dataset.bid!;
+    const targetId = el.closest<HTMLElement>('[data-owner]')?.dataset.owner ?? owner(bid);
+    const draft = drafts.find((d) => d.id === here);
+    const anchor: Anchor = {
+      kind: spot ? 'spot' : field ? 'text' : named(piece, targetId).kind,
+      targetId, stage: here === 'board' ? 'board' : 'drafts', card: bid, field, quote,
+      x: spot?.x ?? null, y: spot?.y ?? null, t: null,
+      versionId: (spot || bid.startsWith('cut:')) && !board.some((item) => item.id === targetId) ? draft?.data.showing ?? null : null,
+    };
+    const sources = { board, drafts, versions };
+    const resolved = commentTarget(sources, { ...anchor, quote: undefined });
+    if (spot && resolved) anchor.artwork = resolved.file ?? null;
+    restoreFocus.current = el;
+    nextComposer((n) => n + 1);
+    setCommenting({ commentId: null, bid, about: quoteLabel(label, quote).slice(0, 200), anchor });
+    if (view.goal?.comment) closeComment(project.id, view.goal.n, false);
+  };
+  const closeLocal = () => {
+    setCommenting(null);
+    const target = restoreFocus.current;
+    requestAnimationFrame(() => (target?.isConnected ? target : wrap.current?.querySelector<HTMLElement>('[aria-keyshortcuts="C"]'))?.focus({ preventScroll: true }));
+  };
+  const changeTool = (next: Tool) => {
+    if (next === 'com' && tool !== 'com') {
+      setTool('com');
+      setAdding(false);
+      wrap.current?.querySelector<HTMLElement>('[aria-keyshortcuts="C"]')?.focus({ preventScroll: true });
+    } else {
+      setTool(next === 'com' ? 'sel' : next);
+      setAdding(false);
+      setCommenting(null);
+    }
   };
 
   /** Follows a drag until the button comes up. */
@@ -247,6 +276,7 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
 
   const down = (e: ReactPointerEvent) => {
     const t = e.target as HTMLElement;
+    if (tool === 'com' && e.button === 0 && t.closest('[data-comment][tabindex="0"]')) return;
     if (t.closest('.tools, .cpop, .addm, .cpin, .dock, .lb, a, button, input, textarea, [data-editing]')) return;
     if (e.button > 1) return;
     setAdding(false);
@@ -275,14 +305,6 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
       e.preventDefault();
       void place(tool === 'stk' ? 'sticky' : 'note', point, { x: -40, y: -20 });
       setTool('sel');
-      return;
-    }
-    if (tool === 'com' && el && real) {
-      // Or the click that asked for the comment takes the focus back from it.
-      e.preventDefault();
-      const art = t.closest<HTMLElement>('.slide, .vw');
-      const r = art?.getBoundingClientRect();
-      comment(touched, r ? { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) } : undefined);
       return;
     }
     if (tool === 'sel' && el) {
@@ -339,10 +361,20 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
         if (writing || piece.unsent) void sendBoard(workspace.id, project.id, choice);
         return;
       }
+      if (isCommentKey(e)) { e.preventDefault(); changeTool('com'); return; }
+      if (e.key === 'Escape' && tool === 'com') {
+        e.preventDefault();
+        if (commenting) closeLocal();
+        else {
+          changeTool('sel');
+          wrap.current?.querySelector<HTMLElement>('[aria-keyshortcuts="C"]')?.focus({ preventScroll: true });
+        }
+        return;
+      }
       if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.toLowerCase();
-      const pick: Record<string, Tool> = { v: 'sel', s: 'stk', t: 'note', l: 'con', c: 'com' };
-      if (pick[k]) { setTool(pick[k]!); setAdding(false); }
+      const pick: Record<string, Tool> = { v: 'sel', s: 'stk', t: 'note', l: 'con' };
+      if (pick[k]) changeTool(pick[k]!);
       else if (k === 'a') setAdding((on) => !on);
       else if (k === '0') { held.current = true; fit(here, true, true); }
       else if (k === '+' || k === '=') zoom(1.2);
@@ -407,28 +439,41 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
   // Comments pinned where they were made, numbered in the order they came.
   const pins = comments.flatMap((c, i) => {
     const { targetId, versionId } = c.data.anchor;
-    if (c.data.anchor.review || c.data.anchor.stage === 'final') return [];
+    if (c.data.anchor.review || c.data.anchor.kind === 'time' || c.data.anchor.stage === 'final') return [];
+    if (!commentTarget({ board, drafts, versions }, c.data.anchor)) return [];
     const draft = drafts.find((d) => d.id === targetId || d.data.frames.some((f) => f.id === targetId) || d.data.video?.shots.some((s) => s.id === targetId));
     // What was said about one version's pictures stays with it.
     if (versionId && draft && draft.data.showing !== versionId) return [];
-    const bid = c.data.anchor.card ?? (versionId && draft?.id === targetId ? `cut:${targetId}` : targetId);
+    const bid = c.data.anchor.card ?? (versionId && draft?.id === targetId && draft.data.video ? `cut:${targetId}` : targetId);
     const box = boxes.get(bid);
     if (!box) return [];
     const { x, y } = c.data.anchor;
-    const art = box.art ?? { x: 0, y: 0, w: box.w, h: box.h };
-    return [{ comment: c, bid, n: i + 1, left: x === null ? box.x + box.w - 12 : box.x + art.x + x * art.w, top: y === null ? box.y + 8 : box.y + art.y + y * art.h }];
+    const target = commentElement(world.current, c.data.anchor, bid);
+    const r = target?.getBoundingClientRect();
+    const origin = world.current?.getBoundingClientRect();
+    const zoom = cam?.k ?? 1;
+    const at = r && origin && (c.data.anchor.field || c.data.anchor.artwork !== undefined)
+      ? { x: (r.left - origin.left) / zoom, y: (r.top - origin.top) / zoom, w: r.width / zoom, h: r.height / zoom }
+      : box.art ? { ...box.art, x: box.x + box.art.x, y: box.y + box.art.y } : box;
+    return [{ comment: c, bid, n: i + 1, left: x === null ? (r ? at.x + at.w : box.x + box.w) - 12 : at.x + x * at.w, top: y === null ? (r ? at.y : box.y) + 8 : at.y + y * at.h }];
   });
 
   const goal = view.goal?.comment?.stage === 'canvas' ? view.goal : null;
   const reached = goal && comments.find((c) => c.id === goal.comment?.id);
   useLayoutEffect(() => {
     const target = reached && goal?.comment;
-    if (!target || !world.current || world.current.querySelector('[data-bid="' + CSS.escape(target.bid) + '"]')) return;
+    if (!target || !world.current || commentElement(world.current, reached.data.anchor, target.bid)) return;
     goTo(project.id, goal.ws, { versionId: goal.versionId, comment: { ...target, stage: 'saved' } });
   }, [goal, reached, board, drafts, versions, project.id]);
   const shownComment = reached && goal.comment
     ? { commentId: reached.id, bid: goal.comment.bid, about: goal.comment.about, anchor: reached.data.anchor } : commenting;
   const open = comments.find((c) => c.id === shownComment?.commentId) ?? null;
+  const unavailable = Boolean(shownComment && !commentTarget({ board, drafts, versions }, shownComment.anchor));
+  useLayoutEffect(() => {
+    if (!shownComment || unavailable) return;
+    const element = commentElement(world.current, shownComment.anchor, shownComment.bid);
+    if (element) return highlightComment(element, shownComment.anchor.quote);
+  }, [shownComment, unavailable, drafts, board, tool]);
   const popAt = (): CSSProperties => {
     const box = shownComment && boxes.get(shownComment.bid);
     const el = wrap.current;
@@ -441,6 +486,26 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
   const grid = cam ? { backgroundPosition: `${cam.x}px ${cam.y}px`, backgroundSize: `${20 * cam.k}px ${20 * cam.k}px` } : undefined;
   return (
     <div ref={wrap} className={`canvas studio tool-${tool}${cam?.anim ? ' cam' : ''}${versions.length ? ' has-dock' : ''}`} style={grid} onPointerDown={down}
+      onClickCapture={(e) => { if (tool === 'com') pickComment(e, comment); }}
+      onKeyDownCapture={(e) => {
+        if (tool !== 'com') return;
+        if (e.key === 'Tab' && !e.shiftKey && e.target === wrap.current?.querySelector('[aria-keyshortcuts="C"]')) {
+          const first = world.current?.querySelector<HTMLElement>('[data-comment][tabindex="0"]');
+          if (first) { e.preventDefault(); first.focus({ preventScroll: true }); }
+          return;
+        }
+        pickComment(e, comment);
+      }}
+      onFocusCapture={(e) => {
+        if (tool !== 'com' || !e.target.matches('[data-comment][tabindex="0"]')) return;
+        const rect = e.target.getBoundingClientRect();
+        const area = wrap.current!.getBoundingClientRect();
+        const box = boxes.get(e.target.closest<HTMLElement>('[data-bid]')?.dataset.bid ?? '');
+        wrap.current!.scrollLeft = wrap.current!.scrollTop = 0;
+        if (box && (rect.left < area.left || rect.right > area.right || rect.top < area.top || rect.bottom > area.bottom - TOOLBAR)) {
+          fit(here, false, true, around([box]));
+        }
+      }}
       onDoubleClick={(e) => { if (e.target === wrap.current) { held.current = true; fit(here, true, true); } }}>
       <div ref={world} className={`world on${cam?.anim ? ' cam' : ''}`} style={{ transform: cam ? `translate(${cam.x}px,${cam.y}px) scale(${cam.k})` : undefined, opacity: cam ? 1 : 0 }}>
         {spaces.map((ws, i) => {
@@ -490,21 +555,21 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
             </div>
           </div>
         )}
-        {items.map((i) => <BoardCard key={i.id} item={i} ws={spaceOf(i)} from={originOf(spaceOf(i))} project={project} selected={selected === i.id || linking?.over === i.id || Boolean(view.goal?.cards?.includes(i.id))} fresh={fresh === i.id} onDropped={() => op('board_remove', { id: i.id }, workspace.id).catch(failed)} />)}
-        {drafts.map((d, i) => <DraftView key={d.id} draft={d} project={project} x={origins[i]!} selected={linking?.over || selected} />)}
+        {items.map((i) => <BoardCard key={i.id} item={i} commenting={tool === 'com' && spaceOf(i) === here} ws={spaceOf(i)} from={originOf(spaceOf(i))} project={project} selected={selected === i.id || linking?.over === i.id || Boolean(view.goal?.cards?.includes(i.id))} fresh={fresh === i.id} onDropped={() => op('board_remove', { id: i.id }, workspace.id).catch(failed)} />)}
+        {drafts.map((d, i) => <DraftView key={d.id} draft={d} commenting={tool === 'com' && d.id === here} project={project} x={origins[i]!} selected={linking?.over || selected} />)}
         {pins.map((p) => (
           <button type="button" key={p.comment.id} className={`cpin${p.comment.data.resolved ? ' done' : ''}`} style={{ left: p.left, top: p.top }}
             aria-label={`Comment ${p.n}${p.comment.data.resolved ? ', resolved' : ''}`}
-            onClick={() => { if (goal) closeComment(project.id, goal.n, false); setCommenting({ commentId: p.comment.id, bid: p.bid, anchor: p.comment.data.anchor, about: p.comment.data.about || named(piece, p.comment.data.anchor.targetId).about }); }}>
+            onClick={(e) => { restoreFocus.current = e.currentTarget; nextComposer((n) => n + 1); if (goal) closeComment(project.id, goal.n, false); setCommenting({ commentId: p.comment.id, bid: p.bid, anchor: p.comment.data.anchor, about: p.comment.data.about || named(piece, p.comment.data.anchor.targetId).about }); }}>
             {p.n}
           </button>
         ))}
       </div>
-      {shownComment && <CommentPop key={goal?.n ?? shownComment.commentId ?? shownComment.bid} workspace={workspace} project={project} target={shownComment} thread={open} style={popAt()}
-        onMade={(id) => { if (!goal) setCommenting({ ...shownComment, commentId: id }); }} onClose={() => goal ? closeComment(project.id, goal.n) : setCommenting(null)} />}
+      {shownComment && <CommentPop key={goal ? 'goal:' + goal.n : 'local:' + composer} workspace={workspace} project={project} target={shownComment} thread={open} saved={Boolean(open && unavailable)} unavailable={unavailable && !open} style={popAt()}
+        onMade={(id) => { if (!goal) setCommenting((current) => current === shownComment ? { ...shownComment, commentId: id } : current); }} onClose={() => goal ? closeComment(project.id, goal.n) : closeLocal()} />}
       {adding && <AddMenu workspace={workspace} project={project} onClose={() => setAdding(false)} />}
       <Tools tool={tool} adding={adding} zoom={cam?.k ?? 1}
-        onTool={(t) => { setTool(t); setAdding(false); if (t === 'com' && selected && !selected.includes(':')) comment(selected); }}
+        onTool={changeTool}
         onAdd={() => setAdding((on) => !on)} onZoom={zoom} onFit={() => { held.current = true; fit(here, true, true); }} />
       {!article && versions.length > 0 && <Dock project={project} drafts={drafts} versions={versions} />}
       {!article && <Lightbox workspace={workspace} project={project} drafts={drafts} versions={versions} />}

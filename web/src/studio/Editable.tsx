@@ -1,5 +1,6 @@
 // Text on the canvas that can be changed where it is: double-click, type, then Enter or click away.
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { CommentText, commentMark } from './commentMode.tsx';
 
 type Props = {
   value: string;
@@ -11,9 +12,10 @@ type Props = {
   lines?: boolean;
   className?: string;
   placeholder?: string;
+  comment?: { active: boolean; field: string; label: string; owner?: string; paragraphs?: boolean };
 };
 
-export function Editable({ value, onSave, fresh = false, onEmpty, lines = true, className = '', placeholder = '' }: Props) {
+export function Editable({ value, onSave, fresh = false, onEmpty, lines = true, className = '', placeholder = '', comment }: Props) {
   const [editing, setEditing] = useState(fresh);
   const box = useRef<HTMLDivElement>(null);
   const cancelled = useRef(false);
@@ -23,8 +25,8 @@ export function Editable({ value, onSave, fresh = false, onEmpty, lines = true, 
   }, [fresh]);
   // What arrives from elsewhere is shown, but never over words being typed.
   useLayoutEffect(() => {
-    if (!editing && box.current) box.current.textContent = value;
-  }, [editing, value]);
+    if (!editing && box.current && !comment?.active) box.current.textContent = value;
+  }, [editing, value, comment?.active]);
   useLayoutEffect(() => {
     const el = box.current;
     if (!el || !editing) return;
@@ -54,6 +56,12 @@ export function Editable({ value, onSave, fresh = false, onEmpty, lines = true, 
       box.current?.blur();
     }
   };
+  if (comment?.active && !editing) return (
+    <div className={'edit ' + className} data-placeholder={placeholder} data-owner={comment.owner}
+      {...commentMark(true, comment.label, comment.field)}>
+      {comment.paragraphs ? <CommentText active value={value} field={comment.field} label={comment.label} /> : value}
+    </div>
+  );
   return (
     <div
       ref={box}
@@ -62,6 +70,8 @@ export function Editable({ value, onSave, fresh = false, onEmpty, lines = true, 
       suppressContentEditableWarning
       data-placeholder={placeholder}
       data-editing={editing || undefined}
+      data-owner={comment?.owner}
+      {...(comment && commentMark(false, comment.label, comment.field))}
       onDoubleClick={onSave ? (e) => { e.stopPropagation(); setEditing(true); } : undefined}
       onPointerDown={editing ? (e) => e.stopPropagation() : undefined}
       onBlur={done}

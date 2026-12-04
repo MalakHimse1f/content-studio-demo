@@ -22,7 +22,7 @@ const TRY: Record<string, string[]> = {
 };
 
 type Revision = NonNullable<Doc<'comment'>['data']['messages'][number]['revision']>;
-type Props = { workspace: Doc<'workspace'>; project: Doc<'project'>; target: Target; thread: Doc<'comment'> | null; style?: CSSProperties; onMade: (id: string) => void; onClose: () => void; onReview?: (revision: Revision) => void; docked?: boolean; focusReply?: boolean; saved?: boolean };
+type Props = { workspace: Doc<'workspace'>; project: Doc<'project'>; target: Target; thread: Doc<'comment'> | null; style?: CSSProperties; onMade: (id: string) => void; onClose: () => void; onReview?: (revision: Revision) => void; docked?: boolean; focusReply?: boolean; saved?: boolean; unavailable?: boolean };
 
 export function CommentStatus({ message, messages, request, revision, inThread }: {
   message: Doc<'comment'>['data']['messages'][number]; messages: Doc<'comment'>['data']['messages'];
@@ -81,7 +81,7 @@ export function Said({ workspace, messages, onReview }: { workspace: Doc<'worksp
   );
 }
 
-export function CommentPop({ workspace, project, target, thread, style, onMade, onClose, onReview, docked = false, focusReply = true, saved = false }: Props) {
+export function CommentPop({ workspace, project, target, thread, style, onMade, onClose, onReview, docked = false, focusReply = true, saved = false, unavailable = false }: Props) {
   const place = `project:${project.id}`;
   const [choice] = useChoice(workspace.id, place);
   const [text, setText] = useState('');
@@ -90,7 +90,7 @@ export function CommentPop({ workspace, project, target, thread, style, onMade, 
   useLayoutEffect(() => { if (focusReply) reply.current?.focus(); }, [focusReply]);
   const messages = thread?.data.messages ?? [];
   const say = (words: string) => {
-    if (!words.trim() || sending || (target.commentId && !thread)) return;
+    if (unavailable || !words.trim() || sending || (target.commentId && !thread)) return;
     setSending(true);
     op<{ id: string }>('comment_ask', {
       projectId: project.id, commentId: thread?.id, anchor: thread ? undefined : target.anchor, about: target.about, text: words.trim(),
@@ -122,14 +122,15 @@ export function CommentPop({ workspace, project, target, thread, style, onMade, 
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><Icon svg={IC.x} /></button>
       </div>
       {saved && <p className="cp-saved">Saved comment · original location unavailable</p>}
+      {unavailable && <p className="cp-saved" role="status">Choose a current target or select words that appear once in the field.</p>}
       {messages.length > 0 && (
         <div className="cp-b"><Said workspace={workspace} messages={messages} onReview={onReview} /></div>
       )}
       <div className="cp-f">
-        {messages.length === 0 && <div className="chips">{chips.map((c) => <button type="button" className="chip" key={c} disabled={sending || !choice.provider} onClick={() => say(c)}>{c}</button>)}</div>}
+        {messages.length === 0 && <div className="chips">{chips.map((c) => <button type="button" className="chip" key={c} disabled={unavailable || sending || !choice.provider} onClick={() => say(c)}>{c}</button>)}</div>}
         <form onSubmit={submit}>
           <input className="nin" ref={reply} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation(); }} placeholder={thread ? 'Reply' : 'What should change?'} maxLength={2000} aria-label="Comment" />
-          <button className="btn sm pri" disabled={sending || !text.trim() || !choice.provider || Boolean(target.commentId && !thread)}>Send</button>
+          <button className="btn sm pri" disabled={unavailable || sending || !text.trim() || !choice.provider || Boolean(target.commentId && !thread)}>Send</button>
         </form>
       </div>
     </div>

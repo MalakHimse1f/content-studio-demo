@@ -1,6 +1,6 @@
 // A post that is only words, made the way words are made: a few real takes side by side, each shown as
 // the feed shows it, changed where it stands, asked about a line at a time, then chosen.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
 import { PLATFORM_LABEL } from '@studio/shared/labels';
@@ -10,9 +10,9 @@ import { op } from '../lib/api.ts';
 import { useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
-import { CommentPop, type Target } from './CommentPop.tsx';
+import { CommentText, commentMark } from './commentMode.tsx';
 import { finalWs } from './Final.tsx';
-import { closeComment, goTo, useView, type Piece } from './piece.ts';
+import { goTo, type Piece } from './piece.ts';
 import { track } from './send.ts';
 import { captionText, copy } from './versions.ts';
 
@@ -60,12 +60,10 @@ export function PostFrame({ project, text, clip = false, children }: { project: 
 }
 
 /** The words, shown as posted; a click puts them in place to change. Picking out words offers to ask about them. */
-function Words({ project, draft, onAsk }: { project: Project; draft: Draft; onAsk: (quote: string, at: DOMRect) => void }) {
+function Words({ project, draft, active, annotate }: { project: Project; draft: Draft; active: boolean; annotate: boolean }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(draft.data.caption);
-  const [picked, setPicked] = useState<{ quote: string; at: DOMRect } | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
-  const shown = useRef<HTMLDivElement>(null);
   // What arrives from elsewhere is shown, but never over words being typed.
   useEffect(() => {
     if (!editing) setValue(draft.data.caption);
@@ -82,38 +80,31 @@ function Words({ project, draft, onAsk }: { project: Project; draft: Draft; onAs
     if (next && next !== draft.data.caption) void track(op('draft_save', { id: draft.id, rev: draft.rev, draft: { caption: next } }, draft.workspaceId!)).catch(failed);
     else setValue(draft.data.caption);
   };
-  const pick = () => {
-    const sel = getSelection();
-    const quote = sel?.toString().trim() ?? '';
-    if (!sel || quote.length < 3 || !shown.current?.contains(sel.anchorNode)) return setPicked(null);
-    setPicked({ quote: quote.slice(0, 1000), at: sel.getRangeAt(0).getBoundingClientRect() });
-  };
   const all = captionText(value, draft.data.hashtags);
   return (
     <div className="tp-words">
-      {editing ? (
+      {editing && !annotate ? (
         <PostFrame project={project} text={value}>
           <textarea ref={area} className="tp-edit" value={value} autoFocus aria-label="The post"
             onChange={(e) => setValue(e.target.value)} onBlur={save}
             onKeyDown={(e) => { if (e.key === 'Escape') { setValue(draft.data.caption); setEditing(false); } }} />
         </PostFrame>
       ) : (
-        <div ref={shown} className="tp-shown" onMouseUp={pick} onKeyUp={pick} onDoubleClick={() => setEditing(true)}>
-          <PostFrame project={project} text={all} />
+        <div className="tp-shown" onDoubleClick={active ? undefined : () => setEditing(true)}>
+          {annotate ? <PostFrame project={project} text={all}>
+            <div className="tp-text" {...commentMark(active, 'Post caption', 'caption')}>
+              <CommentText active={active} value={draft.data.caption} field="caption" label="Post caption" />
+              {all.slice(draft.data.caption.length)}
+            </div>
+          </PostFrame> : <PostFrame project={project} text={all} />}
         </div>
       )}
       <div className="tp-bar">
         <Count text={all} project={project} />
         <span className="grow" />
-        {!editing && <button type="button" className="btn sm" onClick={() => setEditing(true)}><Icon svg={IC.pencil} />Change the words</button>}
-        {editing && <button type="button" className="btn sm pri" onMouseDown={(e) => e.preventDefault()} onClick={save}>Done</button>}
+        {!editing && !active && <button type="button" className="btn sm" onClick={() => setEditing(true)}><Icon svg={IC.pencil} />Change the words</button>}
+        {editing && !annotate && <button type="button" className="btn sm pri" onMouseDown={(e) => e.preventDefault()} onClick={save}>Done</button>}
       </div>
-      {picked && !editing && (
-        <button type="button" className="btn sm pri tp-ask" style={{ left: picked.at.left + picked.at.width / 2, top: picked.at.top - 40 } as CSSProperties}
-          onMouseDown={(e) => e.preventDefault()} onClick={() => { onAsk(picked.quote, picked.at); setPicked(null); getSelection()?.removeAllRanges(); }}>
-          Ask about this
-        </button>
-      )}
     </div>
   );
 }
@@ -149,42 +140,8 @@ function Gaps({ project, draft }: { project: Project; draft: Draft }) {
 }
 
 /** Questions asked about parts of this draft, each with the words it was about. */
-function Asked({ comments, onOpen }: { comments: Doc<'comment'>[]; onOpen: (c: Doc<'comment'>, at: DOMRect) => void }) {
-  if (!comments.length) return null;
-  return (
-    <section className="tp-asked" aria-label="Asked about">
-      {comments.map((c) => {
-        const last = c.data.messages.at(-1);
-        return (
-          <button type="button" key={c.id} className="tp-q" onClick={(e) => onOpen(c, e.currentTarget.getBoundingClientRect())}>
-            {c.data.anchor.quote && <q>{c.data.anchor.quote}</q>}
-            <span>{last ? `${last.by === 'agent' ? 'Agent' : 'You'}: ${last.text}` : ''}</span>
-          </button>
-        );
-      })}
-    </section>
-  );
-}
-
-export function Writing({ workspace, project, piece, draft }: { workspace: Doc<'workspace'>; project: Project; piece: Piece; draft: Draft }) {
-  const { drafts, comments } = piece;
-  const [local, setAsking] = useState<{ target: Target; thread: Doc<'comment'> | null; at: DOMRect } | null>(null);
-  const main = useRef<HTMLElement>(null);
-  const view = useView(project.id);
-  const goal = view.goal?.comment?.stage === 'canvas' ? view.goal : null;
-  const reached = comments.find((c) => c.id === goal?.comment?.id);
-  useLayoutEffect(() => {
-    if (!reached || !goal?.comment || !main.current) { setAsking(null); return; }
-    const at = main.current.getBoundingClientRect();
-    setAsking({ at, thread: reached, target: { commentId: reached.id, bid: draft.id, about: goal.comment.about, anchor: reached.data.anchor } });
-  }, [goal?.n, reached?.id, draft.id]);
-  const asking = local;
-  const open = comments.filter((c) => !c.data.resolved && c.data.anchor.targetId === draft.id && c.data.anchor.kind === 'text');
-  const thread = asking?.thread ? comments.find((c) => c.id === asking.thread!.id) ?? null : null;
-  const ask = (quote: string, at: DOMRect) => setAsking({ at, thread: null, target: { commentId: null, bid: draft.id, about: `“${quote.length > 48 ? `${quote.slice(0, 46)}…` : quote}”`, anchor: { kind: 'text', targetId: draft.id, x: null, y: null, t: null, versionId: null, quote, stage: 'drafts' } } });
-  const reopen = (c: Doc<'comment'>, at: DOMRect) => setAsking({ at, thread: c, target: { commentId: c.id, bid: draft.id, about: c.data.anchor.quote ? `“${c.data.anchor.quote.slice(0, 46)}”` : `draft ${draft.data.label}`, anchor: c.data.anchor } });
-  const left = asking ? Math.max(8, Math.min(asking.at.left, innerWidth - 352)) : 0;
-  const top = asking ? Math.max(8, Math.min(asking.at.bottom + 10, innerHeight - 320)) : 0;
+export function Writing({ project, piece, draft, mode }: { project: Project; piece: Piece; draft: Draft; mode: { active: boolean; annotate: boolean } }) {
+  const { drafts } = piece;
   return (
     <div className="tp-page">
       {drafts.length > 1 && (
@@ -198,23 +155,17 @@ export function Writing({ workspace, project, piece, draft }: { workspace: Doc<'
           ))}
         </div>
       )}
-      <article className="tp-main" ref={main} aria-label={`Draft ${draft.data.label}`}>
+      <article className="tp-main" aria-label={`Draft ${draft.data.label}`}>
         <header className="tp-main-h">
           <div><h2>Draft {draft.data.label}</h2>{draft.data.note && <p>{draft.data.note}</p>}</div>
         </header>
-        <Words key={draft.id} project={project} draft={draft} onAsk={ask} />
+        <Words key={draft.id} project={project} draft={draft} {...mode} />
         <Gaps key={`g${draft.id}`} project={project} draft={draft} />
-        <Asked comments={open} onOpen={reopen} />
         <div className="tp-go">
           <CopyPost text={postText(draft)} />
           <button type="button" className="btn sm pri" onClick={() => goTo(project.id, finalWs(draft.id))}>Choose this one<Icon svg={IC.ar} /></button>
         </div>
       </article>
-      {asking && (
-        <CommentPop key={goal?.n ?? asking.target.commentId ?? draft.id} workspace={workspace} project={project} target={asking.target} thread={thread} style={{ position: 'fixed', left, top, width: 'min(340px, calc(100vw - 16px))' }}
-          onMade={(id) => setAsking((a) => (a ? { ...a, thread: comments.find((c) => c.id === id) ?? ({ id } as Doc<'comment'>) } : a))}
-          onClose={() => { setAsking(null); if (goal) closeComment(project.id, goal.n); }} />
-      )}
     </div>
   );
 }

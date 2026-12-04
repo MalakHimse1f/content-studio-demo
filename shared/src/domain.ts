@@ -688,6 +688,10 @@ export const comment = z.object({
     stage: z.enum(['board', 'drafts', 'edit', 'final']).optional(),
     /** Canvas card within the anchor, such as a shot's picture note. */
     card: text(100).optional(),
+    /** Field within the stable card or draft owner. */
+    field: text(100).optional(),
+    /** File displayed at a spot, or null when the artwork was still a placeholder. */
+    artwork: id.nullable().optional(),
     /** A range on the exact cut displayed by the Final player, in seconds. */
     review: z.object({
       cutId: text(160).min(1), lane: reviewLane, start: z.number().min(0), end: z.number().min(0),

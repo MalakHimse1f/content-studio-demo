@@ -17,6 +17,7 @@ import { FinalStep, finalWs, isFinalStep, useFinalVersion } from './Final.tsx';
 import { arrived, closeComment, goTo, usePiece, useView } from './piece.ts';
 import { buildBoard } from './send.ts';
 import { Writing } from './TextPost.tsx';
+import { WritingComments } from './WritingComments.tsx';
 import { useVersions } from './versions.ts';
 
 /** Pieces already being asked for, so opening one twice doesn't ask twice. */
@@ -41,7 +42,7 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
     if (target.revision && versions.some((v) => goal.ws === finalWs(v.id))) return;
     // The cut or card can change while its feedback row is open.
     const next = feedbackAnchor(piece, comment, versions, media, target.about);
-    if (next.ws === goal.ws && next.place.stage === target.stage && next.place.earlierFilm === target.earlierFilm) return;
+    if (next.ws === goal.ws && next.place.stage === target.stage && next.place.bid === target.bid && next.place.earlierFilm === target.earlierFilm) return;
     goTo(projectId, next.ws, { versionId: next.versionId, comment: { ...next.place, id: target.id, restore: target.restore } });
   }, [goal?.n, comment, piece, versions, media, projectId]);
   const chosen = goal?.ws === at ? versions.find((v) => v.id === goal.versionId) : undefined;
@@ -89,9 +90,11 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
         : isFinalStep(at) && drafts.length > 0
         ? <FinalStep workspace={workspace} project={project} drafts={drafts} versions={versions} />
         : writing
-        ? project.data.format === 'blog_post'
-          ? <ArticleDraft key={writing.id} project={project} piece={piece} draft={writing} />
-          : <Writing key={project.id} workspace={workspace} project={project} piece={piece} draft={writing} />
+        ? <WritingComments key={writing.id} workspace={workspace} project={project} piece={piece} draft={writing}>
+          {(mode) => project.data.format === 'blog_post'
+            ? <ArticleDraft project={project} piece={piece} draft={writing} mode={mode} />
+            : <Writing project={project} piece={piece} draft={writing} mode={mode} />}
+        </WritingComments>
         : edited && version
         ? <EditView key={version.id} workspace={workspace} project={project} drafts={drafts} versions={versions} draft={edited} version={version} />
         : <Canvas key={project.id} workspace={workspace} piece={{ ...piece, project, drafts: canvasDrafts }} />}

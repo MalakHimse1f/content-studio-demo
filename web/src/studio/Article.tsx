@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
 import { articleImages, articleMarkdown, articleOf, articlePlacement, articleProblems, articleSections, canOmitArticleAlt, hasLegacyArticleFrames, type Article, type ArticleImage, type InlineImage } from '@studio/shared/article';
 import type { Doc, MediaInfo } from '@studio/shared/domain';
+import type { Components } from 'react-markdown';
 import { Markdown } from '../agent/Markdown.tsx';
 import { op, upload } from '../lib/api.ts';
 import { useDoc, useDocs, useStudio } from '../lib/store.ts';
@@ -10,6 +11,7 @@ import { failed } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 import { articleExport, downloadArticle, mediaUrl } from './articleExport.ts';
 import { hasArticleEdits, mergeArticleEdit, setArticleEdit, updateArticleEdit, useArticleEdit, type ArticleFields, type ArticleSession } from './articleSession.ts';
+import { commentMark } from './commentMode.tsx';
 import { useChecks } from './Checks.tsx';
 import { Approved, finalWs } from './Final.tsx';
 import { goTo, type Piece } from './piece.ts';
@@ -20,9 +22,24 @@ type Draft = Doc<'draft'>;
 type Project = Doc<'project'>;
 type Version = Doc<'version'>;
 
-export function ArticleDocument({ article }: { article: Article }) {
-  const text = useMemo(() => articleMarkdown(article, mediaUrl), [article]);
-  return <article className="article-document">{text.trim() ? <Markdown text={text} /> : <p>Nothing is written yet.</p>}</article>;
+export function ArticleDocument({ article, mode }: { article: Article; mode?: { active: boolean; annotate: boolean } }) {
+  const active = mode?.active ?? false;
+  const annotate = mode?.annotate ?? false;
+  const text = useMemo(() => articleMarkdown(article, (id, figure) => mediaUrl(id) + (annotate ? '?figure=' + encodeURIComponent(figure) : '')), [article, annotate]);
+  const blocks = useMemo<Components | undefined>(() => annotate ? {
+    p: ({ node: _, ...props }) => <p {...props} {...commentMark(active, 'Article paragraph', 'article', 'quote')} />,
+    h1: ({ node: _, ...props }) => <h1 {...props} {...commentMark(active, 'Article heading', 'article', 'quote')} />,
+    h2: ({ node: _, ...props }) => <h2 {...props} {...commentMark(active, 'Article heading', 'article', 'quote')} />,
+    h3: ({ node: _, ...props }) => <h3 {...props} {...commentMark(active, 'Article heading', 'article', 'quote')} />,
+    li: ({ node: _, ...props }) => <li {...props} {...commentMark(active, 'Article list item', 'article', 'quote')} />,
+    img: ({ src, alt }) => {
+      if (typeof src !== 'string' || !src.startsWith('/media/')) return <a href={String(src)} target="_blank" rel="noreferrer noopener">{alt || 'picture'}</a>;
+      const [url, key] = src.split('?figure=');
+      return <img src={url} alt={alt ?? ''} draggable={false}
+        {...(key ? commentMark(active, alt || 'Article image', 'figure:' + decodeURIComponent(key), 'spot') : {})} />;
+    },
+  } : undefined, [active, annotate]);
+  return <article className="article-document">{text.trim() ? <Markdown text={text} blocks={blocks} /> : <p>Nothing is written yet.</p>}</article>;
 }
 
 export function ArticleHandoff({ article, title }: { article: Article; title: string }) {
@@ -214,7 +231,7 @@ function ArticleEditor({ project, draft, board, latest, session, onClose }: {
   );
 }
 
-export function ArticleDraft({ project, draft, piece }: { project: Project; draft: Draft; piece: Piece }) {
+export function ArticleDraft({ project, draft, piece, mode }: { project: Project; draft: Draft; piece: Piece; mode: { active: boolean; annotate: boolean } }) {
   const [dismissed, setDismissed] = useState(false);
   const final = useDoc('version', project.data.finalVersionId);
   const shown = useDoc('version', draft.data.showing);
@@ -241,12 +258,12 @@ export function ArticleDraft({ project, draft, piece }: { project: Project; draf
       )}
       <div className="tp-main">
         <header className="tp-main-h"><h2>Draft {draft.data.label}</h2>{draft.data.note && <p>{draft.data.note}</p>}</header>
-        {editing && !locked ? <ArticleEditor project={project} draft={draft} board={piece.board} latest={latest} session={session ?? initial} onClose={close} /> : (
+        {editing && !locked && !mode.annotate ? <ArticleEditor project={project} draft={draft} board={piece.board} latest={latest} session={session ?? initial} onClose={close} /> : (
           <>
-            <ArticleDocument article={article} />
-            {draft.data.article?.imageBrief && <p className="article-brief"><b>Image brief</b> {draft.data.article.imageBrief}</p>}
+            <ArticleDocument article={article} mode={mode} />
+            {draft.data.article?.imageBrief && <p className="article-brief"><b>Image brief</b> <span {...commentMark(mode.active, 'Article image brief', 'article-brief')}>{draft.data.article.imageBrief}</span></p>}
             <div className="article-actions">
-              {!locked && <button type="button" className="btn sm" onClick={() => setArticleEdit(draft.id, initial)}><Icon svg={IC.pencil} />Edit article</button>}
+              {!locked && !mode.active && <button type="button" className="btn sm" onClick={() => setArticleEdit(draft.id, initial)}><Icon svg={IC.pencil} />Edit article</button>}
               <button type="button" className="btn sm pri" onClick={() => goTo(project.id, finalWs(final?.id ?? draft.id))}>{final ? 'See approved article' : 'Review article'}</button>
             </div>
           </>

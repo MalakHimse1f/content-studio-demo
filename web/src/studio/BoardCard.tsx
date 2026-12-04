@@ -14,6 +14,7 @@ import { IC, Icon } from '../ui/icons.tsx';
 import { Editable } from './Editable.tsx';
 import { jitter } from './hand.ts';
 import { track } from './send.ts';
+import { commentMark } from './commentMode.tsx';
 
 const CLASS: Record<Doc<'boardItem'>['data']['kind'], string> = {
   brief: 'bcard bbrief', format: 'fmt', inspiration: 'bcard inspo', sheet: 'bcard bsheet', guide: 'bcard guide', palette: 'bcard bpal',
@@ -25,7 +26,7 @@ const Shot = ({ media, alt = '' }: { media: string; alt?: string }) => <div clas
 
 type Props = { item: Doc<'boardItem'>; project: Doc<'project'>; selected: boolean; fresh: boolean; onDropped: () => void; /** The space it stands in and where that space begins. */ ws: string; from: number };
 
-export function BoardCard({ item, project, selected, fresh, onDropped, ws, from }: Props) {
+export function BoardCard({ item, project, selected, fresh, onDropped, ws, from, commenting }: Props & { commenting: boolean }) {
   const d = item.data;
   const docs = useStudio((s) => s.docs);
   const source = d.kind === 'inspiration' && d.refId ? (docs.get(d.refId) as Doc<'capture'> | undefined) : undefined;
@@ -33,10 +34,12 @@ export function BoardCard({ item, project, selected, fresh, onDropped, ws, from 
   const mine = d.author === 'user';
   const loose = d.kind === 'sticky' || d.kind === 'note';
   const tilt = jitter(item.id, loose ? 1.4 : 0.5);
+  const label = d.title || d.kind;
   const save = (patch: { title?: string; text?: string }) => track(op('board_change', { id: item.id, ...patch }, item.workspaceId)).catch(failed);
   // Words the person wrote are theirs to change; the agent's cards are too, for the person.
   const words = (value: string, key: 'title' | 'text', className: string, placeholder = '') => (
-    <Editable value={value} className={className} lines={key === 'text'} placeholder={placeholder} onSave={(v) => void save({ [key]: v })} fresh={fresh && loose && !d.text} onEmpty={onDropped} />
+    <Editable value={value} className={className} lines={key === 'text'} placeholder={placeholder} onSave={(v) => void save({ [key]: v })} fresh={fresh && loose && !d.text} onEmpty={onDropped}
+      comment={key === 'text' ? { active: commenting, field: key, label: label + ' text', paragraphs: true } : undefined} />
   );
   const style = { left: from + d.x, top: d.y, '--r': `${tilt}deg`, ...(d.kind === 'note' ? { maxWidth: 280 } : {}) } as CSSProperties;
 
@@ -94,7 +97,7 @@ export function BoardCard({ item, project, selected, fresh, onDropped, ws, from 
       break;
     case 'reference':
       inside = (<>
-        {d.media ? <Shot media={d.media} alt={d.title} /> : <div className="med ready nopic">{d.url.replace(/^https?:\/\/(www\.)?/, '')}</div>}
+        {d.media ? <div {...commentMark(commenting, label + ' artwork', undefined, 'spot')}><Shot media={d.media} alt={d.title} /></div> : <div className="med ready nopic">{d.url.replace(/^https?:\/\/(www\.)?/, '')}</div>}
         {words(d.title || 'Reference', 'title', 'rl')}
         {d.url && <a className="rs2" href={d.url} target="_blank" rel="noreferrer noopener" onPointerDown={(e) => e.stopPropagation()}>{d.url.replace(/^https?:\/\/(www\.)?/, '')}</a>}
       </>);
@@ -116,7 +119,8 @@ export function BoardCard({ item, project, selected, fresh, onDropped, ws, from 
       break;
   }
   return (
-    <div className={`bitem ${CLASS[d.kind]}${loose && !mine ? ' ai' : ''}${selected ? ' sel' : ''}`} data-bid={item.id} data-ws={ws} data-drag="item" style={style}>
+    <div className={`bitem ${CLASS[d.kind]}${loose && !mine ? ' ai' : ''}${selected ? ' sel' : ''}`} data-bid={item.id} data-ws={ws} data-drag="item" style={style}
+      {...commentMark(commenting, label)}>
       {inside}
       <i className="chandle" title="Drag to connect" />
     </div>

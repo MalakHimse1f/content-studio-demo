@@ -1,3 +1,4 @@
+import { commentTarget } from '@studio/shared/commentTarget';
 import type { Doc, MediaInfo } from '@studio/shared/domain';
 import { finalReview, LANE_NAMES } from '@studio/shared/finalReview';
 import { editOf, hasEdit } from './edit.ts';
@@ -52,7 +53,8 @@ export function feedbackAnchor(
     return route(editOf(videoDraft.id), { stage: 'edit', bid: '', about }, version.id);
   }
   if (!item && !draft) return saved;
-  if (kind === 'time' || (canvas && piece.project?.data.format === 'blog_post')) return saved;
+  if (kind === 'time' || !commentTarget({ ...piece, versions }, anchor)) return saved;
+  if (item && canvas && ['blog_post', 'text_post'].includes(piece.project?.data.format ?? '')) return saved;
   const bid = anchor.card ?? (version && targetId === draft?.id && draft.data.video ? `cut:${targetId}` : targetId);
   return route(canvas?.id ?? 'board', { stage: 'canvas', bid, about }, version?.id);
 }
