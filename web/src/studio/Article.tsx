@@ -41,8 +41,8 @@ export function ArticleHandoff({ article, title }: { article: Article; title: st
   };
   return (
     <div className="article-actions">
-      <button type="button" className="btn sm" onClick={() => void copy(handoff.markdown, 'Copied the article Markdown.')}><Icon svg={IC.copy} />Copy Markdown</button>
-      <button type="button" className="btn sm" disabled={busy} onClick={() => void take()}><Icon svg={IC.dl} />{busy ? 'Preparing download…' : handoff.paths.size ? 'Download Markdown and images (.zip)' : 'Download Markdown'}</button>
+      <button type="button" className="btn sm" title={handoff.paths.size ? 'Copy Markdown with relative image paths. The ZIP includes the images.' : undefined} onClick={() => void copy(handoff.markdown, 'Copied the article Markdown.')}><Icon svg={IC.copy} />Copy Markdown</button>
+      <button type="button" className="btn sm pri article-download" disabled={busy} onClick={() => void take()}><Icon svg={IC.dl} />{busy ? 'Preparing download…' : handoff.paths.size ? 'Download Markdown and images (.zip)' : 'Download Markdown'}</button>
     </div>
   );
 }
@@ -288,13 +288,11 @@ export function ArticleFinal({ workspace, project, draft, snapshot, active, post
   return (
     <div className="final-words article-page">
       {snapshot && !active && <p className="fw-act">Previous approval · {snapshot.data.label} · {new Date(snapshot.createdAt).toLocaleDateString()}</p>}
+      {snapshot && <div className="fw-act"><ArticleHandoff article={article} title={project.data.title} /></div>}
       <ArticleDocument article={article} />
-      <div className="fw-act">
+      {(active || !snapshot) && <div className="fw-act">
         {snapshot ? (
-          <>
-            <ArticleHandoff article={article} title={project.data.title} />
-            {active && <Approved project={project} workspace={workspace} onReopen={posted ? undefined : () => void reopen()} />}
-          </>
+          <Approved project={project} workspace={workspace} onReopen={posted ? undefined : () => void reopen()} />
         ) : (
           <>
             {problems.length > 0 && <ul className="article-problems" role="alert">{problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>}
@@ -306,7 +304,7 @@ export function ArticleFinal({ workspace, project, draft, snapshot, active, post
             </div>
           </>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

@@ -87,7 +87,7 @@ export function SlotDetail({ slot }: { slot: Slot }) {
 
       <section className="in-sec">
         <h4>{isArticle ? 'The article' : 'The post'}<span>{FORMAT_LABEL[project.data.format]}{version ? ` · ${version.data.label}` : ''}</span></h4>
-        {article && <><ArticleDocument article={article} /><ArticleHandoff article={article} title={project.data.title} /></>}
+        {article && <><ArticleHandoff article={article} title={project.data.title} /><ArticleDocument article={article} /></>}
         {version?.data.disclosure && <p className="lb-warn" role="note"><b>Before you post</b>{version.data.disclosure}</p>}
         {files.length > 0 && (
           <button type="button" className="slot-files" onClick={see} aria-label="See it as a post">
