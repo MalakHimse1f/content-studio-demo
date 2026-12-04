@@ -5,11 +5,13 @@ CONTENT STUDIO
    Keep the launcher window open while you work. It prints the local address
    if you need to open the page in your browser yourself.
 
-2. On Your agents, look for Ready. If you use ChatGPT and need to set up
-   Codex, install the Codex CLI on the same computer, then run codex login
-   in a terminal and finish sign-in in your browser. Return to Studio and
-   choose Check again. Restart the launcher if a newly installed agent
-   still doesn't appear. A signed-in Claude Code or Antigravity also works.
+2. Install Chrome or Edge so Studio can read sources for your research.
+   For a first draft with ChatGPT, install the Codex CLI on the same
+   computer, run codex login in a terminal, and finish sign-in in your
+   browser. Return to Your agents and choose Check again. Look for your
+   account or plan on the Codex card. Restart the launcher if a newly
+   installed agent still doesn't appear. A signed-in Claude Code or
+   Antigravity also works.
 
    Claude Code: https://code.claude.com/docs/en/setup
    Codex: https://learn.chatgpt.com/docs/codex/cli
@@ -20,8 +22,9 @@ CONTENT STUDIO
    say what you sell and who buys it. Under What kinds of posts?, select
    Text and clear other formats for a first draft you can make without media.
    Choose Save and find ideas. Open the sources behind an idea and choose
-   one that fits your customers. Keep it, open the piece, then choose
-   Make drafts after its board is ready. Open Drafts to read the result.
+   one that fits your customers. After you choose Keep, find the piece
+   under Backlog > Making and open it. When its board is ready, choose
+   Make drafts. Open Drafts to read the result.
 
 4. To quit, go to the launcher window and press Enter once. Closing the
    browser tab leaves the Studio running. Double-click the launcher again

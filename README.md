@@ -6,13 +6,26 @@ never sees your passwords. Everything is kept in one folder on your computer.
 
 ## Run a local release
 
-Pick the ZIP for your computer, extract the whole folder, and double-click
-`Open Content Studio.cmd` on Windows or `Open Content Studio.command` on Mac.
-The download includes Node and the built app. Sign in to your own installed
-Claude Code, Codex or Antigravity, then use **Check again** in the Studio.
-`Start Here.txt` walks through the first draft. The [format guide](docs/FORMAT-SKILLS.md)
-shows which built-in playbooks and optional skills help with each kind of content.
-Press Enter in the launcher window to stop the Studio.
+Give the recipient the ZIP for their computer. The links point to files generated on the release
+machine.
+
+| Computer | Release file |
+| --- | --- |
+| Windows PC with an Intel or AMD processor | [Windows x64 ZIP](dist/Content-Studio-windows-x64.zip) |
+| Mac with an Apple chip, such as M1 or M4 | [Mac Apple silicon ZIP](dist/Content-Studio-macos-arm64.zip) |
+| Mac with an Intel processor | Build on an Intel Mac to produce `Content-Studio-macos-x64.zip` |
+
+Extract the whole folder. Double-click `Open Content Studio.cmd` on Windows or
+`Open Content Studio.command` on Mac. The ZIP includes the app and Node.
+
+For a first draft, install Chrome or Edge so Studio can read sources, then install the Codex CLI
+and sign in with your own ChatGPT account. Claude Code or Antigravity can also be used. In **Your
+agents**, refresh with **Check again** and look for your account or plan on the agent card.
+[Codex CLI setup](https://learn.chatgpt.com/docs/codex/cli)
+
+`Start Here.txt` takes you from setting up a brand to reviewing research and making a first draft.
+The [format guide](docs/FORMAT-SKILLS.md) shows which built-in playbooks and optional skills help
+with each kind of content. Press Enter in the launcher window to stop the Studio.
 
 The launcher prints its local address and data folder. Work stays in
 `~/.content-studio` across releases. A second launch with the same data folder
