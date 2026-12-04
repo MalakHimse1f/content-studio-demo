@@ -107,8 +107,6 @@ export type TellRules = {
   never: string[];
   /** Everything read or told, for checking numbers against. */
   evidence: string;
-  /** The person put pictures of their own on the piece's board. */
-  filmed?: boolean;
 };
 
 /** Whether anything in a version is the person's own file: a photo or clip they took. */
@@ -116,7 +114,7 @@ export const ownPictures = (version?: Pick<Version, 'items'> | null) => Boolean(
 
 /** `version` is what the words go out with: a claim of having done something needs a picture the person took. */
 export function tellsIn(words: Words[], rules: TellRules, version?: Pick<Version, 'items'> | null): Tell[] {
-  const filmed = Boolean(rules.filmed) || ownPictures(version);
+  const filmed = ownPictures(version);
   const found = new Map<string, Tell>();
   const add = (key: string, at: Words, quote: string, why: string) => {
     const id = `${key.slice(0, 300)}@${at.place}`;
@@ -198,7 +196,6 @@ export function rulesFor(project: Doc<'project'>, docs: TellDocs): TellRules {
       return quoted.length ? quoted : whole.length <= 60 ? [whole] : [];
     }).map((t) => t.trim()).filter((t) => t.length >= 3),
     evidence: evidence.join('\n'),
-    filmed: here(docs.boardItems).some((i) => i.data.projectId === project.id && i.data.author === 'user' && Boolean(i.data.media)),
   };
 }
 

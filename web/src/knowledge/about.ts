@@ -21,6 +21,16 @@ export function ownTitle(text: string): string {
 }
 export const titleOf = (note: Note) => note.data.title || ownTitle(note.data.text);
 
+/** How a card reads. With a written title: title, then the note. Without one, nothing is said twice: a short
+ * first sentence heads the rest, and a long one is simply the note. */
+export function cardWords(note: Note): { title: string; body: string; whole: boolean } {
+  if (note.data.title) return { title: note.data.title, body: note.data.text, whole: false };
+  const flat = note.data.text.replace(/\s+/g, ' ').trim();
+  const first = flat.match(/^.+?[.!?](?=\s|$)/)?.[0] ?? flat;
+  if (!flat || first.length > 64) return { title: flat || 'Empty note', body: '', whole: Boolean(flat) };
+  return { title: first.replace(/[.!]$/, ''), body: flat.slice(first.length).trim(), whole: false };
+}
+
 /** "Everyone", the client, or the client and the one account it is about. */
 export function useScope() {
   const docs = useStudio((s) => s.docs);

@@ -8,9 +8,9 @@ const ID = /^[a-z]{2,8}_[0-9a-f]{6,}$/i;
 const platformName = (p: unknown) => PLATFORM_LABEL[p as keyof typeof PLATFORM_LABEL] ?? String(p ?? '');
 const count = (n: number) => n.toLocaleString('en-US');
 const posts = (n: number) => `${n} ${n === 1 ? 'post' : 'posts'}`;
-const when = (iso: unknown) => {
+const when = (iso: unknown, zone?: string) => {
   const d = new Date(String(iso));
-  return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: zone || undefined });
 };
 const filled = (v: unknown) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length);
 
@@ -80,13 +80,13 @@ function workspaceLines(patch: Input = {}): AskedLine[] {
 }
 
 /** The lines for one request. Empty when the summary says it all. */
-export function askedLines(op: string, input: Input): AskedLine[] {
+export function askedLines(op: string, input: Input, zone?: string): AskedLine[] {
   switch (op) {
     case 'peer_save': return peerLines(input.peer);
     case 'account_save': return accountLines(input.account);
     case 'workspace_update': return workspaceLines(input.patch);
     case 'slot_posted': return [
-      ...(input.at ? [{ label: 'Went out', value: when(input.at) }] : []),
+      ...(input.at ? [{ label: 'Went out', value: when(input.at, zone) }] : []),
       ...(input.url ? [{ label: 'Link', value: String(input.url), link: String(input.url) }] : []),
     ];
     case 'plan_save': return [
@@ -100,4 +100,4 @@ export function askedLines(op: string, input: Input): AskedLine[] {
 }
 
 /** The same lines as plain text, for the stored copy agents and the record read. */
-export const askedText = (op: string, input: Input) => askedLines(op, input).map((l) => `${l.label}: ${l.value}`).join('\n').slice(0, 1500);
+export const askedText = (op: string, input: Input, zone?: string) => askedLines(op, input, zone).map((l) => `${l.label}: ${l.value}`).join('\n').slice(0, 1500);

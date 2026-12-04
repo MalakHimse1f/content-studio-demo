@@ -66,3 +66,15 @@ and the caption says the pictures are generated. Not good enough to post yet:
 - The second slide stayed a drawing and clashes with the photographs.
 - Small tells: a flat-sided loaf, mustard like beads, a spray over bread already toasted.
 - A headline sits on the food, and the lettering ignores the brand type the drawn slide uses.
+
+## Review of those fixes (Claude Opus, medium): pass with fixes
+
+Fixed after it: any picture on the board silenced the word check; the theme list and the side-pane
+button on a phone; "Reopen the piece" shown twice; approval cards in the browser's time zone rather
+than the client's; the post button under the composer on the Final step, and versions and checks
+shown twice there; board cards jumping while one was dragged; a posted piece still listing flags to
+clear; untitled notes saying their first words twice; the "first put it" line when history no longer
+reaches that far.
+
+Left as it is: a card can sit part-way off the right of a board at its opening zoom (the board pans,
+and a smaller zoom was harder to read).

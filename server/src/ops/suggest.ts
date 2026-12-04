@@ -15,13 +15,13 @@ const quoted = (data: Input | undefined) => {
 };
 
 /** What is being asked, in the words the person reads above the button. */
-function describe(op: string, title: string, input: Input, target: Input | undefined): { summary: string; detail: string } {
+function describe(op: string, title: string, input: Input, target: Input | undefined, zone: string): { summary: string; detail: string } {
   const it = quoted(target);
   const say = (summary: string, detail = '') => ({ summary, detail });
   switch (op) {
     case 'concept_decide': return say(`${input.decision === 'keep' ? 'Keep' : input.decision === 'reject' ? 'Turn down' : 'Reopen'} ${it}`, input.reason);
     case 'concept_remove': return say(`Delete the idea ${it}`);
-    case 'slot_posted': return say(input.undo ? `Take the posted mark off ${it}` : `Mark ${it} as posted`, askedText(op, input));
+    case 'slot_posted': return say(input.undo ? `Take the posted mark off ${it}` : `Mark ${it} as posted`, askedText(op, input, zone));
     case 'slot_remove': return say(`Take ${it} off the schedule`);
     case 'plan_save': return say('Change how often an account posts', askedText(op, input));
     case 'draft_remove': return say(`Remove draft ${target?.label ?? ''}`.trim(), target?.note);
@@ -56,7 +56,7 @@ export function suggest(ctx: OpContext, op: { name: string; title: string }, inp
   const asked = ctx.store.list('suggestion').find((s) => s.data.status === 'open' && s.data.op === op.name && JSON.stringify(s.data.input) === same)
     ?? ctx.store.write(ctx.actor, 'Asked for your OK', (w) => w.create('suggestion', {
       // A slot is known to the person by its piece.
-      op: op.name, input, ...describe(op.name, op.title, input, (target?.kind === 'slot' ? ctx.store.any((target.data as Data<'slot'>).projectId)?.data : target?.data) as Input | undefined),
+      op: op.name, input, ...describe(op.name, op.title, input, (target?.kind === 'slot' ? ctx.store.any((target.data as Data<'slot'>).projectId)?.data : target?.data) as Input | undefined, (workspaceId ? (ctx.store.any(workspaceId)?.data as Input | undefined)?.timezone : '') ?? ''),
       targets: target ? [{ id: target.id, rev: target.rev }] : [],
       actor: ctx.actor as Data<'suggestion'>['actor'], threadId: ctx.threadId, threadAt: ctx.threadId ? now() : '',
     }, { workspaceId }));

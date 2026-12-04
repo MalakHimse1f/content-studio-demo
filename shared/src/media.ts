@@ -240,5 +240,5 @@ export function madeWithWords(named: string[]): string[] {
     // Any other name written as code is said in words.
     return [/^[a-z0-9]+(_[a-z0-9]+)+$/.test(tool) ? tool.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : tool];
   }))];
-  return words.filter((w) => !words.some((o) => o !== w && w.toLowerCase().startsWith(o.toLowerCase())));
+  return words.filter((w) => !words.some((o) => o !== w && w.toLowerCase().startsWith(`${o.toLowerCase()} (`)));
 }

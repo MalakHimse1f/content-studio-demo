@@ -312,7 +312,7 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
           </div>
         )}
         {!missing.length && state !== 'making' && (
-          <Checks key={version.id} project={project} draft={draft} version={version} lookable={!unjoined} notYet="Join the shots into one video first." onSent={close} settled={done} onPick={turnTo} />
+          <Checks key={version.id} project={project} draft={draft} version={version} lookable={!unjoined} notYet="Join the shots into one video first." onSent={close} settled={done} out={posted} onPick={turnTo} />
         )}
         {(sheets.length > 0 || tools.length > 0) && section('Made with', (
           <ul className="lb-made">{sheets.map((s) => <li key={s}>{s}</li>)}{tools.map((t) => <li key={t}>{t}</li>)}</ul>
@@ -331,7 +331,6 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
                 : <button type="button" className="lk lb-rm" onClick={() => setLeaving(true)}>Remove this version</button>)}
               {files.length > 0 && <button type="button" className="btn sm" onClick={() => download(files, name, (id) => media.get(id)?.mime ?? '')}><Icon svg={IC.dl} />{files.length > 1 ? `Download ${files.length} files` : 'Download'}</button>}
               {text && <button type="button" className="btn sm" onClick={() => void copy(text, 'Copied the caption')}><Icon svg={IC.copy} />Copy caption</button>}
-              {!inline && state === 'final' && !posted && <button type="button" className="btn sm" onClick={() => void pickFinal({ versionId: null })}>Reopen the piece</button>}
               {!inline && done && <button type="button" className="btn sm" onClick={edit}>{hasEdit(draft) ? 'Open the edit' : 'Edit on canvas'}</button>}
             </div>
           </section>

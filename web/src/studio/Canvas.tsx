@@ -354,8 +354,9 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
       const b = boxes.get(i.id);
       return b ? [{ i, box: { x: originOf(spaceOf(i)) + i.data.x, y: i.data.y, w: b.w, h: b.h } }] : [];
     });
-    const placed = (i: Doc<'boardItem'>) => i.data.author === 'agent' && moved?.id !== i.id;
-    fixed.push(...sized.filter((s) => !placed(s.i)).map((s) => (moved?.id === s.i.id ? { ...s.box, x: originOf(spaceOf(s.i)) + moved.x, y: moved.y } : s.box)));
+    // Worked out from where cards are saved, so the others hold still while one is dragged.
+    const placed = (i: Doc<'boardItem'>) => i.data.author === 'agent';
+    fixed.push(...sized.filter((s) => !placed(s.i)).map((s) => s.box));
     const hits = (a: Box, b: Box) => a.x < b.x + b.w + SETTLE && b.x < a.x + a.w + SETTLE && a.y < b.y + b.h + SETTLE && b.y < a.y + a.h + SETTLE;
     for (const { i, box } of sized.filter((s) => placed(s.i)).sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x)) {
       const at = { ...box };

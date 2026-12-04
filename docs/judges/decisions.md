@@ -498,7 +498,7 @@ Review of the idea cards (Opus, read only) and what changed:
 ## After the v1 panel
 
 - A claim of having done something with real things ("we sliced the loaf") is flagged unless a
-  picture in the piece, or on its board, is the person's own.
+  picture in the piece itself is the person's own. A reference dropped on the board proves nothing.
 - Another client's thing is never shown as the current one's: the page says whose it is and offers
   the switch.
 - On a phone the side pane is a sheet opened on demand.

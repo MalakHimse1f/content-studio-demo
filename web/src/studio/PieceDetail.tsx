@@ -16,6 +16,7 @@ import { watch } from '../research/watching.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { Checks } from './Checks.tsx';
 import { EditDetail } from './EditDetail.tsx';
+import { isFinalStep } from './Final.tsx';
 import { editedDraft, editOf } from './edit.ts';
 import { goTo, usePiece, useView } from './piece.ts';
 import { preview, showVersion, stateOf, stateWords, useDrawing, useVersions, useWaiting } from './versions.ts';
@@ -45,6 +46,8 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
   const latest = versions.find((v) => v.id === project.data.finalVersionId) ?? versions.at(-1);
   const view = useView(project.id).ws;
   const edited = editedDraft(view, drafts);
+  // On the Final step the versions and the check are already beside the preview.
+  const beside = isFinalStep(view);
   // The check is about the draft on screen. With none picked: one being looked at, else the final's.
   const looks = useDocs('review', project.workspaceId!).filter((r) => r.data.projectId === project.id && r.data.status === 'looking');
   const onScreen = drafts.find((d) => d.id === view);
@@ -83,7 +86,7 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
     <div className="idea-d">
       <PieceSlot project={project} />
       {project.data.stage === 'done' && <RecordSection project={project} />}
-      {versions.length > 0 && (
+      {!beside && versions.length > 0 && (
         <section className="in-sec">
           <h4>Versions<span>{versions.length}</span></h4>
           {latest?.data.disclosure && <p className="lb-warn" role="note"><b>Before you post {latest.data.label}</b>{latest.data.disclosure}</p>}
@@ -101,7 +104,7 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
           </ul>
         </section>
       )}
-      {held && (
+      {!beside && held && (
         <Checks key={held.id} project={project} draft={held} version={wordsOnly ? null : whole}
           lookable={wordsOnly || (Boolean(whole) && (!held.data.video || Boolean(slotOf(whole!.data, CUT)?.media)))}
           notYet={held.data.video ? 'A fresh agent can look once the video is joined.' : 'A fresh agent can look once a version has every picture.'} settled={project.data.stage === 'done'}

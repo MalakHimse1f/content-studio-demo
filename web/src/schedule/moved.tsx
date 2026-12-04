@@ -16,29 +16,35 @@ export function pieceSlot(slots: Slot[], projectId: string): Slot | undefined {
   return mine.find((s) => s.data.status === 'posted') ?? mine.sort((a, b) => b.data.at.localeCompare(a.data.at))[0];
 }
 
-const known = new Map<string, Moved | null>();
+// One reading per change to a slot, shared by everything on screen that shows it.
+const known = new Map<string, Promise<Moved | null>>();
+
+async function read(slot: Slot): Promise<Moved | null> {
+  const revs = await op<Rev[]>('history', { id: slot.id }, slot.workspaceId);
+  const times = revs.filter((r) => !r.deleted && r.data?.at).sort((a, b) => a.rev - b.rev);
+  const first = times[0];
+  const now = slot.data.at;
+  if (!first || first.data!.at === now) return null;
+  // Who last put it at the time it has now.
+  const last = [...times].reverse().find((r, i, all) => r.data!.at === now && all[i + 1]?.data!.at !== now);
+  // History only goes back so far: who put it there first is said only when that is in it.
+  return { from: first.data!.at!, firstBy: first.rev === 1 ? first.by : '', by: last?.by ?? '', when: last?.at ?? '' };
+}
 
 /** Read from the slot's own history, once per change to it. */
 export function useMoved(slot: Slot | undefined): Moved | null {
   const key = slot ? `${slot.id}@${slot.rev}` : '';
-  const [moved, setMoved] = useState<Moved | null>(() => known.get(key) ?? null);
+  const [moved, setMoved] = useState<Moved | null>(null);
   useEffect(() => {
     if (!slot || slot.data.status === 'posted') return setMoved(null);
-    if (known.has(key)) return setMoved(known.get(key)!);
     let live = true;
-    op<Rev[]>('history', { id: slot.id }, slot.workspaceId).then((revs) => {
-      const times = revs.filter((r) => !r.deleted && r.data?.at).sort((a, b) => a.rev - b.rev);
-      const first = times[0];
-      const now = slot.data.at;
-      let result: Moved | null = null;
-      if (first && first.data!.at !== now) {
-        // Who last put it at the time it has now.
-        const last = [...times].reverse().find((r, i, all) => r.data!.at === now && all[i + 1]?.data!.at !== now);
-        result = { from: first.data!.at!, firstBy: first.by, by: last?.by ?? '', when: last?.at ?? '' };
-      }
-      known.set(key, result);
-      if (live) setMoved(result);
-    }).catch(() => undefined);
+    let reading = known.get(key);
+    if (!reading) {
+      reading = read(slot);
+      known.set(key, reading);
+      reading.catch(() => known.delete(key));
+    }
+    reading.then((result) => { if (live) setMoved(result); }).catch(() => undefined);
     return () => { live = false; };
   }, [key]);
   return moved;

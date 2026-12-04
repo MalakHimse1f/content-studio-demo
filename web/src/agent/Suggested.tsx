@@ -5,7 +5,8 @@ import type { Doc } from '@studio/shared/domain';
 import { askedLines } from '@studio/shared/asked';
 import { playbooksFor } from '@studio/shared/playbooks';
 import { op } from '../lib/api.ts';
-import { useDocs } from '../lib/store.ts';
+import { useDocs, useStudio } from '../lib/store.ts';
+import { zoneOf } from '../schedule/when.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { Changes } from '../ui/Changes.tsx';
 
@@ -25,7 +26,8 @@ export function Suggested({ asked }: { asked: Doc<'suggestion'> }) {
   const said = (value: unknown) => (Array.isArray(value) ? value.map((s: { name: string; value: string }) => `${s.name}: ${s.value}`).join('\n') : typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value ?? ''));
   const label: Record<string, string> = { kind: 'Kind', name: 'Name', promptText: 'In every prompt', labelText: 'Label text', description: 'Notes', specs: 'Details', isAi: 'Made with AI', url: 'Link' };
   // Worked out again from what was asked, so older requests read as plainly as new ones.
-  const lines = askedLines(wanted, input);
+  const workspace = useStudio((s) => s.docs.get(asked.workspaceId ?? '') as Doc<'workspace'> | undefined);
+  const lines = askedLines(wanted, input, zoneOf(workspace));
   if (status !== 'open') {
     return <div className="saved"><b>{status === 'done' ? 'Done, with your OK' : 'You said no'}</b><p>{summary}</p></div>;
   }

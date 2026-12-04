@@ -120,6 +120,8 @@ type Props = {
   onSent?: () => void;
   /** A final piece shows what was flagged, and changes by being reopened. */
   settled?: boolean;
+  /** It has been posted: what was flagged is kept for next time, folded away. */
+  out?: boolean;
   /** Where the preview is on screen: picking a flag turns it to the place. */
   onPick?: (place: string) => void;
   /** Where it isn't: a picked flag offers to open it there. */
@@ -128,7 +130,7 @@ type Props = {
   elsewhere?: { label: string; show: () => void } | null;
 };
 
-export function Checks({ project, draft, version, lookable, notYet, onSent, settled, onPick, onShow, elsewhere }: Props) {
+export function Checks({ project, draft, version, lookable, notYet, onSent, settled, out, onPick, onShow, elsewhere }: Props) {
   const ws = project.workspaceId!;
   const place = `project:${project.id}`;
   const [choice] = useChoice(ws, place);
@@ -160,12 +162,23 @@ export function Checks({ project, draft, version, lookable, notYet, onSent, sett
   const looked = look?.data.status === 'done';
   const before = looked || look?.data.status === 'failed';
   const again = <button type="button" className="btn sm" disabled={!reader.provider || !lookable || sending} onClick={start}>{!who ? 'Have a fresh agent look' : before ? `Look again with ${who}` : `Have a fresh ${who} look`}</button>;
-  const offered = look?.data.status !== 'looking' && (!looked || stale || !settled);
+  const offered = !out && look?.data.status !== 'looking' && (!looked || stale || !settled);
   const waved = project.data.waved;
+  const [later, setLater] = useState(false);
+
+  if (out && !later) {
+    if (!flags.length) return null;
+    return (
+      <section className="in-sec checks">
+        <h4>For next time<span>{flags.length} noted</span></h4>
+        <div className="tries"><button type="button" className="lk" onClick={() => setLater(true)} aria-expanded={false}>Read {flags.length === 1 ? 'it' : 'them'}</button></div>
+      </section>
+    );
+  }
 
   return (
     <section className="in-sec checks">
-      <h4>Does {version ? version.data.label : `draft ${draft.data.label}`} hold up?<span>{flags.length ? `${flags.length} flagged` : looked && !stale ? 'Looked at' : ''}</span></h4>
+      <h4>{out ? 'For next time' : `Does ${version ? version.data.label : `draft ${draft.data.label}`} hold up?`}<span>{flags.length ? `${flags.length} flagged` : looked && !stale ? 'Looked at' : ''}</span></h4>
       {look?.data.status === 'looking' ? <Looking look={look} workspaceId={ws} /> : (
         <>
           {looked && !stale && (
@@ -187,7 +200,8 @@ export function Checks({ project, draft, version, lookable, notYet, onSent, sett
         </ul>
       )}
       {flags.length > SHOWN + 1 && <button type="button" className="lk" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${flags.length - SHOWN} more`}</button>}
-      {settled && flags.length > 0 && <p>Reopen the piece to have {flags.length === 1 ? 'it' : 'them'} fixed.</p>}
+      {settled && !out && flags.length > 0 && <p>Reopen the piece to have {flags.length === 1 ? 'it' : 'them'} fixed.</p>}
+      {out && <div className="tries"><button type="button" className="lk" onClick={() => setLater(false)} aria-expanded>Put away</button></div>}
       {look?.data.status !== 'looking' && (
         <div className="tries">
           {!settled && flags.length > 1 && <button type="button" className="btn sm" disabled={!choice.provider} onClick={() => fix(flags)}>Fix all {flags.length}</button>}

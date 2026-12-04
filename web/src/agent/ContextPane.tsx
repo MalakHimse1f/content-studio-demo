@@ -9,6 +9,7 @@ import { monthCommitted } from '@studio/shared/spending';
 import { IdeaDetail } from '../idea/IdeaDetail.tsx';
 import { SlotDetail } from '../schedule/SlotDetail.tsx';
 import { editedDraft, headOf, useHead } from '../studio/edit.ts';
+import { isFinalStep } from '../studio/Final.tsx';
 import { PieceDetail } from '../studio/PieceDetail.tsx';
 import { useView } from '../studio/piece.ts';
 import { send, useChoice, useThread } from '../lib/ask.ts';
@@ -91,8 +92,9 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
   const agent = providers.find((p) => p.id === thread?.data.provider)?.label ?? 'The agent';
   const busy = Boolean(activity);
   // Beside an edit, what is picked there comes first. Work asked for since it was opened, and anything waiting on them, stays above it.
-  const opened = useMemo(() => new Date().toISOString(), [edited?.id]);
-  const lead = Boolean(edited && cutting) && !activity && !held.length && !(current && (unanswered(current) || current.at > opened));
+  const finishing = thing?.kind === 'project' && isFinalStep(view.ws) && allSlots.some((s) => s.data.projectId === thing.id);
+  const opened = useMemo(() => new Date().toISOString(), [edited?.id, finishing]);
+  const lead = (Boolean(edited && cutting) || finishing) && !activity && !held.length && !(current && (unanswered(current) || current.at > opened));
 
   useEffect(() => {
     following.current = true;
