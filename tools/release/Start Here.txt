@@ -14,7 +14,10 @@ CONTENT STUDIO
    Antigravity also works.
 
    Claude Code: https://code.claude.com/docs/en/setup
-   Codex: https://learn.chatgpt.com/docs/codex/cli
+   Codex on Windows (standalone PowerShell installer)
+   https://learn.chatgpt.com/docs/enterprise/windows-deployment#choose-an-installation-method
+   Codex on Mac (standalone installer)
+   https://learn.chatgpt.com/docs/codex/cli#install-codex
    Antigravity: https://antigravity.google/docs/getting-started?tab=cli
 
 3. Continue, name your brand or client, and choose Open the studio. For
