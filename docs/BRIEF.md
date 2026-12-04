@@ -89,7 +89,7 @@ What it means for the build:
 
 What it replaces: the Learning drawer (“What agents know” is a page), the Backlog as a swipe-first home (it is a table of ideas; deciding new ideas stays reachable from it), and any card with its buttons on the left.
 
-**B4 (2026-12-03, new roadmap items; see `docs/ROADMAP.md`):**
+**B4 (2026-12-03, new backlog items CS-002 and CS-003; see `BACKLOG.md`):**
 
 > The next thing I want to add is very specific workflow for AI generated video.
 >
@@ -121,6 +121,10 @@ Added the same day, part of the first of the five:
 
 The two reference projects are `C:/Users/Lane/youtube-experiment` and its `concept-studio` folder, read only. What was found there is in `docs/design/formats/STUDY.md`. The spending limit in the first quote is about the agents doing the building.
 
+## 1d. Backlog: the new-idea experience (2026-12-04, handed over from the Mac thread; item CS-001)
+
+> Lane's next product discussion is the new-idea experience on Backlog. The current UI and flow fall short. Add a prominent Generate ideas action that opens a guided, multi-step popover. Give the marketer a way to choose one or several content types for the current brand, prior to research. Some brands may only want LinkedIn text and carousels. Others may want text, carousels, images, video, viral short video, or UGC. Use brand context and format choices to let the research agents do the heavy lifting: find what is popular in the brand's niche, ground recommendations in actual examples, and pitch original, brand-relevant ideas. The marketer should be able to start without writing a prompt or pasting a link. A reference link or notes are optional if they want to steer the search. Deliver the ideas in the existing Tinder-style Keep or Reject deck, with the evidence available to inspect. One or multiple agents is an implementation choice.
+
 ## 2. The prototype this grows from (read-only)
 
 - Spec (every earlier comment from Lane, verbatim, and the requirement IDs): `C:\Users\Lane\.t3\scratch\2026-12-03-lane-wants-a-prototype-html-6aff1457\SPEC.md`
@@ -135,6 +139,8 @@ The prototype is a mock: sample research, preset agent replies, sample media. It
 - Prototype copy comes from the real thing; no fake claims. AI-generated testimonials or presenters must be disclosed.
 - AI ad craft Lane has confirmed: character sheet (plain light-grey background, front/three-quarter/profile/full body) and product sheet with real dimensions and in-hand scale are passed as references to every generation; label close-up plus exact label text for products with words; review every generated clip frame by frame; prefer shots where the product is already in its final state; research competitors' running ads and top organic transcripts before writing; UGC must look like a real creator's phone video (no music, no whooshes, no end card, plain jump cuts); chain multi-clip video with last-frame → start-frame.
 - Lane's own coding tools run on subscriptions (logged-in CLIs), not API keys.
+- Keep where each start photo came from, and its licence, with the file. Prefer photos that are free to reuse (the person's own, or a licence that allows changing them); a photo taken from elsewhere without that can get the published post taken down or claimed by whoever owns it. AI-made presenters and testimonials stay disclosed.
+- The old `docs/ROADMAP.md` is replaced by `BACKLOG.md` and `work/CS-###/` (Lane, 2026-12-04, same format as ShapeShiftr 2). Open work is filed there; evidence for finished items stays in `docs/judges/results/`.
 
 ## 4. Facts about Lane's machine (checked 2026-12-03)
 

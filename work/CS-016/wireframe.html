@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CS-016 wireframe</title>
+<style>
+body{margin:0;padding:16px;font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:#222;background:#fff}
+h1{font-size:16px;margin:0 0 12px}
+.frames{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.f{flex:0 1 360px}.f h2{font-size:13px;margin:0 0 6px}
+.s{position:relative;border:1px solid #777;background:#fff;height:300px;overflow:hidden}
+.b{position:absolute;border:1px solid #777;background:#eee;padding:3px 6px;font-size:11px}
+.k{background:#999;color:#fff}.w{background:#fff}.d{border-style:dashed}
+.pop{position:absolute;border:2px solid #444;background:#fff;padding:8px;font-size:11px}
+.ar{position:absolute;width:12px;height:12px;background:#fff;border-left:2px solid #444;border-top:2px solid #444;transform:rotate(45deg)}
+.m{position:absolute;width:18px;height:18px;border-radius:50% 50% 50% 0;background:#444;color:#fff;font-size:10px;display:grid;place-items:center}
+</style></head><body>
+<h1>CS-016 Comment markers and arrow popovers</h1>
+<div class="frames">
+<div class="f"><h2>1. Canvas: marker where clicked</h2><div class="s">
+<div class="b w" style="left:30px;top:60px;width:120px;height:80px">Card</div>
+<div class="m" style="left:90px;top:84px">1</div>
+<div class="b w" style="left:200px;top:160px;width:120px;height:80px">Card</div></div></div>
+<div class="f"><h2>2. Canvas: popover with arrow</h2><div class="s">
+<div class="b w" style="left:30px;top:60px;width:120px;height:80px">Card</div>
+<div class="m" style="left:90px;top:84px">1</div>
+<div class="ar" style="left:93px;top:110px"></div>
+<div class="pop" style="left:40px;top:116px;width:220px;height:110px">Comment thread<br><br><div class="b d" style="position:static">What should change?</div></div></div></div>
+<div class="f"><h2>3. Timeline: pinned to a moment</h2><div class="s">
+<div class="b w" style="left:8px;top:8px;right:8px;height:150px">Preview</div>
+<div class="b" style="left:8px;right:8px;top:200px;height:20px">Video</div>
+<div class="b" style="left:8px;right:8px;top:226px;height:20px">Audio</div>
+<div class="m" style="left:150px;top:176px">1</div>
+<div style="position:absolute;left:158px;top:196px;width:2px;height:54px;background:#444"></div></div></div>
+<div class="f"><h2>4. Timeline: popover at that moment</h2><div class="s">
+<div class="b" style="left:8px;right:8px;top:226px;height:20px">Video</div>
+<div class="m" style="left:150px;top:202px">1</div>
+<div class="ar" style="left:153px;top:190px;transform:rotate(225deg)"></div>
+<div class="pop" style="left:70px;top:70px;width:200px;height:118px">0:12 · Comment thread<br><br><div class="b d" style="position:static">What should change?</div></div></div></div>
+</div></body></html>

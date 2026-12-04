@@ -15,7 +15,7 @@ On commit 28ba5a6, read only, same brief, with the screens and clips of that day
 | Finding | Since |
 |---|---|
 | The repaired real-photo hook changed the loaf's shape from about 1.8 s to 3.1 s | Cut out at no cost, all 214 frames of the rejoined video reviewed |
-| No side by side with a picture generated from nothing, which the roadmap item asks for | Made, 530 credits; see ROADMAP R2 |
+| No side by side with a picture generated from nothing, which the roadmap item asks for | Made, 530 credits; see BACKLOG CS-003 |
 | The title writer did not get the writing skill | It does |
 | A phone-style video without a real start photo was not flagged, and AI people were not owed a disclosure | Both flagged, and the person sees them too |
 | Research did not measure how a video moves or sounds | Built |

@@ -1,7 +1,6 @@
-# Roadmap
+# R1 to R3 verification
 
-Lane's words for R1 and R2 are in `BRIEF.md`, B4. Each is its own item. Test both once built.
-Both are built (2026-12-03). What is proven and what is not is at the end of each item.
+Moved without changes from the old docs/ROADMAP.md, now items CS-002 (R1), CS-003 (R2) and CS-004 (R3) in BACKLOG.md.
 
 ## R1. Screen-in-hand video (a real screen recording on a device someone is using)
 
@@ -80,66 +79,3 @@ Limits: LinkedIn shows single posts without signing in, not a person's post list
 pages come through unreliably.
 Next: signed-in LinkedIn reading of a person's own posts; X post pages (X shows little without
 signing in); a "first comment" field for links, since LinkedIn shows posts with links to fewer people.
-
-## Both
-
-- Keep where each start photo came from, and its licence, with the file.
-- Prefer photos that are free to reuse (the person's own, or a licence that allows changing them).
-  A photo taken from elsewhere without that can get the published post taken down or claimed by
-  whoever owns it.
-- AI-made presenters and testimonials stay disclosed.
-
-## Next, one at a time in this order
-
-Lane's words are in `BRIEF.md`, 1c. Each one is reviewed by a judge when built, and its fixes land
-before the next begins. Every change on an open screen appears without a reload.
-
-## R4. Recorded voice and camera, and formats as a framework
-
-When research says a format needs the person's own voice or footage, the studio asks for that
-recording, takes the file (a picker that works on Mac and Windows, iPhone `.mov` included) and lets
-them choose between takes. Sound effects, transition sounds, music and animated captions are building
-blocks an agent can combine. Formats the owner already makes are offered as presets, and any other kind
-of content can still be made. Research, then concept and storyboard, then refinement from comments.
-Each sound keeps its source and licence, and unreviewed ones are marked where they are chosen.
-
-Built 2026-12-04. The Windows walkthrough went from a researched idea to an approved 7.2-second
-video using two test camera takes, a voice recording, timed captions, a whoosh and music. It exercised
-rotated HEVC import and a live edit while the caption dialog was open. See the
-[verification notes](judges/results/r4-evidence.md) for the remaining platform and recording checks.
-
-## R5. Meme and reaction videos
-
-Offered when research supports it, for any kind of client: the person reacts to a clip, case or post,
-with the source and the reaction laid out together.
-
-Built 2026-12-04. A shot can use one credited source excerpt full-frame or stacked above a
-recorded take, with independent timing and a choice of which clip is heard. The local export tests
-checked both pictures, timing, audio, and approval of a silent meme with captions.
-Chrome also verified the preselected research clip, camera upload, visible stacked portrait
-preview before joining, and the source credit in Final.
-
-## R6. Final step with the timeline and comments
-
-A playback bar with the video and audio channels from Edit. The "ready to look at" panel is removed or
-rebuilt. A Comment button (key C) turns on comment mode: select a stretch of any channel and say what
-is wrong. The agent works on it, reports in the comment as it goes, and the page updates in place.
-
-Video Final shares Edit's timeline and adds review-only controls. A click marks a time, and dragging
-or using the keyboard marks a range. The comment stays with the reviewed cut, and the comment thread
-shows its own request's progress and links to the finished revision when available. Standalone and
-earlier renders use Video and Mixed audio when the source timing cannot be verified.
-
-## R7. One feedback rail
-
-The side rail reads oldest to newest with the latest at the bottom, and gathers all feedback given
-anywhere in the studio.
-
-The project Feedback rail links a comment to the original card, draft or cut when it is available.
-A saved comment keeps its original label even if its target was removed. Board sends, reviews
-and general requests appear in the same list. New replies follow the bottom while you are there.
-When you scroll back to read, use Latest feedback to return to the newest entry.
-
-## R8. Comments on Board and Drafts
-
-The same comment mode on the Board and Drafts steps, as the way to send feedback about a specific thing.

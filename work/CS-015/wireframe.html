@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CS-015 wireframe</title>
+<style>
+body{margin:0;padding:16px;font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:#222;background:#fff}
+h1{font-size:16px;margin:0 0 12px}
+.frames{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.f{flex:0 1 360px}.f h2{font-size:13px;margin:0 0 6px}
+.s{position:relative;border:1px solid #777;background:#fff;height:300px;overflow:hidden}
+.b{position:absolute;border:1px solid #777;background:#eee;padding:3px 6px;font-size:11px}
+.k{background:#999;color:#fff}.w{background:#fff}.d{border-style:dashed}
+.pop{position:absolute;border:2px solid #444;background:#fff;padding:8px;font-size:11px}
+.ar{position:absolute;width:12px;height:12px;background:#fff;border-left:2px solid #444;border-top:2px solid #444;transform:rotate(45deg)}
+.m{position:absolute;width:18px;height:18px;border-radius:50% 50% 50% 0;background:#444;color:#fff;font-size:10px;display:grid;place-items:center}
+</style></head><body>
+<h1>CS-015 Agent chat in a popover</h1>
+<div class="frames">
+<div class="f"><h2>1. Pane without chat</h2><div class="s">
+<div class="b w" style="left:8px;top:8px;right:120px;bottom:8px">Page</div>
+<div class="b" style="right:8px;top:8px;width:96px;bottom:8px">Pane: page info and actions only</div>
+<div class="b k" style="right:20px;bottom:20px;border-radius:14px">Agent (3)</div></div></div>
+<div class="f"><h2>2. Chat open</h2><div class="s">
+<div class="b w" style="left:8px;top:8px;right:8px;bottom:8px">Page</div>
+<div class="pop" style="right:20px;bottom:56px;width:200px;height:180px">Agent, about: this piece<br><br>messages, oldest to newest<br><br><div class="b d" style="position:static">Write to the agent</div></div>
+<div class="b k" style="right:20px;bottom:20px;border-radius:14px">Agent</div></div></div>
+<div class="f"><h2>3. Working, chat closed</h2><div class="s">
+<div class="b w" style="left:8px;top:8px;right:8px;bottom:8px">Page</div>
+<div class="b k" style="right:20px;bottom:20px;border-radius:14px">Agent: working...</div></div></div>
+</div></body></html>
