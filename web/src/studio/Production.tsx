@@ -564,7 +564,7 @@ function NewPreset({ draft, from, close, onSaved }: {
     <Feedback {...action} />
     <div className="prod-actions">
       <button type="button" className="btn sm" disabled={!!action.busy} onClick={close}>Cancel</button>
-      <button className="btn sm pri" disabled={!!action.busy || title.trim().length < 3 || !purpose.trim() || body.trim().length < 40}>Save to Library</button>
+      <button className="btn sm pri" disabled={!!action.busy || title.trim().length < 3 || !purpose.trim() || body.trim().length < 40}>Save reusable copy to Library</button>
     </div>
   </form>;
 }
@@ -579,15 +579,26 @@ function Preset({ draft }: { draft: Draft }) {
   const selected = books.find((p) => p.key === saved?.key);
   const [pending, setPending] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [newCopy, setNewCopy] = useState('');
   const key = pending ?? saved?.key ?? '';
   const current = books.find((p) => p.key === key);
   const shown = saved && key === saved.key && (pending === null || !current) ? saved : current;
   const stale = selected && versionOf(selected) !== saved?.revision;
+  const canChange = key !== (saved?.key ?? '') || Boolean(stale && key === saved?.key);
   const action = useAction();
-  if (creating) return <NewPreset draft={draft} from={shown} close={() => setCreating(false)} onSaved={(made) => { setCreating(false); setPending(made); }} />;
+  if (creating) return <NewPreset draft={draft} from={shown} close={() => setCreating(false)} onSaved={(made) => {
+    setCreating(false);
+    setPending(made);
+    setNewCopy(made);
+  }} />;
   return <form className="prod-card prod-form" onSubmit={(e) => {
     e.preventDefault();
-    void action.run('Saving the preset…', async () => { await op('video_preset', { draftId: draft.id, key: key || null }, draft.workspaceId); setPending(null); });
+    if (!canChange || (key && !current)) return;
+    void action.run(key ? 'Applying preset…' : 'Removing preset…', async () => {
+      await op('video_preset', { draftId: draft.id, key: key || null }, draft.workspaceId);
+      setPending(null);
+      setNewCopy('');
+    });
   }}>
     <label>Production preset<select value={key} onChange={(e) => setPending(e.target.value)}><option value="">No preset</option>
       {saved && !selected && <option value={saved.key}>{saved.title} (saved with draft)</option>}
@@ -595,14 +606,17 @@ function Preset({ draft }: { draft: Draft }) {
       {custom.length > 0 && <optgroup label="Custom Library playbooks">
         {custom.map((book) => <option key={book.key} value={book.key}>{book.title}</option>)}</optgroup>}
     </select></label>
-    {shown ? <><p className="prod-muted">{shown.purpose}</p><p>{shown.body}</p></> : <p className="prod-muted">Build around the storyboard and choose your own recordings, captions and sound.</p>}
+    {shown ? <><p className="prod-muted">{shown.purpose}</p><p>{shown.body}</p></> : <p className="prod-muted">You can continue with your storyboard and choose your own recordings, captions and sound.</p>}
     {saved && !selected && key === saved.key && <p className="prod-muted">This draft keeps the saved instructions from the removed playbook.</p>}
-    {stale && key === saved?.key && <p className="prod-warning">The Library has a newer revision of this preset. Save it here to use those directions.</p>}
+    {stale && key === saved?.key && <p className="prod-warning">The Library has a newer revision of this preset. Apply it to use those directions.</p>}
+    {newCopy && key === newCopy && key !== saved?.key && <p className="prod-muted" role="status">Saved to Library. Ready to apply to this draft.</p>}
     <Feedback {...action} />
     <div className="prod-actions">
       <button className="btn sm" type="button" onClick={() => setCreating(true)}>{shown ? 'Save a new copy' : 'New preset'}</button>
       {current && <button className="btn sm" type="button" onClick={() => go('library', 'how-' + current.key)}>Edit in Library</button>}
-      <button className="btn sm pri" disabled={!!action.busy || Boolean(key && !current) || (pending === null && !stale)}>Save preset</button>
+      {canChange && <button className="btn sm pri" disabled={!!action.busy || Boolean(key && !current)}>
+        {key ? 'Apply to this draft' : 'Remove from this draft'}
+      </button>}
     </div>
   </form>;
 }
