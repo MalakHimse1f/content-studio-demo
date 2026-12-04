@@ -6,7 +6,7 @@ import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { useTask } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
-import { ago } from '../lib/format.ts';
+import { useTick } from '../lib/now.ts';
 import { go } from '../lib/route.ts';
 import { useDocs } from '../lib/store.ts';
 import { needsOf, type Need } from '../schedule/needs.ts';
@@ -14,6 +14,7 @@ import { usePastedPicture, useScreenshot } from '../schedule/screenshot.ts';
 import { TimePop } from '../schedule/TimePop.tsx';
 import { addDays, dateIn, dayIn, fullIn, myZone, timeIn, weekdayIn, weekOf, zoneOf } from '../schedule/when.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
+import { useKeptPlace } from '../ui/focus.ts';
 import { formatIcon, IC, Icon } from '../ui/icons.tsx';
 
 type Slot = Doc<'slot'>;
@@ -37,10 +38,16 @@ export function slotState(slot: Slot, checkins: Doc<'checkin'>[]): { label: stri
   return { label: 'Scheduled', tone: 'set' };
 }
 
+/** Which account each workspace's schedule was left showing. */
+const chosen = new Map<string, string>();
+
 export function Schedule({ workspace, selected }: { workspace: Doc<'workspace'>; selected: string }) {
   const ws = workspace.id;
   const accounts = useDocs('account', ws).filter((a) => a.workspaceId === ws);
-  const [only, setOnly] = useState('');
+  const [only, setPicked] = useState(() => chosen.get(ws) ?? '');
+  const setOnly = (id: string) => { chosen.set(ws, id); setPicked(id); };
+  const place = useKeptPlace<HTMLElement>('li.need');
+  useTick();
   const mine = (accountId: string | null) => !only || accountId === only;
   const every = useDocs('slot', ws).filter((s) => s.workspaceId === ws && s.data.status !== 'skipped');
   const slots = every.filter((s) => mine(s.data.accountId));
@@ -64,7 +71,9 @@ export function Schedule({ workspace, selected }: { workspace: Doc<'workspace'>;
   const planned = plans.filter((p) => mine(p.data.accountId)).reduce((n, p) => n + p.data.perWeek, 0);
   const used = accounts.filter((a) => hasWork(a.id, every, projects));
   const next = ahead.find((s) => s.data.status !== 'posted' && Date.parse(s.data.at) >= Date.now());
-  const pasteTo = !selected ? needs.find((n): n is Extract<Need, { kind: 'check' }> => n.kind === 'check' && n.checkin.data.status === 'waiting')?.id : undefined;
+  // A paste says nothing about which post it is of, so the page takes one only when a single post is asking.
+  const waitingFor = needs.filter((n): n is Extract<Need, { kind: 'check' }> => n.kind === 'check' && n.checkin.data.status === 'waiting');
+  const pasteTo = !selected && waitingFor.length === 1 ? waitingFor[0]!.id : undefined;
   const nothing = slots.length === 0 && needs.length === 0;
   const earlier = more ? before : before.slice(0, 4);
 
@@ -80,7 +89,12 @@ export function Schedule({ workspace, selected }: { workspace: Doc<'workspace'>;
         )}
       </div>
 
-      {nothing ? (
+      {nothing && only ? (
+        <div className="kn-none">
+          <h3>Nothing for {account(only)?.data.name ?? 'this account'}</h3>
+          <button type="button" className="btn sm" onClick={() => setOnly('')}>Show every account</button>
+        </div>
+      ) : nothing ? (
         <div className="kn-none">
           <h3>Nothing on the schedule yet</h3>
           <p>A piece lands here once you approve its final, ready for a time.</p>
@@ -88,7 +102,7 @@ export function Schedule({ workspace, selected }: { workspace: Doc<'workspace'>;
         </div>
       ) : (
         <>
-          <section className="sc-sec" aria-label="Needs you">
+          <section className="sc-sec" aria-label="Needs you" tabIndex={-1} {...place}>
             <h2>Needs you{needs.length > 0 && <em>{needs.length}</em>}</h2>
             {needs.length ? (
               <ul className="need-l">
@@ -197,18 +211,18 @@ function NeedRow({ need: n, account, zone, selected, listens }: { need: Need; ac
     why = n.slot.data.reason;
     acts = <>
       {was
-        ? <button type="button" className="btn sm" disabled={sending} onClick={() => run('slot_save', { id: n.slot.id, revert: true })}>Keep {timeIn(was.at, zone)}</button>
+        ? <button type="button" className="btn sm" disabled={sending} onClick={() => run('slot_save', { id: n.slot.id, revert: true })}>Keep {dayIn(was.at, zone) === dayIn(n.slot.data.at, zone) ? '' : `${weekdayIn(was.at, zone)} `}{timeIn(was.at, zone)}</button>
         : <button type="button" className="btn sm" onClick={(e) => setAnchor(anchor ? null : e.currentTarget)} aria-haspopup="dialog" aria-expanded={Boolean(anchor)}>Change</button>}
       <button type="button" className="btn sm pri" disabled={sending} onClick={() => run('slot_save', { id: n.slot.id, approve: true }, () => toast('Approved'))}>Approve</button>
     </>;
   } else if (n.kind === 'check') {
     const reading = n.checkin.data.status === 'review';
-    line = reading ? (n.checkin.data.metrics.length ? 'Numbers read from your screenshot. Check them before agents learn from them.' : 'Nothing could be read from the screenshot.') : `Posted ${fullIn(n.slot.data.postedAt ?? n.slot.data.at, zone)}. How did it do? Paste or drop a screenshot of its insights.`;
+    line = reading ? (n.checkin.data.metrics.length ? 'Numbers read from your screenshot. Check them before agents learn from them.' : 'Nothing could be read from the screenshot.') : `Posted ${fullIn(n.slot.data.postedAt ?? n.slot.data.at, zone)}. How did it do? ${listens ? 'Paste or drop' : 'Add or drop'} a screenshot of its insights.`;
     acts = reading
       ? <button type="button" className="btn sm pri" onClick={() => go('schedule', n.slot.id)}>Check the numbers</button>
       : <Screenshot checkin={n.checkin} slot={n.slot} project={n.project} listens={listens} />;
   } else {
-    line = `Approved ${ago(n.project.updatedAt)}. It has no time yet.`;
+    line = 'Approved. It has no time yet.';
     acts = <button type="button" className="btn sm pri" onClick={(e) => setAnchor(anchor ? null : e.currentTarget)} aria-haspopup="dialog" aria-expanded={Boolean(anchor)}>Schedule</button>;
   }
   const format = n.project?.data.format ?? 'image_post';

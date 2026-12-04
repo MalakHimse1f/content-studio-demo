@@ -26,6 +26,8 @@ export type BackupStatus = {
   working: boolean;
   error: string;
   lastAt: string;
+  /** Names of files that were only in the bucket and that it no longer has. */
+  lost: string[];
 };
 
 export type Asked = { account: string; bucket: string; accessKeyId: string; secretAccessKey?: string; freeUp: boolean };
@@ -34,6 +36,8 @@ const SOON_MS = 3000;
 const AGAIN_MS = 10 * 60_000;
 /** A file something has just asked for stays at least this long: whoever asked may still be reading it. */
 const QUIET_MS = 15 * 60_000;
+/** How long a file waits after posting before it goes, so taking the mark back costs nothing. */
+const SETTLE_MS = 5 * 60_000;
 /** How often a file held only in the bucket is checked to still be there. */
 const LOOK_AGAIN_MS = 24 * 60 * 60_000;
 /** Failures that will fail the same way for every other file. */
@@ -63,6 +67,7 @@ export class Backup {
   #chain: Promise<unknown> = Promise.resolve();
   #soon: NodeJS.Timeout | null = null;
   #again: NodeJS.Timeout | null = null;
+  #waking: NodeJS.Timeout | null = null;
   #fetching = new Map<string, Promise<void>>();
   #stop = new AbortController();
   #working = false;
@@ -74,8 +79,13 @@ export class Backup {
   #changing = 0;
   #used = new Map<string, number>();
   #looked = new Map<string, number>();
+  /** Since when each file has been free to leave. */
+  #freeSince = new Map<string, number>();
+  /** The files each held page or drawing names; a file's bytes never change, so once is enough. */
+  #named = new Map<string, Set<string>>();
   #busy: () => boolean;
   quietMs = QUIET_MS;
+  settleMs = SETTLE_MS;
 
   /** `busy` says whether anything here is working, and so may be reading files: nothing is removed then. */
   constructor(store: Store, media: Media, home: string, busy: () => boolean = () => false) {
@@ -84,6 +94,7 @@ export class Backup {
     this.#busy = busy;
     this.#file = path.join(home, 'backup.json');
     store.db.exec('CREATE TABLE IF NOT EXISTS media_backup (id TEXT NOT NULL, target TEXT NOT NULL, bytes INTEGER NOT NULL, at TEXT NOT NULL, PRIMARY KEY (id, target))');
+    store.db.exec('CREATE TABLE IF NOT EXISTS media_lost (id TEXT NOT NULL, target TEXT NOT NULL, PRIMARY KEY (id, target))');
     try {
       this.#settings = JSON.parse(fs.readFileSync(this.#file, 'utf8')) as Settings;
     } catch {
@@ -105,7 +116,8 @@ export class Backup {
     for (const off of this.#off) off();
     if (this.#soon) clearTimeout(this.#soon);
     if (this.#again) clearInterval(this.#again);
-    this.#soon = this.#again = null;
+    if (this.#waking) clearTimeout(this.#waking);
+    this.#soon = this.#again = this.#waking = null;
     await Promise.race([this.#chain.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 5000).unref())]);
   }
 
@@ -114,10 +126,12 @@ export class Backup {
     const files = this.#media.list();
     const copies = s ? this.#copies(s) : new Set<string>();
     const away = files.filter((m) => copies.has(m.id) && !fs.existsSync(this.#media.file(m.id)));
+    const lost = s ? this.#lost(s) : new Set<string>();
     return {
       on: Boolean(s), freeUp: s?.freeUp ?? true, endpoint: s?.endpoint ?? '', bucket: s?.bucket ?? '', keyEnds: s ? s.accessKeyId.slice(-4) : '',
       files: files.length, copied: files.filter((m) => copies.has(m.id)).length, away: away.length, freed: away.reduce((sum, m) => sum + m.bytes, 0),
       working: this.#working, error: this.#error, lastAt: this.#lastAt,
+      lost: away.filter((m) => lost.has(m.id)).map((m) => m.name),
     };
   }
 
@@ -162,12 +176,26 @@ export class Backup {
     return this.status();
   }
 
-  /** Stops backing up. Every file held only in the bucket is brought back first, and if one can't be, nothing changes. */
-  async off(): Promise<BackupStatus> {
+  /**
+   * Stops backing up. Every file held only in the bucket is brought back first, and if one can't be,
+   * nothing changes. `withoutLost` is the person's word that files the bucket no longer has are given up.
+   */
+  async off(withoutLost = false): Promise<BackupStatus> {
     await this.#change(async () => {
       const s = this.#settings;
       if (!s) return;
-      for (const id of this.#copies(s)) if (this.#media.find(id)) await this.#restore(s, id);
+      let gone = 0;
+      for (const id of this.#copies(s)) {
+        if (!this.#media.find(id)) continue;
+        try {
+          await this.#restore(s, id);
+        } catch (error) {
+          if (!(error instanceof BucketError && error.status === 404)) throw error;
+          // Every other file still comes home before anything is said.
+          if (!withoutLost) gone++;
+        }
+      }
+      if (gone) throw new BucketError(404, `${gone === 1 ? 'One file is' : `${gone} files are`} no longer in the bucket. Stop without ${gone === 1 ? 'it' : 'them'} to finish.`);
       fs.rmSync(this.#file, { force: true });
       this.#settings = null;
       this.#error = '';
@@ -216,6 +244,16 @@ export class Backup {
     this.#soon.unref();
   }
 
+  /** Looks again once a waiting file may go. */
+  #wake(ms: number): void {
+    if (this.#waking || this.#stop.signal.aborted) return;
+    this.#waking = setTimeout(() => {
+      this.#waking = null;
+      void this.run();
+    }, ms + 1000);
+    this.#waking.unref();
+  }
+
   #queue<T>(work: () => Promise<T>): Promise<T> {
     const next = this.#chain.catch(() => {}).then(work);
     this.#chain = next;
@@ -244,8 +282,20 @@ export class Backup {
   }
 
   #forget(s: Settings, id?: string): void {
-    if (id) this.#store.db.prepare('DELETE FROM media_backup WHERE id = ? AND target = ?').run(id, target(s));
-    else this.#store.db.prepare('DELETE FROM media_backup WHERE target = ?').run(target(s));
+    for (const table of ['media_backup', 'media_lost']) {
+      if (id) this.#store.db.prepare(`DELETE FROM ${table} WHERE id = ? AND target = ?`).run(id, target(s));
+      else this.#store.db.prepare(`DELETE FROM ${table} WHERE target = ?`).run(target(s));
+    }
+  }
+
+  #lost(s: Settings): Set<string> {
+    return new Set((this.#store.db.prepare('SELECT id FROM media_lost WHERE target = ?').all(target(s)) as Array<{ id: string }>).map((r) => r.id));
+  }
+
+  #missing(s: Settings, id: string, missing: boolean): void {
+    // A lost file is looked for again every time, so putting it back is noticed at once.
+    if (missing) this.#looked.delete(id);
+    this.#store.db.prepare(missing ? 'INSERT OR IGNORE INTO media_lost(id, target) VALUES(?, ?)' : 'DELETE FROM media_lost WHERE id = ? AND target = ?').run(id, target(s));
   }
 
   #key(id: string): string {
@@ -256,9 +306,12 @@ export class Backup {
   #inside = (id: string): Set<string> => {
     const m = this.#media.find(id);
     if (!m || !/^(text\/|image\/svg)/.test(m.mime) || m.bytes > 2_000_000) return new Set();
+    const known = this.#named.get(id);
+    if (known) return known;
     try {
       const named = mediaIn(fs.readFileSync(this.#media.file(id), 'utf8'));
       named.delete(id);
+      this.#named.set(id, named);
       return named;
     } catch {
       return new Set();
@@ -304,10 +357,13 @@ export class Backup {
         if (!wanted.has(id) && !fs.existsSync(this.#media.file(id))) await attempt(() => this.#restore(s, id));
       }
       const free = this.#free(s);
+      for (const id of this.#freeSince.keys()) if (!free.has(id)) this.#freeSince.delete(id);
+      for (const id of free) if (!this.#freeSince.has(id)) this.#freeSince.set(id, Date.now());
       for (const id of held) {
         if (cut()) return;
         if (!free.has(id)) continue;
         if (!fs.existsSync(this.#media.file(id))) await attempt(() => this.#stillThere(s, id, pass.signal));
+        else if (Date.now() - this.#freeSince.get(id)! < this.settleMs) this.#wake(this.settleMs);
         else if (!this.#inUse(id)) await attempt(() => this.#moveOff(s, id, pass.signal));
       }
       this.#lastAt = now();
@@ -336,8 +392,11 @@ export class Backup {
     try {
       bytes = Buffer.from(await (await call(s, 'GET', this.#key(id), { signal })).arrayBuffer());
     } catch (error) {
-      // Gone from the bucket while the file is still here: the next run sends it again.
-      if (error instanceof BucketError && error.status === 404 && here()) this.#forget(s, id);
+      // Gone from the bucket while the file is still here: the next run sends it again. Otherwise it is lost.
+      if (error instanceof BucketError && error.status === 404) {
+        if (here()) this.#forget(s, id);
+        else this.#missing(s, id, true);
+      }
       throw error instanceof BucketError ? error : new BucketError(408, 'The storage stopped part way through a file.');
     }
     if (!matches(id, bytes)) {
@@ -345,6 +404,7 @@ export class Backup {
       if (here()) this.#forget(s, id);
       throw new BucketError(502, 'The stored copy doesn’t match the file.');
     }
+    this.#missing(s, id, false);
     return bytes;
   }
 
@@ -363,9 +423,11 @@ export class Backup {
     try {
       await call(s, 'HEAD', this.#key(id), { signal: this.#signal(id, pass) });
     } catch (error) {
-      if (error instanceof BucketError && error.status === 404) throw new BucketError(404, `${this.#media.get(id).name} was only in your backup, and the bucket no longer has it.`);
-      throw error;
+      if (!(error instanceof BucketError && error.status === 404)) throw error;
+      this.#missing(s, id, true);
+      throw new BucketError(404, `${this.#media.get(id).name} was only in your backup, and the bucket no longer has it.`);
     }
+    this.#missing(s, id, false);
     this.#looked.set(id, Date.now());
   }
 

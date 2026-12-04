@@ -24,9 +24,9 @@ export const backupOps: Op[] = [
   }),
   defineOp({
     name: 'backup_off', title: 'Stop backing up', personOnly: true,
-    description: 'Brings back every file held only in the bucket, then forgets the keys.',
-    input: z.object({}),
-    run: (ctx) => ctx.backup.off(),
+    description: 'Brings back every file held only in the bucket, then forgets the keys. withoutLost gives up on files the bucket no longer has.',
+    input: z.object({ withoutLost: z.boolean().optional() }),
+    run: (ctx, input) => ctx.backup.off(input.withoutLost),
   }),
   defineOp({
     name: 'backup_run', title: 'Back up now',

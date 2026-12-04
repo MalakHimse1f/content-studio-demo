@@ -9,6 +9,7 @@ import { decideIdea } from '../idea/Decide.tsx';
 import { Reason } from '../idea/Reason.tsx';
 import { op } from '../lib/api.ts';
 import { ago } from '../lib/format.ts';
+import { useTick } from '../lib/now.ts';
 import { go } from '../lib/route.ts';
 import { useDocs } from '../lib/store.ts';
 import { RecordForm } from '../records/Records.tsx';
@@ -17,7 +18,7 @@ import { dateIn, timeIn, weekdayIn, zoneOf } from '../schedule/when.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { finalWs } from '../studio/Final.tsx';
 import { goTo } from '../studio/piece.ts';
-import { holdFocus } from '../ui/focus.ts';
+import { holdFocus, useKeptPlace } from '../ui/focus.ts';
 import { formatIcon, IC, Icon } from '../ui/icons.tsx';
 import { Menu, type Item } from '../ui/Menu.tsx';
 import { Pop } from '../ui/Pop.tsx';
@@ -43,7 +44,7 @@ const COLUMNS: Array<[Sort['by'], string, string]> = [['title', 'Idea', 'c-idea'
 const first = (by: Sort['by']): boolean => by === 'updated';
 const SORTS: Array<[string, Sort]> = [
   ['Needs you first', { by: 'next', down: false }], ['Latest change', { by: 'updated', down: true }], ['Name', { by: 'title', down: false }],
-  ['Stage', { by: 'stage', down: false }], ['Goes out soonest', { by: 'when', down: false }],
+  ['Format', { by: 'format', down: false }], ['Stage', { by: 'stage', down: false }], ['Goes out soonest', { by: 'when', down: false }],
 ];
 
 type PopKind = 'time' | 'record' | 'turn';
@@ -57,6 +58,8 @@ export function Ideas({ workspace, selected }: { workspace: Doc<'workspace'>; se
   const checkins = useDocs('checkin', ws).filter((c) => c.workspaceId === ws);
   const accounts = useDocs('account', ws).filter((a) => a.workspaceId === ws);
   const rows = rowsOf(concepts, projects, slots, checkins);
+  const place = useKeptPlace<HTMLElement>('tr.bt-r');
+  useTick();
   const [view, setView] = useState<View>(() => left.get(ws) ?? FRESH);
   const [open, setOpen] = useState<Open | null>(null);
   const [doomed, setDoomed] = useState<string>('');
@@ -95,7 +98,7 @@ export function Ideas({ workspace, selected }: { workspace: Doc<'workspace'>; se
   const grouped = view.sort.by === 'next' && !view.stand && shown.some((r) => r.needs) && shown.some((r) => !r.needs);
 
   return (
-    <section className="bt-wrap" aria-label="Ideas">
+    <section className="bt-wrap" aria-label="Ideas" tabIndex={-1} {...place}>
       <div className="bt-bar">
         <label className="kn-q"><Icon svg={IC.research} /><input value={view.query} onChange={(e) => change({ query: e.target.value })} placeholder="Search ideas" aria-label="Search ideas" />{view.query && <button type="button" onClick={() => change({ query: '' })} aria-label="Clear search"><Icon svg={IC.x} /></button>}</label>
         <div className="bt-sel">
@@ -116,21 +119,21 @@ export function Ideas({ workspace, selected }: { workspace: Doc<'workspace'>; se
         })}
       </div>
       {shown.length ? (
-        <table className="bt">
-          <thead>
-            <tr>
+        <table className="bt" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
               {COLUMNS.map(([by, name, cls]) => (
-                <th key={by} className={cls} aria-sort={view.sort.by === by ? (view.sort.down ? 'descending' : 'ascending') : undefined}>
+                <th key={by} role="columnheader" className={cls} aria-sort={view.sort.by === by ? (view.sort.down ? 'descending' : 'ascending') : undefined}>
                   <button type="button" onClick={() => order(by)}>{name}<span aria-hidden="true">{view.sort.by === by ? (view.sort.down ? '↓' : '↑') : ''}</span></button>
                 </th>
               ))}
-              <th className="c-do"><span className="sr">Actions</span></th>
+              <th role="columnheader" className="c-do"><span className="sr">Actions</span></th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {shown.map((r, i) => (
               <Fragment key={r.id}>
-                {grouped && (i === 0 ? r.needs : shown[i - 1]!.needs && !r.needs) && <tr className="bt-grp"><th colSpan={COLUMNS.length + 1} scope="rowgroup">{r.needs ? 'Waiting on you' : 'Everything else'}</th></tr>}
+                {grouped && (i === 0 ? r.needs : shown[i - 1]!.needs && !r.needs) && <tr className="bt-grp" role="row"><th role="rowheader" colSpan={COLUMNS.length + 1} scope="rowgroup">{r.needs ? 'Waiting on you' : 'Everything else'}</th></tr>}
                 <Line row={r} zone={zone} account={mixed ? accounts.find((a) => a.id === r.accountId)?.data.name : undefined}
                   on={selected === r.id} popped={open?.id === r.id ? open.kind : null} onSelect={() => select(r)}
                   onPop={(kind, anchor) => setOpen(open?.id === r.id && open.kind === kind ? null : { id: r.id, kind, anchor })} onDelete={() => setDoomed(r.id)} />
@@ -179,7 +182,13 @@ function Line({ row: r, zone, account, on, popped, onSelect, onPop, onDelete }: 
   const decide = (decision: 'keep' | 'reopen') => { setSending(true); decideIdea(concept!, decision).catch(failed).finally(() => setSending(false)); };
   const studio = () => go('project', project!.id);
   const final = () => { goTo(project!.id, finalWs('')); studio(); };
-  const posted = () => run('slot_posted', { id: slot?.id ?? project!.id }, 'Marked posted. Add the link on the schedule.');
+  const posted = () => {
+    const id = slot?.id ?? project!.id;
+    setSending(true);
+    op('slot_posted', { id }, ws)
+      .then(() => toast('Marked posted. Add the link on the schedule.', { label: 'Undo', run: () => void op('slot_posted', { id, undo: true }, ws).catch(failed) }))
+      .catch(failed).finally(() => setSending(false));
+  };
   const schedule = () => go('schedule', slot?.id ?? '');
   const record = project && !['not_sent', 'posted', 'archived'].includes(project.data.record) ? RECORD_LABEL[project.data.record] : '';
   const finishing = stand === 'making' && project?.data.stage === 'media';
@@ -189,9 +198,9 @@ function Line({ row: r, zone, account, on, popped, onSelect, onPop, onDelete }: 
   const acts: Act[] =
     stand === 'decide' ? [{ label: 'Not for us', run: pop('turn'), pop: 'turn' }, { label: 'Keep', pri: true, run: () => decide('keep') }]
     : stand === 'making' ? (finishing ? [{ label: 'Pick the final', run: final }] : project ? [{ label: 'Open', run: studio }] : [])
-    : stand === 'approved' ? [{ label: 'Schedule', pri: true, run: pop('time'), pop: 'time' }]
+    : stand === 'approved' ? [{ label: 'Mark posted', run: posted }, { label: 'Schedule', pri: true, run: pop('time'), pop: 'time' }]
     : stand === 'scheduled' ? (slot!.data.status === 'proposed' ? [{ label: 'Review the time', pri: true, run: schedule }] : [{ label: 'Mark posted', pri: r.late, run: posted }])
-    : stand === 'posted' ? (r.needs ? [{ label: r.label === 'Numbers to check' ? 'Check numbers' : 'Add numbers', pri: true, run: schedule }] : slot ? [{ label: 'Results', run: schedule }] : project ? [{ label: 'Open', run: studio }] : [])
+    : stand === 'posted' ? (r.needs ? [{ label: r.label === 'Numbers to check' ? 'Check the numbers' : 'Add a screenshot', pri: true, run: schedule }] : slot ? [{ label: 'Results', run: schedule }] : project ? [{ label: 'Open', run: studio }] : [])
     : stand === 'turned' ? [{ label: 'Bring back', run: () => decide('reopen') }]
     : [{ label: 'Restore', run: () => run('record_set', { targetKind: 'project', targetId: project!.id, status: slot?.data.status === 'posted' ? 'posted' : 'not_sent' }, 'Back in the backlog') }];
 
@@ -202,7 +211,6 @@ function Line({ row: r, zone, account, on, popped, onSelect, onPop, onDelete }: 
     ...(project && !acts.some((a) => a.label === 'Open') ? [{ label: 'Open in the studio', icon: IC.pencil, run: studio }] : []),
     ...(stand === 'making' && !finishing && project?.data.stage === 'draft' ? [{ label: 'Go to the final step', icon: IC.okb, run: final }] : []),
     ...(['approved', 'scheduled', 'posted'].includes(stand) && project?.data.finalVersionId ? [{ label: 'See the final', icon: IC.okb, run: final }] : []),
-    ...(stand === 'approved' ? [{ label: 'Mark as posted', icon: IC.send, run: posted }] : []),
     ...(stand === 'scheduled' ? [{ label: 'See it on the schedule', icon: IC.sch, run: schedule }] : []),
     ...(project && !isAway(stand) && stand !== 'decide' ? [
       { label: 'Client record…', icon: IC.people, run: viaMenu('record') },
@@ -218,10 +226,10 @@ function Line({ row: r, zone, account, on, popped, onSelect, onPop, onDelete }: 
   const sub = [kindOf(r), account].filter(Boolean).join(' · ');
 
   return (
-    <tr className={`bt-r${on ? ' sel' : ''}${popped ? ' open' : ''}${isAway(stand) ? ' away' : ''}`} data-id={r.id}
+    <tr role="row" className={`bt-r${on ? ' sel' : ''}${popped ? ' open' : ''}${isAway(stand) ? ' away' : ''}`} data-id={r.id}
       onClick={(e) => { if (!(e.target as Element).closest('button, a, .kmenu')) onSelect(); }}
       onDoubleClick={(e) => { if (project && !(e.target as Element).closest('button, a, .kmenu')) studio(); }}>
-      <td className="c-idea">
+      <td role="cell" className="c-idea">
         <div className="bt-t">
           <span className="fi"><Icon svg={formatIcon(r.format)} /></span>
           <div>
@@ -230,13 +238,13 @@ function Line({ row: r, zone, account, on, popped, onSelect, onPop, onDelete }: 
           </div>
         </div>
       </td>
-      <td className="c-stage">
+      <td role="cell" className="c-stage">
         <span className={`mk ${r.tone}`}><i aria-hidden="true" />{r.label}</span>
         {record && <small>Client: {record.toLowerCase()}</small>}
       </td>
-      <td className="c-when">{when}</td>
-      <td className="c-up">{ago(r.updated)}</td>
-      <td className="c-do">
+      <td role="cell" className="c-when">{when}</td>
+      <td role="cell" className="c-up">{ago(r.updated)}</td>
+      <td role="cell" className="c-do">
         <div className="bt-a" ref={anchorOf}>
           {items.length > 0 && <Menu about={r.title} items={items} />}
           {acts.map((a) => (

@@ -85,12 +85,12 @@ export function rowsOf(concepts: Doc<'concept'>[], projects: Doc<'project'>[], s
 }
 
 /** `next` puts what waits on the person first, then runs from the start of the pipeline to the end. */
-export type Sort = { by: 'next' | 'title' | 'stage' | 'when' | 'updated'; down: boolean };
+export type Sort = { by: 'next' | 'title' | 'format' | 'stage' | 'when' | 'updated'; down: boolean };
 
 export const kindOf = (r: Row) => `${PLATFORM_LABEL[r.platform]} · ${FORMAT_LABEL[r.format]}`;
 
 export function sorted(rows: Row[], { by, down }: Sort): Row[] {
-  const key = (r: Row) => (by === 'title' ? r.title : by === 'stage' ? String(r.step) : by === 'when' ? r.when ?? '' : r.updated);
+  const key = (r: Row) => (by === 'title' ? r.title : by === 'format' ? kindOf(r) : by === 'stage' ? String(r.step) : by === 'when' ? r.when ?? '' : r.updated);
   return [...rows].sort((a, b) => {
     if (by === 'next') {
       return Number(b.needs) - Number(a.needs) || a.step - b.step || (a.when ?? '9').localeCompare(b.when ?? '9') || b.updated.localeCompare(a.updated) || a.id.localeCompare(b.id);

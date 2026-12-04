@@ -482,3 +482,15 @@ Review of the idea cards (Opus, read only) and what changed:
   removing itself was checked against real R2.
 - Not checked: "Let an agent pick" and screenshot reading with real agents.
 
+## Feedback B3, last review of backup and the redesign (Opus, read only)
+
+- A file gone from the bucket no longer traps backup: the page names it, and stopping can give it up
+  once the person says so. Every other file is brought home first.
+- A posted file waits five minutes before leaving, so taking the mark back costs nothing.
+- A pasted screenshot is taken only while a single post is asking for one.
+- Mark posted is beside Schedule on approved rows, and it and Keep offer Undo.
+- Keyboard focus stays in the list after a row moves; the account filter is remembered and an empty
+  one says so; counts that depend on the clock refresh each minute.
+- Not changed: "Keep yours" in the side pane (the old time is shown struck through right above it).
+- Walked in a headless browser against a stand-in bucket; not re-run against real R2.
+

@@ -13,8 +13,9 @@ export type Decision = 'keep' | 'reject' | 'reopen';
 /** Saying yes or no to an idea, with an undo for a turn-down, from anywhere it is shown. */
 export function decideIdea(idea: Doc<'concept'>, decision: Decision, reason?: string): Promise<unknown> {
   return op('concept_decide', { id: idea.id, decision, reason }, idea.workspaceId).then(() => {
-    if (decision === 'keep') toast('Kept. It’s in Making.');
-    if (decision === 'reject') toast('Turned down', { label: 'Undo', run: () => void op('concept_decide', { id: idea.id, decision: 'reopen' }, idea.workspaceId).catch(failed) });
+    const undo = { label: 'Undo', run: () => void op('concept_decide', { id: idea.id, decision: 'reopen' }, idea.workspaceId).catch(failed) };
+    if (decision === 'keep') toast('Kept. It’s in Making.', undo);
+    if (decision === 'reject') toast('Turned down', undo);
   });
 }
 

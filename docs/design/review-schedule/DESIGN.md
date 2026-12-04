@@ -39,7 +39,9 @@ means it's put away. Only rows that wait on you get a filled button. Everything 
   "Everything else". Column headers and a sort menu still change the order.
 - An idea to decide shows **Not for us** and **Keep** on its row, affirmative on the right. Clicking
   the title still opens the deck to review it with its sources. Each later stage has one clear next
-  button: Pick the final, Schedule, Review the time, Mark posted, Add numbers, Results, Bring back.
+  button: Pick the final, Schedule, Review the time, Mark posted, Add a screenshot, Check the numbers,
+  Results, Bring back. An approved piece also has **Mark posted** beside Schedule. Marking posted and
+  keeping or turning down an idea all offer Undo.
 - The panels became **popovers anchored to the button** that opened them (on a phone, a sheet from the
   bottom): "Why not this one?", "When should it go out?" (set a time, or "Let an agent pick"), and
   "Client record". They close on Escape or a click outside, and give focus back to the button.
@@ -57,8 +59,8 @@ means it's put away. Only rows that wait on you get a filled button. Everything 
     (the toast offers Undo).
   - A time an agent suggested: "An agent suggests Sat 6:00 PM instead of 12:00 PM", with its reason,
     and **Keep 12:00 PM** (or **Change**) and **Approve**.
-  - A check-in that's due: **Add a screenshot**. A picture pasted anywhere on the page or dropped on
-    the button goes to it. If it's waiting for the numbers to be checked: **Check the numbers**.
+  - A check-in that's due: **Add a screenshot**. A picture dropped on the button goes to it; one
+    pasted anywhere on the page does too, while only one post is asking. If it's waiting for the numbers to be checked: **Check the numbers**.
   - Approved with no time: **Schedule**, the same popover as on the backlog.
   When nothing is waiting, one quiet line says what goes out next.
 - **The weeks** follow as a day-by-day agenda: day on the left, then one light row per post (time,

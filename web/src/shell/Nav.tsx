@@ -5,6 +5,7 @@ import { STAGE_LABEL } from '@studio/shared/labels';
 import { go, goToPlace, type Route } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { chooseWorkspace, useWorkspace } from '../lib/workspace.ts';
+import { useTick } from '../lib/now.ts';
 import { useWaiting } from '../lib/waiting.ts';
 import { useBusyPlaces } from '../lib/ask.ts';
 import { initials } from '../lib/format.ts';
@@ -75,6 +76,7 @@ export function Nav({ workspace, route, folded, onFold }: { workspace: Doc<'work
   const providers = useStudio((s) => s.providers);
   const busy = useBusyPlaces(workspace.id);
   const waiting = useWaiting();
+  useTick();
   const inStudio = projects.filter((p) => ['board', 'draft', 'media'].includes(p.data.stage)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 6);
   const undecided = concepts.filter((c) => c.data.status === 'new').length;
   // The same list the schedule leads with, so the count and the page agree.

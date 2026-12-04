@@ -64,6 +64,7 @@ before(async () => {
   studio = await createStudio({ home, port: 0, drivers: [] });
   // Files just asked for stay a while; most of these tests want to see them go at once.
   studio.services.backup.quietMs = 0;
+  studio.services.backup.settleMs = 0;
   await studio.listen();
   ws = studio.store.write(SYS, 'ws', (w) => w.create('workspace', { name: 'Loaf' }, { workspaceId: null }).id);
 });
@@ -225,4 +226,32 @@ test('changing the bucket in the middle of a copy never leaves a file somewhere 
   assert.equal((await call('backup_status', {})).bucket, 'loaf-two');
   assert.ok(here(id) || [...objects.keys()].some((k) => k.startsWith('/loaf-two/') && k.includes(id)), 'here, or in the bucket now in use');
   assert.equal((await get(id)).status, 200);
+});
+
+test('waits a little after posting, so taking the mark back costs nothing', async () => {
+  const id = (await studio.media.add(picture(), 'settling.png')).id;
+  const piece = post('Settling', id);
+  await settle();
+  studio.services.backup.settleMs = 60_000;
+  await call('slot_posted', { id: piece });
+  await settle();
+  assert.ok(here(id), 'just posted, so still here');
+  studio.services.backup.settleMs = 0;
+  await settle();
+  assert.equal(here(id), false);
+});
+
+test('a file the bucket lost can be given up, so backup can still be stopped', async () => {
+  const id = (await studio.media.add(picture(), 'vanishing.png')).id;
+  await call('slot_posted', { id: post('Vanishing', id) });
+  await settle();
+  assert.equal(here(id), false);
+  for (const key of [...objects.keys()]) if (key.includes(id)) objects.delete(key);
+  await assert.rejects(call('backup_off', {}), /no longer in the bucket/);
+  const status = await call('backup_status', {});
+  assert.equal(status.on, true);
+  assert.deepEqual(status.lost, ['vanishing.png']);
+  const off = await call('backup_off', { withoutLost: true });
+  assert.equal(off.on, false);
+  assert.deepEqual(off.lost, []);
 });

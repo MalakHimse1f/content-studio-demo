@@ -72,7 +72,12 @@ export class Making {
       if (/html|svg\+xml|^video\//.test(info.mime) && info.mime !== 'image/svg+xml') throw new StoreError('invalid', `${info.name}: a graphic can use pictures, fonts and drawings, not video or web pages.`);
       size += info.bytes;
       if (size > MOST_INLINE) throw new StoreError('invalid', 'The pictures in this graphic come to more than 80 MB.');
-      return `data:${info.mime};base64,${fs.readFileSync(this.#media.file(id)).toString('base64')}`;
+      const file = this.#media.file(id);
+      if (!fs.existsSync(file)) {
+        void this.#media.local(id).catch(() => {});
+        throw new StoreError('conflict', `${info.name} is only in your backup just now. It is being fetched: try again in a moment.`);
+      }
+      return `data:${info.mime};base64,${fs.readFileSync(file).toString('base64')}`;
     });
   }
 

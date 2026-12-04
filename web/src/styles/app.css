@@ -1475,7 +1475,7 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 
 .bt{display:block;width:100%;border-collapse:collapse;text-align:left}
 .bt thead,.bt tbody{display:block}
-.bt tr{display:grid;grid-template-columns:minmax(0,1fr) 136px 112px 78px 200px;align-items:center}
+.bt tr{display:grid;grid-template-columns:minmax(0,1fr) 132px 100px 78px 224px;align-items:center}
 .bt th,.bt td{display:block;min-width:0}
 .bt thead tr{border-bottom:1px solid var(--hair)}
 .bt th{padding:0 10px;white-space:nowrap}
@@ -1502,7 +1502,7 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .bt-a .btn{white-space:nowrap}
 .bt-r .kmenu-b{color:var(--t3)}
 .bt-r:hover .kmenu-b,.bt-r.sel .kmenu-b,.bt-r .kmenu-b.on{color:#000}
-@container bt (max-width:800px){.bt tr{grid-template-columns:minmax(0,1fr) 124px 100px 196px}.bt .c-up{display:none}}
+@container bt (max-width:800px){.bt tr{grid-template-columns:minmax(0,1fr) 122px 90px 220px}.bt .c-up{display:none}}
 /* Too narrow for columns: each line reads as a block. */
 @container bt (max-width:600px){
   .bt thead{display:none}

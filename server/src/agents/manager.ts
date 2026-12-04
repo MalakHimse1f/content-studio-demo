@@ -487,12 +487,12 @@ export class AgentManager {
     await this.#probing?.catch(() => {});
   }
 
-  /** Resolves when the thread has nothing left to do. */
   /** Whether any request is being worked on or waiting its turn. */
   busy(): boolean {
     return [...this.#live.values()].some((live) => live.running || live.queue.length);
   }
 
+  /** Resolves when the thread has nothing left to do. */
   async settled(threadId: string): Promise<void> {
     while (this.#live.get(threadId)?.running) await this.#live.get(threadId)!.running;
   }

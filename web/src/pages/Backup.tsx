@@ -9,7 +9,7 @@ import { holdFocus } from '../ui/focus.ts';
 
 type Status = {
   on: boolean; freeUp: boolean; endpoint: string; bucket: string; keyEnds: string; files: number; copied: number; away: number; freed: number;
-  working: boolean; error: string; lastAt: string;
+  working: boolean; error: string; lastAt: string; lost: string[];
 };
 
 const size = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : bytes >= 1e6 ? `${Math.round(bytes / 1e6)} MB` : `${Math.max(bytes ? 1 : 0, Math.round(bytes / 1e3))} KB`);
@@ -43,7 +43,7 @@ export function Backup() {
         <>
           <section className="bk-card" aria-live="polite">
             <div className="bk-top">
-              <div><h2>{status.working ? 'Copying…' : status.error ? 'Something didn’t copy' : status.copied >= status.files ? 'Everything is copied' : 'Waiting to copy'}</h2>
+              <div><h2>{status.lost.length ? `${files(status.lost.length)} gone from the bucket` : status.working ? 'Copying…' : status.error ? 'Something didn’t copy' : status.copied >= status.files ? 'Everything is copied' : 'Waiting to copy'}</h2>
                 <p>{status.bucket} · {new URL(status.endpoint).host}{status.lastAt ? ` · checked ${ago(status.lastAt)}` : ''}</p></div>
             </div>
             <div className="bk-bar" role="progressbar" aria-label="Files copied" aria-valuemin={0} aria-valuemax={status.files} aria-valuenow={status.copied}><i style={{ width: `${status.files ? Math.min(100, (status.copied / status.files) * 100) : 100}%` }} /></div>
@@ -52,7 +52,9 @@ export function Backup() {
               <div><dt>Only in the bucket</dt><dd>{status.away ? `${files(status.away)} · ${size(status.freed)} freed` : 'None yet'}</dd></div>
               <div><dt>Key</dt><dd>ends in {status.keyEnds}</dd></div>
             </dl>
-            {status.error && <p className="bk-err" role="alert">{status.error}</p>}
+            {status.lost.length > 0
+              ? <p className="bk-err" role="alert">{status.lost.slice(0, 4).join(', ')}{status.lost.length > 4 ? ` and ${status.lost.length - 4} more` : ''} {status.lost.length === 1 ? 'was' : 'were'} only in the bucket. If you can put {status.lost.length === 1 ? 'it' : 'them'} back there, press Back up now. If not, stop backing up to give {status.lost.length === 1 ? 'it' : 'them'} up.</p>
+              : status.error && <p className="bk-err" role="alert">{status.error}</p>}
             <div className="bk-a">
               <button type="button" className="lk" onClick={() => setStopping(true)}>Stop backing up</button>
               <button type="button" className="btn sm" onClick={() => setChanging(true)}>Change keys or bucket</button>
@@ -62,12 +64,12 @@ export function Backup() {
           <section className="bk-card">
             <label className="bk-check">
               <input type="checkbox" checked={status.freeUp} disabled={busy} onChange={(e) => void run('backup_keep', { freeUp: e.target.checked })} />
-              <span>Remove files from this computer once their post is out<small>Only after the stored copy is read back and matches. Anything unfinished, or kept in the library or brand, stays. You can still watch removed files, and they come back when work needs them, or if you turn this off.</small></span>
+              <span>Remove files from this computer once their post is out<small>A few minutes after you mark it posted, and only once the stored copy is read back and matches. Anything unfinished, or kept in the library or brand, stays. You can still watch removed files, and they come back when work needs them, or if you turn this off.</small></span>
             </label>
           </section>
         </>
       )}
-      {stopping && status && <Stop away={status.away} freed={status.freed} busy={busy} onClose={() => setStopping(false)} onStop={() => void run('backup_off', {}, 'Backup is off').then((ok) => ok && setStopping(false))} />}
+      {stopping && status && <Stop away={status.away - status.lost.length} lost={status.lost.length} busy={busy} onClose={() => setStopping(false)} onStop={() => void run('backup_off', { withoutLost: status.lost.length > 0 }, 'Backup is off').then((ok) => { if (ok) setStopping(false); else void look(); })} />}
     </div>
   );
 }
@@ -103,7 +105,7 @@ function Setup({ status, busy, onSave, onCancel }: { status: Status; busy: boole
   );
 }
 
-function Stop({ away, freed, busy, onStop, onClose }: { away: number; freed: number; busy: boolean; onStop: () => void; onClose: () => void }) {
+function Stop({ away, lost, busy, onStop, onClose }: { away: number; lost: number; busy: boolean; onStop: () => void; onClose: () => void }) {
   const cancel = useRef<HTMLButtonElement>(null);
   useEffect(() => { cancel.current?.focus(); }, []);
   useEffect(() => {
@@ -115,10 +117,11 @@ function Stop({ away, freed, busy, onStop, onClose }: { away: number; freed: num
     <div className="modal" onPointerDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div className="modal-c kdel" role="alertdialog" aria-modal="true" aria-labelledby="bk-stop" onKeyDown={holdFocus}>
         <h2 id="bk-stop">Stop backing up?</h2>
-        <p>{away ? `${files(away)} (${size(freed)}) are only in the bucket. They are downloaded to this computer first.` : 'Everything is still on this computer.'} Then the keys are forgotten. What is in the bucket stays there.</p>
+        {lost > 0 && <p><b>{files(lost)} the bucket no longer has can’t be brought back.</b></p>}
+        <p>{away ? `${files(away)} ${away === 1 ? 'is' : 'are'} only in the bucket, and ${away === 1 ? 'is' : 'are'} downloaded to this computer first. Then the keys are forgotten.` : lost ? 'The keys are forgotten.' : 'Everything is still on this computer. The keys are forgotten.'} What is in the bucket stays there.</p>
         <div className="kf-a">
           <button type="button" className="btn sm" ref={cancel} disabled={busy} onClick={onClose}>Cancel</button>
-          <button type="button" className="btn sm pri" disabled={busy} onClick={onStop}>{busy ? 'Bringing files back…' : 'Stop backing up'}</button>
+          <button type="button" className="btn sm pri" disabled={busy} onClick={onStop}>{busy ? 'Bringing files back…' : lost ? `Stop without ${lost === 1 ? 'it' : 'them'}` : 'Stop backing up'}</button>
         </div>
       </div>
     </div>,
