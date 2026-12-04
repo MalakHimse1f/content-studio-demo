@@ -70,7 +70,7 @@ export const findSources = (workspace: Doc<'workspace'>) => ({
 
 export const breakDown = (source: Doc<'capture'>) => ({
   label: 'Break this one down',
-  text: `Study source ${source.id}. Read it with capture_get and look at it with capture_frames (look at more moments with \`at\` if the opening or a transition is unclear). Save your reading with capture_analyze: the hook, the beats with times, framing, light, sound, pacing, on-screen text, what commenters keep saying, and why it works. Then say in two sentences what is worth borrowing.`,
+  text: `Study source ${source.id}. Read it with capture_get and look at it with capture_frames (look at more moments with \`at\` if the opening or a transition is unclear; for a video, also show: "movement" and show: "sound", and use its \`movement\` and \`sound\` measurements for camera, pacing and sound). Save your reading with capture_analyze: the hook, the beats with times, framing, light, sound, pacing, on-screen text, what commenters keep saying, and why it works. Then say in two sentences what is worth borrowing.`,
 });
 
 export const makeViews = (item: Doc<'libraryItem'>, canDraw: boolean) => {

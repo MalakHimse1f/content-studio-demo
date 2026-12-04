@@ -10,6 +10,7 @@ import { go } from '../lib/route.ts';
 import { useDoc, useDocs } from '../lib/store.ts';
 import { breakDown } from '../lib/tasks.ts';
 import { count, stamp } from '../research/format.ts';
+import { Senses } from '../research/Senses.tsx';
 import { nameOf, pictureOf } from '../research/Thumb.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { formatIcon, Icon } from '../ui/icons.tsx';
@@ -97,7 +98,7 @@ function Breakdown({ source, seek }: { source: Doc<'capture'>; seek?: (t: number
       {rows.length > 0 && <dl className="facts2">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
       {a.whyItWorks && <><h3>Why it works</h3><p className="body">{a.whyItWorks}</p></>}
       {a.commentThemes.length > 0 && <><h3>What viewers keep saying</h3><ul className="plain">{a.commentThemes.map((t) => <li key={t}>{t}</li>)}</ul></>}
-      {source.data.video && <p className="limit">Read from sampled frames and the words. Music, sound effects and movement weren’t analyzed.</p>}
+      {source.data.video && <p className="limit">Read from sampled frames, the words and the measured movement and sound.</p>}
     </section>
   );
 }
@@ -188,6 +189,7 @@ export function Source({ workspace, id }: { workspace: Doc<'workspace'>; id: str
           </div>
         </section>
       )}
+      <Senses source={source} seek={seek} />
       {c.transcript.length > 0 && (
         <section className="sec">
           <h2>What is said <i className="tag">{c.transcriptSource}</i></h2>

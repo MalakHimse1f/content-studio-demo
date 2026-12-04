@@ -13,6 +13,8 @@ import { redact } from '../util/redact.js';
 import { Browsing, type PagePost } from './browser.ts';
 import { canTranscribe, Tools } from './tools.ts';
 import { listen, parseVtt, type Line } from './transcribe.ts';
+import { readHearing, soundPicture } from './hearing.ts';
+import { readMotion, trailAt } from './motion.ts';
 import { contactSheet, findCuts, frameAt, frameTimes, soundOf } from './video.ts';
 import { download, looksLikeVideo, median, platformOf, ReadError, readComments, readVideo, recent, type Video } from './ytdlp.ts';
 
@@ -282,7 +284,7 @@ export class Research {
     }
     job.set({
       title: video.title, account: video.account, audience: video.audience, postedAt: video.postedAt,
-      durationSec: video.durationSec, stats: video.stats, caption: video.caption, comments: video.comments,
+      durationSec: video.durationSec, stats: video.stats, caption: video.caption, comments: video.comments, track: video.track,
     });
 
     job.step('Reading what is said');
@@ -473,7 +475,7 @@ export class Research {
       return this.#watch(job, info.id, false);
     }
     if (info.mime.startsWith('image/')) return job.set({ thumb: info.id, sheet: info.id, frames: [{ t: 0, media: info.id }] });
-    if (info.mime.startsWith('audio/')) return this.#hear(job, await this.#media.local(info.id));
+    if (info.mime.startsWith('audio/')) return this.#hear(job, await this.#media.local(info.id), [], info.durationSec ?? 0, false);
     if (info.mime === 'application/pdf') {
       job.missing.push('The words inside the PDF. An agent can open the file itself.');
       return job.set({ text: `A PDF named ${info.name} (media ${info.id}).` });
@@ -481,7 +483,7 @@ export class Research {
     job.set({ text: fs.readFileSync(await this.#media.local(info.id), 'utf8').slice(0, 60_000) });
   }
 
-  /** Cuts, frames, a contact sheet and, when nothing captioned it, the words. */
+  /** Cuts, frames, a contact sheet, how it moves, how it sounds and, when nothing captioned it, the words. */
   async #watch(job: Job, mediaId: string, captioned: boolean): Promise<void> {
     const file = await this.#media.local(mediaId);
     const duration = this.#media.get(mediaId).durationSec ?? 0;
@@ -501,13 +503,48 @@ export class Research {
       sheet: sheet ? (await this.#media.addFile(sheet, `${job.id}-sheet.jpg`)).id : null,
     });
     if (!frames.length) job.missing.push('Pictures from the video: none could be taken.');
-    if (!captioned) await this.#hear(job, file);
+    await this.#movement(job, file, duration, cuts, frames.map((f) => f.t));
+    await this.#hear(job, file, cuts, duration, captioned);
   }
 
-  async #hear(job: Job, file: string): Promise<void> {
+  /** How the picture moves, and the frame times again with movement left as a trail. */
+  async #movement(job: Job, file: string, duration: number, cuts: number[], times: number[]): Promise<void> {
+    job.step('Measuring how it moves');
+    try {
+      const motion = await readMotion(file, job.dir, duration, cuts, job.signal);
+      if (!motion) throw new Error('no frames could be compared');
+      const dir = path.join(job.dir, 'trails');
+      fs.mkdirSync(dir, { recursive: true });
+      const files: string[] = [];
+      for (const [i, t] of times.entries()) {
+        const out = path.join(dir, `trail_${String(i).padStart(2, '0')}.jpg`);
+        if (await trailAt(file, t, out, job.signal)) files.push(out);
+      }
+      const sheet = await contactSheet(dir, files, job.signal);
+      job.set({ motion: { ...motion, trails: sheet ? (await this.#media.addFile(sheet, `${job.id}-trails.jpg`)).id : null } });
+    } catch (error) {
+      job.signal.throwIfAborted();
+      job.missing.push(`How it moves: ${redact((error as Error).message).slice(0, 200)}`);
+    }
+  }
+
+  /** How it sounds, measured, and, when nothing captioned it, what is said. */
+  async #hear(job: Job, file: string, cuts: number[], duration: number, captioned: boolean): Promise<void> {
     job.step('Listening to it');
     const sound = await soundOf(file, job.dir, job.signal);
-    if (!sound) return job.set({ transcriptSource: 'no sound' });
+    if (!sound) {
+      if (!captioned) job.set({ transcriptSource: 'no sound' });
+      return;
+    }
+    try {
+      const reading = readHearing(sound, cuts, duration);
+      const picture = await soundPicture(file, job.dir, job.signal);
+      job.set({ sound: { ...reading, picture: picture ? (await this.#media.addFile(picture, `${job.id}-sound.png`)).id : null } });
+    } catch (error) {
+      job.signal.throwIfAborted();
+      job.missing.push(`How it sounds: ${redact((error as Error).message).slice(0, 200)}`);
+    }
+    if (captioned) return;
     if (!canTranscribe(this.#config)) {
       job.missing.push('What is said: there are no captions and speech-to-text is not set up.');
       return;

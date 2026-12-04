@@ -37,6 +37,33 @@ const summary = (doc: Doc<'capture'>) => {
   };
 };
 
+const VIDEO_LIMITS = 'You get sampled frames, cut times, the words, and measurements made on this computer. `movement` is how much of the picture changes each half second (0 to 100) and, per shot, what the whole picture does (read as the camera: still, pans, tilts, pushes in, pulls out, shaky) and how much moves inside the frame. `sound` is loudness each half second in dB (0 is the loudest possible, below -45 is near silence), hits with their pitch range (low, mid, high) and strength, a steady beat when there is one, quiet stretches, how many cuts land on a hit, and what the platform names the sound. Use these to say how it moves and how it sounds. They are measurements, not listening or watching: they cannot tell an instrument, a song, a voice from music, or what a sound effect is, and a big subject crossing the frame can read as a pan. Say what was measured (a low hit at 3.2s, a steady beat near 120 BPM, the camera pans right from 15s), never a name the words, caption or platform did not give. See movement with capture_frames show: "movement" (each frame time with half a second laid over it, so what moved leaves a trail) and the sound with show: "sound" (time left to right, pitch low to high, brighter is louder). Look at more moments with capture_frames `at`.';
+
+const s1 = (n: number) => `${Math.round(n * 10) / 10}s`;
+
+/** The measurements of movement and sound, as an agent reads them. */
+function senses(c: Doc<'capture'>['data']) {
+  const m = c.motion;
+  const h = c.sound;
+  const movement = m ? {
+    changeEachHalfSecond: m.change.slice(0, 600).join(' '),
+    shots: m.shots.slice(0, 80).map((shot) => `${s1(shot.from)} to ${s1(shot.to)}: camera ${shot.camera}${shot.moves.length ? ` (${shot.moves.map((mv) => `${mv.camera} ${s1(mv.from)} to ${s1(mv.to)}`).join('; ')})` : ''}; inside the frame ${shot.inside === 'still' ? 'little moves' : shot.inside === 'some' ? 'some movement' : 'a lot moves'}; change ${shot.change}`),
+  } : null;
+  const by = c.track?.artist ? ` by ${c.track.artist}` : '';
+  const named = c.track ? (c.platform === 'tiktok' && /^original sound/i.test(c.track.title)
+    ? `TikTok names it “${c.track.title}”${by}: a sound first posted with a video, not a named song`
+    : `the platform names it “${c.track.title}”${by}`) : null;
+  const sound = h ? {
+    ...(named ? { named } : {}),
+    loudnessEachHalfSecond: h.loudness.slice(0, 600).join(' '),
+    hits: h.hits.filter((x) => x.strength >= 40).slice(0, 200).map((x) => `${s1(x.t)} ${x.pitch} ${x.strength}`).join(', '),
+    beat: h.pulse ? `steady near ${h.pulse.bpm} BPM (steadiness ${h.pulse.steadiness} of 1)` : 'no steady beat measured',
+    quiet: h.quiet.map((q) => `${s1(q.from)} to ${s1(q.to)}`).join(', ') || 'none',
+    ...(h.cutsOnHits ? { cutsOnHits: `${h.cutsOnHits.on} of ${h.cutsOnHits.of} cuts land within 0.1s of a clear hit` } : {}),
+  } : named ? { named } : c.transcriptSource === 'no sound' ? 'The video has no sound.' : null;
+  return { movement, sound };
+}
+
 const reading = (ctx: OpContext, captureId: string) => {
   const doc = ctx.store.get('capture', captureId);
   const c = doc.data;
@@ -50,7 +77,7 @@ const reading = (ctx: OpContext, captureId: string) => {
     comments: c.comments.slice(0, 40),
     cuts: c.cuts.slice(0, 80), shots: c.cuts.length ? c.cuts.length + 1 : null,
     frames: c.frames.length, analysis: c.analysis,
-    ...(c.video ? { limits: 'You get sampled frames, cut times and the words. Music, sound effects and movement between frames are not analyzed: never describe them as seen or heard. Look at more moments with capture_frames `at`.' } : {}),
+    ...(c.video ? { ...senses(c), limits: VIDEO_LIMITS } : {}),
     ...(isTextPost(c) ? { shape: textShape(c.caption, c.platform === 'web' ? 'linkedin' : c.platform), limits: 'A post that is words: `caption` is the whole post as written, line breaks kept. `shape` is counted by the studio, with beforeFold the part a feed shows before “…more”. Break it down with capture_analyze, filling `text`.' } : {}),
   };
 };
@@ -94,10 +121,15 @@ export const researchOps: Op[] = [
   }),
   defineOp({
     name: 'capture_frames', title: 'Look at a source', web: true, readOnly: true,
-    description: 'The pictures of a source, so you can see it. Without `at`: the contact sheet (frames in order, left to right, top to bottom, at the listed times) and the opening frame. With `at` (seconds, up to 6): those exact moments from the video.',
-    input: z.object({ id, at: z.array(z.number().min(0)).min(1).max(6).optional() }),
+    description: 'The pictures of a source, so you can see it. Without `at`: the contact sheet (frames in order, left to right, top to bottom, at the listed times) and the opening frame. With `at` (seconds, up to 6): those exact moments from the video. show: "movement" gives the same frame times with half a second laid over each, so what moved leaves a trail; show: "sound" gives a picture of the sound (time left to right, pitch low to high, brighter is louder).',
+    input: z.object({ id, at: z.array(z.number().min(0)).min(1).max(6).optional(), show: z.enum(['frames', 'movement', 'sound']).optional() }),
     run: async (ctx, input) => {
       const c = ctx.store.get('capture', input.id).data;
+      if (input.show === 'movement' || input.show === 'sound') {
+        const image = input.show === 'movement' ? c.motion?.trails : c.sound?.picture;
+        if (!image) return { images: [], problem: `No ${input.show} picture was made for this source.`, missing: c.missing };
+        return { note: FROM_THE_WEB, images: [image], ...(input.show === 'movement' ? { frameTimes: c.frames.map((f) => f.t), cuts: c.cuts.slice(0, 80) } : { durationSec: c.durationSec }) };
+      }
       if (input.at) {
         if (!c.video) throw new StoreError('invalid', 'There is no video for this source.');
         const dir = path.join(ctx.config.workDir, `look-${input.id}`);
@@ -123,7 +155,7 @@ export const researchOps: Op[] = [
   }),
   defineOp({
     name: 'capture_analyze', title: 'Save a breakdown',
-    description: 'Save your reading of a source after looking at its frames and reading its transcript and comments. Describe only what you saw or read. `hook` is what happens in the first seconds and why someone stays; `beats` the structure with times; `commentThemes` what viewers keep saying (empty if comments were not read). For a post that is words, `hook` is its opening line, `beats` can be left empty, and `text` says what the lines before the fold do, how it is built, its rhythm (line breaks, sentence length), what makes it believable, how it ends and how the writer sounds.',
+    description: 'Save your reading of a source after looking at its frames and reading its transcript and comments. Describe only what you saw, read or what the studio measured. `hook` is what happens in the first seconds and why someone stays; `beats` the structure with times; `commentThemes` what viewers keep saying (empty if comments were not read). For a post that is words, `hook` is its opening line, `beats` can be left empty, and `text` says what the lines before the fold do, how it is built, its rhythm (line breaks, sentence length), what makes it believable, how it ends and how the writer sounds.',
     input: z.object({ id, analysis: capture.shape.analysis.unwrap().unwrap() }),
     run: (ctx, input) => ctx.store.write(ctx.actor, 'Broke down a source', (w) => {
       const current = w.get('capture', input.id);

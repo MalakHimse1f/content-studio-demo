@@ -142,6 +142,34 @@ export const capture = z.object({
   comments: z.array(z.object({ author: text(120).default(''), text: text(1500), likes: z.number().nullable().default(null) })).default([]),
   cuts: z.array(z.number()).default([]),
   frames: z.array(z.object({ t: z.number(), media: id })).default([]),
+  /** How the picture moves, measured on this computer: never what is moving. */
+  motion: z.object({
+    /** Seconds between readings. */
+    step: z.number(),
+    /** How much of the picture changes, 0 to 100, one per step. */
+    change: z.array(z.number()).max(4000),
+    /** Per shot: what the whole picture does (read as the camera) and how much moves inside the frame. */
+    shots: z.array(z.object({
+      from: z.number(), to: z.number(), camera: text(80), inside: z.enum(['still', 'some', 'lots']), change: z.number(),
+      moves: z.array(z.object({ from: z.number(), to: z.number(), camera: text(80) })).default([]),
+    })).max(500),
+    /** Half a second around each frame time laid over itself, so what moved leaves a trail. */
+    trails: id.nullable().default(null),
+  }).nullable().default(null),
+  /** What the sound does, measured on this computer from the sound track: never what makes it. */
+  sound: z.object({
+    step: z.number(),
+    /** dB below full scale, one per step. */
+    loudness: z.array(z.number()).max(4000),
+    hits: z.array(z.object({ t: z.number(), strength: z.number(), pitch: z.enum(['low', 'mid', 'high']) })).max(600),
+    pulse: z.object({ bpm: z.number(), steadiness: z.number() }).nullable().default(null),
+    quiet: z.array(z.object({ from: z.number(), to: z.number() })).max(200).default([]),
+    cutsOnHits: z.object({ on: z.number(), of: z.number() }).nullable().default(null),
+    /** Time left to right, pitch low to high, brightness how loud. */
+    picture: id.nullable().default(null),
+  }).nullable().default(null),
+  /** The sound as the platform names it. */
+  track: z.object({ title: text(300), artist: text(200).default('') }).nullable().default(null),
   sheet: id.nullable().default(null),
   thumb: id.nullable().default(null),
   video: id.nullable().default(null),

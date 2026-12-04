@@ -85,6 +85,8 @@ export type Video = {
   /** Caption files the site offers in the video's own language, best first. */
   captions: Array<{ url: string; source: string }>;
   live: boolean;
+  /** The sound as the site names it, when it does. */
+  track: { title: string; artist: string } | null;
 };
 
 const count = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null);
@@ -101,6 +103,13 @@ function captionsOf(info: Record<string, any>): Video['captions'] {
     ...pick(info.automatic_captions, (k) => k === `${language}-orig`, 'automatic captions'),
     ...pick(info.automatic_captions, (k) => k === language, 'automatic captions'),
   ].slice(0, 3);
+}
+
+function trackOf(info: Record<string, any>): Video['track'] {
+  const title = typeof info.track === 'string' ? info.track.trim() : '';
+  if (!title) return null;
+  const artists = Array.isArray(info.artists) ? info.artists.filter((a: unknown) => typeof a === 'string') : [];
+  return { title: title.slice(0, 300), artist: String(artists.join(', ') || info.artist || '').slice(0, 200) };
 }
 
 export function videoFrom(info: Record<string, any>): Video {
@@ -122,6 +131,7 @@ export function videoFrom(info: Record<string, any>): Video {
       .slice(0, 60),
     captions: captionsOf(info),
     live: info.is_live === true,
+    track: trackOf(info),
   };
 }
 
