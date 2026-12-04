@@ -98,8 +98,7 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
         : edited && version
         ? <EditView key={version.id} workspace={workspace} project={project} drafts={drafts} versions={versions} draft={edited} version={version} />
         : <Canvas key={project.id} workspace={workspace} piece={{ ...piece, project, drafts: canvasDrafts }} />}
-      {saved && goal?.comment && <CommentPop key={goal.n} workspace={workspace} project={project} thread={saved} saved docked
-        style={{ right: 12, top: 60, maxWidth: 'calc(100% - 24px)' }}
+      {saved && goal?.comment && <CommentPop key={goal.n} workspace={workspace} project={project} thread={saved} saved at={() => null}
         target={{ commentId: saved.id, anchor: saved.data.anchor, bid: '', about: goal.comment.about }}
         onMade={() => {}} onClose={() => closeComment(project.id, goal.n)}
         onReview={saved.data.anchor.review ? (revision) => goTo(project.id, finalWs(revision.versionId),

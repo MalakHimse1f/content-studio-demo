@@ -1,5 +1,5 @@
 // A comment, answered where it was made.
-import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
 import { reviewRevisionReady } from '@studio/shared/finalReview';
@@ -8,6 +8,7 @@ import { useChoice } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
 import { useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
+import { ArrowPop } from '../ui/ArrowPop.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 
 export type Anchor = Doc<'comment'>['data']['anchor'];
@@ -22,7 +23,16 @@ const TRY: Record<string, string[]> = {
 };
 
 type Revision = NonNullable<Doc<'comment'>['data']['messages'][number]['revision']>;
-type Props = { workspace: Doc<'workspace'>; project: Doc<'project'>; target: Target; thread: Doc<'comment'> | null; style?: CSSProperties; onMade: (id: string) => void; onClose: () => void; onReview?: (revision: Revision) => void; docked?: boolean; focusReply?: boolean; saved?: boolean; unavailable?: boolean };
+type Props = {
+  workspace: Doc<'workspace'>; project: Doc<'project'>; target: Target; thread: Doc<'comment'> | null;
+  /** The marker (or words) its arrow points at, and the area it stays inside. */
+  at: () => Element | null; within?: () => Element | null; prefer?: 'below' | 'above'; leaving?: boolean;
+  onMade: (id: string) => void; onClose: () => void; onReview?: (revision: Revision) => void; focusReply?: boolean; saved?: boolean; unavailable?: boolean;
+};
+
+/** The marker of a comment, or of the one being written, inside `root`. */
+export const markerOf = (root: Element | null | undefined, commentId: string | null) =>
+  root?.querySelector(`[data-pin="${CSS.escape(commentId ?? 'new')}"]`) ?? null;
 
 export function CommentStatus({ message, messages, request, revision, inThread }: {
   message: Doc<'comment'>['data']['messages'][number]; messages: Doc<'comment'>['data']['messages'];
@@ -81,13 +91,13 @@ export function Said({ workspace, messages, onReview }: { workspace: Doc<'worksp
   );
 }
 
-export function CommentPop({ workspace, project, target, thread, style, onMade, onClose, onReview, docked = false, focusReply = true, saved = false, unavailable = false }: Props) {
+export function CommentPop({ workspace, project, target, thread, at, within, prefer, leaving, onMade, onClose, onReview, focusReply = true, saved = false, unavailable = false }: Props) {
   const place = `project:${project.id}`;
   const [choice] = useChoice(workspace.id, place);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const reply = useRef<HTMLInputElement>(null);
-  useLayoutEffect(() => { if (focusReply) reply.current?.focus(); }, [focusReply]);
+  useLayoutEffect(() => { if (focusReply) reply.current?.focus({ preventScroll: true }); }, [focusReply]);
   const messages = thread?.data.messages ?? [];
   const say = (words: string) => {
     if (unavailable || !words.trim() || sending || (target.commentId && !thread)) return;
@@ -104,18 +114,9 @@ export function CommentPop({ workspace, project, target, thread, style, onMade, 
   const audio = ['music', 'voice', 'mixed'].includes(target.anchor.review?.lane ?? target.anchor.targetId);
   const chips = audio ? TRY.sound! : target.anchor.kind === 'item' ? TRY.item! : target.anchor.kind === 'text' || target.anchor.review?.lane === 'words' ? TRY.text! : target.about.includes('shot') ? TRY.shot! : TRY.picture!;
   return (
-    <div className="cpop on" style={style} onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onKeyDown={(e) => {
+    <ArrowPop className="cpop" at={at} within={within} prefer={prefer} leaving={leaving} onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onKeyDown={(e) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); }
-      if (!docked || e.key !== 'Tab') return;
-      const focusable = [...e.currentTarget.querySelectorAll<HTMLElement>('input:not(:disabled),button:not(:disabled),a[href]')];
-      const first = focusable[0];
-      const last = focusable.at(-1);
-      if (!first || !last) return;
-      if (e.shiftKey ? e.target === first : e.target === last) {
-        e.preventDefault();
-        (e.shiftKey ? last : first).focus();
-      }
-    }} role="dialog" aria-label={`Comment on ${target.about}`}>
+    }} aria-label={`Comment on ${target.about}`}>
       <div className="cp-h">
         <b>{target.about.replace(/^\w/, (c) => c.toUpperCase())}</b>
         {thread && <button type="button" className="lk" onClick={() => op('comment_resolve', { commentId: thread.id, resolved: !thread.data.resolved }, workspace.id).then(() => !thread.data.resolved && onClose()).catch(failed)}>{thread.data.resolved ? 'Reopen' : 'Resolve'}</button>}
@@ -133,6 +134,6 @@ export function CommentPop({ workspace, project, target, thread, style, onMade, 
           <button className="btn sm pri" disabled={unavailable || sending || !text.trim() || !choice.provider || Boolean(target.commentId && !thread)}>Send</button>
         </form>
       </div>
-    </div>
+    </ArrowPop>
   );
 }

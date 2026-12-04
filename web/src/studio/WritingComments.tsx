@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { hasLegacyArticleFrames } from '@studio/shared/article';
 import { commentTarget } from '@studio/shared/commentTarget';
 import type { Doc } from '@studio/shared/domain';
+import { useLeaving } from '../ui/ArrowPop.tsx';
 import { CommentPop, type Anchor, type Target } from './CommentPop.tsx';
 import { commentElement, highlightComment, isCommentKey, pickComment, quoteLabel, type PickedComment } from './commentMode.tsx';
 import { closeComment, goTo, useView, type Piece } from './piece.ts';
@@ -16,7 +17,7 @@ export function WritingComments({ workspace, project, piece, draft, children }: 
   const button = useRef<HTMLButtonElement>(null);
   const origin = useRef<HTMLElement | null>(null);
   const [active, setActive] = useState(false);
-  const [local, setLocal] = useState<{ target: Target; at: DOMRect } | null>(null);
+  const [local, setLocal] = useState<{ target: Target } | null>(null);
   const [composer, nextComposer] = useState(0);
   const view = useView(project.id);
   const goal = view.goal?.comment?.stage === 'canvas' ? view.goal : null;
@@ -27,7 +28,6 @@ export function WritingComments({ workspace, project, piece, draft, children }: 
   const thread = piece.comments.find((c) => c.id === target?.commentId) ?? null;
   const versions = useVersions(workspace.id, project.id);
   const unavailable = Boolean(target && !commentTarget({ ...piece, versions }, target.anchor));
-  const [reachedAt, setReachedAt] = useState<DOMRect | null>(null);
   const close = () => {
     setLocal(null);
     if (goal) closeComment(project.id, goal.n);
@@ -54,22 +54,19 @@ export function WritingComments({ workspace, project, piece, draft, children }: 
       return;
     }
     if (!el) return;
-    if (reached) {
-      if (el !== root.current) el.scrollIntoView({ block: 'nearest' });
-      setReachedAt(el.getBoundingClientRect());
-    }
+    if (reached && el !== root.current) el.scrollIntoView({ block: 'nearest' });
     if (el !== root.current) return highlightComment(el, target.anchor.quote);
   }, [goal?.n, thread?.id, local, draft, active, unavailable]);
-  const open = ({ el, at, field, label, quote, spot }: PickedComment) => {
+  const open = ({ el, field, label, quote, spot }: PickedComment) => {
     origin.current = el;
     nextComposer((n) => n + 1);
     if (goal) closeComment(project.id, goal.n, false);
     const anchor: Anchor = { kind: spot ? 'spot' : 'text', targetId: draft.id, stage: 'drafts', field, quote,
       x: spot?.x ?? null, y: spot?.y ?? null, t: null, versionId: (field === 'article' || field?.startsWith('figure:')) && hasLegacyArticleFrames(draft.data) ? draft.data.showing : null };
     if (spot) anchor.artwork = commentTarget({ ...piece, versions }, anchor)?.file ?? null;
-    setLocal({ at, target: { commentId: null, bid: draft.id, about: quoteLabel(label, quote).slice(0, 200), anchor } });
+    setLocal({ target: { commentId: null, bid: draft.id, about: quoteLabel(label, quote).slice(0, 200), anchor } });
   };
-  const at = reached ? reachedAt : local?.at;
+  const [popped, leaving] = useLeaving(target ? { target, thread, unavailable, goal: Boolean(goal), key: goal ? 'goal:' + goal.n : 'local:' + composer } : null);
   return (
     <div className={'comment-page' + (active ? ' comment-page-on' : '')} ref={root}
       onClickCapture={(e) => { if (active) pickComment(e, open); }}
@@ -95,11 +92,10 @@ export function WritingComments({ workspace, project, piece, draft, children }: 
           ))}
         </div>
       )}
-      {target && <CommentPop key={goal ? 'goal:' + goal.n : 'local:' + composer} workspace={workspace} project={project} target={target} thread={thread}
-        style={{ position: 'fixed', left: Math.max(8, Math.min(at?.left ?? innerWidth - 352, innerWidth - 352)),
-          top: Math.max(8, Math.min((at?.bottom ?? 54) + 10, innerHeight - 320)), width: 'min(340px, calc(100vw - 16px))' }}
-        saved={Boolean(thread && unavailable)} unavailable={unavailable && !thread}
-        onMade={(id) => setLocal((current) => current && current.target === target ? { ...current, target: { ...target, commentId: id } } : current)}
+      {popped && <CommentPop key={popped.key} workspace={workspace} project={project} target={popped.target} thread={popped.thread} leaving={leaving}
+        at={() => (popped.goal ? null : origin.current) ?? commentElement(root.current, popped.target.anchor)} within={() => root.current}
+        saved={Boolean(popped.thread && popped.unavailable)} unavailable={popped.unavailable && !popped.thread}
+        onMade={(id) => setLocal((current) => current && !current.target.commentId ? { target: { ...current.target, commentId: id } } : current)}
         onClose={close} />}
     </div>
   );

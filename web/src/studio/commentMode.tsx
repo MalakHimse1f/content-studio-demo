@@ -21,7 +21,11 @@ export function isCommentKey(e: KeyboardEvent | ReactKey) {
   return !(e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest('input, textarea, select, [role="dialog"]')));
 }
 
-export type PickedComment = { el: HTMLElement; label: string; field?: string; quote?: string; spot?: { x: number; y: number }; at: DOMRect };
+export type PickedComment = {
+  el: HTMLElement; label: string; field?: string; quote?: string; spot?: { x: number; y: number }; at: DOMRect;
+  /** Where it was clicked on the screen, or the middle of what was picked from the keyboard. */
+  point: { x: number; y: number };
+};
 
 export function pickComment(e: ReactClick | ReactKey, open: (picked: PickedComment) => void) {
   if (!(e.target instanceof Element)) return;
@@ -47,7 +51,8 @@ export function pickComment(e: ReactClick | ReactKey, open: (picked: PickedComme
     : undefined;
   const at = within ? selected.getBoundingClientRect() : r;
   selection?.removeAllRanges();
-  open({ el, label: el.dataset.comment!, field: el.dataset.field, quote: quote || undefined, spot, at });
+  const point = pointer ? { x: e.clientX, y: e.clientY } : { x: at.left + at.width / 2, y: at.top + at.height / 2 };
+  open({ el, label: el.dataset.comment!, field: el.dataset.field, quote: quote || undefined, spot, at, point });
 }
 
 export const quoteLabel = (label: string, quote?: string) => quote ? label.split(': ')[0] + ' · “' + (quote.length > 62 ? quote.slice(0, 61) + '…' : quote) + '”' : label;

@@ -10,11 +10,14 @@ import { useChoice } from '../lib/ask.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { addPictures, AddMenu } from './AddMenu.tsx';
 import { BoardCard } from './BoardCard.tsx';
-import { CommentPop, type Anchor, type Target } from './CommentPop.tsx';
+import { useLeaving } from '../ui/ArrowPop.tsx';
+import { IC, Icon } from '../ui/icons.tsx';
+import { CommentPop, markerOf, type Anchor, type Target } from './CommentPop.tsx';
 import { commentElement, highlightComment, isCommentKey, pickComment, quoteLabel, type PickedComment } from './commentMode.tsx';
 import { Dock } from './Dock.tsx';
 import { draftOrigins, DraftView, leadOf, SPACE } from './Drafts.tsx';
 import { Lightbox } from './Lightbox.tsx';
+import { pinAt, pinOf } from './pin.ts';
 import { previewing, useVersions } from './versions.ts';
 import { edge, handPath, type Box } from './hand.ts';
 import { arrived, closeComment, goTo, useView, wanted, type Piece } from './piece.ts';
@@ -221,7 +224,7 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
   };
   const connect = (from: string, to: string) => op('board_connect', { projectId: project.id, from, to }, workspace.id).catch(failed);
 
-  const comment = ({ el, label, field, quote, spot }: PickedComment) => {
+  const comment = ({ el, label, field, quote, spot, point }: PickedComment) => {
     const card = el.closest<HTMLElement>('[data-bid]');
     if (!card || card.dataset.ws !== here) return;
     const bid = card.dataset.bid!;
@@ -229,7 +232,7 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
     const draft = drafts.find((d) => d.id === here);
     const anchor: Anchor = {
       kind: spot ? 'spot' : field ? 'text' : named(piece, targetId).kind,
-      targetId, stage: here === 'board' ? 'board' : 'drafts', card: bid, field, quote,
+      targetId, stage: here === 'board' ? 'board' : 'drafts', card: bid, field, quote, pin: pinOf(point, card.getBoundingClientRect()),
       x: spot?.x ?? null, y: spot?.y ?? null, t: null,
       versionId: (spot || bid.startsWith('cut:')) && !board.some((item) => item.id === targetId) ? draft?.data.showing ?? null : null,
     };
@@ -440,6 +443,21 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
     return handPath(x1, y1, x2, y2, seed);
   };
 
+  /** Where a comment's marker stands: where it was clicked, or for one made before that was kept, by what it is on. */
+  const markAt = (anchor: Anchor, bid: string) => {
+    const box = boxes.get(bid);
+    if (!box) return null;
+    if (anchor.pin) return pinAt(anchor.pin, box);
+    const { x, y } = anchor;
+    const target = commentElement(world.current, anchor, bid);
+    const r = target?.getBoundingClientRect();
+    const origin = world.current?.getBoundingClientRect();
+    const zoom = cam?.k ?? 1;
+    const at = r && origin && (anchor.field || anchor.artwork !== undefined)
+      ? { x: (r.left - origin.left) / zoom, y: (r.top - origin.top) / zoom, w: r.width / zoom, h: r.height / zoom }
+      : box.art ? { ...box.art, x: box.x + box.art.x, y: box.y + box.art.y } : box;
+    return { left: x === null ? (r ? at.x + at.w : box.x + box.w) - 12 : at.x + x * at.w, top: y === null ? (r ? at.y : box.y) + 8 : at.y + y * at.h };
+  };
   // Comments pinned where they were made, numbered in the order they came.
   const pins = comments.flatMap((c, i) => {
     const { targetId, versionId } = c.data.anchor;
@@ -449,17 +467,8 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
     // What was said about one version's pictures stays with it.
     if (versionId && draft && draft.data.showing !== versionId) return [];
     const bid = c.data.anchor.card ?? (versionId && draft?.id === targetId && draft.data.video ? `cut:${targetId}` : targetId);
-    const box = boxes.get(bid);
-    if (!box) return [];
-    const { x, y } = c.data.anchor;
-    const target = commentElement(world.current, c.data.anchor, bid);
-    const r = target?.getBoundingClientRect();
-    const origin = world.current?.getBoundingClientRect();
-    const zoom = cam?.k ?? 1;
-    const at = r && origin && (c.data.anchor.field || c.data.anchor.artwork !== undefined)
-      ? { x: (r.left - origin.left) / zoom, y: (r.top - origin.top) / zoom, w: r.width / zoom, h: r.height / zoom }
-      : box.art ? { ...box.art, x: box.x + box.art.x, y: box.y + box.art.y } : box;
-    return [{ comment: c, bid, n: i + 1, left: x === null ? (r ? at.x + at.w : box.x + box.w) - 12 : at.x + x * at.w, top: y === null ? (r ? at.y : box.y) + 8 : at.y + y * at.h }];
+    const at = markAt(c.data.anchor, bid);
+    return at ? [{ comment: c, bid, n: i + 1, ...at }] : [];
   });
 
   const goal = view.goal?.comment?.stage === 'canvas' ? view.goal : null;
@@ -478,14 +487,9 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
     const element = commentElement(world.current, shownComment.anchor, shownComment.bid);
     if (element) return highlightComment(element, shownComment.anchor.quote);
   }, [shownComment, unavailable, drafts, board, tool]);
-  const popAt = (): CSSProperties => {
-    const box = shownComment && boxes.get(shownComment.bid);
-    const el = wrap.current;
-    if (!box || !cam || !el) return { right: 8, top: 60 };
-    const right = cam.x + (box.x + box.w) * cam.k + 14;
-    const left = right + 316 > el.clientWidth - 8 ? Math.max(cam.x + box.x * cam.k - 330, 8) : right;
-    return { left: clamp(left, 8, Math.max(el.clientWidth - 324, 8)), top: clamp(cam.y + box.y * cam.k, 8, Math.max(el.clientHeight - 340, 8)) };
-  };
+  // The one being written has its marker from the click, until the saved one takes its place.
+  const [popped, leaving] = useLeaving(shownComment && { target: shownComment, thread: open, unavailable, key: goal ? 'goal:' + goal.n : 'local:' + composer });
+  const pending = popped && !comments.some((c) => c.id === popped.target.commentId) && !popped.unavailable ? markAt(popped.target.anchor, popped.target.bid) : null;
 
   const grid = cam ? { backgroundPosition: `${cam.x}px ${cam.y}px`, backgroundSize: `${20 * cam.k}px ${20 * cam.k}px` } : undefined;
   return (
@@ -511,7 +515,7 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
         }
       }}
       onDoubleClick={(e) => { if (e.target === wrap.current) { held.current = true; fit(here, true, true); } }}>
-      <div ref={world} className={`world on${cam?.anim ? ' cam' : ''}`} style={{ transform: cam ? `translate(${cam.x}px,${cam.y}px) scale(${cam.k})` : undefined, opacity: cam ? 1 : 0 }}>
+      <div ref={world} className={`world on${cam?.anim ? ' cam' : ''}`} style={{ transform: cam ? `translate(${cam.x}px,${cam.y}px) scale(${cam.k})` : undefined, opacity: cam ? 1 : 0, '--inv': 1 / (cam?.k ?? 1) } as CSSProperties}>
         {spaces.map((ws, i) => {
           const r = rectOf(ws);
           if (!r) return null;
@@ -563,14 +567,19 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
         {drafts.map((d, i) => <DraftView key={d.id} draft={d} commenting={tool === 'com' && d.id === here} project={project} x={origins[i]!} selected={linking?.over || selected} />)}
         {pins.map((p) => (
           <button type="button" key={p.comment.id} className={`cpin${p.comment.data.resolved ? ' done' : ''}`} style={{ left: p.left, top: p.top }}
+            data-pin={p.comment.id} aria-expanded={!leaving && popped?.target.commentId === p.comment.id}
             aria-label={`Comment ${p.n}${p.comment.data.resolved ? ', resolved' : ''}`}
             onClick={(e) => { restoreFocus.current = e.currentTarget; nextComposer((n) => n + 1); if (goal) closeComment(project.id, goal.n, false); setCommenting({ commentId: p.comment.id, bid: p.bid, anchor: p.comment.data.anchor, about: p.comment.data.about || named(piece, p.comment.data.anchor.targetId).about }); }}>
             {p.n}
           </button>
         ))}
+        {pending && <i className="cpin new" data-pin="new" style={{ left: pending.left, top: pending.top }} aria-hidden="true"><Icon svg={IC.chat} /></i>}
       </div>
-      {shownComment && <CommentPop key={goal ? 'goal:' + goal.n : 'local:' + composer} workspace={workspace} project={project} target={shownComment} thread={open} saved={Boolean(open && unavailable)} unavailable={unavailable && !open} style={popAt()}
-        onMade={(id) => { if (!goal) setCommenting((current) => current === shownComment ? { ...shownComment, commentId: id } : current); }} onClose={() => goal ? closeComment(project.id, goal.n) : closeLocal()} />}
+      {popped && <CommentPop key={popped.key} workspace={workspace} project={project} target={popped.target} thread={popped.thread}
+        saved={Boolean(popped.thread && popped.unavailable)} unavailable={popped.unavailable && !popped.thread} leaving={leaving}
+        at={() => markerOf(world.current, popped.target.commentId) ?? markerOf(world.current, null) ?? commentElement(world.current, popped.target.anchor, popped.target.bid)}
+        within={() => wrap.current}
+        onMade={(id) => { if (!goal) setCommenting((current) => current && !current.commentId ? { ...current, commentId: id } : current); }} onClose={() => goal ? closeComment(project.id, goal.n) : closeLocal()} />}
       {adding && <AddMenu workspace={workspace} project={project} onClose={() => setAdding(false)} />}
       <Tools tool={tool} adding={adding} zoom={cam?.k ?? 1}
         onTool={changeTool}

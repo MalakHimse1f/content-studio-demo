@@ -241,6 +241,27 @@ test('a comment is answered in place, and only the person can start work', async
   await client.close();
 });
 
+test('a comment keeps the spot it was made on a card, and the moment on a track', async () => {
+  const { ws, project } = await piece('Markers');
+  const card = (await op('board_add', { projectId: project, items: [{ kind: 'sticky', text: 'Warmer light here.' }] }, ws)).result[0].id;
+  const settle = () => studio.agents.settled(studio.store.list('thread', ws).find((t) => t.data.place === `project:${project}`)!.id);
+  during = async () => {};
+  const spot = await op('comment_ask', { projectId: project, anchor: { kind: 'item', targetId: card, card, stage: 'board', pin: { x: 0.25, y: 0.625 } }, text: 'Less orange.' }, ws);
+  assert.ok(spot.ok, spot.error);
+  await settle();
+  assert.deepEqual(studio.store.get('comment', spot.result.id).data.anchor.pin, { x: 0.25, y: 0.625 });
+
+  during = async () => {};
+  const moment = await op('comment_ask', { projectId: project, anchor: { kind: 'time', targetId: 'music', t: 3.4, stage: 'edit' }, text: 'Quieter here.' }, ws);
+  assert.ok(moment.ok, moment.error);
+  await settle();
+  const saved = studio.store.get('comment', moment.result.id).data.anchor;
+  assert.deepEqual([saved.t, saved.pin], [3.4, undefined], 'a moment has no spot on a card');
+
+  const outside = await op('comment_ask', { projectId: project, anchor: { kind: 'item', targetId: card, card, stage: 'board', pin: { x: 1.5, y: 0 } }, text: 'Here.' }, ws);
+  assert.equal(outside.ok, false, 'a spot is a share of the card, never past its edge');
+});
+
 test('Final ranges keep their exact cut, request and revision without changing approved media', async () => {
   const { ws, project } = await piece('Final ranges');
   studio.store.write({ type: 'user' }, 'Made it a video', (w) => w.update('project', project, { format: 'short_video' }));
