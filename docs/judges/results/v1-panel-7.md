@@ -82,3 +82,9 @@ not get its sources back.
 On 8137ce8 a fresh GPT-6.2 Sol passed it with one fix: artwork drawn from an AI character's portrait
 lost the person once the portrait was replaced on the sheet. Files made from such a picture now keep
 the mark, as does a version that already uses it.
+
+## Sixth recheck: v1 passes
+
+On 43e0abb a fresh GPT-6.2 Sol passed it with nothing left to fix before v1. Older artwork whose
+source portrait was taken off a sheet before this change, with no saved record of it, may still need
+the person to say it shows someone made with AI. That can wait.

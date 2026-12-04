@@ -88,3 +88,37 @@ signing in); a "first comment" field for links, since LinkedIn shows posts with 
   A photo taken from elsewhere without that can get the published post taken down or claimed by
   whoever owns it.
 - AI-made presenters and testimonials stay disclosed.
+
+## Next, one at a time in this order
+
+Lane's words are in `BRIEF.md`, 1c. Each one is reviewed by a judge when built, and its fixes land
+before the next begins. Every change on an open screen appears without a reload.
+
+## R4. Recorded voice and camera, and formats as a framework
+
+When research says a format needs the person's own voice or footage, the studio asks for that
+recording, takes the file (a picker that works on Mac and Windows, iPhone `.mov` included) and lets
+them choose between takes. Sound effects, transition sounds, music and animated captions are building
+blocks an agent can combine. Formats the owner already makes are offered as presets, and any other kind
+of content can still be made. Research, then concept and storyboard, then refinement from comments.
+Each sound keeps its source and licence, and unreviewed ones are marked where they are chosen.
+
+## R5. Meme and reaction videos
+
+Offered when research supports it, for any kind of client: the person reacts to a clip, case or post,
+with the source and the reaction laid out together.
+
+## R6. Final step with the timeline and comments
+
+A playback bar with the video and audio channels from Edit. The "ready to look at" panel is removed or
+rebuilt. A Comment button (key C) turns on comment mode: select a stretch of any channel and say what
+is wrong. The agent works on it, reports in the comment as it goes, and the page updates in place.
+
+## R7. One feedback rail
+
+The side rail reads oldest to newest with the latest at the bottom, and gathers all feedback given
+anywhere in the studio.
+
+## R8. Comments on Board and Drafts
+
+The same comment mode on the Board and Drafts steps, as the way to send feedback about a specific thing.

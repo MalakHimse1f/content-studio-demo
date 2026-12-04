@@ -101,6 +101,26 @@ What it replaces: the Learning drawer (“What agents know” is a page), the Ba
 >
 > But the above as separate roadmap items. Test both once we've built them.
 
+## 1c. The next five features, verbatim (2026-12-03, newer wins)
+
+> More stuff I need, to be built in sequence, not parallel. use judge panel after each is done, apply fixes before moving on.
+>
+> Spend a maximum of 4% Weekly Claude usage, as much as needed can be spent on ChatGPT, just use Sol only. Sol should be Extra High for any UI design. Much of what I describe below can be ripped mostly from Playout (this thread is working on Playout 2603c7f1-a458-4381-bc0c-9f011d3e0f18)
+>
+> - Support for videos that require human recorded audio (voice) or video (such as recording oneself) if the format requires it based on research
+> - Support for 'meme and reaction' type videos if the research supports it. Example is Mike Rafi, lawyer who reacts to interesting legal cases and videos. This is just one example, but clients could be of any type
+> - Update the 'final' review step to have a playback bar and the audio channels and video bar from 'edit' visible. Remove the right panel of 'ready to look at' or refactor. It's really bad. User comments on issues should be via a 'comment' annotation type feature where the user goes into 'comment' mode (see playout app worked on in this thread) which has a C comment button. User then  selects a portion on the timeline for any of the audio or video channels, and makes a comment. The agent, like in Playout, works, fixes (this may take some time) updates the user on what they're doing directly in the comment UI. once the fix is in, the page is updated without having to reload and the agent in the comment lets the user know.
+> - We still have a side rail where the user' chats' with the agent. It is confusing. Most recent messages should be in the bottom. It should consolidate all user feedback put anywhere else
+> - Board, drafts mode also need the same 'comment' interface described for the edit and final screens. This is the UX users use to send feedback about specific things.
+
+Added the same day, part of the first of the five:
+
+> To add to my requirements about the content with the users own recorded voice and or video take a look at the YouTube-experiment and concept-studio codebases and projects. Note the format of those videos. We use a lot of popular meme sound effects, transition sound effects, on screen animated captions, etc. To be clear this app should be flexible, allowing the user to craft any type of social media content. But providing explicit support for content formats I know about is nice. A file attachment file picker (make sure it’s universal so this can be used on Mac) will help the user attach.
+>
+> One way this can be modular and flexible is through LLMs/agents and not requiring that they stick with built in formats. Instead, we build a framework. The main thing is to go through research, concept and storyboard, refinement with user comments.
+
+The two reference projects are `C:/Users/Lane/youtube-experiment` and its `concept-studio` folder, read only. What was found there is in `docs/design/formats/STUDY.md`. The spending limit in the first quote is about the agents doing the building.
+
 ## 2. The prototype this grows from (read-only)
 
 - Spec (every earlier comment from Lane, verbatim, and the requirement IDs): `C:\Users\Lane\.t3\scratch\2026-12-03-lane-wants-a-prototype-html-6aff1457\SPEC.md`
