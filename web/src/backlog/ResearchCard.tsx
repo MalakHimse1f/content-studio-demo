@@ -77,7 +77,7 @@ type Tone = 'live' | 'ready' | 'quiet' | 'warn';
 const MARK: Record<Tone, string> = { live: '', ready: IC.spark, quiet: IC.research, warn: IC.wait };
 
 /** A status row, not a box: a mark for the state, the headline and a line, and the next step on the right. */
-function Card({ tone = 'quiet', mark, title, line, more, children, actions }: { tone?: Tone; mark?: string; title: string; line: ReactNode; more?: ReactNode; children?: ReactNode; actions: ReactNode }) {
+function Card({ tone = 'quiet', mark, title, line, more, children, actions, onDismiss }: { tone?: Tone; mark?: string; title: string; line: ReactNode; more?: ReactNode; children?: ReactNode; actions: ReactNode; onDismiss?: () => void }) {
   const live = tone === 'live';
   return (
     <section className={`rstat ${tone}`} aria-label={live ? 'Research in progress' : 'Research'}>
@@ -86,7 +86,7 @@ function Card({ tone = 'quiet', mark, title, line, more, children, actions }: { 
         <div className="rst-h"><h2>{title}</h2>{children}</div>
         <div className="rst-l"><p>{line}</p>{more}</div>
       </div>
-      <div className="rst-act">{actions}</div>
+      <div className="rst-act">{actions}{onDismiss && <button type="button" className="fly-x rst-x" onClick={onDismiss} aria-label="Dismiss" title="Dismiss"><Icon svg={IC.x} /></button>}</div>
     </section>
   );
 }
@@ -98,6 +98,10 @@ export function ResearchCard({ workspace, ideas, connected }: { workspace: Doc<'
   const thread = useThread(workspace.id, 'backlog');
   const activity = useStudio((s) => (thread ? s.activity.get(thread.id) : undefined));
   const [more, setMore] = useState<HTMLElement | null>(null);
+  // ponytail: dismissed per browser; the next run, or new ideas to decide, bring it back.
+  const hideKey = `studio.researchHidden.${workspace.id}`;
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(hideKey) ?? ''; } catch { return ''; } });
+  const dismiss = (what: string) => () => { setMore(null); setHidden(what); try { localStorage.setItem(hideKey, what); } catch { /* still hidden for now */ } };
   const { running, runs } = research;
   const undecided = ideas.filter((c) => c.data.status === 'new');
 
@@ -141,10 +145,13 @@ export function ResearchCard({ workspace, ideas, connected }: { workspace: Doc<'
 
   const last = runs.find((r) => isToday(r.data.startedAt));
   if (!last) {
-    if (!undecided.length) return null;
-    return <Card tone="ready" title={`${count(undecided.length, 'idea')} to decide`} line="From earlier research." actions={<button type="button" className="btn sm pri" onClick={review}>Review</button>} />;
+    const what = `earlier:${undecided.map((c) => c.id).sort().join(',')}`;
+    if (!undecided.length || hidden === what) return null;
+    return <Card onDismiss={dismiss(what)} tone="ready" title={`${count(undecided.length, 'idea')} to decide`} line="From earlier research." actions={<button type="button" className="btn sm pri" onClick={review}>Review</button>} />;
   }
 
+  const what = `${last.id}:${undecided.length}`;
+  if (hidden === what) return null;
   const mine = ideas.filter((c) => c.data.runId === last.id);
   const progress = progressOf(last.data, mine);
   const asked = progress.reduce((n, p) => n + p.count, 0);
@@ -166,35 +173,35 @@ export function ResearchCard({ workspace, ideas, connected }: { workspace: Doc<'
   let card: ReactNode;
   if (last.data.status === 'stopped') {
     card = (
-      <Card mark={IC.stop} title="Research stopped" line={`You stopped it. ${kept}`}
+      <Card onDismiss={dismiss(what)} mark={IC.stop} title="Research stopped" line={`You stopped it. ${kept}`}
         actions={<><button type="button" className={`btn sm${reviewButton ? '' : ' pri'}`} onClick={generate}>Generate again</button>{reviewButton}</>}>
         <Got progress={progress} />
       </Card>
     );
   } else if (last.data.status !== 'done') {
     card = (
-      <Card tone="warn" title="Research didn’t finish" line={`${gist(report || 'The agent stopped on an error.', 110)} ${kept}`}
+      <Card onDismiss={dismiss(what)} tone="warn" title="Research didn’t finish" line={`${gist(report || 'The agent stopped on an error.', 110)} ${kept}`}
         more={showMore} actions={<button type="button" className="btn sm pri" disabled={!research.ready} onClick={() => research.again(last)}>Try again</button>}>
         <Got progress={progress} />
       </Card>
     );
   } else if (!mine.length) {
     card = (
-      <Card title="No new ideas this time" line={said || (sources.read.length ? `It read ${count(sources.read.length, 'post')}; none did better than usual.` : 'It found no post it could read.')}
+      <Card onDismiss={dismiss(what)} title="No new ideas this time" line={said || (sources.read.length ? `It read ${count(sources.read.length, 'post')}; none did better than usual.` : 'It found no post it could read.')}
         more={showMore} actions={<><button type="button" className="btn sm" onClick={generate}>Change types</button><button type="button" className="btn sm pri" disabled={!research.ready} onClick={() => research.again(last)}>Try again</button></>}>
         <Got progress={progress} />
       </Card>
     );
   } else if (short.length) {
     card = (
-      <Card tone={fresh ? 'ready' : 'quiet'} title={`${mine.length} of ${asked} ideas found`} line={`${short.map((p) => TYPE_LABEL[p.type]).join(', ')} came back short.${why ? ` ${why}` : ''}`}
+      <Card onDismiss={dismiss(what)} tone={fresh ? 'ready' : 'quiet'} title={`${mine.length} of ${asked} ideas found`} line={`${short.map((p) => TYPE_LABEL[p.type]).join(', ')} came back short.${why ? ` ${why}` : ''}`}
         more={showMore} actions={reviewButton}>
         <Got progress={progress} />
       </Card>
     );
   } else {
     card = (
-      <Card tone={fresh ? 'ready' : 'quiet'} mark={fresh ? undefined : IC.ok} title={`${count(mine.length, 'new idea')}`} line={fresh ? `Ready to decide${earlier > 0 ? `, with ${count(earlier, 'earlier idea')}` : ''}.` : 'All decided. Your reasons are read before the next run.'}
+      <Card onDismiss={dismiss(what)} tone={fresh ? 'ready' : 'quiet'} mark={fresh ? undefined : IC.ok} title={`${count(mine.length, 'new idea')}`} line={fresh ? `Ready to decide${earlier > 0 ? `, with ${count(earlier, 'earlier idea')}` : ''}.` : 'All decided. Your reasons are read before the next run.'}
         more={showMore} actions={reviewButton}>
         <Got progress={progress} />
       </Card>
