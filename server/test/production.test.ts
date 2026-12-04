@@ -6,6 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import { cutState, slotOf } from '@studio/shared/media';
+import { productionTimingIssues } from '@studio/shared/production';
 import { disclosureTell } from '@studio/shared/tells';
 import { createStudio } from '../src/app.ts';
 import { released } from '../src/backup/release.ts';
@@ -93,7 +94,8 @@ test('a shot requests proven media, keeps alternate takes and joins timed captio
     await op('sound_asset_save', { id: effect.id, sound: { ...effect.data, role: 'light_whoosh' } });
     await op('video_cue', { versionId: version.id, cue });
     await op('video_caption', { versionId: version.id, caption: { shotId, at: 0.4, seconds: 1, words: 'Listen for the click', motion: 'pop' } });
-    await op('video_edit', { versionId: version.id, music: bed.data.media, shot: { id: shotId, zoomIn: true } });
+    assert.notEqual(bed.data.original, bed.data.media);
+    await op('video_edit', { versionId: version.id, music: bed.data.original, shot: { id: shotId, zoomIn: true } });
     await op('recording_use', { versionId: version.id, takeId: take.id });
     const job = studio.store.list('job', workspaceId).find((j) => j.data.kind === 'video');
     assert.ok(job);
@@ -103,7 +105,7 @@ test('a shot requests proven media, keeps alternate takes and joins timed captio
     const latestDraft = studio.store.get('draft', draft.id).data;
     assert.equal(cutState(latestDraft, joined), 'current');
     const result = studio.media.get(finished.data.result!);
-    assert.deepEqual(new Set(result.sources), new Set([take.data.playable, effect.data.media, bed.data.media]));
+    assert.deepEqual(new Set(result.sources), new Set([take.data.playable, effect.data.media, bed.data.original]));
     assert.ok(probe(studio.media.file(result.id)).some((s: { codec_name: string }) => s.codec_name === 'aac'));
     const frame = (at: string) => ff(['-ss', at, '-i', studio.media.file(result.id), '-frames:v', '1', '-vf', 'crop=600:180:240:735,format=gray', '-f', 'rawvideo', '-']);
     const white = (input: Buffer) => input.reduce((n, px) => n + Number(px > 215), 0);
@@ -113,6 +115,12 @@ test('a shot requests proven media, keeps alternate takes and joins timed captio
 
     const answer = disclosureTell(latestDraft, joined)!.key;
     await op('version_disclose', { versionId: version.id, nobody: true, key: answer });
+    await op('sound_asset_save', { id: bed.id, sound: { ...bed.data, rights: 'restricted' } });
+    assert.match((await call('video_edit', { versionId: version.id, music: bed.data.original })).error!, /marked restricted/);
+    assert.match((await call('video_join', { versionId: version.id })).error!, /marked restricted/);
+    assert.match((await call('version_final', { projectId, versionId: version.id })).error!, /marked restricted/);
+    await op('sound_asset_save', { id: bed.id, sound: bed.data });
+
     const caption = joined.edit.captions[0]!;
     await op('video_caption', { versionId: version.id, id: caption.id, caption: { ...caption, words: 'Wait for the click' } });
     const updated = studio.store.get('version', version.id).data;
@@ -120,6 +128,24 @@ test('a shot requests proven media, keeps alternate takes and joins timed captio
     assert.equal(disclosureTell(latestDraft, updated)!.key, answer, 'changing words keeps the audio and footage answer');
     const later = await op('version_start', { draftId: draft.id, from: version.id });
     assert.deepEqual(later.edit, updated.edit, 'a version can carry forward its take and cut settings');
+
+    await op('video_edit', { versionId: version.id, shot: { id: shotId, seconds: 0.8 } });
+    await op('video_caption', { versionId: version.id, caption: { shotId, at: 1.25, seconds: 0.2, words: 'Read the latch', motion: 'hold' } });
+    const shorter = await op('video_join', { versionId: version.id });
+    const newJoin = await studio.services.making.wait(shorter.jobId, 90_000);
+    assert.equal(newJoin.data.status, 'done', newJoin.data.error);
+    const final = studio.store.get('version', version.id).data;
+    const lastAnswer = disclosureTell(latestDraft, final)!.key;
+    await op('version_disclose', { versionId: version.id, nobody: true, key: lastAnswer });
+    const warnings = productionTimingIssues(latestDraft, final, (id) => studio.media.find(id));
+    assert.deepEqual(warnings.map(({ message }) => message), ['Caption “Wait for the click” ends early.', 'Caption “Read the latch” falls outside the cut.']);
+    const shot = latestDraft.video!.shots[0]!;
+    const voiceDraft = { ...latestDraft, video: { ...latestDraft.video!, shots: [{ ...shot, recording: { ...shot.recording!, kind: 'voice' as const } }] } };
+    const voiceCut = { ...final, edit: { ...final.edit, takes: { [shotId]: { ...final.edit.takes[shotId]!, kind: 'voice' as const, media: bed.data.media, from: 0.25 } } } };
+    assert.match(productionTimingIssues(voiceDraft, voiceCut, (id) => studio.media.find(id)).at(-1)!.message, /Latch uses 0\.8 s of 1\.8 s of voice/);
+    assert.match((await call('version_final', { projectId, versionId: version.id })).error!, /Check the cut captions and voice/);
+    assert.match((await call('version_final', { projectId, versionId: version.id, timingReviewed: joined.edit.joined?.from })).error!, /Check the cut captions and voice/);
+    await op('version_final', { projectId, versionId: version.id, timingReviewed: final.edit.joined?.from });
 
     const doc = studio.store.get('project', projectId);
     const fakePosted = { ...doc, data: { ...doc.data, stage: 'done' as const, record: 'posted' as const } };

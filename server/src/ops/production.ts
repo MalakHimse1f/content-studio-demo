@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
 import { captionCue, productionPreset, soundAsset, soundCue, type Doc } from '@studio/shared/domain';
-import { cutSettings } from '@studio/shared/media';
-import { adSoundAllowed } from '@studio/shared/production';
+import { cutSettings, productionEdits } from '@studio/shared/media';
+import { adSoundAllowed, soundForMedia } from '@studio/shared/production';
 import { playbooksFor, versionOf } from '@studio/shared/playbooks';
 import { playableCopy } from '../media/recordings.ts';
 import { randomUUID } from 'node:crypto';
@@ -121,7 +121,7 @@ export const productionOps: Op[] = [
       if (input.cue) {
         anchor(draft, input.cue.shotId);
         const sounds = ctx.store.list('soundAsset', draft.workspaceId);
-        const asset = sounds.find((s) => s.data.media === input.cue?.media);
+        const asset = soundForMedia(sounds, input.cue.media);
         if (!asset) throw new StoreError('invalid', 'Choose a sound from this client’s library.');
         if (asset.data.rights === 'restricted') throw new StoreError('invalid', 'Choose a sound whose licence allows reuse.');
         if (draft.data.preset?.key === 'ad-reel' && !adSoundAllowed(sounds, asset.data.media)) throw new StoreError('invalid', 'Use a light whoosh for a transition in this ad reel.');
@@ -137,10 +137,11 @@ export const productionOps: Op[] = [
 export function validateProduction(ctx: Pick<OpContext, 'store'>, draft: Doc<'draft'>, version: Doc<'version'>) {
   const edit = version.data.edit;
   const sounds = ctx.store.list('soundAsset', draft.workspaceId);
-  const live = new Set(draft.data.video?.shots.map((s) => s.id));
-  const effects = [...edit.cues.filter((c) => !c.shotId || live.has(c.shotId)).map((c) => c.media),
+  const production = productionEdits(draft.data, version.data);
+  const effects = [...production.cues.map((c) => c.media),
     ...(draft.data.video?.shots ?? []).flatMap((s) => cutSettings(draft.data, version.data, s.id).sound ?? [])];
-  const restricted = sounds.find((s) => s.data.rights === 'restricted' && (effects.includes(s.data.media) || edit.music === s.data.media));
+  const inputs = [...effects, edit.music, edit.voice, ...Object.values(production.takes).filter((take) => take.kind === 'voice').map((take) => take.media)];
+  const restricted = inputs.flatMap((media) => media ? soundForMedia(sounds, media) ?? [] : []).find((s) => s.data.rights === 'restricted');
   if (restricted) throw new StoreError('invalid', `Replace ${restricted.data.name}. Its licence is marked restricted.`);
   if (draft.data.preset?.key !== 'ad-reel') return;
   if (effects.some((m) => !adSoundAllowed(sounds, m))) throw new StoreError('invalid', 'Keep only light whooshes for transitions in this ad reel.');

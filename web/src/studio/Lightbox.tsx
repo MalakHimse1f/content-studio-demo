@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 
 import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
+import { productionTimingIssues } from '@studio/shared/production';
 import { overlayBehind } from '@studio/shared/screen';
 import { aiPerson, aiSheetPictures, disclosureTell } from '@studio/shared/tells';
 import { aspectOf, behindWords, CUT, cutState, drawnForPhoto, goingOut, madeWithWords, mediaSources, PIXELS, placesOf, postedGaps, slotOf, stillMissing, stillShots, stillWords } from '@studio/shared/media';
@@ -18,7 +19,7 @@ import { IC, Icon } from '../ui/icons.tsx';
 import { ProductionSoundReview } from './Production.tsx';
 import { Checks, useChecks } from './Checks.tsx';
 import { Approved } from './Final.tsx';
-import { editOf, hasEdit, join, useJoin, useRunning } from './edit.ts';
+import { editOf, hasEdit, join, setHead, useJoin, useRunning } from './edit.ts';
 import { goTo } from './piece.ts';
 import { arrived, lengthOf, Preview, useShotTimes } from './Preview.tsx';
 import { captionOf, copy, download, focusOf, makeMedia, preview, shownFiles, showVersion, stateOf, stateWords, useDrawing, usePreview, useWaiting } from './versions.ts';
@@ -204,6 +205,7 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
   const [leaving, setLeaving] = useState(false);
   const [remark, setRemark] = useState('');
   const [anyway, setAnyway] = useState(false);
+  const [timingChecked, setTimingChecked] = useState('');
   const [seek, setSeek] = useState<Seek>({ place: '' });
   const moment = useRef({ t: 0, place: CUT });
   const [shownAt, setShownAt] = useState(0);
@@ -262,6 +264,10 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
   const missing = stillMissing(draft.data, version.data);
   const files = shownFiles(version, draft);
   const cut = hasEdit(draft) ? cutState(draft.data, version.data) : 'whole';
+  const timing = cut === 'current' ? productionTimingIssues(draft.data, version.data, (id) => media.get(id)) : [];
+  const joinedMark = version.data.edit.joined?.from;
+  const timingKey = `${version.id}:${joinedMark}`;
+  const timingReviewed = timingChecked === timingKey ? joinedMark : undefined;
   const stale = !done && cut === 'behind';
   // A video made of shots is posted as one file.
   const unjoined = hasEdit(draft) && !done && cut === 'none' && !missing.length;
@@ -289,7 +295,7 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
   const unanswered = !done && question && !answer;
   const checks = useChecks(project, draft, version);
   /** What the server will not let through. */
-  const owed = oldOverlay ? `It can be approved once the screen recording on shot ${oldOverlay} is laid again.` : stale ? 'It can be approved once the video is joined again.' : blanks.length ? 'It can be approved once the blanks are filled in.' : unanswered && presenter ? 'It can be approved once the AI line is written.' : unanswered ? 'It can be approved once you say whether anyone here is made with AI.' : '';
+  const owed = oldOverlay ? `It can be approved once the screen recording on shot ${oldOverlay} is laid again.` : stale ? 'It can be approved once the video is joined again.' : blanks.length ? 'It can be approved once the blanks are filled in.' : unanswered && presenter ? 'It can be approved once the AI line is written.' : unanswered ? 'It can be approved once you say whether anyone here is made with AI.' : timing.length && !timingReviewed ? 'Check the timing above before approving.' : '';
   const numbered = (of: Array<{ number: number }>) => (of.length === 1 ? `Slide ${of[0]!.number}` : of.length === slides ? 'Every slide' : `Slides ${of.map((s) => s.number).join(', ')}`);
   /** What is worth a second press before this is made the final. */
   const doubt = behind.length ? { why: `${numbered(behind)} still ${behind.length === 1 ? 'shows' : 'show'} the old words.`, pick: 'with the old words' }
@@ -386,6 +392,20 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
           </div>
         )}
         <ProductionSoundReview draft={draft} version={version} />
+        {timing.length > 0 && (
+          <section className="prod-card prod-review prod-warning" aria-label="Timing changes">
+            <h4>Captions or voice were cut short</h4>
+            {timing.map((issue) => <div className="prod-row" key={issue.id}>
+              <p>{issue.message}</p>
+              {!done && <button type="button" className="btn sm" onClick={() => {
+                setHead(version.id, { shot: issue.shotId ?? '', t: issue.start, playing: false });
+                edit();
+              }}>{issue.shotId ? 'Open shot' : 'Open edit'}</button>}
+            </div>)}
+            {!done && <label className="prod-check"><input type="checkbox" checked={Boolean(timingReviewed)}
+              onChange={(e) => setTimingChecked(e.currentTarget.checked ? timingKey : '')} />I checked the timing in this cut</label>}
+          </section>
+        )}
         {!missing.length && state !== 'making' && (
           <Checks key={version.id} project={project} draft={draft} version={version} lookable={!unjoined} notYet="Join the shots into one video first." onSent={close} settled={done} out={posted} onPick={turnTo} />
         )}
@@ -420,7 +440,7 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
                 <button type="button" className="btn sm" onClick={edit}>{hasEdit(draft) ? 'Open the edit' : 'Edit on canvas'}</button>
                 {unjoined
                   ? <button type="button" className="btn sm pri" disabled={state === 'making'} onClick={() => void join(version)}>{joining.running !== null ? `Joining · ${joining.running}%` : 'Join the video'}</button>
-                  : <button type="button" className="btn sm pri" disabled={missing.length > 0 || state === 'making' || Boolean(owed)} onClick={() => (doubt && !anyway ? setAnyway(true) : void pickFinal({ versionId: version.id }))}><Icon svg={IC.ok} />{anyway && doubt ? `Approve ${version.data.label} ${doubt.pick}` : `Approve ${version.data.label} as final`}</button>}
+                  : <button type="button" className="btn sm pri" disabled={missing.length > 0 || state === 'making' || Boolean(owed)} onClick={() => (doubt && !anyway ? setAnyway(true) : void pickFinal({ versionId: version.id, timingReviewed }))}><Icon svg={IC.ok} />{anyway && doubt ? `Approve ${version.data.label} ${doubt.pick}` : `Approve ${version.data.label} as final`}</button>}
               </div>
             </>
           )}

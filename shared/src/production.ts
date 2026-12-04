@@ -1,5 +1,5 @@
 import type { Data, Doc } from './domain.ts';
-import { CUT, cutSettings, cutState, productionEdits, slotOf } from './media.ts';
+import { CUT, cutSettings, cutState, productionEdits, shotTimes, slotOf } from './media.ts';
 
 type Draft = Pick<Data<'draft'>, 'video' | 'preset'>;
 type Version = Pick<Data<'version'>, 'items' | 'edit'>;
@@ -25,6 +25,11 @@ export function atTime(cue: { shotId: string | null; at: number }, times: Time[]
 export const licenceLabel = (rights?: Data<'soundAsset'>['rights']) =>
   rights === 'cleared' ? 'Cleared' : rights === 'restricted' ? 'Restricted' : 'Licence unreviewed';
 
+export function soundForMedia(library: Doc<'soundAsset'>[], media: string) {
+  const matches = library.filter((sound) => sound.data.original === media || sound.data.media === media);
+  return matches.find((sound) => sound.data.rights === 'restricted') ?? matches[0];
+}
+
 export function usedSounds(draft: Draft, version: Version) {
   if (cutState(draft, version) === 'whole' && slotOf(version, CUT)?.media) return [];
   const fromShots = (draft.video?.shots ?? []).map((s) => cutSettings(draft, version, s.id).sound);
@@ -32,5 +37,29 @@ export function usedSounds(draft: Draft, version: Version) {
 }
 
 export function adSoundAllowed(library: Doc<'soundAsset'>[], media: string, music = false) {
-  return library.some((s) => s.data.media === media && s.data.role === (music ? 'music' : 'light_whoosh'));
+  const sound = soundForMedia(library, media)?.data;
+  return sound?.role === (music ? 'music' : 'light_whoosh') && sound.rights !== 'restricted';
+}
+
+/** Captions and recorded speech can end up outside the joined timing after a trim or a take change. */
+export function productionTimingIssues(draft: Draft, version: Version, media: (id: string) => { mime: string; durationSec: number | null } | null | undefined) {
+  const times = shotTimes(draft, version, (id) => {
+    const info = media(id);
+    return info?.mime.startsWith('video/') ? info.durationSec : null;
+  });
+  const { captions, takes } = productionEdits(draft, version);
+  const clipped = captions.flatMap((cue) => {
+    const timing = atTime(cue, times);
+    if (timing && timing.end - timing.start >= cue.seconds - 0.05) return [];
+    const detail = timing ? 'ends early' : 'falls outside the cut';
+    return [{ id: cue.id, shotId: cue.shotId, start: times.find((time) => time.id === cue.shotId)?.start ?? 0, message: `Caption “${cue.words}” ${detail}.` }];
+  });
+  const speech = times.flatMap((time, index) => {
+    const take = takes[time.id];
+    const duration = take?.kind === 'voice' ? media(take.media)?.durationSec : null;
+    if (!take || !duration || duration - take.from <= time.length + 0.15) return [];
+    const name = draft.video?.shots[index]?.part || `Shot ${index + 1}`;
+    return [{ id: take.takeId, shotId: time.id, start: time.start, message: `${name} uses ${time.length.toFixed(1)} s of ${(duration - take.from).toFixed(1)} s of voice.` }];
+  });
+  return [...clipped, ...speech];
 }

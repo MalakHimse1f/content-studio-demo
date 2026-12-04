@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { cutShot, videoEdit, type Data, type Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { aspectOf, CUT, cutSettings, cutState, madeWithWords, PIXELS, placesOf, gapsIn, placesToMake, postedGaps, slotOf, stillMissing, unfilledShots, type Place } from '@studio/shared/media';
-import { adSoundAllowed, missingRecordings } from '@studio/shared/production';
+import { adSoundAllowed, missingRecordings, productionTimingIssues, soundForMedia } from '@studio/shared/production';
 import { overlayBehind } from '@studio/shared/screen';
 import { aiPerson, disclosureTell, showsAiPerson } from '@studio/shared/tells';
 import { MOST_SECONDS } from '../media/making.ts';
@@ -305,7 +305,7 @@ function checkDisclosure(ctx: OpContext, project: Doc<'project'>, draft: Data<'d
   if (!answered) throw new StoreError('invalid', 'Say first whether anyone here is made with AI. Add the line on the Final step, or answer that nobody is.');
 }
 
-function checkFinal(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>) {
+function checkFinal(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, timingReviewed?: string) {
   const missing = stillMissing(draft.data, version.data);
   if (missing.length) throw new StoreError('invalid', `${version.data.label} is incomplete. ${missing.map((p) => p.label.toLowerCase()).join(', ')} ${missing.length === 1 ? 'is' : 'are'} still empty.`);
   if (version.data.making || drawing(ctx, version)) throw new StoreError('conflict', `${version.data.label} is still being made.`);
@@ -322,6 +322,10 @@ function checkFinal(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>
     });
     if (draft.data.video && draft.data.video.style !== 'motion' && cut === 'none') throw new StoreError('invalid', `Join the shots of ${version.data.label} into one video first.`);
     if (cut === 'behind') throw new StoreError('invalid', `The video of ${version.data.label} is missing the latest changes. Join it again, then approve it.`);
+    if (cut === 'current' && timingReviewed !== version.data.edit.joined?.from
+      && productionTimingIssues(draft.data, version.data, (media) => ctx.media.find(media)).length) {
+      throw new StoreError('invalid', 'Check the cut captions and voice on Final before approving this version.');
+    }
   }
   noBlanks(postedGaps(draft.data, version.data).all);
   checkDisclosure(ctx, project, draft.data, version.data);
@@ -620,7 +624,7 @@ export const versionOps: Op[] = [
   defineOp({
     name: 'version_final', title: 'Pick the final version', personOnly: true,
     description: 'The person picks the version to post (or the words of a written draft), which finishes the piece. Pass versionId null to reopen it.',
-    input: z.object({ projectId: id, versionId: id.nullable().optional(), draftId: id.optional() }),
+    input: z.object({ projectId: id, versionId: id.nullable().optional(), draftId: id.optional(), timingReviewed: id.optional() }),
     run: async (ctx, input) => {
       const project = ctx.store.get('project', input.projectId);
       if (input.versionId === null) {
@@ -636,11 +640,11 @@ export const versionOps: Op[] = [
       }
       if (version.data.projectId !== project.id) throw new StoreError('invalid', 'That version belongs to another piece.');
       const draft = ctx.store.get('draft', version.data.draftId ?? '');
-      checkFinal(ctx, project, draft, version);
+      checkFinal(ctx, project, draft, version, input.timingReviewed);
       // Setting the words takes time. Read the latest version before approving it.
       await ctx.making.letter(version.id).catch(() => {});
       const picked = ctx.store.get('version', version.id);
-      checkFinal(ctx, ctx.store.get('project', project.id), ctx.store.get('draft', draft.id), picked);
+      checkFinal(ctx, ctx.store.get('project', project.id), ctx.store.get('draft', draft.id), picked, input.timingReviewed);
       return ctx.store.write(ctx.actor, `Picked ${picked.data.label} as final for “${project.data.title}”`, (w) => {
         w.update('draft', draft.id, { showing: picked.id });
         return brief(w.update('project', project.id, { finalVersionId: picked.id, stage: 'done' }));
@@ -697,11 +701,15 @@ export const versionOps: Op[] = [
       if (isFinal(project, version.id)) throw new StoreError('conflict', `${version.data.label} is picked as final. Start a new version from it (version_start with from) to change anything.`);
       if (!draft.data.video || draft.data.video.style === 'motion') throw new StoreError('invalid', 'Only a video made of shots has an edit.');
       if (input.shot && !draft.data.video.shots.some((s) => s.id === input.shot!.id)) throw new StoreError('invalid', `This draft has no shot "${input.shot.id}".`);
+      const sounds = ctx.store.list('soundAsset', project.workspaceId);
       for (const sound of [input.voice, input.music, input.shot?.sound]) {
-        if (sound && !ctx.media.get(sound).mime.startsWith('audio/')) throw new StoreError('invalid', `${ctx.media.get(sound).name} is not a sound file.`);
+        if (!sound) continue;
+        const media = ctx.media.get(sound);
+        if (!media.mime.startsWith('audio/')) throw new StoreError('invalid', `${media.name} is not a sound file.`);
+        const asset = soundForMedia(sounds, sound)?.data;
+        if (asset?.rights === 'restricted') throw new StoreError('invalid', `Choose another sound. ${asset.name} is marked restricted.`);
       }
       if (draft.data.preset?.key === 'ad-reel') {
-        const sounds = ctx.store.list('soundAsset', project.workspaceId);
         if (input.shot?.sound && !adSoundAllowed(sounds, input.shot.sound)) throw new StoreError('invalid', 'Use a light whoosh for a transition in this ad reel.');
         if (input.music && !adSoundAllowed(sounds, input.music, true)) throw new StoreError('invalid', 'Choose music from the sound library for this ad reel.');
       }

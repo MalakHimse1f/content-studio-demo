@@ -11,4 +11,6 @@ The Windows headless Chrome walkthrough ran in a scratch studio under AppData Lo
 
 The checks used local test files and no live agents or paid services. Mac and Safari pickers, real iPhone footage, visual HDR colour accuracy, the native folder dialog, perceptual listening and a live agent responding to a comment remain unverified. The backup test checked which files can leave after posting, using local records.
 
+The commit review found that uploading the original sound directly could bypass its Library licence and that a short take could cut captions or voice without a warning in Final. The follow-up verifies that a restriction applies to the original and the playable copy in Edit, Join and Final. Final lists cut captions and shortened voice, and acknowledges the exact joined timing before approval. The regression test checks that an acknowledgment for the previous cut cannot approve the new one.
+
 [Recording requests](../screens/r4/02-recording-requests.png) · [Selected takes](../screens/r4/03-takes-selected.png) · [Captions](../screens/r4/04-timed-captions.png) · [Sound cues](../screens/r4/06-sound-cues.png) · [Final review](../screens/r4/08-final-review.png) · [First frame sheet](../screens/r4/09-frame-sheet-01.jpg) · [Second frame sheet](../screens/r4/09-frame-sheet-02.jpg)

@@ -60,9 +60,9 @@ export type Shot = NonNullable<Draft['video']>['shots'][number];
 export type CutSettings = Required<Omit<NonNullable<Version['edit']['shots'][string]>, 'sound'>> & { sound: string | null };
 
 /** How one shot goes into the finished video: what was set, and otherwise what suits the kind of video. */
-export function cutSettings(draft: Pick<Draft, 'video'>, version: Pick<Version, 'edit'>, shotId: string): CutSettings {
+export function cutSettings(draft: Pick<Draft, 'video'>, version: Pick<Version, 'edit'> | undefined, shotId: string): CutSettings {
   const shot = draft.video?.shots.find((s) => s.id === shotId);
-  const set = version.edit.shots[shotId] ?? {};
+  const set = version?.edit.shots[shotId] ?? {};
   const ugc = draft.video?.style === 'ugc';
   const timed = shot && shot.to > shot.from ? shot.to - shot.from : 3;
   return {

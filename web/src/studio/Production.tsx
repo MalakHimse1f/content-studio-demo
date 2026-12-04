@@ -2,11 +2,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { PRODUCTION_PRESETS, SOUND_ROLES, SOUND_ROLE_LABEL, type Data, type Doc } from '@studio/shared/domain';
 import { playbooksFor, versionOf } from '@studio/shared/playbooks';
-import { licenceLabel, missingRecordings, usedSounds } from '@studio/shared/production';
-import type { Shot } from '@studio/shared/media';
+import { licenceLabel, missingRecordings, soundForMedia, usedSounds } from '@studio/shared/production';
+import { cutSettings, inFrames, slotOf, type Shot } from '@studio/shared/media';
 import { op, upload } from '../lib/api.ts';
 import { go } from '../lib/route.ts';
-import { arrived, useDocs } from '../lib/store.ts';
+import { arrived, useDocs, useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
 
 type Draft = Doc<'draft'>;
@@ -48,12 +48,13 @@ function ShotSelect({ draft, shotId, set, whole = true }: { draft: Draft; shotId
   </select></label>;
 }
 
-function TakeRow({ take, selected, choose, busy }: { take: Take; selected: boolean; choose: () => void; busy: boolean }) {
+function TakeRow({ take, selected, choose, busy, fit }: { take: Take; selected: boolean; choose: () => void; busy: boolean; fit: string }) {
   const { kind, name, seconds, original, playable } = take.data;
   return <article className={`prod-take${selected ? ' selected' : ''}`}>
     <div className="prod-row"><b>{name}</b><span className="prod-muted">{seconds.toFixed(1)} s</span></div>
     {kind === 'camera' ? <video controls playsInline preload="metadata" src={`/media/${playable}`} aria-label={name} />
       : <audio controls preload="metadata" src={`/media/${playable}`} aria-label={name} />}
+    {fit && <p className="prod-warning">{fit}</p>}
     <div className="prod-actions">
       <a className="lk" href={`/media/${original}?download=${encodeURIComponent(name)}`}>Download original</a>
       {selected ? <span className="prod-using">In this cut</span> : <button className="btn sm" disabled={busy} onClick={choose}>Use take</button>}
@@ -65,6 +66,26 @@ function RequestCard({ draft, shot, title, version, ensureVersion }: { draft: Dr
   const takes = useDocs('recordingTake', draft.workspaceId).filter((t) => t.data.draftId === draft.id && t.data.shotId === shot.id && t.data.kind === shot.recording!.kind);
   const { kind, why, direction, seconds, needsSound } = shot.recording!;
   const selected = version?.data.edit.takes[shot.id];
+  const setting = cutSettings(draft.data, version?.data, shot.id);
+  const item = version && slotOf(version.data, shot.id);
+  const clip = useStudio((s) => item?.media ? s.media.get(item.media) : undefined);
+  const shotSeconds = inFrames(clip?.mime.startsWith('video/') && clip.durationSec
+    ? Math.max(0.3, Math.min(setting.seconds, clip.durationSec - setting.from)) : setting.seconds);
+  const fit = (take: Take) => {
+    if (take.data.kind === 'voice') {
+      return take.data.seconds > shotSeconds + 0.15
+        ? `This shot uses the first ${shotSeconds.toFixed(1)} s of the voice take.` : '';
+    }
+    const from = take.data.playable === item?.media ? setting.from : item?.kept?.[take.data.playable]?.from ?? 0;
+    const length = inFrames(Math.min(setting.seconds, Math.max(0.3, take.data.seconds - from)));
+    const shortened = length < shotSeconds - 0.05;
+    const captions = version?.data.edit.captions.filter((cue) => cue.shotId === shot.id && cue.at + cue.seconds > length + 0.05).length ?? 0;
+    if (!shortened && !captions) return '';
+    return [
+      shortened ? `This shot would run ${length.toFixed(1)} s instead of ${shotSeconds.toFixed(1)} s.` : '',
+      captions ? `${captions} ${captions === 1 ? 'caption goes' : 'captions go'} past the end of this take.` : '',
+    ].filter(Boolean).join(' ');
+  };
   const uploadInput = useRef<HTMLInputElement>(null);
   const [unprocessed, setUnprocessed] = useState<Array<{ id: string; name: string }>>([]);
   const action = useAction();
@@ -76,7 +97,7 @@ function RequestCard({ draft, shot, title, version, ensureVersion }: { draft: Dr
     <p>{direction}</p>
     <p className="prod-muted">{why}{kind === 'camera' && needsSound ? ' Keep the microphone on.' : ''}</p>
     <p className="prod-muted">{kind === 'camera' ? 'The take you choose fills this shot.' : 'The take you choose plays over this shot.'}</p>
-    {takes.length > 0 && <div className="prod-takes">{takes.map((take) => <TakeRow key={take.id} take={take} selected={selected?.takeId === take.id} busy={!!action.busy}
+    {takes.length > 0 && <div className="prod-takes">{takes.map((take) => <TakeRow key={take.id} take={take} selected={selected?.takeId === take.id} busy={!!action.busy} fit={selected?.takeId === take.id ? '' : fit(take)}
       choose={() => void action.run('Choosing the take…', async () => {
         const versionId = await ensureVersion();
         await op('recording_use', { versionId, takeId: take.id }, draft.workspaceId);
@@ -427,7 +448,7 @@ export function ProductionSoundReview({ draft, version }: { draft: Draft; versio
   if (!used.length) return null;
   return <section className="prod-card prod-review"><h4>Sound sources</h4>
     {used.map((media) => {
-      const sound = assets.find((s) => s.data.media === media)?.data;
+      const sound = soundForMedia(assets, media)?.data;
       return <div key={media} className={sound?.rights === 'cleared' ? '' : 'prod-warning'}>
         <b>{sound?.name ?? 'Attached sound'}</b><p>{licenceLabel(sound?.rights)}{sound && ` · ${sound.source}`}{sound?.licence && ` · ${sound.licence}`}</p>
       </div>;
