@@ -3,7 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 
-import { KINDS, type Data, type Doc, type Kind } from '@studio/shared/domain';
+import { KINDS, videoEdit, type Data, type Doc, type Kind } from '@studio/shared/domain';
 import { actorName, type Actor, type Change } from '@studio/shared/protocol';
 
 export class StoreError extends Error {
@@ -39,12 +39,19 @@ export const newId = (kind: string) => `${PREFIX[kind as Kind] ?? kind.toLowerCa
 
 export const now = () => new Date().toISOString();
 
-/** A record saved before a field existed reads as if it had been given the field's default. */
-function filled<K extends Kind>(kind: K, data: Record<string, unknown>): Data<K> {
-  for (const [key, field] of Object.entries((KINDS[kind]?.shape ?? {}) as Record<string, { safeParse: (v: unknown) => { success: boolean; data?: unknown } }>)) {
+function fillMissing(data: Record<string, unknown>, fields: Record<string, { safeParse: (v: unknown) => { success: boolean; data?: unknown } }>) {
+  for (const [key, field] of Object.entries(fields)) {
     if (key in data) continue;
     const start = field.safeParse(undefined);
     if (start.success && start.data !== undefined) data[key] = start.data;
+  }
+}
+
+/** A record saved before a field existed reads as if it had been given the field's default. */
+function filled<K extends Kind>(kind: K, data: Record<string, unknown>): Data<K> {
+  fillMissing(data, KINDS[kind]?.shape ?? {});
+  if (kind === 'version' && data.edit && typeof data.edit === 'object' && !Array.isArray(data.edit)) {
+    fillMissing(data.edit as Record<string, unknown>, videoEdit.shape);
   }
   return data as Data<K>;
 }

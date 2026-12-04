@@ -87,6 +87,21 @@ test('a stale write is refused and bad input is explained', async () => {
   assert.equal(missing.status, 404);
 });
 
+test('an older saved video edit receives new nested defaults without rewriting the record', async () => {
+  const workspaceId = (await op('workspace_create', { name: 'Older studio' })).result.id;
+  const version = studio.store.write({ type: 'user' }, 'Saved a cut', (w) => w.create('version', {
+    projectId: 'pc_older_video', label: 'A1', edit: { musicVolume: 0.4 },
+  }, { workspaceId }));
+  const { captions, cues, takes, ...edit } = version.data.edit;
+  const legacy = JSON.stringify({ ...version.data, edit });
+  studio.store.db.prepare('UPDATE docs SET data = ? WHERE id = ?').run(legacy, version.id);
+
+  const snapshot = await (await fetch(`${base}/api/snapshot`, { headers: { cookie: cookie() } })).json() as { docs: Array<{ id: string; data: typeof version.data }> };
+  const restored = snapshot.docs.find((doc) => doc.id === version.id)!;
+  assert.deepEqual(restored.data.edit, { ...edit, captions: [], cues: [], takes: {} });
+  assert.equal(studio.store.db.prepare('SELECT data FROM docs WHERE id = ?').get(version.id)?.data, legacy);
+});
+
 test('files are stored once and typed by their bytes', async () => {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
   const a = await studio.media.add(png, 'one.png');
