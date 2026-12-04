@@ -85,11 +85,21 @@ export const sameSource = (a: Source, b: Source) =>
 export const droppedSource = (dropped: Source[], capture: { account: string; platform: string }) =>
   capture.account ? dropped.find((d) => sameSource(d, { name: capture.account, handle: capture.account, platform: capture.platform })) : undefined;
 
+// ponytail: a pattern, not a list of the studio's tools, so the app needn't know them. A plain-word name with
+// underscores (a handle written without its @) goes too; give the app the tool list if that starts to bite.
+const TOOLISH = /(?:\s(?:with|using|via|through|by|from|in|to)\s)?`?(?<![\w@/.#-])(?:[a-z]+(?:_[a-z]+)+|[a-z]{1,6}_[0-9a-f]{12})(?![\w/-]|\.\w)`?|`[a-z]+[A-Z]\w*`/g;
+/** What an agent wrote, without the studio's tool names, field names or ids, which mean nothing to the person. Code blocks are left alone. */
+export const plainWords = (text: string) => text.split(/(```[\s\S]*?```)/).map((part, i) => (i % 2 ? part : part
+  .replace(TOOLISH, '\0')
+  // A line or sentence that began with a tool name begins with the next word instead.
+  .replace(/(^[ \t]*(?:[-*+]|\d+[.)])?[ \t]*|[.!?][ \t]+)\0[ \t]*([a-z])/gm, (_, lead: string, c: string) => lead + c.toUpperCase())
+  .replace(/[ \t]*\0/g, '').replace(/\(\s*\)/g, '').replace(/(\S)[ \t]{2,}/g, '$1 ').replace(/(\S)[ \t]+([.,;:)])/g, '$1$2'))).join('');
+
 /** The agent's closing report, split at its "## " headings; anything before the first one is "What happened". */
 export function reportSections(text: string): Array<{ title: string; body: string }> {
   const out: Array<{ title: string; body: string }> = [];
   let at = { title: 'What happened', body: '' };
-  for (const line of text.split('\n')) {
+  for (const line of plainWords(text).split('\n')) {
     const head = /^#{1,4}\s+(.+?)\s*#*$/.exec(line.trim());
     if (head) { if (at.body.trim()) out.push(at); at = { title: head[1]!.replace(/[*_`]/g, ''), body: '' }; }
     else at.body += `${line}\n`;
@@ -100,7 +110,7 @@ export function reportSections(text: string): Array<{ title: string; body: strin
 
 /** A report as one plain line for a card: no markdown marks, the first sentence, cut short with "…". */
 export function gist(text: string, most = 140): string {
-  const plainText = text.replace(/^#{1,6}\s+.*$/gm, '').replace(/^\s*(?:[-*+>]|\d+[.)])\s+/gm, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
+  const plainText = plainWords(text).replace(/^#{1,6}\s+.*$/gm, '').replace(/^\s*(?:[-*+>]|\d+[.)])\s+/gm, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
   const first = /^.+?[.!?](?=\s|$)/.exec(plainText)?.[0] ?? plainText;
   return first.length > most ? `${first.slice(0, most - 1).replace(/\s+\S*$/, '')}…` : first;
 }

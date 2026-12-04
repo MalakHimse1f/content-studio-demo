@@ -60,12 +60,12 @@ export const checkNumbers = (account: Doc<'account'>) => ({
 
 export const learnFormat = (workspace: Doc<'workspace'>) => ({
   label: 'Learn a format',
-  text: `Learn one repeatable format that is working for businesses or creators like ${workspace.data.name}. Find at least three posts that share a shape, from at least two accounts, each far above what is usual for its account, and one ordinary post from one of those accounts to compare. Read each with capture_url, study it with capture_frames and save a breakdown with capture_analyze. Then save the format with recipe_save: the posts that worked in captureIds, the ordinary one in contrastIds. Finish with one sentence on when to use it.`,
+  text: `Learn one repeatable format that is working for businesses or creators like ${workspace.data.name}. Find at least three posts that share a shape, from at least two accounts, each recent and clearly doing well for its niche and account (judge from the numbers you have; there is no fixed multiple to beat), and one ordinary post from one of those accounts to compare. Read each with capture_url, study it with capture_frames and save a breakdown with capture_analyze. Then save the format with recipe_save: the posts that worked in captureIds, the ordinary one in contrastIds. Finish with one sentence on when to use it.`,
 });
 
 export const findSources = (workspace: Doc<'workspace'>) => ({
   label: 'Find posts worth learning from',
-  text: `Find four recent posts that are working unusually well for businesses or creators like ${workspace.data.name}. Prefer posts far above what is usual for their account. Read each with capture_url, look at its frames, and save a breakdown with capture_analyze. Finish with the one pattern they share, in two sentences.`,
+  text: `Find four recent posts that clearly did well for businesses or creators like ${workspace.data.name}, judged against their account or similar accounts in the niche (there is no fixed multiple to beat). Read each with capture_url, look at its frames, and save a breakdown with capture_analyze. Finish with the one pattern they share, in two sentences.`,
 });
 
 export const breakDown = (source: Doc<'capture'>) => ({

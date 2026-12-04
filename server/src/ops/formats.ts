@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { id, recipe } from '@studio/shared/domain';
 import { formatGap, timesUsual } from '@studio/shared/research';
 import { now, StoreError } from '../store/store.ts';
-import { citable, PROOF } from './evidence.ts';
+import { citable, CLEARLY_BAD, PROOF } from './evidence.ts';
 import { humanized } from './humanized.ts';
 import { defineOp, patchOf, workspaceOf, type Op } from './registry.ts';
 
@@ -28,8 +28,9 @@ export const formatOps: Op[] = [
       for (const c of [...next.captureIds, ...next.contrastIds]) if (!known.has(c)) citable(ctx, workspaceId, c);
       if (!current || input.format.captureIds || input.format.contrastIds) {
         const times = (c: string) => { const found = ctx.store.find('capture', c); return found ? timesUsual(found.data) : null; };
-        const weak = next.captureIds.find((c) => (times(c) ?? Infinity) < 1);
-        if (weak) throw new StoreError('invalid', `${weak} did worse than usual for its account, so it isn't an example. List it in contrastIds.`);
+        // Only a post that clearly did badly is kept out; one near its usual can still show the shape.
+        const weak = next.captureIds.find((c) => (times(c) ?? Infinity) < CLEARLY_BAD);
+        if (weak) throw new StoreError('invalid', `${weak} got well under half what is usual for its account, so it isn't an example. List it in contrastIds.`);
         const hit = next.contrastIds.find((c) => (times(c) ?? 0) >= PROOF);
         if (hit) throw new StoreError('invalid', `${hit} did far better than usual, so it isn't an ordinary post to compare against.`);
         const gap = formatGap(next, (c) => ctx.store.find('capture', c)?.data);

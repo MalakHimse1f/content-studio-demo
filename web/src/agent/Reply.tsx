@@ -2,6 +2,7 @@
 import { memo, type ReactNode } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
+import { plainWords } from '@studio/shared/research';
 import { IC, Icon } from '../ui/icons.tsx';
 import { Dots } from './Activity.tsx';
 import { Markdown } from './Markdown.tsx';
@@ -18,7 +19,7 @@ export const Reply = memo(function Reply({ message, live, writing, retry }: { me
   parts.forEach((part, i) => {
     if (part.type === 'tool') return void tools.push(part);
     flush(i);
-    if (part.type === 'text') body.push(<Markdown key={i} text={part.text} />);
+    if (part.type === 'text') body.push(<Markdown key={i} text={plainWords(part.text)} />);
     else if (part.type === 'ask') body.push(<Ask key={i} part={part} />);
     else if (part.type === 'estimate') body.push(<Estimate key={i} id={part.estimateId} />);
     else if (part.type === 'error') body.push(<Problem key={i} part={part} agent={by} retry={retry} />);

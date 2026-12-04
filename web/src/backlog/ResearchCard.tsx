@@ -187,7 +187,7 @@ export function ResearchCard({ workspace, ideas, connected }: { workspace: Doc<'
     );
   } else if (!mine.length) {
     card = (
-      <Card onDismiss={dismiss(what)} title="No new ideas this time" line={said || (sources.read.length ? `It read ${count(sources.read.length, 'post')}; none did better than usual.` : 'It found no post it could read.')}
+      <Card onDismiss={dismiss(what)} title="No new ideas this time" line={said || (sources.read.length ? `It read ${count(sources.read.length, 'post')} but saved no idea.` : 'It found no post it could read.')}
         more={showMore} actions={<><button type="button" className="btn sm" onClick={generate}>Change types</button><button type="button" className="btn sm pri" disabled={!research.ready} onClick={() => research.again(last)}>Try again</button></>}>
         <Got progress={progress} />
       </Card>

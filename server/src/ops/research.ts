@@ -250,7 +250,7 @@ export const researchOps: Op[] = [
   }),
   defineOp({
     name: 'account_scan', title: 'Scan an account', web: true, readOnly: true,
-    description: 'The recent posts of a YouTube or TikTok account with their views, or of a LinkedIn company or showcase page with their reactions (LinkedIn shows no views), strongest first, and how each compares with what is usual for that account. A LinkedIn person’s profile can’t be listed without signing in: read their public posts one at a time with capture_url instead, and after four the studio compares against those. The best way to find what is really working: read the outliers with capture_url.',
+    description: 'The recent posts of a YouTube or TikTok account with their views, or of a LinkedIn company or showcase page with their reactions (LinkedIn shows no views), strongest first, and how each compares with what is usual for that account. A LinkedIn person’s profile can’t be listed without signing in: read their public posts one at a time with capture_url instead, and after four the studio compares against those. The quickest way to find what is working: read the posts that clearly did well with capture_url.',
     input: z.object({ url: z.string().min(4).max(500), limit: z.number().int().min(6).max(60).optional() }),
     run: async (ctx, input) => {
       const url = address(input.url);

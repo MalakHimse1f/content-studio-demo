@@ -37,14 +37,8 @@ function checkTrend(ctx: OpContext, workspaceId: string, trendId: string | null 
   if (trendId && ctx.store.get('trend', trendId).workspaceId !== workspaceId) throw new StoreError('invalid', 'That pattern belongs to another workspace.');
 }
 
-/** How strong the idea may be called. Claiming more than the sources carry is refused when it was asked for. */
-function strengthOf(ctx: OpContext, idea: Idea, claimed: Strength | undefined): Strength {
-  const limit = strongestFor(idea.inspiredBy.map((i) => ctx.store.find('capture', i.captureId)));
-  if (claimed === 'strong' && limit !== 'strong') {
-    throw new StoreError('invalid', 'Call an idea strong only when at least two real sources from different accounts, each broken down with capture_analyze, did at least twice what is usual for their account (account_scan gives that). Otherwise use "promising" or "thin".');
-  }
-  return capped(idea.strength, limit);
-}
+/** How strong the idea may be called: never more than its sources carry. Claiming more is lowered, not refused, so an idea is never lost over its label. */
+const strengthOf = (ctx: OpContext, idea: Idea): Strength => capped(idea.strength, strongestFor(idea.inspiredBy.map((i) => ctx.store.find('capture', i.captureId))));
 
 /**
  * Never the same idea twice. An exact repeat of a title or opening is refused; a near one needs a
@@ -119,7 +113,7 @@ export function saveIdea(ctx: OpContext, input: { workspaceId?: string; id?: str
     const next = concept.parse({ ...current.data, ...asked, ...from });
     checkSources(ctx, current.workspaceId!, next, current.data);
     checkTrend(ctx, current.workspaceId!, asked.trendId);
-    next.strength = strengthOf(ctx, next, asked.strength);
+    next.strength = strengthOf(ctx, next);
     // The person may word their own idea however they like.
     if (agent) next.nearIds = checkRepeat(ctx, current.workspaceId!, next, asked.distinctFrom ?? '', { id: current.id, before: current.data });
     return ctx.store.write(ctx.actor, 'Revised an idea', (w) => {
@@ -141,7 +135,7 @@ export function saveIdea(ctx: OpContext, input: { workspaceId?: string; id?: str
   const run = runningRun(ctx, workspaceId);
   if (agent) checkType(ctx, workspaceId, idea, run, Boolean(asked.campaignId));
   idea.runId = run?.id ?? null;
-  idea.strength = strengthOf(ctx, idea, asked.strength);
+  idea.strength = strengthOf(ctx, idea);
   idea.nearIds = checkRepeat(ctx, workspaceId, idea, idea.distinctFrom);
   return ctx.store.write(ctx.actor, `Pitched “${idea.title}”`, (w) => {
     const doc = w.create('concept', idea, { workspaceId });

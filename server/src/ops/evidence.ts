@@ -9,8 +9,10 @@ const RANK: Record<Strength, number> = { thin: 0, promising: 1, strong: 2 };
 
 const readable = (c: Doc<'capture'>) => wasRead(c.data);
 
-/** A post counts as proof when it did at least this many times what is usual for its account. */
+/** A post counts as proof, for calling an idea strong, when it did at least this many times what is usual for its account. It is a label, never a bar to pitch from. */
 export const PROOF = 2;
+/** Under this share of its account's usual, a post clearly did badly. */
+export const CLEARLY_BAD = 0.5;
 
 /** The most that can be claimed for something resting on these sources. */
 export function strongestFor(sources: Array<Doc<'capture'> | null>): Strength {

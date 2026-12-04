@@ -3,7 +3,7 @@
 import { z } from 'zod';
 
 import { format, id, trend, type Data, type Doc } from '@studio/shared/domain';
-import { asksFor, MOST_OF_A_TYPE, POST_TYPES, TEXT_STUDY, typeOf, typesAsk, typesFor, typesInWords, wantsText, type Ask } from '@studio/shared/posts';
+import { asksFor, JUDGE, MOST_OF_A_TYPE, POST_TYPES, TEXT_STUDY, typeOf, typesAsk, typesFor, typesInWords, wantsText, type Ask } from '@studio/shared/posts';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { citable } from './evidence.ts';
 import { humanized } from './humanized.ts';
@@ -30,9 +30,10 @@ const STUDY = 'Read the best with capture_url, look at their frames and comments
 
 /** How a run ends: the card shows the first sentence and opens the rest in sections, so it is written for the person, short. */
 export const REPORT = [
-  'Finish with a short report for the person, in plain words and these sections, each under its own "## " heading, with short bullet points:',
-  '## What happened: start with one sentence saying how many ideas of each type concept_save accepted (never count a refused one), and if any type came back short or empty, why. Name any link or image you could not read.',
-  '## What I found and why it wasn’t enough: only when a type came back short or empty: the accounts and posts you read and why none was good enough to pitch from.',
+  'Finish with a short report for the person, in plain words and these sections, each under its own "## " heading, with short bullet points. They have never seen the studio’s tools: never name a tool, a field or an id; say what happened (“saved”, “read”, “looked at their other posts”).',
+  '## What happened: start with one sentence saying how many ideas of each type you saved (never count one that was refused), and if any type came back short, why. Name any link or image you could not read.',
+  '## What the ideas come from: each post an idea learned from, with its account and how it did (“12,400 views, about four times their usual”).',
+  '## Why some came back short: only when a type came back short: where you looked and what stopped you.',
   '## Sources: the accounts you read, and the ones you added to their list.',
   '## What would help next time: only when something came back short: what they could give or change.',
 ].join('\n');
@@ -68,18 +69,18 @@ export function research(name: string, asks: Ask[], steer: Steer, sources: Sourc
     steer.images ? `They attached ${steer.images === 1 ? 'an image' : `${steer.images} images`} of what they like. Look at ${steer.images === 1 ? 'it' : 'them'}.` : '',
   ].filter(Boolean);
   const like = steering.length ? ` Make ideas like what they pointed to, in ${name}’s own way, never a copy of it.` : '';
-  const where = onlyText ? 'Then find the text posts working right now for people like the ones who post here.' : 'Then find what is working right now in this niche, for each type asked for: scan at least three accounts, including a direct competitor, for posts far above their usual.';
+  const where = onlyText ? 'Then find the text posts working right now for people like the ones who post here.' : 'Then find what is working right now in this niche, for each type asked for: read at least three accounts, including a direct competitor.';
   const find = sourcesAsk(sources, onlyText);
   return [
     `Find new ideas for ${name}: ${wantedOf(asks)}.`,
     typesAsk(types),
     `${read}${steering.length ? ` ${steering.join(' ')}${like}` : ''}`,
     find,
-    `${where} ${onlyText ? '' : STUDY}${wantsText(types) ? ` ${TEXT_STUDY}` : ''}`.trim(),
+    `${where} ${JUDGE} ${onlyText ? '' : STUDY}${wantsText(types) ? ` ${TEXT_STUDY}` : ''}`.trim(),
     `Make the content and formats you see working your own: each idea is ${name}’s original version of real posts you read, in their format (a motion graphic, a UGC style, a talking head, a viral trend, whatever it is), and names that format in seenFormat. Where a playbook covers that kind of content (playbooks_list), follow it as well.`,
-    'Every idea cites at least one real post you read in inspiredBy, and how that post did against its account’s usual (account_scan). Never save an idea of a type you found no real example for.',
+    'Every idea cites at least one real post you read in inspiredBy, and says how that post did (its numbers, and against its account or similar accounts where you know). Never invent an example.',
     `${EACH} Every idea must serve a pillar, account and format the locked strategy allows, if one is locked.`,
-    'When concept_save refuses an idea, it was not saved: read why, then pitch a different one (another post or angle) until you have the number asked for or no real example is left.',
+    'Come back with every type asked for, in the number asked for. When one place can’t be read or shows nothing recent that did well, find that type elsewhere (another account, another platform, your own web search) instead of stopping. Stop short only if the person stops you or the tools fail. When concept_save refuses an idea, it was not saved: read why, then fix it or pitch another, until each type has its number.',
     REPORT,
   ].filter(Boolean).join('\n');
 }
