@@ -15,6 +15,7 @@ import { send, useChoice, useThread } from '../lib/ask.ts';
 import { useResearch } from '../lib/research.ts';
 import { op } from '../lib/api.ts';
 import { ago } from '../lib/format.ts';
+import type { Waiting } from '../lib/waiting.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { AskBox } from './AskBox.tsx';
@@ -24,9 +25,9 @@ import { Estimate } from './Parts.tsx';
 import { RequestView } from './RequestView.tsx';
 import { outcome, requests, words, type Request } from './requests.ts';
 
-type Props = { workspace: Doc<'workspace'>; place: string; onLearning: () => void; onFeedbackNavigate: (source: HTMLButtonElement, dialog: boolean) => () => void };
+type Props = { workspace: Doc<'workspace'>; place: string; onLearning: () => void; onFeedbackNavigate: (source: HTMLButtonElement, dialog: boolean) => () => void; decision: Waiting | null; onDecision: () => void };
 
-export function ContextPane({ workspace, place, onLearning, onFeedbackNavigate }: Props) {
+export function ContextPane({ workspace, place, onLearning, onFeedbackNavigate, decision, onDecision }: Props) {
   const thread = useThread(workspace.id, place);
   const allMessages = useDocs('message', workspace.id);
   const notes = useDocs('note', workspace.id);
@@ -156,7 +157,7 @@ export function ContextPane({ workspace, place, onLearning, onFeedbackNavigate }
           </div>
         )}
       </header>
-      {project ? <FeedbackRail project={project} workspace={workspace} saved={saved} messages={allMessages} navigate={onFeedbackNavigate} retry={retry} /> :
+      {project ? <FeedbackRail project={project} workspace={workspace} saved={saved} messages={allMessages} navigate={onFeedbackNavigate} retry={retry} decision={decision} onDecision={onDecision} /> :
       <div className="ctx-b" ref={scroller} onWheel={(e) => { if (e.deltaY < 0) following.current = false; }}>
         {outside.map((e) => <section className="rq" key={e.id}><div className="rq-q"><small>{e.createdBy} asks</small></div><Estimate id={e.id} /></section>)}
         {held.map((r) => <RequestView key={r.id} request={r} workspace={workspace} agent={agent} />)}

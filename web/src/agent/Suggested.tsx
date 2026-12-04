@@ -36,7 +36,7 @@ export function Suggested({ asked }: { asked: Doc<'suggestion'> }) {
     op('suggestion_decide', { id: asked.id, allow }, asked.workspaceId).catch(failed).finally(() => setSending(false));
   };
   return (
-    <div className="saved offered">
+    <div className="saved offered" data-pending-decision={asked.id}>
       <b>{who.charAt(0).toUpperCase() + who.slice(1)} asks</b>
       <p>{summary}?</p>
       {lines.length > 0 && !wording.length && (

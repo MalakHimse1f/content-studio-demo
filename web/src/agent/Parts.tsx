@@ -76,7 +76,7 @@ export function Ask({ part }: { part: Extract<Part, { type: 'ask' }> }) {
     return <p className="answered">{part.title}: {part.state === 'allowed' ? 'you allowed it' : part.state === 'denied' ? 'you said no' : 'not answered'}</p>;
   }
   return (
-    <div className="agbox ask">
+    <div className="agbox ask" data-pending-decision={part.askId}>
       <b>{part.title}</b>
       {part.detail && (part.plain ? <span>{part.detail}</span> : <pre>{part.detail}</pre>)}
       <div className="r2">
@@ -99,7 +99,7 @@ export function Estimate({ id }: { id: string }) {
     op('estimate_decide', { estimateId: id, approve }, estimate.workspaceId).catch(failed).finally(() => setSending(false));
   };
   return (
-    <div className="spend">
+    <div className="spend" data-pending-decision={e.status === 'waiting' ? id : undefined}>
       <div className="spend-h"><b>{e.title}</b>{e.tool && <span>{serviceName(e.tool)}</span>}</div>
       <ul>
         {e.items.map((item, i) => <li key={i}><span>{item.count} × {item.label}</span><em>{amount(item.unitCost === null ? null : item.unitCost * item.count)}</em></li>)}

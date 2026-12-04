@@ -104,7 +104,8 @@ export function FinalVideoReview({ workspace, project, draft, version, show, see
     leaveMode();
     if (reached) {
       setPop(null);
-      if (!goal?.comment?.revision) seekTo(reached.data.anchor.review?.start ?? reached.data.anchor.t ?? 0);
+      const anchor = reached.data.anchor;
+      if (!goal?.comment?.revision && matches(anchor) && anchor.review) seekTo(anchor.review.start);
     }
     if (showingRevision) {
       playerButton.current?.focus({ preventScroll: true });

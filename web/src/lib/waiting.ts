@@ -4,7 +4,7 @@ import type { Doc } from '@studio/shared/domain';
 import { useDocs, useStudio } from './store.ts';
 
 /** One thing waiting on the person, said as they would say it, with where it is answered. */
-export type Waiting = { key: string; place: string; workspaceId: string | null; what: string; about: string };
+export type Waiting = { key: string; decisionId?: string; place: string; workspaceId: string | null; what: string; about: string };
 
 const PAGE: Record<string, string> = { campaign: 'New campaign', backlog: 'Backlog', brand: 'Brand', schedule: 'Schedule', research: 'Research', library: 'Library', knowledge: 'What agents know', records: 'Records', deck: 'Ideas to decide' };
 const cut = (text: string, n = 70) => (text.length > n ? `${text.slice(0, n - 1).trimEnd()}…` : text);
@@ -44,7 +44,7 @@ export function useWaiting(): Waiting[] {
       const asked = offered.find((o) => o.data.threadId === t.id);
       if (t.data.status !== 'waiting' && !cost && !asked) continue;
       const what = cost ? `A cost to approve: ${cut(cost.data.title, 60)}` : asked ? `${cut(asked.data.summary, 70)}?` : 'An agent is asking before it goes on';
-      out.push({ key: t.id, place: t.data.place, workspaceId: t.workspaceId, what, about: placeName(t.data.place) });
+      out.push({ key: t.id, decisionId: cost?.id ?? asked?.id, place: t.data.place, workspaceId: t.workspaceId, what, about: placeName(t.data.place) });
     }
     // An agent connected from outside asks from nowhere in the studio, so it waits on the Backlog.
     for (const e of open.filter((e) => !e.data.threadId)) out.push({ key: e.id, place: 'backlog', workspaceId: e.workspaceId, what: `A cost to approve: ${cut(e.data.title, 60)}`, about: titleOf(e.data.projectId) || 'From an agent outside the app' });

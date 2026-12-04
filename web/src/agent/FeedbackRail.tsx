@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Doc } from '@studio/shared/domain';
 import { op } from '../lib/api.ts';
 import { ago } from '../lib/format.ts';
+import type { Waiting } from '../lib/waiting.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { CommentStatus } from '../studio/CommentPop.tsx';
@@ -19,9 +20,10 @@ type Props = {
   project: Doc<'project'>; workspace: Doc<'workspace'>; saved: Saved[]; messages: Doc<'message'>[];
   navigate: (source: HTMLButtonElement, dialog: boolean) => () => void;
   retry: (message: Doc<'message'>) => void;
+  decision: Waiting | null; onDecision: () => void;
 };
 
-export function FeedbackRail({ project, workspace, saved, messages, navigate, retry }: Props) {
+export function FeedbackRail({ project, workspace, saved, messages, navigate, retry, decision, onDecision }: Props) {
   const piece = usePiece(workspace.id, project.id);
   const versions = useVersions(workspace.id, project.id);
   const threads = useDocs('thread', workspace.id);
@@ -57,6 +59,22 @@ export function FeedbackRail({ project, workspace, saved, messages, navigate, re
     }
     return () => observer.disconnect();
   }, []);
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    if (!decision || !box) return;
+    const inThread = '[data-feedback-thread="' + CSS.escape(decision.key) + '"]';
+    const pending = decision.decisionId ? '[data-pending-decision="' + CSS.escape(decision.decisionId) + '"]' : '[data-pending-decision]';
+    const target = box.querySelector<HTMLButtonElement>(inThread + ' ' + pending + ' button:not(:disabled)');
+    if (!target) return;
+    following.current = false;
+    const frame = requestAnimationFrame(() => {
+      target.scrollIntoView({ block: 'center' });
+      target.focus({ preventScroll: true });
+      onDecision();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [decision, rows, onDecision]);
+
   const openReview = (source: HTMLButtonElement, review: Doc<'review'>) => {
     const version = versions.find((v) => v.id === review.data.versionId);
     const draft = piece.drafts.find((d) => d.id === review.data.draftId);
@@ -118,7 +136,7 @@ export function FeedbackRail({ project, workspace, saved, messages, navigate, re
               const live = activity.get(row.thread.id);
               const active = row.id === row.activeAt && live?.requestId === row.request.id ? live : undefined;
               const agent = providers.find((p) => p.id === (row.asked?.data.use?.provider ?? row.thread.data.provider))?.label ?? 'The agent';
-              return <li key={row.id}><RequestView request={row.request} workspace={workspace} activity={active} agent={agent}
+              return <li key={row.id} data-feedback-thread={row.thread.id}><RequestView request={row.request} workspace={workspace} activity={active} agent={agent}
                 retry={!row.anchored && !row.thread.data.aside && row.id === row.lastReply && row.asked ? () => retry(row.asked!) : undefined}
                 extras={row.board ? <button type="button" className="lk" onClick={(e) => {
                   navigate(e.currentTarget, false);

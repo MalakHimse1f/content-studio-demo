@@ -70,10 +70,15 @@ function Switcher({ workspace }: { workspace: Doc<'workspace'> }) {
 }
 
 /** Everything waiting on the person, by client, each one a way to where it is answered. */
-function WaitingList({ waiting, current, anchor, onClose }: { waiting: Waiting[]; current: Doc<'workspace'>; anchor: HTMLElement; onClose: () => void }) {
+function WaitingList({ waiting, current, anchor, onClose, onOpen }: { waiting: Waiting[]; current: Doc<'workspace'>; anchor: HTMLElement; onClose: () => void; onOpen: (waiting: Waiting) => void }) {
   const { all } = useWorkspace();
   const groups = byClient(waiting, all, current.id);
-  const open = (w: Waiting) => { onClose(); if (w.workspaceId && w.workspaceId !== current.id) chooseWorkspace(w.workspaceId); goToPlace(w.place); };
+  const open = (w: Waiting) => {
+    onClose();
+    if (w.workspaceId && w.workspaceId !== current.id) chooseWorkspace(w.workspaceId);
+    onOpen(w);
+    goToPlace(w.place);
+  };
   const here = groups.find((g) => g.id === current.id)?.items.length ?? 0;
   return (
     <Pop anchor={anchor} title="Waiting for you" sub={here ? undefined : `Nothing for ${current.data.name}.`} onClose={onClose} width={400}>
@@ -93,7 +98,7 @@ function WaitingList({ waiting, current, anchor, onClose }: { waiting: Waiting[]
   );
 }
 
-export function Nav({ workspace, route, folded, onFold }: { workspace: Doc<'workspace'>; route: Route; folded: boolean; onFold: () => void }) {
+export function Nav({ workspace, route, folded, onFold, onWaiting }: { workspace: Doc<'workspace'>; route: Route; folded: boolean; onFold: () => void; onWaiting: (waiting: Waiting) => void }) {
   const projects = useDocs('project', workspace.id);
   const concepts = useDocs('concept', workspace.id);
   const captures = useDocs('capture', workspace.id);
@@ -136,7 +141,7 @@ export function Nav({ workspace, route, folded, onFold }: { workspace: Doc<'work
       </div>
       <div className="nav-f">
         {waiting.length > 0 && <Item folded={folded} icon={IC.wait} label="Waiting for you" count={mine} expanded={Boolean(list)} onClick={(el) => setList(list ? null : el)} />}
-        {list && <WaitingList waiting={waiting} current={workspace} anchor={list} onClose={() => setList(null)} />}
+        {list && <WaitingList waiting={waiting} current={workspace} anchor={list} onClose={() => setList(null)} onOpen={onWaiting} />}
         <Item folded={folded} icon={IC.paste} label="Records" on={route.page === 'records'} busy={working('records')} onClick={() => go('records')} />
         <Item folded={folded} icon={IC.learn} label="What agents know" on={route.page === 'knowledge'} count={notes.filter((n) => n.data.proposed).length} quiet onClick={() => go('knowledge')} />
         <Item folded={folded} icon={IC.backup} label="Backup" on={route.page === 'backup'} onClick={() => go('backup')} />

@@ -6,6 +6,7 @@ import { ContextPane } from './agent/ContextPane.tsx';
 import { useStudio, useDocs } from './lib/store.ts';
 import { go, placeOf, swap, useRoute } from './lib/route.ts';
 import { useWorkspace } from './lib/workspace.ts';
+import type { Waiting } from './lib/waiting.ts';
 import { Elsewhere } from './shell/Elsewhere.tsx';
 import { Agents } from './pages/Agents.tsx';
 import { Backlog } from './pages/Backlog.tsx';
@@ -51,6 +52,7 @@ export function App() {
   const [welcomed, setWelcomed] = useState(true);
   // On a phone the pane is a sheet, opened when it is wanted and closed again on the next screen.
   const [paneAt, setPaneAt] = useState('');
+  const [decision, setDecision] = useState<Waiting | null>(null);
   const sidebar = useSidebar(route);
   useOutsideChanges();
 
@@ -100,6 +102,12 @@ export function App() {
   const paneKey = `${current.id}/${place}`;
   const paneOpen = paneAt === paneKey;
   const paneName = route.page === 'project' ? 'Feedback' : 'About this';
+  const action = decision?.place === place && (!decision.workspaceId || decision.workspaceId === current.id) ? decision : null;
+  const openWaiting = (waiting: Waiting) => {
+    if (!waiting.place.startsWith('project:')) return;
+    setDecision({ ...waiting });
+    if (matchMedia('(max-width: 760px)').matches) setPaneAt(`${waiting.workspaceId ?? current.id}/${waiting.place}`);
+  };
   const feedbackNavigate = (source: HTMLButtonElement, dialog: boolean) => {
     const narrow = matchMedia('(max-width: 760px)').matches;
     const origin = new WeakRef(source);
@@ -111,7 +119,11 @@ export function App() {
       const button = origin.deref();
       if (!button?.isConnected) return;
       if (narrow) setPaneAt(paneKey);
-      requestAnimationFrame(() => button.focus({ preventScroll: true }));
+      requestAnimationFrame(() => {
+        if (!button.isConnected) return;
+        button.scrollIntoView({ block: 'nearest' });
+        button.focus({ preventScroll: true });
+      });
     };
   };
   // Opening an idea selects it on the backlog, so the list stays where it was. The schedule does the same.
@@ -122,7 +134,7 @@ export function App() {
   return (
     <div className="app">
       <div className={`shell live${alone ? ' solo' : ''}${note ? ' reading' : ''}${route.page === 'deck' ? ' deciding' : ''}${route.page === 'project' ? ' making' : ''}${sidebar.folded ? ' navc' : ''}${sidebar.over ? ' navo' : ''}${paneOpen ? ' paneo' : ''}`}>
-        <Nav workspace={current} route={route} folded={sidebar.folded} onFold={sidebar.toggle} />
+        <Nav workspace={current} route={route} folded={sidebar.folded} onFold={sidebar.toggle} onWaiting={openWaiting} />
         {sidebar.over && <div className="nav-veil" aria-hidden="true" />}
         <main className="mainc">
           <Header workspace={current} route={route} />
@@ -135,7 +147,7 @@ export function App() {
         {route.page !== 'agents' && route.page !== 'backup' && route.page !== 'knowledge' && (
           <aside className="right ctxpane" aria-label={paneName}>
             <button type="button" className="pane-x" onClick={() => setPaneAt('')}><span>{paneName}</span><span className="lk">Close</span></button>
-            <ContextPane key={`${current.id}/${place}`} workspace={current} place={place} onLearning={() => go('knowledge', 'add-taste')} onFeedbackNavigate={feedbackNavigate} />
+            <ContextPane key={`${current.id}/${place}`} workspace={current} place={place} onLearning={() => go('knowledge', 'add-taste')} onFeedbackNavigate={feedbackNavigate} decision={action} onDecision={() => setDecision(null)} />
           </aside>
         )}
         {route.page !== 'agents' && route.page !== 'backup' && route.page !== 'knowledge' && !paneOpen && (

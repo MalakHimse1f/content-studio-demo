@@ -421,6 +421,11 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
 
   const goal = view.goal?.comment?.stage === 'canvas' ? view.goal : null;
   const reached = goal && comments.find((c) => c.id === goal.comment?.id);
+  useLayoutEffect(() => {
+    const target = reached && goal?.comment;
+    if (!target || !world.current || world.current.querySelector('[data-bid="' + CSS.escape(target.bid) + '"]')) return;
+    goTo(project.id, goal.ws, { versionId: goal.versionId, comment: { ...target, stage: 'saved' } });
+  }, [goal, reached, board, drafts, versions, project.id]);
   const shownComment = reached && goal.comment
     ? { commentId: reached.id, bid: goal.comment.bid, about: goal.comment.about, anchor: reached.data.anchor } : commenting;
   const open = comments.find((c) => c.id === shownComment?.commentId) ?? null;
