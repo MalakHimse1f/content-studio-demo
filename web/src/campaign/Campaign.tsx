@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { held, piecesOf, planTask, resultsOf, unreplaced, type Piece } from '@studio/shared/campaign';
 import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
+import { typesInWords } from '@studio/shared/posts';
 import { Dots, LiveStatus } from '../agent/Activity.tsx';
 import { decideIdea } from '../idea/Decide.tsx';
 import { figures } from '../idea/figures.ts';
@@ -125,7 +126,7 @@ export function Campaign({ workspace, campaign }: { workspace: Doc<'workspace'>;
     <div className="doc-in cp">
       <div className="pg-h">
         <div className="cp-head">
-          <span className="cp-eye">Campaign · {range(c.from, c.to)}{where ? ` · ${where}` : ''}{only ? ` · ${only}` : ''}</span>
+          <span className="cp-eye">Campaign · {range(c.from, c.to)}{where ? ` · ${where}` : ''}{only ? ` · ${only}` : ''}{c.postTypes.length ? ` · ${typesInWords(c.postTypes).replace(/^./, (l) => l.toUpperCase())}` : ''}</span>
           <h1>{c.name}</h1>
           {said && <p className="doc-l">{said}</p>}
           {(c.audience || c.known) && <p className="cp-for">{c.audience && <span>For {c.audience.replace(/^for\s+/i, '').replace(/^\p{Lu}(?!\p{Lu})/u, (l) => l.toLowerCase())}</span>}{c.known && <span>{c.known}</span>}</p>}

@@ -229,12 +229,36 @@ Use it when the format the piece learned from shows someone using an app ("why d
 ## Cut on sight
 Every phrase quoted here is flagged in anything about to be posted.
 - "Unlock", "elevate", "game-changer", "dive in", "in today's world", "here's the thing".
+- "I'm excited to share", "thrilled to announce", "humbled and honored", "agree?".
 - Rule-of-three lists by reflex, a question followed by its own answer, emoji as bullet points.
 - A closing line that only repeats the post, or begs for comments: "follow for more", "comment below", "let me know in the comments", "let that sink in".
 
 ## Hooks
 - Write at least five openings that work in different ways. Keep the one a stranger would stop for.
 - Never promise what the piece does not deliver.`,
+  },
+  {
+    key: 'text-posts',
+    title: 'Text posts in someone’s own words',
+    purpose: 'Every post that is only words: an executive on LinkedIn, a founder on X.',
+    body: `## It is their post, so it is their life
+- Never invent an experience, a number, a quote, a customer, a decision or an opinion for a real person. If the post needs one, leave it as a [bracket saying what only they know], and say what to ask.
+- Sound like their own posts (sources marked as their own writing) and their voice notes, not like a ghostwriter. Keep their habits: how they open, how long their lines run, whether they use "I".
+- One idea per post. Something they saw, decided, got wrong or changed their mind about beats advice anyone could give.
+
+## Before the fold
+- LinkedIn shows about the first three lines (around 210 characters) before "…more"; X shows 280 characters in all. The opening has to make a stranger open the rest on its own.
+- Open on the moment, the claim or the tension. No greeting, no "I'm excited to share", no throat-clearing.
+
+## Built for reading on a phone
+- Short paragraphs, often one line each, with blank lines between. Vary the length: one long line among short ones.
+- Concrete detail does the persuading: a name, a figure they gave you, the exact words someone said to them.
+- End on a thought worth replying to, or a plain close. Never beg for comments or likes.
+- No hashtag piles (three at most, usually none), no emoji bullets, links in the post only if they asked.
+
+## Drafts
+- Write takes that differ in a real way: a different opening and a different shape (a story, a list of what changed, a turn from what most people think), not the same post reworded.
+- Say in each draft's note which learned format it follows, if any.`,
   },
   {
     key: 'fresh-eyes',

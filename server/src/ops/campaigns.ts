@@ -3,7 +3,8 @@
 import { z } from 'zod';
 
 import { held, piecesOf, resultsOf, unreplaced } from '@studio/shared/campaign';
-import { campaign, day, id, platform, type Doc } from '@studio/shared/domain';
+import { campaign, day, format, id, platform, type Doc } from '@studio/shared/domain';
+import { FORMAT_LABEL } from '@studio/shared/labels';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { citable } from './evidence.ts';
 import { fields, saveIdea } from './ideas.ts';
@@ -65,7 +66,8 @@ function overview(ctx: OpContext, doc: Doc<'campaign'>) {
 }
 
 /** The piece's idea fits the campaign it is planned for. A day it already had is kept, even if the dates have since moved. */
-function checkFit(c: Doc<'campaign'>['data'], when: string, idea: { platform?: string; accountId?: string | null }, had?: string) {
+function checkFit(c: Doc<'campaign'>['data'], when: string, idea: { platform?: string; accountId?: string | null; format?: string }, had?: string) {
+  if (idea.format && c.postTypes.length && !c.postTypes.includes(idea.format as never)) throw new StoreError('invalid', `This campaign is planned in ${c.postTypes.map((t) => FORMAT_LABEL[t].toLowerCase()).join(', ')} only. Plan the piece as one of those, or ask the person to add ${FORMAT_LABEL[idea.format as never] ?? idea.format}.`);
   if (when !== had && (when < c.from || when > c.to)) throw new StoreError('invalid', `${when} is outside the campaign, which runs ${c.from} to ${c.to}.`);
   if (idea.platform && c.platforms.length && !c.platforms.includes(idea.platform as never)) throw new StoreError('invalid', `This campaign posts on ${c.platforms.join(', ')}. Plan the piece for one of those, or ask the person to add ${idea.platform}.`);
   if (idea.accountId && c.accountIds.length && !c.accountIds.includes(idea.accountId)) throw new StoreError('invalid', 'That account isn’t one this campaign posts from.');
@@ -109,11 +111,12 @@ export const campaignOps: Op[] = [
   }),
   defineOp({
     name: 'campaign_save', title: 'Start or change a campaign',
-    description: 'Starts a campaign from what the person knows, or changes one (pass id; only what you pass changes): `name`, what it is for (`goal`), who it is for (`audience`), the days it runs (`from`, `to`, YYYY-MM-DD), the `platforms` it posts on, the `accountIds` it posts from, and anything else they know in `known`. `status` archived puts it away. New days move the pieces that aren’t scheduled yet along with the start. Plan it with campaign_frame and campaign_piece_save.',
+    description: 'Starts a campaign from what the person knows, or changes one (pass id; only what you pass changes): `name`, what it is for (`goal`), who it is for (`audience`), the days it runs (`from`, `to`, YYYY-MM-DD), the `platforms` it posts on, the `accountIds` it posts from, the kinds of posts (`postTypes`), and anything else they know in `known`. `status` archived puts it away. New days move the pieces that aren’t scheduled yet along with the start. Plan it with campaign_frame and campaign_piece_save.',
     input: z.object({
       ...maybeWorkspace, id: id.optional(),
       name: z.string().min(1).max(120).optional(), goal: z.string().max(600).optional(), audience: z.string().max(600).optional(),
       from: day.optional(), to: day.optional(), platforms: z.array(platform).max(8).optional(), accountIds: z.array(id).max(12).optional(),
+      postTypes: z.array(format).max(12).optional().describe('The kinds of posts it is planned in. Empty: what the workspace asks for.'),
       known: z.string().max(2000).optional(), status: campaign.shape.status.unwrap().optional(),
     }),
     run: (ctx, { id: given, workspaceId, ...patch }) => {
@@ -168,7 +171,8 @@ export const campaignOps: Op[] = [
         if (current.data.campaignId && current.data.campaignId !== c.id) throw new StoreError('invalid', 'That idea is part of another campaign.');
         // Only a change to the idea, or an idea joining, has to match where the campaign posts; a mark or a move only has to stay in its days.
         const changes = !before || input.idea;
-        checkFit(c.data, input.day, changes ? { platform: (idea.platform as string) ?? current.data.platform, accountId: idea.accountId === undefined ? current.data.accountId : idea.accountId as string | null } : {}, before?.day);
+        // An idea the person brings in joins as it is, whatever its kind.
+        checkFit(c.data, input.day, changes ? { platform: (idea.platform as string) ?? current.data.platform, accountId: idea.accountId === undefined ? current.data.accountId : idea.accountId as string | null, ...(input.idea && ctx.actor.type !== 'user' ? { format: (idea.format as string) ?? current.data.format } : {}) } : {}, before?.day);
         if (!before && !current.data.campaignId) {
           if (current.data.status === 'rejected') throw new StoreError('invalid', 'The person turned that idea down.');
           if (input.idea) throw new StoreError('invalid', 'Bring the idea into the plan first, then change it.');
@@ -186,7 +190,7 @@ export const campaignOps: Op[] = [
         return overview(ctx, ctx.store.get('campaign', c.id));
       }
       if (!input.idea) throw new StoreError('invalid', 'A new piece needs its idea.');
-      checkFit(c.data, input.day, { platform: idea.platform as string, accountId: idea.accountId as string | null | undefined });
+      checkFit(c.data, input.day, { platform: idea.platform as string, accountId: idea.accountId as string | null | undefined, format: idea.format as string });
       const saved = saveIdea(ctx, { workspaceId: ws, idea }, { campaignId: c.id }, (w, doc) => placePiece(w, c.id, doc.id, input));
       return { saved: saved.id, campaign: overview(ctx, ctx.store.get('campaign', c.id)) };
     },

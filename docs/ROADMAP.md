@@ -42,6 +42,22 @@ Built: the real-photo playbook (default), `startPhoto` with source and licence, 
 place, shown beside the result; checks for licence and disclosure. Not yet proven: a real swap with a
 paid image model, judged against the character sheet.
 
+## R3. Text-only posts (built 2026-12-03)
+
+The owner's words: "We need support for text only posts. For example: exec on LinkedIn. Research and
+building need to be updated. I think the workflow itself also needs to allow the user to select types
+of posts they want to generate."
+
+Built: kinds of posts picked wherever ideas are asked for, remembered per workspace and enforced for
+agents. LinkedIn post pages read through their structured data (words, author, reactions, comments).
+Text breakdowns and text formats. Own posts pasted on the account for the voice. A Writing view in
+place of the canvas: three drafts in a feed frame with the fold and the limit, editing in place,
+asking about selected words, gaps answered inline, copy, final.
+Not yet proven: a real agent run end to end (research → ideas → drafts) on text posts, and how often
+LinkedIn lets a company page through without signing in.
+Next: signed-in LinkedIn reading of a person's own posts; X post pages (X shows little without
+signing in); a "first comment" field for links, since LinkedIn shows posts with links to fewer people.
+
 ## Both
 
 - Keep where each start photo came from, and its licence, with the file.

@@ -7,6 +7,7 @@ import { boardItem, comment, draft, id, type Data, type Doc } from '@studio/shar
 import { placeInDraft } from '@studio/shared/draftLayout';
 import { FORMAT_LABEL, isVideoFormat, PLATFORM_LABEL } from '@studio/shared/labels';
 import { stylingIn } from '@studio/shared/media';
+import { rulesOf } from '@studio/shared/posts';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { flagged } from './review.ts';
 import { followDraft, MAKING_RULES, versionsOf } from './versions.ts';
@@ -201,7 +202,13 @@ function checkDraft(ctx: OpContext, project: Doc<'project'>, next: Data<'draft'>
   if (PICTURED.includes(format) && !next.frames.length) throw new StoreError('invalid', 'This draft needs at least one frame saying what the picture is.');
   if (isVideoFormat(format) && !next.video) throw new StoreError('invalid', 'A video draft needs `video`: its length, what stays the same throughout (continuity), and the shots.');
   if (WRITTEN.includes(format) && !next.body.trim()) throw new StoreError('invalid', 'Write the piece itself in `body`.');
-  if (format === 'text_post' && !(next.caption.trim() || next.body.trim())) throw new StoreError('invalid', 'Write the post in `caption`.');
+  if (format === 'text_post') {
+    if (!next.caption.trim()) throw new StoreError('invalid', 'Write the whole post in `caption`, exactly as it would be posted.');
+    if (next.frames.length || next.video) throw new StoreError('invalid', 'A text post is only words: leave frames and video out.');
+    const { limit } = rulesOf(project.data.platform);
+    const all = [next.caption, next.hashtags.map((h) => `#${h.replace(/^#/, '')}`).join(' ')].filter(Boolean).join('\n\n');
+    if (isAgent(ctx) && all.length > limit) throw new StoreError('invalid', `${PLATFORM_LABEL[project.data.platform]} takes ${limit} characters; this is ${all.length}. Cut it.`);
+  }
   for (const used of [...next.frames.flatMap((f) => f.refIds), ...(next.video?.shots.flatMap((s) => s.refIds) ?? [])]) sheetIn(ctx, project.workspaceId!, used);
   if (!next.video) return;
   let end = 0;
@@ -233,7 +240,16 @@ type Choice = { provider?: 'claude' | 'codex' | 'antigravity'; model?: string; e
 const ask = (ctx: OpContext, project: Doc<'project'>, label: string, text: string, { provider, model, effort }: Choice) =>
   ctx.agents.send({ workspaceId: project.workspaceId, place: `project:${project.id}`, attachments: [], text, label: label.slice(0, 300), provider, model, effort });
 
-const boardTask = (p: Doc<'project'>) => `Put together the board for ${projectName(p)}. Read project_get, the idea it came from, strategy_get, the team notes, library_list and the sources the idea borrows from (capture_get, capture_frames). Then add to the board with board_add, text only, make no pictures or video:
+/** A post that is only words gets its own way of being made: no pictures, no shots. */
+const textBoardTask = (p: Doc<'project'>) => `Put together the board for ${projectName(p)}, a post that is only words. Read project_get, the idea it came from, strategy_get, the team notes, the account's voice (account_get or workspace_overview), the playbook "text-posts" (playbook_get), the sources the idea borrows from (capture_get) and the account's own posts (captures_list; sources marked as their own writing). Then add to the board with board_add, text only:
+- one brief card: the point of the post, who it is for, and why they would stop for it, in a few short lines;
+- format cards, in order, for how it reads: the lines before the fold, the body, the close; from the learned format if there is one;
+- an inspiration card for each source it borrows from, saying what to borrow from how it is written;
+- two to four stickies, one finding each, from posts you actually read (what makes the opening work, the rhythm, the proof), each with \`about\` set to the card it informs;
+- a sticky for each thing only the person can tell you (what happened, the figure, who said what, what they think), phrased as a question to them.
+Make no pictures. Finish with one sentence on what is on the board.`;
+
+const boardTask = (p: Doc<'project'>) => p.data.format === 'text_post' ? textBoardTask(p) : `Put together the board for ${projectName(p)}. Read project_get, the idea it came from, strategy_get, the team notes, library_list and the sources the idea borrows from (capture_get, capture_frames). Then add to the board with board_add, text only, make no pictures or video:
 - one brief card: the idea, who it is for, the angle and what makes it worth stopping for, in a few short lines;
 - format cards, in order, for how it unfolds (Hook, Promise, Delivery, Payoff; for a carousel one per slide role; for an image post the hook and the caption idea), each with what happens and its timing if it moves;
 - an inspiration card for each source it borrows from;
@@ -241,7 +257,12 @@ const boardTask = (p: Doc<'project'>) => `Put together the board for ${projectNa
 - two to four stickies, one finding each, from research you actually read, each with \`about\` set to the card it informs.
 If something it needs is missing from the Library, say so in a sticky rather than inventing it. Finish with one sentence on what is on the board.`;
 
-const draftTask = (p: Doc<'project'>, count: number, instruction: string) => `Write ${count === 1 ? 'one more draft' : `${count} drafts that differ in a real way`} of ${projectName(p)}${instruction ? `. What they want from it: ${instruction}` : ''}. Read project_get (the board, their stickies and notes), the team notes, strategy_get, library_list and the playbooks that apply (playbook_get: writing, and ${isVideoFormat(p.data.format) ? 'video and multi-shot' : 'carousels or images'}). Save each with draft_save: text only, make no pictures or video. Say in \`note\` what this draft tries, in a few words. ${isVideoFormat(p.data.format) ? 'Give video.continuity in full (who, what product, where, light, wardrobe, voice), so every shot can be made to match, and mark `chain` on shots that must continue from the one before. Where the format the piece learned from shows someone using an app on a phone, laptop or desktop, set that shot’s `screen` to the device: the studio lays their real screen recording on it (playbook screen-in-hand).' : 'For each frame say concretely what the picture shows and list the Library sheets it must be made from in refIds.'} Words a person would actually post: no filler, no hashtag piles. Headlines and on-screen words hold only what a viewer reads, never a note on how they look. Never write that something was done, tested, measured, bought or said unless the studio shows it was: if the piece depends on it, leave a [bracketed gap] and say in your last sentence what they need to confirm or actually do. Finish with one sentence on how the drafts differ.`;
+const textDraftTask = (p: Doc<'project'>, count: number, instruction: string) => {
+  const rules = rulesOf(p.data.platform);
+  return `Write ${count === 1 ? 'one more draft' : `${count} drafts that are genuinely different`} of ${projectName(p)}, a post that is only words${instruction ? `. What they want from it: ${instruction}` : ''}. Read project_get (the board, their stickies, notes and comments), the team notes, strategy_get, the account's voice and its own posts (sources marked as their own writing), the formats learned (read kind recipe) and the playbooks "text-posts" and "writing" (playbook_get). Save each with draft_save, the whole post in \`caption\` exactly as it would be posted, line breaks included, and nothing in frames, body or video. ${count === 1 ? '' : 'Each takes a different opening and a different shape (a story, a list of what changed, a turn from what most people think), not the same post reworded. '}The first ${rules.foldChars} characters or ${rules.foldLines} lines, whichever comes first, are all a feed shows before "${rules.more}": they must make a stranger open the rest. Stay under ${rules.limit} characters. Say in \`note\` what this draft tries and which learned format it follows, in a few words. Never write an experience, number, quote, name or opinion the person hasn't given you or the studio hasn't read: leave a [bracket saying what only they know] where the post needs one, and say in your last sentence what to ask them. Finish with one sentence on how the drafts differ.`;
+};
+
+const draftTask = (p: Doc<'project'>, count: number, instruction: string) => p.data.format === 'text_post' ? textDraftTask(p, count, instruction) : `Write ${count === 1 ? 'one more draft' : `${count} drafts that differ in a real way`} of ${projectName(p)}${instruction ? `. What they want from it: ${instruction}` : ''}. Read project_get (the board, their stickies and notes), the team notes, strategy_get, library_list and the playbooks that apply (playbook_get: writing, and ${isVideoFormat(p.data.format) ? 'video and multi-shot' : 'carousels or images'}). Save each with draft_save: text only, make no pictures or video. Say in \`note\` what this draft tries, in a few words. ${isVideoFormat(p.data.format) ? 'Give video.continuity in full (who, what product, where, light, wardrobe, voice), so every shot can be made to match, and mark `chain` on shots that must continue from the one before. Where the format the piece learned from shows someone using an app on a phone, laptop or desktop, set that shot’s `screen` to the device: the studio lays their real screen recording on it (playbook screen-in-hand).' : 'For each frame say concretely what the picture shows and list the Library sheets it must be made from in refIds.'} Words a person would actually post: no filler, no hashtag piles. Headlines and on-screen words hold only what a viewer reads, never a note on how they look. Never write that something was done, tested, measured, bought or said unless the studio shows it was: if the piece depends on it, leave a [bracketed gap] and say in your last sentence what they need to confirm or actually do. Finish with one sentence on how the drafts differ.`;
 
 export const studioOps: Op[] = [
   defineOp({
@@ -455,7 +476,7 @@ export const studioOps: Op[] = [
         : w.create('comment', { projectId: project.id, anchor, messages: [message], sent: true }, { workspaceId: project.workspaceId }));
       const card = ctx.store.find('boardItem', anchor.targetId);
       if (card && !card.data.sent) ctx.store.write(ctx.actor, 'Sent a card with a comment', (w) => w.update('boardItem', card.id, { sent: true }));
-      const on = [anchor.kind, anchor.targetId, anchor.t === null ? '' : `at ${anchor.t}s`, anchor.x === null || anchor.y === null ? '' : `at ${Math.round(anchor.x * 100)}% across, ${Math.round(anchor.y * 100)}% down`].filter(Boolean).join(' ');
+      const on = [anchor.kind, anchor.targetId, anchor.quote ? `the words “${anchor.quote}”` : '', anchor.t === null ? '' : `at ${anchor.t}s`, anchor.x === null || anchor.y === null ? '' : `at ${Math.round(anchor.x * 100)}% across, ${Math.round(anchor.y * 100)}% down`].filter(Boolean).join(' ');
       const seen = anchor.versionId ? ctx.store.find('version', anchor.versionId) : null;
       const media = seen
         ? ` They said it looking at version ${seen.data.label} (${seen.id}). If only words the studio set over a picture need changing, draft_save does it and the studio sets them again; words drawn into a graphic mean drawing that place again. If a picture or clip has to change, open a new version (version_start with draftId ${seen.data.draftId}, from ${seen.id} and remake naming that place), make only that, and finish with version_finish.\n${MAKING_RULES}`
@@ -492,12 +513,13 @@ export const studioOps: Op[] = [
   defineOp({
     name: 'drafts_make', title: 'Make drafts', personOnly: true,
     description: 'Has an agent write drafts from the board. Text only, so it costs nothing beyond the agent.',
-    input: z.object({ projectId: id, count: z.number().int().min(1).max(3).default(2), instruction: z.string().max(400).default(''), ...choice }),
+    input: z.object({ projectId: id, count: z.number().int().min(1).max(3).optional().describe('Two by default; three for a post that is only words.'), instruction: z.string().max(400).default(''), ...choice }),
     run: (ctx, input) => {
       const project = ctx.store.get('project', input.projectId);
       const instruction = input.instruction.trim();
-      const label = instruction ? `New draft: ${instruction}` : input.count === 1 ? 'Write another draft' : `Make ${input.count} drafts`;
-      ask(ctx, project, label, draftTask(project, input.count, instruction), input);
+      const count = input.count ?? (project.data.format === 'text_post' ? 3 : 2);
+      const label = instruction ? `New draft: ${instruction}` : count === 1 ? 'Write another draft' : `Make ${count} drafts`;
+      ask(ctx, project, label, draftTask(project, count, instruction), input);
       return { asked: true };
     },
   }),

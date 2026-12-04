@@ -9,6 +9,8 @@ import { isToday, narrowDeck, useResearch } from '../lib/research.ts';
 import { go } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { AskIdeas } from './AskIdeas.tsx';
+import { typesInWords } from '@studio/shared/posts';
+import { WorkspaceTypes } from './TypePick.tsx';
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -64,7 +66,7 @@ export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>
     return (
       <section className="rcard live" aria-label="Research in progress">
         <div className="rc-h">
-          <div className="rc-t" role="status"><h2>{running.data.prompt ? 'Finding ideas' : 'Researching'}</h2><p>{running.data.prompt || 'Reading what is working right now, then pitching from it.'}</p></div>
+          <div className="rc-t" role="status"><h2>{running.data.prompt ? 'Finding ideas' : 'Researching'}</h2><p>{running.data.prompt || 'Reading what is working right now, then pitching from it.'}{running.data.formats.length > 0 && <span className="rc-as"> As {typesInWords(running.data.formats)}.</span>}</p></div>
           <div className="rc-a">
             <button type="button" className="btn sm" onClick={research.stop}>Stop</button>
             {undecided.length > 0 && <button type="button" className="btn sm pri" onClick={() => { narrowDeck(''); go('deck'); }}>Review {undecided.length} so far</button>}
@@ -110,6 +112,7 @@ export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>
           </div>
         )}
       </div>
+      {research.ready && <div className="rc-kinds"><small>Ideas as</small><WorkspaceTypes workspaceId={workspace.id} compact /></div>}
       {asking && <AskIdeas workspaceId={workspace.id} onDone={() => setAsking(false)} />}
       <Patterns trends={trends.filter((t) => t.data.runId && ran.has(t.data.runId))} ideas={todays} />
     </section>

@@ -10,6 +10,22 @@ import { Egress } from '../util/egress.ts';
 import { assertPublic } from '../util/fetch.ts';
 import { browserPath } from './tools.ts';
 
+/** A post as the page describes it in its own structured data (schema.org), which is what LinkedIn gives a visitor who isn't signed in. */
+export type PagePost = {
+  url: string;
+  text: string;
+  author: string;
+  authorUrl: string;
+  /** The author's followers, when the page says. */
+  followers: number | null;
+  publishedAt: string;
+  likes: number | null;
+  comments: number | null;
+  said: Array<{ author: string; text: string; likes: number | null }>;
+  picture: boolean;
+  video: boolean;
+};
+
 export type PageRead = {
   title: string;
   description: string;
@@ -19,6 +35,8 @@ export type PageRead = {
   comments: Array<{ author: string; text: string; likes: number | null }>;
   /** Addresses of videos linked from the page. */
   videos: string[];
+  /** Posts the page describes in structured data: the post itself on a post's page, the recent ones on an account's. */
+  posts: PagePost[];
   /** What is on screen first, and a taller look down the page. */
   first: Buffer | null;
   tall: Buffer | null;
@@ -50,6 +68,41 @@ function extract() {
     add(wrap?.querySelector('[data-e2e^="comment-username"]')?.textContent ?? '', (c as HTMLElement).innerText, '');
   }
   const post = (document.querySelector('shreddit-post [slot="text-body"]') as HTMLElement | null)?.innerText ?? '';
+  // Structured data: what the site itself says the post is, its words and its counts.
+  const count = (stats: unknown, kind: string): number | null => {
+    const list = Array.isArray(stats) ? stats : stats ? [stats] : [];
+    const hit = list.find((s: any) => typeof s?.interactionType === 'string' && s.interactionType.includes(kind)) as any;
+    return typeof hit?.userInteractionCount === 'number' ? hit.userInteractionCount : null;
+  };
+  const found: any[] = [];
+  const walk = (node: any) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) return node.forEach(walk);
+    const type = [node['@type']].flat().join(' ');
+    if (/SocialMediaPosting|DiscussionForumPosting/.test(type)) found.push(node);
+    else if (node['@graph']) walk(node['@graph']);
+  };
+  for (const s of document.querySelectorAll('script[type="application/ld+json"]')) {
+    try { walk(JSON.parse(s.textContent ?? '')); } catch { /* not readable */ }
+  }
+  const posts = found.slice(0, 30).map((n) => {
+    const author = Array.isArray(n.author) ? n.author[0] : n.author;
+    const comments = Array.isArray(n.comment) ? n.comment : [];
+    const parts = [n.hasPart, n.video, n.associatedMedia].flat().filter(Boolean);
+    return {
+      url: String(n.url ?? n.mainEntityOfPage ?? n['@id'] ?? location.href),
+      text: String(n.articleBody ?? n.text ?? n.headline ?? ''),
+      author: String(author?.name ?? ''),
+      authorUrl: String(author?.url ?? ''),
+      followers: count(author?.interactionStatistic, 'FollowAction'),
+      publishedAt: String(n.datePublished ?? ''),
+      likes: count(n.interactionStatistic, 'LikeAction'),
+      comments: count(n.interactionStatistic, 'CommentAction') ?? (typeof n.commentCount === 'number' ? n.commentCount : null),
+      said: comments.slice(0, 40).map((c: any) => ({ author: String(c?.author?.name ?? ''), text: String(c?.text ?? ''), likes: count(c?.interactionStatistic, 'LikeAction') })).filter((c: any) => c.text),
+      picture: Boolean(n.image),
+      video: Boolean(n.video) || parts.some((p: any) => /VideoObject/.test([p?.['@type']].flat().join(' '))),
+    };
+  });
   return {
     title: meta('og:title') || document.title,
     description: meta('og:description') || meta('description'),
@@ -58,6 +111,7 @@ function extract() {
     text: post || (main.length > 600 ? main : body),
     comments,
     videos: [...new Set([...document.querySelectorAll('a[href*="/video/"]')].map((a) => (a as HTMLAnchorElement).href))].slice(0, 12),
+    posts,
     passwordField: Boolean(document.querySelector('input[type="password"]')),
     length: body.length,
   };
@@ -138,6 +192,7 @@ export class Browsing {
       signal.addEventListener('abort', stop, { once: true });
       await this.#guard(page);
       await page.setUserAgent({ userAgent: (await browser.userAgent()).replace('HeadlessChrome', 'Chrome') });
+      await this.#freshGuest(page, target);
       let status = 200;
       try {
         status = (await page.goto(target.href, { waitUntil: 'domcontentloaded', timeout: 45_000 }))?.status() ?? 200;
@@ -160,18 +215,34 @@ export class Browsing {
       const tall = height > HEIGHT * 1.3
         ? Buffer.from(await page.screenshot({ type: 'jpeg', quality: 66, captureBeyondViewport: true, clip: { x: 0, y: 0, width: WIDTH, height: Math.min(height, HEIGHT * 3) } }))
         : null;
-      const wall = wallProblem({ status, path: new URL(page.url()).pathname, asked: target.pathname, title: seen.title, text: seen.text, length: seen.length, passwordField: seen.passwordField });
+      // A page that carries the post itself in its structured data was read, whatever its status said (LinkedIn answers 429 and still sends it).
+      const wall = seen.posts.length ? { problem: '', needsSignIn: false } : wallProblem({ status, path: new URL(page.url()).pathname, asked: target.pathname, title: seen.title, text: seen.text, length: seen.length, passwordField: seen.passwordField });
       const posted = Date.parse(seen.publishedAt);
       return {
         title: seen.title.slice(0, 500), description: seen.description.slice(0, 8000), author: seen.author.slice(0, 200),
         publishedAt: Number.isFinite(posted) ? new Date(posted).toISOString() : null,
         text: wall.problem ? '' : seen.text.slice(0, 60_000), comments: seen.comments, videos: seen.videos, first, tall, ...wall,
+        posts: wall.problem ? [] : seen.posts.map((p) => ({
+          ...p, text: p.text.slice(0, 8000), author: p.author.slice(0, 200), authorUrl: p.authorUrl.slice(0, 500),
+          said: p.said.map((c: { author: string; text: string; likes: number | null }) => ({ author: c.author.slice(0, 120), text: c.text.slice(0, 1500), likes: c.likes })),
+        })),
       };
     } finally {
       signal.removeEventListener('abort', stop);
       await page?.close().catch(() => {});
       if (--this.#using === 0) this.#idle = setTimeout(() => void this.#shut(), IDLE_MS).unref();
     }
+  }
+
+  /**
+   * LinkedIn shows a visitor who isn't signed in a few pages, then sends them to sign in. Unless the person
+   * signed in to LinkedIn in the studio's window, each read starts as a new visitor.
+   */
+  async #freshGuest(page: Page, target: URL): Promise<void> {
+    if (!/(^|\.)linkedin\.com$/i.test(target.hostname)) return;
+    const jar = await page.cookies('https://www.linkedin.com').catch(() => []);
+    if (jar.some((c) => c.name === 'li_at')) return;
+    if (jar.length) await page.deleteCookie(...jar.map((c) => ({ name: c.name, domain: c.domain, path: c.path }))).catch(() => {});
   }
 
   /** A page may not reach this computer or the home network, whatever it redirects to or embeds. */

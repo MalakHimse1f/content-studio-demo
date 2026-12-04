@@ -2,7 +2,8 @@
 // The run is a record of that one request, so the studio can show what it read and what came out.
 import { z } from 'zod';
 
-import { id, trend, type Doc } from '@studio/shared/domain';
+import { format, id, trend, type Doc } from '@studio/shared/domain';
+import { TEXT_STUDY, typesAsk, typesFor, wantsText } from '@studio/shared/posts';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { citable } from './evidence.ts';
 import { defineOp, workspaceOf, type Op, type OpContext } from './registry.ts';
@@ -27,31 +28,52 @@ const REPORT = 'Finish with two sentences on what you found, including anything 
 const EACH = 'For each idea write several openings, drop any that another business could post just as well, keep the strongest as the hook and two or three others in altHooks. Save each with concept_save, citing what it borrows and carrying the trendId of the pattern it uses and the pillar it serves. Put anything only the person can answer in that idea’s questions.';
 const STUDY = 'Read the best with capture_url, look at their frames and comments, and save a breakdown of each with capture_analyze. Where several share a shape, save it as a format with recipe_save. Whenever two or more posts show the same thing working, save the pattern with trend_save as soon as you see it, before you pitch.';
 
-function research(name: string, prompt: string): string {
+function research(name: string, prompt: string, types: string[]): string {
   const read = 'First read the strategy (strategy_get), the team notes, concepts_list (including why ideas were turned down), peer_list, captures_list and any formats already learned (read kind recipe).';
+  const kinds = typesAsk(types as never);
+  const text = wantsText(types as never) ? ` ${TEXT_STUDY}` : '';
+  const onlyText = types.length === 1 && types[0] === 'text_post';
   if (prompt) {
-    return `Find content ideas for ${name} about this: ${prompt}\n${read} Use what has already been read where it covers this, and read more posts where it doesn’t. ${STUDY} Pitch three to five ideas that answer the request. ${EACH} ${REPORT}`;
+    return `Find content ideas for ${name} about this: ${prompt}\n${kinds}\n${read} Use what has already been read where it covers this, and read more posts where it doesn’t. ${onlyText ? '' : STUDY}${text} Pitch three to five ideas that answer the request. ${EACH} ${REPORT}`;
   }
-  return `Run today’s research for ${name} and pitch six ideas worth making. ${read} Then find what is working right now for businesses and creators like this: scan at least three accounts, including a direct competitor, for posts far above their usual. ${STUDY} ${EACH} Every idea must serve a pillar, account and format the locked strategy allows, if one is locked. ${REPORT}`;
+  const where = onlyText ? 'Then find the text posts working right now for people like the ones who post here.' : 'Then find what is working right now for businesses and creators like this: scan at least three accounts, including a direct competitor, for posts far above their usual.';
+  return `Run today’s research for ${name} and pitch six ideas worth making.\n${kinds}\n${read} ${where} ${onlyText ? '' : STUDY}${text} ${EACH} Every idea must serve a pillar, account and format the locked strategy allows, if one is locked. ${REPORT}`;
+}
+
+/** The kinds asked for this time, or what the workspace asks for. Saying them remembers them. */
+export function typesAsked(ctx: OpContext, workspaceId: string, given?: string[]) {
+  if (given?.length) return [...new Set(given)];
+  return typesFor(ctx.store.get('workspace', workspaceId), ctx.store.list('account', workspaceId), ctx.store.list('strategy', workspaceId)).types as string[];
 }
 
 export const runOps: Op[] = [
   defineOp({
     name: 'research_start', title: 'Start research', personOnly: true,
     description: 'Has an agent read what is working and pitch ideas. With `prompt`, ideas about that; without, today’s research.',
-    input: z.object({ workspaceId: id.optional(), prompt: z.string().max(600).default(''), trigger: z.enum(['button', 'ask', 'setup']).default('button'), provider: provider.optional(), model: z.string().max(80).optional(), effort: z.string().max(30).optional() }),
+    input: z.object({ workspaceId: id.optional(), prompt: z.string().max(600).default(''), formats: z.array(format).max(12).optional().describe('The kinds of posts wanted. Left out: what the workspace asks for.'), trigger: z.enum(['button', 'ask', 'setup']).default('button'), provider: provider.optional(), model: z.string().max(80).optional(), effort: z.string().max(30).optional() }),
     run: (ctx, input) => {
       const workspaceId = workspaceOf(ctx, input.workspaceId);
       if (ctx.store.list('run', workspaceId).some((r) => r.workspaceId === workspaceId && r.data.status === 'running')) throw new StoreError('conflict', 'Research is already running here.');
       const prompt = input.prompt.trim();
       const { name } = ctx.store.get('workspace', workspaceId).data;
+      const formats = typesAsked(ctx, workspaceId, input.formats);
+      if (input.formats?.length) ctx.store.write(ctx.actor, 'Chose the kinds of posts', (w) => w.update('workspace', workspaceId, { postTypes: formats as never }));
       const sent = ctx.agents.send({
-        workspaceId, place: 'backlog', attachments: [], text: research(name, prompt), label: prompt ? `Ideas about: ${prompt}`.slice(0, 200) : 'Today’s research',
+        workspaceId, place: 'backlog', attachments: [], text: research(name, prompt, formats), label: prompt ? `Ideas about: ${prompt}`.slice(0, 200) : 'Today’s research',
         provider: input.provider, model: input.model, effort: input.effort,
       });
       return ctx.store.write(ctx.actor, 'Started research', (w) => brief(w.create('run', {
-        trigger: input.trigger, prompt, status: 'running', threadId: sent.threadId, messageId: sent.messageId, startedAt: now(),
+        trigger: input.trigger, prompt, formats, status: 'running', threadId: sent.threadId, messageId: sent.messageId, startedAt: now(),
       }, { workspaceId })));
+    },
+  }),
+  defineOp({
+    name: 'post_types_set', title: 'Choose the kinds of posts', personOnly: true,
+    description: 'Remembers which kinds of posts the person wants ideas for. An empty list goes back to what fits the accounts and strategy.',
+    input: z.object({ workspaceId: id.optional(), formats: z.array(format).max(12) }),
+    run: (ctx, input) => {
+      const workspaceId = workspaceOf(ctx, input.workspaceId);
+      return ctx.store.write(ctx.actor, 'Chose the kinds of posts', (w) => brief(w.update('workspace', workspaceId, { postTypes: [...new Set(input.formats)] })));
     },
   }),
   defineOp({

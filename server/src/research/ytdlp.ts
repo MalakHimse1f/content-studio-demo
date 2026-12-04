@@ -30,7 +30,8 @@ export function looksLikeVideo(url: URL): boolean {
     case 'instagram': return /^\/(reel|reels|p|tv)\//.test(where) || /^\/[^/]+\/(reel|p)\//.test(where);
     case 'x': return /\/status\/\d+/.test(where);
     case 'facebook': return /\/(videos|reel|watch)\b/.test(where) || url.hostname.endsWith('fb.watch');
-    case 'linkedin': return /\/(posts|feed\/update)\//.test(where);
+    // A LinkedIn post is read from its page first: most are words, and the page says when there is a video.
+    case 'linkedin': return false;
     default: return /(^|\.)vimeo\.com$/.test(url.hostname) && /^\/\d+/.test(where);
   }
 }
@@ -156,7 +157,7 @@ export async function download(url: URL, dir: string, options: Options & { onPro
   return path.join(dir, file);
 }
 
-export type Listed = { url: string; title: string; account: string; views: number | null; durationSec: number | null; postedAt: string | null };
+export type Listed = { url: string; title: string; account: string; views: number | null; durationSec: number | null; postedAt: string | null; reactions?: number | null; comments?: number | null };
 
 const listed = (entry: any, account: string): Listed => ({
   url: String(entry.url ?? entry.webpage_url ?? ''),

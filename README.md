@@ -27,6 +27,11 @@ Turning one down asks why, and every agent reads your reasons before pitching ag
 about anything, or **More like this** on a card. There are no made-up scores: each idea shows the real
 posts it learned from and how far above usual they did.
 
+**Ideas as** under the research button picks the kinds of posts you want: text, image, carousel,
+short video and so on. The same choice appears when an idea is asked for the first time and on a new
+campaign. It is remembered for the workspace. Until you pick, it follows what the accounts post (a
+LinkedIn person gets text, image and carousel). Agents are refused any other kind.
+
 ## Campaigns
 
 **New campaign** on the Backlog asks what you know: what it is for, who it is for, how long, where it
@@ -59,6 +64,22 @@ across shots) or written pieces. Comment on any spot and the agent answers there
 confirm is left in [brackets] and listed beside the piece under **To fill in**.
 
 Keys: V select, S sticky, T note, L connect, C comment, A add, 0 show everything, + and − zoom.
+
+## Text posts
+
+A post that is only words, such as an executive posting on LinkedIn from their own account, has no
+canvas and no media step. **Make drafts** writes three takes that differ in their opening, shape and
+length. Each is shown the way the feed shows it: the name on top, a dashed line where **…more** cuts
+it off, and the count against the platform's limit (LinkedIn 3,000, X 280). Double-click the words, or
+**Change the words**, to edit in place. Select any part and **Ask about this** to have the agent
+answer about those exact words. What only the writer knows (a number, what someone said, how it felt)
+is left in [brackets] and asked under **Only you know**. Your answer goes into the text and onto the
+board, so agents treat it as fact. Nothing for a real person is ever made up, and a post with an
+unfilled bracket can't be approved. **Copy the text** is on every draft and on the final. Then it is
+scheduled and marked posted like any other piece.
+
+The voice comes from what the person really wrote. Open their account on the Brand page, **Add a
+post** (paste it, line breaks and all), then **Learn the voice**.
 
 ## Media
 
@@ -219,6 +240,17 @@ Research page. That uses free programs already on your computer:
 - Python, only for speech-to-text on videos without captions (set up from the Research page, into the studio folder)
 
 What a site won't show is listed as missing. Some sites need you to sign in once in the studio's own window.
+
+LinkedIn, without signing in: a post's page gives the whole text with its line breaks, who wrote it
+and their followers, the date, reactions, comments and the first few comments. Agents find such posts
+by searching the web, and each one is broken down into its opening before the fold, structure,
+rhythm, proof, ending and how it sounds. A company page lists its recent posts with reactions, which
+gives the usual for that company. LinkedIn never shows views to anyone but the poster, so reactions
+are the measure there. Not readable without signing in: a person's profile and their list of posts
+(the usual for a person comes from at least four of their posts read one by one), most comments, and
+any picture posted with the words. LinkedIn also sends a visitor who reads many pages in a row to its
+sign-in page, so a company page can fail for a while. Each of these is said where it applies, never
+filled in. Signing in to LinkedIn once in the studio's window lifts most of it.
 
 The studio's browser and video reader reach the web through a small filter on your computer that
 refuses addresses on this machine or your home network.

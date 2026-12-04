@@ -3,8 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 
-import { capture, id, type Doc } from '@studio/shared/domain';
-import { timesUsual } from '@studio/shared/research';
+import { capture, id, platform, type Doc } from '@studio/shared/domain';
+import { textShape } from '@studio/shared/posts';
+import { isTextPost, timesUsual } from '@studio/shared/research';
 import { canonical } from '../research/capture.ts';
 import { frameAt } from '../research/video.ts';
 import { median, search } from '../research/ytdlp.ts';
@@ -31,7 +32,8 @@ const summary = (doc: Doc<'capture'>) => {
   return {
     id: doc.id, url: c.url, status: c.status, ...(c.step ? { step: c.step } : {}), ...(c.problem ? { problem: c.problem } : {}),
     title: c.title, account: c.account, platform: c.platform, kind: c.kind, stats: c.stats, durationSec: c.durationSec,
-    timesUsual: timesUsual(c), analyzed: Boolean(c.analysis),
+    timesUsual: timesUsual(c), ...(c.baseline?.measure === 'reactions' ? { measuredBy: 'reactions' } : {}), analyzed: Boolean(c.analysis),
+    ...(c.ownBy ? { ownWritingOf: c.ownBy } : {}), ...(c.method === 'user-upload' && c.kind === 'post' ? { pasted: true } : {}),
   };
 };
 
@@ -49,6 +51,7 @@ const reading = (ctx: OpContext, captureId: string) => {
     cuts: c.cuts.slice(0, 80), shots: c.cuts.length ? c.cuts.length + 1 : null,
     frames: c.frames.length, analysis: c.analysis,
     ...(c.video ? { limits: 'You get sampled frames, cut times and the words. Music, sound effects and movement between frames are not analyzed: never describe them as seen or heard. Look at more moments with capture_frames `at`.' } : {}),
+    ...(isTextPost(c) ? { shape: textShape(c.caption, c.platform === 'web' ? 'linkedin' : c.platform), limits: 'A post that is words: `caption` is the whole post as written, line breaks kept. `shape` is counted by the studio, with beforeFold the part a feed shows before “…more”. Break it down with capture_analyze, filling `text`.' } : {}),
   };
 };
 
@@ -120,7 +123,7 @@ export const researchOps: Op[] = [
   }),
   defineOp({
     name: 'capture_analyze', title: 'Save a breakdown',
-    description: 'Save your reading of a source after looking at its frames and reading its transcript and comments. Describe only what you saw or read. `hook` is what happens in the first seconds and why someone stays; `beats` the structure with times; `commentThemes` what viewers keep saying (empty if comments were not read).',
+    description: 'Save your reading of a source after looking at its frames and reading its transcript and comments. Describe only what you saw or read. `hook` is what happens in the first seconds and why someone stays; `beats` the structure with times; `commentThemes` what viewers keep saying (empty if comments were not read). For a post that is words, `hook` is its opening line, `beats` can be left empty, and `text` says what the lines before the fold do, how it is built, its rhythm (line breaks, sentence length), what makes it believable, how it ends and how the writer sounds.',
     input: z.object({ id, analysis: capture.shape.analysis.unwrap().unwrap() }),
     run: (ctx, input) => ctx.store.write(ctx.actor, 'Broke down a source', (w) => {
       const current = w.get('capture', input.id);
@@ -128,6 +131,56 @@ export const researchOps: Op[] = [
       if (current.data.status === 'blocked') throw new StoreError('invalid', 'Nothing was read from this source, so there is nothing to describe.');
       if (input.analysis.commentThemes.length && !current.data.comments.length) throw new StoreError('invalid', 'No comments were read from this source. Leave commentThemes empty.');
       return summary(w.update('capture', input.id, { analysis: input.analysis }));
+    }),
+  }),
+  defineOp({
+    name: 'capture_text', title: 'Add a post’s words',
+    description: 'Saves the words of a post as a source, for posts a site would not show the studio: pasted by the person, or their own posts to learn their voice from (`accountId`, only the person sets that). Agents may not give it numbers.',
+    input: z.object({
+      ...maybeWorkspace, text: z.string().min(20).max(8000), platform: platform.default('linkedin'), url: z.string().max(1000).optional(),
+      accountId: id.optional().describe('The account that wrote it: their own words, read to learn their voice.'),
+      reactions: z.number().int().min(0).optional(), comments: z.number().int().min(0).optional(), postedAt: z.string().max(40).optional(),
+    }),
+    run: (ctx, input) => {
+      const workspaceId = workspaceOf(ctx, input.workspaceId);
+      const person = ctx.actor.type === 'user';
+      if (!person && (input.accountId || input.reactions !== undefined || input.comments !== undefined)) throw new StoreError('invalid', 'Only the person can say whose words these are and how they did.');
+      const account = input.accountId ? ctx.store.get('account', input.accountId) : null;
+      if (account && account.workspaceId !== workspaceId) throw new StoreError('invalid', 'That account belongs to another workspace.');
+      const url = input.url?.trim() ? address(input.url).href : '';
+      const text = input.text.replace(/\r\n/g, '\n').trim();
+      const twin = ctx.store.list('capture', workspaceId).find((c) => c.workspaceId === workspaceId && (c.data.caption.trim() === text || (url && c.data.url === url)));
+      if (twin) {
+        if (account && twin.data.ownBy !== account.id) return summary(ctx.store.write(ctx.actor, 'Marked a post as their own', (w) => w.update('capture', twin.id, { ownBy: account.id })));
+        return { ...summary(twin), existing: true };
+      }
+      const posted = input.postedAt ? Date.parse(input.postedAt) : NaN;
+      return summary(ctx.store.write(ctx.actor, account ? `Added a post ${account.data.name} wrote` : 'Added a post’s words', (w) => w.create('capture', {
+        url, kind: 'post', platform: input.platform, method: 'user-upload', status: 'read', capturedAt: now(),
+        title: text.split('\n')[0]!.slice(0, 200), account: account?.data.name ?? '', caption: text, ownBy: account?.id ?? null,
+        postedAt: Number.isFinite(posted) ? new Date(posted).toISOString() : null,
+        stats: { views: null, likes: input.reactions ?? null, comments: input.comments ?? null, shares: null, saves: null },
+        missing: input.reactions === undefined ? ['How it did: only its words were added.'] : [],
+      }, { workspaceId })));
+    },
+  }),
+  defineOp({
+    name: 'capture_own', title: 'Mark a post as their own',
+    description: 'Says a source is a post an account really wrote, so its voice is learned from it. An agent can mark only a post the studio read whose author is that account.',
+    input: z.object({ id, accountId: id.nullable() }),
+    run: (ctx, input) => ctx.store.write(ctx.actor, input.accountId ? 'Marked a post as their own' : 'Unmarked a post', (w) => {
+      const source = w.get('capture', input.id);
+      if (input.accountId) {
+        const account = w.get('account', input.accountId);
+        if (account.workspaceId !== source.workspaceId) throw new StoreError('invalid', 'That account belongs to another workspace.');
+        const same = (a: string) => a.trim().toLowerCase();
+        const by = same(source.data.account);
+        const named = same(account.data.name);
+        if (ctx.actor.type !== 'user' && (source.data.method === 'user-upload' || !by || !(by.includes(named) || named.includes(by)))) {
+          throw new StoreError('invalid', `This post was written by “${source.data.account || 'someone unnamed'}”, not ${account.data.name}. Only the person can say otherwise.`);
+        }
+      }
+      return summary(w.update('capture', source.id, { ownBy: input.accountId }));
     }),
   }),
   defineOp({
@@ -163,17 +216,20 @@ export const researchOps: Op[] = [
   }),
   defineOp({
     name: 'account_scan', title: 'Scan an account', web: true, readOnly: true,
-    description: 'The recent posts of a YouTube or TikTok account with their views, strongest first, and how each compares with what is usual for that account. The best way to find what is really working: read the outliers with capture_url.',
+    description: 'The recent posts of a YouTube or TikTok account with their views, or of a LinkedIn company or showcase page with their reactions (LinkedIn shows no views), strongest first, and how each compares with what is usual for that account. A LinkedIn person’s profile can’t be listed without signing in: read their public posts one at a time with capture_url instead, and after four the studio compares against those. The best way to find what is really working: read the outliers with capture_url.',
     input: z.object({ url: z.string().min(4).max(500), limit: z.number().int().min(6).max(60).optional() }),
     run: async (ctx, input) => {
       const url = address(input.url);
       const found = await ctx.research.accountPosts(url, input.limit ?? 30, AbortSignal.timeout(PATIENCE * 2));
-      const views = found.posts.flatMap((p) => (p.views === null ? [] : [p.views]));
-      const usual = views.length >= 5 ? median(views) : null;
+      // Where a platform shows no views (LinkedIn), reactions are what a post is measured by.
+      const byReactions = found.posts.every((p) => p.views === null) && found.posts.some((p) => p.reactions != null);
+      const figure = (p: (typeof found.posts)[number]) => (byReactions ? p.reactions ?? null : p.views);
+      const figures = found.posts.flatMap((p) => (figure(p) === null ? [] : [figure(p)!]));
+      const usual = figures.length >= 5 ? median(figures) : null;
       return {
-        note: FROM_THE_WEB, account: found.account, audience: found.audience, medianViews: usual, readAt: now(),
-        posts: found.posts.map((p) => ({ ...p, timesUsual: usual && p.views !== null ? Math.round((p.views / usual) * 10) / 10 : null }))
-          .sort((a, b) => (b.views ?? -1) - (a.views ?? -1)),
+        note: FROM_THE_WEB, account: found.account, audience: found.audience, ...(byReactions ? { measure: 'reactions', medianReactions: usual } : { medianViews: usual }), readAt: now(),
+        posts: found.posts.map((p) => ({ ...p, timesUsual: usual && figure(p) !== null ? Math.round((figure(p)! / usual) * 10) / 10 : null }))
+          .sort((a, b) => (figure(b) ?? -1) - (figure(a) ?? -1)),
       };
     },
   }),

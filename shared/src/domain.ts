@@ -24,6 +24,8 @@ export const workspace = z.object({
   status: z.enum(['active', 'archived']).default('active'),
   budget: z.object({ monthlyLimit: z.number().min(0).default(0), unit: text(20).default('credits') }).default({ monthlyLimit: 0, unit: 'credits' }),
   scheduling: z.enum(['agent', 'ask']).default('agent'),
+  /** The kinds of posts the person wants ideas for. Empty: what fits the accounts and strategy. */
+  postTypes: z.array(format).max(12).default([]),
 });
 
 export const account = z.object({
@@ -114,7 +116,12 @@ export const capture = z.object({
   /** True when the site wanted a signed-in visitor. */
   needsSignIn: z.boolean().default(false),
   /** What is usual for this account, to tell a hit from an ordinary post. */
-  baseline: z.object({ medianViews: z.number().min(0), sample: z.number().int().min(1) }).nullable().default(null),
+  baseline: z.object({
+    /** The usual figure for the account: views, or reactions where a platform doesn't show views (LinkedIn). */
+    medianViews: z.number().min(0),
+    sample: z.number().int().min(1),
+    measure: z.enum(['views', 'reactions']).default('views'),
+  }).nullable().default(null),
   title: text(500).default(''),
   account: text(200).default(''),
   audience: z.number().nullable().default(null),
@@ -140,6 +147,8 @@ export const capture = z.object({
   video: id.nullable().default(null),
   /** The file as it was brought in by hand, so it can be read again. */
   file: id.nullable().default(null),
+  /** Words this account really wrote and posted: what its voice is learned from. */
+  ownBy: id.nullable().default(null),
   /** The agent's reading of the piece after looking at it. */
   analysis: z.object({
     hook: text(600),
@@ -151,6 +160,20 @@ export const capture = z.object({
     onScreenText: text(600).default(''),
     commentThemes: z.array(text(300)).default([]),
     whyItWorks: text(1200).default(''),
+    /** For a post that is words: how the words do it. Only what was read. */
+    text: z.object({
+      /** What the lines before "…more" do, so someone opens the rest. */
+      beforeFold: text(600),
+      /** How it is built, in order: story, list, turn, proof, close. */
+      structure: text(800).default(''),
+      /** Line breaks, sentence and paragraph length, white space. */
+      rhythm: text(400).default(''),
+      /** What makes it believable: a number, a name, a moment only the writer could know. */
+      proof: text(600).default(''),
+      ending: text(400).default(''),
+      /** How the writer sounds. */
+      voice: text(400).default(''),
+    }).nullable().default(null),
   }).nullable().default(null),
 });
 
@@ -182,6 +205,8 @@ export const recipe = z.object({
 export const run = z.object({
   trigger: z.enum(['button', 'ask', 'setup', 'agent']),
   prompt: text(2000).default(''),
+  /** The kinds of posts asked for; ideas of any other kind are refused while it runs. */
+  formats: z.array(format).max(12).default([]),
   status: z.enum(['running', 'done', 'failed', 'stopped']),
   threadId: id.nullable().default(null),
   /** The request that started it; its turn ending is what ends the run. */
@@ -286,6 +311,8 @@ export const campaign = z.object({
     /** The idea existed before it joined the plan, so taking it out never deletes it. */
     joined: z.boolean().default(false),
   })).max(40).default([]),
+  /** The kinds of posts it is planned in. Empty: the workspace's choice. */
+  postTypes: z.array(format).max(12).default([]),
   status: z.enum(['active', 'archived']).default('active'),
   /** Where it stands with the client. */
   record: z.enum(RECORD_STATUSES).default('not_sent'),
@@ -501,6 +528,8 @@ export const comment = z.object({
     t: z.number().min(0).nullable().default(null),
     /** The version being looked at when it was said. */
     versionId: id.nullable().default(null),
+    /** The words picked out, for a comment on part of a text. */
+    quote: text(1000).optional(),
   }),
   messages: z.array(z.object({ by: z.enum(['user', 'agent']), at: iso, text: text(4000) })),
   sent: z.boolean().default(false),

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
+import { gapsIn } from '@studio/shared/media';
 import { op } from '../lib/api.ts';
 import { go } from '../lib/route.ts';
 import { useDocs } from '../lib/store.ts';
@@ -14,6 +15,7 @@ import { IC, Icon } from '../ui/icons.tsx';
 import { useChecks } from './Checks.tsx';
 import { Open } from './Lightbox.tsx';
 import { goTo, useView } from './piece.ts';
+import { FinalPost, postText } from './TextPost.tsx';
 
 type Project = Doc<'project'>;
 type Draft = Doc<'draft'>;
@@ -74,24 +76,29 @@ function Words({ workspace, project, draft }: { workspace: Doc<'workspace'>; pro
   const approve = useFinal(workspace.id, project.id);
   const { open } = useChecks(project, draft, null);
   const [anyway, setAnyway] = useState(false);
-  const written = draft.data.body.trim();
+  // A text post is its caption; a longer written piece is its body.
+  const asPost = project.data.format === 'text_post';
+  const written = (asPost ? postText(draft) : draft.data.body).trim();
+  // A gap left for the person would go out as a bracket.
+  const unfilled = asPost ? gapsIn(written) : [];
   const posted = pieceSlot(useDocs('slot', workspace.id), project.id)?.data.status === 'posted';
+  const shown = asPost && written ? <FinalPost project={project} text={written} /> : <div className="fw-post">{written || 'Nothing is written yet.'}</div>;
   if (posted || project.data.finalVersionId) {
     return (
       <div className="final-words">
-        <div className="fw-post">{written || 'Nothing is written yet.'}</div>
+        {shown}
         <div className="fw-act"><Approved project={project} workspace={workspace} brief /></div>
       </div>
     );
   }
   return (
     <div className="final-words">
-      <div className="fw-post">{written || 'Nothing is written yet.'}</div>
+      {shown}
       <div className="fw-act">
-        <p role={anyway ? 'alert' : undefined}>{anyway ? `${open === 1 ? 'Something is' : `${open} things are`} flagged beside the piece. Press again to approve it anyway.` : 'Approving it finishes the piece, ready to schedule.'}</p>
+        <p role={anyway || unfilled.length ? 'alert' : undefined}>{unfilled.length ? `Fill in ${unfilled.join(', ')} in the drafts first. Only you know ${unfilled.length === 1 ? 'it' : 'them'}.` : anyway ? `${open === 1 ? 'Something is' : `${open} things are`} flagged beside the piece. Press again to approve it anyway.` : 'Approving it finishes the piece, ready to schedule.'}</p>
         <div className="tries">
-          <button type="button" className="btn sm" onClick={() => goTo(project.id, draft.id)}>Edit on canvas</button>
-          <button type="button" className="btn sm pri" disabled={!written} onClick={() => (open && !anyway ? setAnyway(true) : void approve({ draftId: draft.id }))}><Icon svg={IC.ok} />{anyway && open ? 'Approve anyway' : `Approve draft ${draft.data.label} as final`}</button>
+          <button type="button" className="btn sm" onClick={() => goTo(project.id, draft.id)}>{asPost ? 'Back to the drafts' : 'Edit on canvas'}</button>
+          <button type="button" className="btn sm pri" disabled={!written || unfilled.length > 0} onClick={() => (open && !anyway ? setAnyway(true) : void approve({ draftId: draft.id }))}><Icon svg={IC.ok} />{anyway && open ? 'Approve anyway' : `Approve draft ${draft.data.label} as final`}</button>
         </div>
       </div>
     </div>
@@ -102,6 +109,6 @@ export function FinalStep({ workspace, project, drafts, versions }: { workspace:
   const { final } = useFinalVersion(project, versions);
   const { version, draft } = finalOf(useView(project.id).ws, project, drafts, versions, final?.id ?? null);
   if (!draft) return null;
-  if (!version) return <Words key={draft.id} workspace={workspace} project={project} draft={draft} />;
+  if (!version || project.data.format === 'text_post') return <Words key={draft.id} workspace={workspace} project={project} draft={draft} />;
   return <Open workspace={workspace} project={project} drafts={drafts} versions={versions} version={version} draft={draft} inline={{ pick: (id) => goTo(project.id, finalWs(id)) }} />;
 }

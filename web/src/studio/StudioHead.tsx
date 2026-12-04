@@ -108,7 +108,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
           </button>
         )}
         {drafts.length === 0
-          ? <button type="button" className="btn sm pri" disabled={!ready || board.length === 0} onClick={() => void makeDrafts(workspace.id, projectId, choice, 2)}><Icon svg={IC.spark} /><span>{busy && board.length > 0 ? 'Working' : 'Make drafts'}</span></button>
+          ? <button type="button" className="btn sm pri" disabled={!ready || board.length === 0} onClick={() => void makeDrafts(workspace.id, projectId, choice, project.data.format === 'text_post' ? 3 : 2)}><Icon svg={IC.spark} /><span>{busy && board.length > 0 ? 'Working' : 'Make drafts'}</span></button>
           : !finishing && (<>
             <div className="wsw end newd">
               <button type="button" className="btn sm" disabled={!ready} onClick={() => setMenu(menu === 'new' ? '' : 'new')} aria-expanded={menu === 'new'} title="New draft"><Icon svg={IC.plus} /><span className="t">New draft</span></button>

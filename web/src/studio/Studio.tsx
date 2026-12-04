@@ -13,6 +13,7 @@ import { EditView } from './EditView.tsx';
 import { FinalStep, finalWs, isFinalStep, useFinalVersion } from './Final.tsx';
 import { arrived, usePiece, useView } from './piece.ts';
 import { buildBoard } from './send.ts';
+import { Writing } from './TextPost.tsx';
 import { useVersions } from './versions.ts';
 
 /** Pieces already being asked for, so opening one twice doesn't ask twice. */
@@ -31,6 +32,8 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
   const edited = editedDraft(at, drafts);
   const version = versions.find((v) => v.id === edited?.data.showing);
   const nothing = board.length === 0 && drafts.length === 0;
+  // A post that is only words is written on a page made for words, not on the canvas.
+  const writing = project?.data.format === 'text_post' && drafts.length > 0 && at !== 'board' && !isFinalStep(at) ? drafts.find((d) => d.id === at) ?? drafts[0] : undefined;
   const starting = useRef(false);
   // A finished piece opens where it stands: approved, or posted.
   const { final } = useFinalVersion(project, versions);
@@ -58,6 +61,8 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
     <div className="studio-page">
       {isFinalStep(at) && drafts.length > 0
         ? <FinalStep workspace={workspace} project={project} drafts={drafts} versions={versions} />
+        : writing
+        ? <Writing key={project.id} workspace={workspace} project={project} piece={piece} draft={writing} />
         : edited && version
         ? <EditView key={version.id} workspace={workspace} project={project} drafts={drafts} versions={versions} draft={edited} version={version} />
         : <Canvas key={project.id} workspace={workspace} piece={{ ...piece, project }} />}

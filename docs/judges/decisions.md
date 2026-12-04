@@ -603,3 +603,32 @@ Review of the idea cards (Opus, read only) and what changed:
 - Real Kling clip: the olive fringe count in the phone area went from 37,322 to 19,554 pixels across
   121 frames (frame 29: 195 to 36; frame 95: 447 to 266). A faint edge stays on the thumb's far side
   in some frames.
+
+## Text posts (2026-12-03)
+
+- Kinds of posts are one list (`workspace.postTypes`), shown wherever ideas are asked for: the research
+  card, the first ask and the campaign brief. Empty means "follow the accounts": what the strategy
+  plans, else a default per platform (LinkedIn: text, image, carousel). A campaign keeps its own
+  `postTypes`. A run remembers what it was asked for (`run.formats`). Agents are refused any idea or
+  campaign piece of another kind. The person is never refused.
+- LinkedIn is measured in reactions (`baseline.measure: 'reactions'`), since views are shown only to
+  the poster. The usual comes from the company page's recent posts, or for a person from at least four
+  of their posts already read. Below that the source says there is no usual and why.
+- Post pages are read from their schema.org data before anything else, and a page that carries the
+  post counts as read even when LinkedIn answers 429. Each LinkedIn read starts as a new visitor
+  unless the person signed in to LinkedIn in the studio's window. Repeated reads still hit the sign-in
+  page at times. That is said, not worked around.
+- Only the person says whose words a pasted post are and what numbers it got (`capture_text`). An
+  agent can mark a read post as an account's own (`capture_own`) only when the page names that
+  account's person as the author.
+- A text post has no canvas: drafts open in a Writing view. Three drafts by default (two for other
+  kinds). The whole post is the caption. Agents are refused frames, video or going over the limit.
+  The person can go over it and sees the count turn into a warning.
+- A [bracket] answered under **Only you know** replaces the gap and is also saved as the person's
+  sticky on the board, so checks count it as evidence. Approving is blocked while a bracket is left.
+- Asking about selected words is a comment with the quoted words (`anchor.quote`), answered in place,
+  never a chat.
+- New playbook **Text posts in someone's own words**. The writing cut list gains the stock LinkedIn
+  openers ("I'm excited to share", "thrilled to announce", "humbled and honored", "agree?").
+- Not done: reading a person's own LinkedIn posts without the person pasting them (needs sign-in), X
+  post pages, a first-comment field for links.

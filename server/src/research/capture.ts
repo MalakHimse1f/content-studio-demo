@@ -10,13 +10,27 @@ import type { Media } from '../media/media.ts';
 import { now, StoreError, type Store } from '../store/store.ts';
 import { fetchRemote } from '../util/fetch.ts';
 import { redact } from '../util/redact.js';
-import { Browsing } from './browser.ts';
+import { Browsing, type PagePost } from './browser.ts';
 import { canTranscribe, Tools } from './tools.ts';
 import { listen, parseVtt, type Line } from './transcribe.ts';
 import { contactSheet, findCuts, frameAt, frameTimes, soundOf } from './video.ts';
 import { download, looksLikeVideo, median, platformOf, ReadError, readComments, readVideo, recent, type Video } from './ytdlp.ts';
 
 const AT_ONCE = 2;
+/** Fewest other posts of an account that say what is usual for it. */
+const USUAL_FROM = 4;
+
+/** The number LinkedIn gives every post (urn:li:activity:N), to tell one post from another whatever its address says. */
+export const activityOf = (address: string) => /activity[-:](\d{10,})/.exec(address)?.[1] ?? '';
+
+/** The post a page is about: the one with this address, or the only one. */
+export function postIn(posts: PagePost[], url: URL): PagePost | null {
+  const id = activityOf(url.href);
+  return (id ? posts.find((p) => activityOf(p.url) === id) : null) ?? (posts.length === 1 ? posts[0]! : null);
+}
+
+/** A LinkedIn page that lists an organisation's posts to anyone. A person's profile asks visitors to sign in. */
+export const linkedinListable = (url: string) => /linkedin\.com\/(company|showcase|school)\/[^/?#]+/i.test(url);
 const LONGEST_VIDEO = 15 * 60;
 const FILE = /\.(mp4|mov|webm|jpe?g|png|webp|gif|mp3|m4a|wav|pdf)$/i;
 
@@ -140,6 +154,7 @@ export class Research {
 
   /** The recent posts of an account. TikTok often won't say who a handle is until one of its videos has been read. */
   async accountPosts(url: URL, limit: number, signal: AbortSignal) {
+    if (platformOf(url) === 'linkedin') return this.#linkedinPosts(url, limit, signal);
     const options = { ...(await this.reader(this.#config.workDir, signal)), cookies: this.browsing.cookies() };
     try {
       return await recent(url, limit, options);
@@ -153,6 +168,21 @@ export class Research {
       const video = await readVideo(new URL(own), options);
       return recent(new URL(video.accountUrl), limit, options);
     }
+  }
+
+  /** An organisation's recent LinkedIn posts, as its public page lists them, with their reactions. */
+  async #linkedinPosts(url: URL, limit: number, signal: AbortSignal) {
+    if (!linkedinListable(url.href)) {
+      throw new ReadError('LinkedIn shows a person’s posts only to signed-in visitors. Read their posts one at a time with capture_url (a public post’s address works), or ask the person to sign in to LinkedIn in the studio’s window.', true);
+    }
+    const page = await this.browsing.read(url, signal);
+    if (page.problem) throw new ReadError(page.problem, page.needsSignIn);
+    const followers = Number(/([\d,.]+)\s+followers/.exec(page.text)?.[1]?.replace(/[,.]/g, '') ?? NaN);
+    const posts = page.posts.slice(0, limit).map((p) => ({
+      url: p.url, title: p.text.trim().split('\n')[0]!.slice(0, 300), account: p.author, views: null, durationSec: null,
+      postedAt: Number.isFinite(Date.parse(p.publishedAt)) ? new Date(p.publishedAt).toISOString() : null, reactions: p.likes, comments: p.comments,
+    }));
+    return { account: page.posts[0]?.author || page.title.replace(/\s*\|\s*LinkedIn.*$/i, ''), audience: page.posts[0]?.followers ?? (Number.isFinite(followers) ? followers : null), posts };
   }
 
   /** Resolves when the reading ends, or after `ms`. */
@@ -243,7 +273,8 @@ export class Research {
       } catch (again) {
         job.signal.throwIfAborted();
         // A picture post, or a site that won't talk to the video reader: look at it in the browser instead.
-        job.missing.push(`The video itself: ${(again as Error).message}`);
+        // A post that is only words has no video to miss.
+        if (!/no video|there's no video|does not contain (a )?video/i.test((again as Error).message)) job.missing.push(`The video itself: ${(again as Error).message}`);
         await this.#fromPage(job, url);
         if (again instanceof ReadError && again.needsSignIn) job.set({ needsSignIn: true });
         return;
@@ -312,7 +343,7 @@ export class Research {
         // The post itself is not part of what is usual, however the listing writes its address.
         const views = posts.filter((p) => !samePost(p.url, url) && p.views !== null).map((p) => p.views!);
         const usual = views.length >= 5 ? median(views) : null;
-        job.set({ ...(usual ? { baseline: { medianViews: usual, sample: views.length } } : {}), ...(video.audience === null && audience !== null ? { audience } : {}) });
+        job.set({ ...(usual ? { baseline: { medianViews: usual, sample: views.length, measure: 'views' as const } } : {}), ...(video.audience === null && audience !== null ? { audience } : {}) });
         if (!usual) job.missing.push('What is usual for this account: too few recent posts showed view counts.');
       } catch {
         job.signal.throwIfAborted();
@@ -343,13 +374,96 @@ export class Research {
       job.set({ method: 'browser', thumb: first, problem: page.problem, needsSignIn: page.needsSignIn, title: page.title });
       return;
     }
+    const platform = platformOf(url);
+    const post = postIn(page.posts, url);
+    if (post && post.text.trim()) return this.#fromPost(job, url, post, { thumb: first, sheet: tall });
     job.set({
       method: 'browser', title: page.title, account: page.author, postedAt: page.publishedAt, caption: page.description,
       text: page.text, comments: page.comments, thumb: first, sheet: tall, frames: first ? [{ t: 0, media: first }] : [],
     });
-    const platform = platformOf(url);
     if (platform !== 'web') job.missing.push('Views, likes and shares: this page does not give them to a reader.');
     if (!page.comments.length && platform !== 'web') job.missing.push('Comments: the page did not show them.');
+  }
+
+  /** A post the page describes in its structured data: its words, who wrote it, its counts and its comments. */
+  async #fromPost(job: Job, url: URL, post: PagePost, pictures: { thumb: string | null; sheet: string | null }): Promise<void> {
+    const platform = platformOf(url);
+    const posted = Date.parse(post.publishedAt);
+    const firstLine = post.text.trim().split('\n')[0]!.slice(0, 200);
+    job.set({
+      kind: 'post', method: 'browser', title: firstLine, account: post.author, audience: post.followers,
+      postedAt: Number.isFinite(posted) ? new Date(posted).toISOString() : null,
+      stats: { views: null, likes: post.likes, comments: post.comments, shares: null, saves: null },
+      caption: post.text, text: '', comments: post.said, thumb: pictures.thumb, sheet: pictures.sheet,
+      frames: pictures.thumb ? [{ t: 0, media: pictures.thumb }] : [],
+    });
+    if (platform === 'linkedin') job.missing.push('Views: LinkedIn shows how many saw a post only to the person who posted it. Reactions are the measure here.');
+    if (post.likes === null) job.missing.push('Reactions: the page did not give them.');
+    if (post.comments && post.said.length < Math.min(post.comments, 10)) job.missing.push(`Most comments: the page showed ${post.said.length} of ${post.comments}.`);
+    if (post.picture && !post.video) job.missing.push('The picture posted with it: only the words and counts were read.');
+    if (post.video) {
+      try {
+        job.step('Downloading the video');
+        const file = await download(url, job.dir, { ...(await this.reader(job.dir, job.signal)), cookies: this.browsing.cookies(), onProgress: () => {} });
+        const info = await this.#media.addFile(file, `${job.id}.mp4`);
+        job.set({ kind: 'video', video: info.id, durationSec: info.durationSec });
+        await this.#watch(job, info.id, false);
+      } catch (error) {
+        job.signal.throwIfAborted();
+        job.missing.push(`The video in it: ${redact((error as Error).message).slice(0, 200)}`);
+      }
+    }
+    if (platform === 'linkedin' && post.likes !== null) await this.#usualOnLinkedIn(job, url, post);
+  }
+
+  /**
+   * What is usual for the account, in reactions. An organisation's page lists its recent posts to anyone;
+   * a person's doesn't, so for a person it is worked out from their other posts already read here.
+   */
+  async #usualOnLinkedIn(job: Job, url: URL, post: PagePost): Promise<void> {
+    job.step('Comparing with their usual posts');
+    let likes: number[] = [];
+    let from = '';
+    if (linkedinListable(post.authorUrl)) {
+      try {
+        const page = await this.browsing.read(new URL(post.authorUrl), job.signal);
+        likes = page.posts.filter((p) => activityOf(p.url) !== activityOf(url.href) && p.likes !== null).map((p) => p.likes!);
+        from = 'page';
+      } catch {
+        job.signal.throwIfAborted();
+      }
+    }
+    if (likes.length < USUAL_FROM) {
+      const me = this.#store.get('capture', job.id);
+      const theirs = this.#store.list('capture', me.workspaceId).filter((c) => c.id !== me.id && c.workspaceId === me.workspaceId && c.data.platform === 'linkedin'
+        && c.data.account.toLowerCase() === post.author.toLowerCase() && c.data.stats.likes !== null && activityOf(c.data.url) !== activityOf(url.href));
+      if (theirs.length >= USUAL_FROM) {
+        likes = theirs.map((c) => c.data.stats.likes!);
+        from = 'library';
+      }
+    }
+    const usual = likes.length >= USUAL_FROM ? median(likes) : null;
+    if (from === 'library') this.#settleUsual(job.id, post.author);
+    if (usual) return job.set({ baseline: { medianViews: usual, sample: likes.length, measure: 'reactions' } });
+    job.missing.push(linkedinListable(post.authorUrl) || from === 'page'
+      ? 'What is usual for this account: its page showed too few recent posts with reactions.'
+      : `What is usual for this account: LinkedIn shows a person’s other posts only to signed-in visitors. Read ${USUAL_FROM} or more of their posts and the studio compares against those.`);
+  }
+
+  /** Once enough of a person's posts are read, the earlier ones learn what is usual for them too: each against the others. */
+  #settleUsual(captureId: string, author: string): void {
+    const me = this.#store.get('capture', captureId);
+    const theirs = this.#store.list('capture', me.workspaceId).filter((c) => c.workspaceId === me.workspaceId && c.data.platform === 'linkedin'
+      && c.data.account.toLowerCase() === author.toLowerCase() && c.data.stats.likes !== null);
+    const lacking = theirs.filter((c) => c.id !== captureId && !c.data.baseline);
+    if (!lacking.length) return;
+    this.#store.write({ type: 'system' }, 'Worked out what is usual for an account', (w) => {
+      for (const c of lacking) {
+        const others = theirs.filter((o) => o.id !== c.id && activityOf(o.data.url) !== activityOf(c.data.url)).map((o) => o.data.stats.likes!);
+        const usual = others.length >= USUAL_FROM ? median(others) : null;
+        if (usual) w.update('capture', c.id, { baseline: { medianViews: usual, sample: others.length, measure: 'reactions' }, missing: c.data.missing.filter((m) => !m.startsWith('What is usual')) });
+      }
+    });
   }
 
   async #fromFile(job: Job, mediaId: string): Promise<void> {

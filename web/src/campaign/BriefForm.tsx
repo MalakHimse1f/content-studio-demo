@@ -6,8 +6,9 @@ import { PLATFORMS, type Data, type Doc } from '@studio/shared/domain';
 import { PLATFORM_LABEL } from '@studio/shared/labels';
 import { useDocs } from '../lib/store.ts';
 import { dayIn, zoneOf } from '../schedule/when.ts';
+import { TypePick, usePostTypes } from '../backlog/TypePick.tsx';
 
-export type Brief = Pick<Data<'campaign'>, 'name' | 'goal' | 'audience' | 'from' | 'to' | 'platforms' | 'accountIds' | 'known'>;
+export type Brief = Pick<Data<'campaign'>, 'name' | 'goal' | 'audience' | 'from' | 'to' | 'platforms' | 'accountIds' | 'known' | 'postTypes'>;
 
 const LENGTHS: Array<[number, string]> = [[7, '1 week'], [14, '2 weeks'], [28, '4 weeks']];
 const plus = (day: string, days: number) => {
@@ -37,6 +38,8 @@ export function BriefForm({ workspace, current, saveLabel, onSave, onCancel }: {
   const [known, setKnown] = useState(current?.known ?? '');
   const [picked, setPicked] = useState<string[]>(current?.accountIds ?? []);
   const [name, setName] = useState(current?.name ?? '');
+  const remembered = usePostTypes(workspace.id);
+  const [kinds, setKinds] = useState<Brief['postTypes']>(current?.postTypes?.length ? current.postTypes : remembered.types);
   const [all, setAll] = useState(false);
   const [sending, setSending] = useState(false);
   const shown = all || !theirs.length ? [...PLATFORMS] : [...new Set([...theirs, ...platforms])];
@@ -47,7 +50,7 @@ export function BriefForm({ workspace, current, saveLabel, onSave, onCancel }: {
     e.preventDefault();
     if (!ready) return;
     setSending(true);
-    onSave({ name: name.trim() || named(goal), goal: goal.trim(), audience: audience.trim(), from, to, platforms, accountIds: picked.filter((id) => accounts.some((a) => a.id === id)), known: known.trim() }).finally(() => setSending(false));
+    onSave({ name: name.trim() || named(goal), goal: goal.trim(), audience: audience.trim(), from, to, platforms, accountIds: picked.filter((id) => accounts.some((a) => a.id === id)), known: known.trim(), postTypes: kinds }).finally(() => setSending(false));
   };
   const toggle = (p: Brief['platforms'][number]) => setPlatforms(platforms.includes(p) ? platforms.filter((x) => x !== p) : [...platforms, p]);
 
@@ -77,6 +80,10 @@ export function BriefForm({ workspace, current, saveLabel, onSave, onCancel }: {
           {shown.map((p) => <button type="button" key={p} className={`rchip${platforms.includes(p) ? ' on' : ''}`} aria-pressed={platforms.includes(p)} onClick={() => toggle(p)}>{PLATFORM_LABEL[p]}</button>)}
           {!all && theirs.length > 0 && theirs.length < PLATFORMS.length && <button type="button" className="lk" onClick={() => setAll(true)}>More</button>}
         </div>
+      </div>
+      <div className="field">
+        <span>What kinds of posts?</span>
+        <TypePick value={kinds} onChange={setKinds} />
       </div>
       {accounts.length > 1 && (
         <div className="field">

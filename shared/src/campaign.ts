@@ -2,6 +2,7 @@
 // The words agents are asked to plan with live here too, so the app and the tests read the same ones.
 import type { Data, Doc } from './domain.ts';
 import { PLATFORM_LABEL, STAGE_LABEL } from './labels.ts';
+import { TEXT_STUDY, typesAsk, wantsText } from './posts.ts';
 
 export type PieceStand = 'decide' | 'turned' | 'making' | 'approved' | 'yes' | 'scheduled' | 'late' | 'posted' | 'check' | 'gone';
 
@@ -96,7 +97,8 @@ export const planTask = (campaign: Doc<'campaign'>, workspace: string) => {
   const c = campaign.data;
   return {
     label: 'Plan the campaign',
-    text: `Plan the campaign “${c.name}” (campaign ${campaign.id}) for ${workspace}. Read campaign_get first: what it is for, who it is for, ${c.from} to ${c.to} (${daysIn(c)} days), posting on ${where(c)}, and what I already know. Then read strategy_get, the team notes, concepts_list (everything pitched, made and turned down, and why: repeat none of it, and learn from the reasons), captures_list, peer_list and any formats learned (read kind recipe). Where that research doesn't show what works for this audience on these platforms, read real posts first (account_scan, capture_url, capture_analyze).
+    text: `Plan the campaign “${c.name}” (campaign ${campaign.id}) for ${workspace}. Read campaign_get first: what it is for, who it is for, ${c.from} to ${c.to} (${daysIn(c)} days), posting on ${where(c)}, and what I already know.${c.postTypes.length ? ` ${typesAsk(c.postTypes)}` : ''}${wantsText(c.postTypes) ? `
+${TEXT_STUDY}` : ''} Then read strategy_get, the team notes, concepts_list (everything pitched, made and turned down, and why: repeat none of it, and learn from the reasons), captures_list, peer_list and any formats learned (read kind recipe). Where that research doesn't show what works for this audience on these platforms, read real posts first (account_scan, capture_url, capture_analyze).
 Then:
 1. campaign_frame: the thread, one line a viewer would recognise in every piece; why the plan is shaped this way, in two or three sentences resting on what you read; and the captureIds it rests on.
 2. campaign_piece_save, one piece at a time, in the order they go out, each as soon as it is ready: its day, its role in two or three words (Tease, Launch, Proof, Last call), why it is there in one sentence, whether it runs as a paid ad (\`paid\`, only if what I said calls for ads), and the idea itself as concept_save asks for it, citing what it borrows from. Plan only as many pieces as the accounts can make and the posting plan allows, and keep posts of one account at least a day apart.

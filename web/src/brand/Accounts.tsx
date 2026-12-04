@@ -8,8 +8,8 @@ import { op } from '../lib/api.ts';
 import { compact, initials } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
 import { useDocs } from '../lib/store.ts';
-import { findAccounts } from '../lib/tasks.ts';
-import { failed } from '../shell/Toasts.tsx';
+import { findAccounts, learnVoice } from '../lib/tasks.ts';
+import { failed, toast } from '../shell/Toasts.tsx';
 
 type Account = Data<'account'>;
 type Platform = Account['platforms'][number];
@@ -63,6 +63,48 @@ function AccountForm({ workspace, account, onDone }: { workspace: Doc<'workspace
   );
 }
 
+/** Posts the account really wrote: what its voice is learned from. Pasting one is the way in where a site won't show them. */
+function OwnPosts({ workspace, account }: { workspace: Doc<'workspace'>; account: Doc<'account'> }) {
+  const own = useDocs('capture', workspace.id).filter((c) => c.data.ownBy === account.id);
+  const task = useTask(workspace.id, 'brand');
+  const [adding, setAdding] = useState(false);
+  const [words, setWords] = useState('');
+  const [link, setLink] = useState('');
+  const [saving, setSaving] = useState(false);
+  const platform = account.data.platforms.find((p) => p.platform === 'linkedin' || p.platform === 'x')?.platform ?? account.data.platforms[0]?.platform ?? 'linkedin';
+  const learn = learnVoice(account);
+  const add = (e: FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    op('capture_text', { workspaceId: workspace.id, accountId: account.id, platform, text: words.trim(), ...(link.trim() ? { url: link.trim() } : {}) }, workspace.id)
+      .then(() => { setWords(''); setLink(''); toast('Added. Add another, or learn the voice from them.'); })
+      .catch(failed).finally(() => setSaving(false));
+  };
+  const who = account.data.type === 'person' ? 'they' : 'it';
+  return (
+    <section className="own-posts" aria-label={`Posts ${account.data.name} wrote`}>
+      <div className="own-h">
+        <div><b>{own.length ? `${own.length} ${own.length === 1 ? 'post' : 'posts'} ${who} wrote` : `Posts ${who} wrote`}</b><span>{own.length ? 'The voice is learned from these.' : `Paste a few real posts and agents write the way ${who} do${account.data.type === 'person' ? '' : 'es'}.`}</span></div>
+        <div className="own-a">
+          {!adding && <button type="button" className="btn sm" onClick={() => setAdding(true)}>Add a post</button>}
+          {own.length > 0 && <button type="button" className="btn sm pri" disabled={!task.ready || task.busy} onClick={() => void task.run(learn.label, learn.text)}>Learn the voice</button>}
+        </div>
+      </div>
+      {own.length > 0 && <ul className="own-l">{own.slice(-4).reverse().map((c) => <li key={c.id}>{c.data.caption.split('\n').find((l) => l.trim())?.slice(0, 140)}</li>)}</ul>}
+      {adding && (
+        <form className="own-f" onSubmit={add}>
+          <textarea className="nin area" rows={5} value={words} onChange={(e) => setWords(e.target.value)} maxLength={8000} placeholder="Paste the whole post, line breaks and all" aria-label="The post" autoFocus />
+          <input className="nin" value={link} onChange={(e) => setLink(e.target.value)} maxLength={1000} placeholder="Link to it (optional)" aria-label="Link to the post" />
+          <div className="form-f">
+            <button type="button" className="lk" onClick={() => setAdding(false)}>Done</button>
+            <button className="btn sm pri" disabled={saving || words.trim().length < 20}>Add it</button>
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}
+
 export function Accounts({ workspace, selected }: { workspace: Doc<'workspace'>; selected: string }) {
   const rules = useDocs('note', workspace.id).filter((n) => n.data.active && n.data.accountId);
   const voiceOf = (a: Doc<'account'>) => {
@@ -105,6 +147,7 @@ export function Accounts({ workspace, selected }: { workspace: Doc<'workspace'>;
               ? <><button type="button" className="lk" onClick={() => void remove(picked.id)}>Yes, remove it</button><button type="button" className="lk" onClick={() => setRemoving('')}>Keep it</button></>
               : <button type="button" className="lk" onClick={() => setRemoving(picked.id)}>Remove</button>}
           </div>
+          <OwnPosts key={picked.id} workspace={workspace} account={picked} />
         </div>
       )}
       {editing === 'new' && <AccountForm workspace={workspace} account={null} onDone={() => setEditing('')} />}

@@ -2,7 +2,8 @@
 import { useRef, useState } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
-import { timesUsual } from '@studio/shared/research';
+import { foldAt, rulesOf, textShape } from '@studio/shared/posts';
+import { isTextPost, timesUsual } from '@studio/shared/research';
 import { useTask } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
 import { go } from '../lib/route.ts';
@@ -29,12 +30,31 @@ function Numbers({ source }: { source: Doc<'capture'> }) {
   const times = timesUsual(c);
   const cells: Array<[string, string]> = [];
   if (c.stats.views !== null) cells.push([count(c.stats.views), 'views']);
-  if (times !== null) cells.push([`${times}×`, `their usual ${count(c.baseline!.medianViews)}, from ${c.baseline!.sample} posts`]);
-  if (c.stats.likes !== null) cells.push([count(c.stats.likes), 'likes']);
+  const reactions = c.platform === 'linkedin' || c.baseline?.measure === 'reactions';
+  if (times !== null) cells.push([`${times}×`, `their usual ${count(c.baseline!.medianViews)}${c.baseline!.measure === 'reactions' ? ' reactions' : ''}, from ${c.baseline!.sample} posts`]);
+  if (c.stats.likes !== null) cells.push([count(c.stats.likes), reactions ? 'reactions' : 'likes']);
   if (c.stats.comments !== null) cells.push([count(c.stats.comments), 'comments']);
   if (c.stats.shares !== null) cells.push([count(c.stats.shares), 'shares']);
   if (c.durationSec !== null) cells.push([stamp(c.durationSec), c.cuts.length ? `${c.cuts.length + 1} shots` : 'long']);
   return cells.length ? <div className="nums">{cells.map(([n, what]) => <div key={what}><b>{n}</b><span>{what}</span></div>)}</div> : null;
+}
+
+/** A post that is words, shown as the feed shows it, with what the studio counted. */
+function TextSource({ source }: { source: Doc<'capture'> }) {
+  const c = source.data;
+  const platform = c.platform === 'web' ? 'linkedin' : c.platform;
+  const text = c.caption.trim();
+  const fold = foldAt(text, platform);
+  const shape = textShape(text, platform);
+  return (
+    <div className="src-post">
+      <div className="tp-frame">
+        <div className="tp-who"><i className="av f">{(c.account || '?').slice(0, 1).toUpperCase()}</i><div><b>{c.account || 'Unnamed'}</b>{c.audience !== null && <small>{count(c.audience)} followers</small>}</div></div>
+        <div className="tp-text">{fold === null ? text : <>{text.slice(0, fold).trimEnd()}<span className="tp-fold" aria-label="The feed shows the post down to here"><i /><em>{rulesOf(platform).more}</em></span>{text.slice(fold).trimStart()}</>}</div>
+      </div>
+      <p className="src-shape">{[`${shape.words} words`, `${shape.chars.toLocaleString()} characters`, `${shape.paragraphs} ${shape.paragraphs === 1 ? 'paragraph' : 'paragraphs'}`, shape.oneLiners ? `${shape.oneLiners} one-line` : '', shape.hashtags ? `${shape.hashtags} hashtags` : '', shape.links ? `${shape.links} ${shape.links === 1 ? 'link' : 'links'}` : '', shape.endsWithQuestion ? 'ends on a question' : ''].filter(Boolean).join(' · ')}</p>
+    </div>
+  );
 }
 
 function Breakdown({ source, seek }: { source: Doc<'capture'>; seek?: (t: number) => void }) {
@@ -50,7 +70,10 @@ function Breakdown({ source, seek }: { source: Doc<'capture'>; seek?: (t: number
       </div>
     );
   }
-  const rows = ([['Framing', a.framing], ['Light', a.light], ['Sound', a.audio], ['Pacing', a.pacing], ['On screen', a.onScreenText]] as const).filter(([, v]) => v);
+  const t = a.text;
+  const rows = (t
+    ? ([['Before the fold', t.beforeFold], ['How it is built', t.structure], ['Rhythm', t.rhythm], ['What makes it believable', t.proof], ['The ending', t.ending], ['How it sounds', t.voice]] as const)
+    : ([['Framing', a.framing], ['Light', a.light], ['Sound', a.audio], ['Pacing', a.pacing], ['On screen', a.onScreenText]] as const)).filter(([, v]) => v);
   return (
     <section className="sec">
       <h2>Breakdown</h2>
@@ -144,7 +167,7 @@ export function Source({ workspace, id }: { workspace: Doc<'workspace'>; id: str
         </div>
       )}
       <div className="src-top">
-        {c.video ? (
+        {isTextPost(c) ? <TextSource source={source} /> : c.video ? (
           <video ref={video} src={`/media/${c.video}`} poster={picture ? `/media/${picture}` : undefined} controls playsInline preload="metadata" />
         ) : picture ? (
           <a href={`/media/${picture}`} target="_blank" rel="noreferrer"><img src={`/media/${picture}`} alt="What was on screen" /></a>
@@ -181,7 +204,7 @@ export function Source({ workspace, id }: { workspace: Doc<'workspace'>; id: str
           </ul>
         </section>
       )}
-      {(c.caption || c.text) && (
+      {(c.caption || c.text) && !isTextPost(c) && (
         <section className="sec">
           <h2>{c.text ? 'The page' : 'Caption'}</h2>
           <div className="longtext">{c.text || c.caption}</div>

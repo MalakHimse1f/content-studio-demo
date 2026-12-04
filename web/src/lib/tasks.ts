@@ -50,7 +50,7 @@ export const readPeer = (peer: Doc<'peer'>) => ({
 
 export const learnVoice = (account: Doc<'account'>) => ({
   label: account.data.type === 'person' ? 'Learn their voice from their posts' : 'Learn the voice from its posts',
-  text: `Read several of ${account.data.name}'s own recent posts (account ${account.id}; use the handles on the account with account_scan and capture_url). Write how ${account.data.type === 'person' ? 'they sound' : 'it sounds'} in a few specific sentences into the account's voice with account_save, quoting only lines you read. Save any rule that should hold with note_save (voiceKind, accountId ${account.id}). If you can't read the posts, say so and change nothing.`,
+  text: `Learn how ${account.data.name} (account ${account.id}) really writes. First read the posts marked as their own writing (captures_list shows ownWritingOf ${account.id}; open each with capture_get). Then read more of their recent posts where you can: account_scan for a YouTube, TikTok or LinkedIn company page; for a person on LinkedIn, find their public post addresses with your own web search and read each with capture_url, then mark the ones they wrote with capture_own. Write how ${account.data.type === 'person' ? 'they sound' : 'it sounds'} in a few specific sentences into the account's voice with account_save: how they open, how long their lines and posts run, the words they reach for, what they never do, quoting only lines you read. Save any rule that should hold with note_save (voiceKind, accountId ${account.id}). If you can't read enough of their own writing, say so and change nothing.`,
 });
 
 export const checkNumbers = (account: Doc<'account'>) => ({

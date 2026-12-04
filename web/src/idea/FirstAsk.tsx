@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import type { Doc } from '@studio/shared/domain';
 import { op } from '../lib/api.ts';
 import { failed } from '../shell/Toasts.tsx';
+import { WorkspaceTypes } from '../backlog/TypePick.tsx';
 
 const asks = (own: boolean) => [
   { key: 'sells', label: own ? 'What do you sell?' : 'What do they sell?', hint: 'Small-batch coffee, roasted weekly', note: 'What is sold' },
@@ -32,10 +33,11 @@ export function FirstAsk({ workspace, ready, find, read }: Props) {
   };
   return (
     <form className="firstask" onSubmit={submit}>
-      <div><b>Three things make the ideas yours</b><span>Answer what you can. They’re saved for every agent.</span></div>
+      <div><b>A few things make the ideas yours</b><span>Answer what you can. They’re saved for every agent.</span></div>
       {questions.map((a) => (
         <label className="field" key={a.key}><span>{a.label}</span><input className="nin" value={said[a.key] ?? ''} onChange={(e) => setSaid({ ...said, [a.key]: e.target.value })} placeholder={a.hint} maxLength={600} /></label>
       ))}
+      <div className="field"><span>What kinds of posts?</span><WorkspaceTypes workspaceId={workspace.id} /></div>
       <div className="form-f">
         {read && <button type="button" className="lk" disabled={!ready} onClick={read.run}>{read.label}</button>}
         <button type="button" className="lk" disabled={!ready} onClick={find}>Skip and find ideas</button>

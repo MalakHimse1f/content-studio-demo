@@ -2,6 +2,7 @@
 import { z } from 'zod';
 
 import { concept, id, type Doc } from '@studio/shared/domain';
+import { FORMAT_LABEL } from '@studio/shared/labels';
 import { formatGap } from '@studio/shared/research';
 import { sameIdea, stems, tooClose } from '@studio/shared/similar';
 import { now, StoreError, type Writer } from '../store/store.ts';
@@ -105,7 +106,12 @@ export function saveIdea(ctx: OpContext, input: { workspaceId?: string; id?: str
   if (agent && idea.topic.trim().length < 3) throw new StoreError('invalid', 'Say in `topic` what the idea is about, in a few words. It is how repeats are caught.');
   checkSources(ctx, workspaceId, idea);
   checkTrend(ctx, workspaceId, idea.trendId);
-  idea.runId = runningRun(ctx, workspaceId)?.id ?? null;
+  const run = runningRun(ctx, workspaceId);
+  const kinds = run?.data.formats ?? [];
+  if (agent && kinds.length && !kinds.includes(idea.format)) {
+    throw new StoreError('invalid', `They asked for ${kinds.map((k) => FORMAT_LABEL[k].toLowerCase()).join(', ')} only. Pitch it as one of those (format ${kinds.join(', ')}), or pitch something else.`);
+  }
+  idea.runId = run?.id ?? null;
   idea.strength = strengthOf(ctx, idea, asked.strength);
   idea.nearIds = checkRepeat(ctx, workspaceId, idea, idea.distinctFrom);
   return ctx.store.write(ctx.actor, `Pitched “${idea.title}”`, (w) => {
