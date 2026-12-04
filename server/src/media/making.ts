@@ -2,13 +2,18 @@
 // that turn them into video. Nothing here costs anything or leaves this computer.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import type { Doc } from '@studio/shared/domain';
 import { aspectOf, cutMark, cutSettings, PIXELS, screenWords, slideBase, slideHtml, slotOf, unfilledShots, wordsHtml } from '@studio/shared/media';
 import type { Actor } from '@studio/shared/protocol';
 import type { Config } from '../config.ts';
 import { now, StoreError, type Store } from '../store/store.ts';
+import { runProcess } from '../util/proc.js';
 import { redact } from '../util/redact.js';
+import { ffmpeg, need } from '../research/tools.ts';
+import type { ScreenPlan, ScreenReport } from './screen-run.ts';
+import type { ScreenSettings } from './screen.ts';
 import { continuitySheets, grab, joinShots, probeClip, seamSheet, sheetOf, spliceClips, type JoinShot } from './join.ts';
 import { mediaIn } from '../backup/release.ts';
 import type { Media } from './media.ts';
@@ -26,6 +31,14 @@ export type MotionAsk = Size & {
 };
 
 type Running = { abort: AbortController; done: Promise<void> };
+
+const RUNNER = fileURLToPath(new URL('./screen-run.ts', import.meta.url));
+
+export type ScreenAsk = {
+  projectId: string | null; label: string; targets: string[]; plate: string; recording: string; settings: ScreenSettings;
+  /** Takes the finished clip, before the job is marked done. */
+  then: (done: { media: string; report: ScreenReport; looks: string[] }) => Promise<void> | void;
+};
 
 const fileName = (words: string, otherwise: string) => words.replace(/[^\w -]+/g, '').trim() || otherwise;
 
@@ -203,6 +216,48 @@ export class Making {
       signal.throwIfAborted();
       then({ media: result, mark });
       return { result, looks, issues: joined.notes.slice(0, 8) };
+    });
+  }
+
+  /**
+   * Lays a screen recording over the green screen of a clip, following it frame by frame. It runs in a
+   * process of its own so the studio stays quick, and costs nothing.
+   */
+  screen(actor: Actor, workspaceId: string, ask: ScreenAsk): Doc<'job'> {
+    for (const id of [ask.plate, ask.recording]) if (!this.#media.get(id).mime.startsWith('video/')) throw new StoreError('invalid', `${this.#media.get(id).name} is not a video.`);
+    return this.#job(actor, workspaceId, { kind: 'video', projectId: ask.projectId, label: ask.label, targets: ask.targets }, 'Laying the recording was stopped.', async ({ dir, signal, progress }) => {
+      const plate = await this.#media.local(ask.plate);
+      const recording = await this.#media.local(ask.recording);
+      const out = path.join(dir, 'screen.mp4');
+      const reportFile = path.join(dir, 'report.json');
+      const plan: ScreenPlan = { ffmpeg: need(ffmpeg(), 'ffmpeg'), ffprobe: 'ffprobe', plate, recording, out, report: reportFile, settings: ask.settings };
+      const planFile = path.join(dir, 'plan.json');
+      fs.writeFileSync(planFile, JSON.stringify(plan));
+      const ran = await runProcess({
+        command: { file: process.execPath, prefixArgs: [] }, args: ['--no-warnings', RUNNER, planFile], cwd: dir, signal,
+        onLine: (line) => { try { const said = JSON.parse(line) as { progress?: number }; if (typeof said.progress === 'number') progress(Math.min(0.95, said.progress * 0.95)); } catch { /* not a progress line */ } },
+      });
+      signal.throwIfAborted();
+      if (ran.code !== 0 || !fs.existsSync(reportFile)) throw new StoreError('invalid', redact(ran.spawnError ?? (ran.stderr.trim().split(/\r?\n/).slice(-2).join(' ') || 'The recording couldn’t be laid over the clip.')).slice(0, 400));
+      const report = JSON.parse(fs.readFileSync(reportFile, 'utf8')) as ScreenReport;
+      const result = (await this.#media.addFile(out, `${fileName(ask.label, 'screen')}.mp4`)).id;
+      // Frames to check it by: spread over the whole clip, then around each stretch where the green was lost.
+      const looks: string[] = [];
+      const end = Math.max(0, report.seconds - 0.05);
+      const spread = Array.from({ length: 8 }, (_, i) => Math.round(((end * i) / 7) * 100) / 100);
+      const sheets: number[][] = [spread, ...report.lost.slice(0, 3).map((l) => [l.from - 0.2, l.from, (l.from + l.to) / 2, l.to - 0.04, l.to + 0.1].map((t) => Math.min(end, Math.max(0, Math.round(t * 100) / 100))))];
+      for (const [n, moments] of sheets.entries()) {
+        const files: string[] = [];
+        for (const [i, t] of moments.entries()) { const f = path.join(dir, `l${n}-${i}.jpg`); await grab(out, t, f, signal); files.push(f); }
+        const sheet = path.join(dir, `look-${n}.jpg`);
+        await sheetOf(files, n === 0 ? 4 : 5, sheet, signal);
+        looks.push((await this.#media.addFile(sheet, n === 0 ? 'screen-frames.jpg' : `green-lost-${n}.jpg`)).id);
+      }
+      signal.throwIfAborted();
+      await ask.then({ media: result, report, looks });
+      const issues = report.lost.map((l) => `The clip lost its green from ${l.from.toFixed(1)} s to ${l.to.toFixed(1)} s. The recording is laid over the whole screen there, so fingers go behind it.`);
+      if (report.recordingEnds !== null) issues.push(`The recording runs out at ${report.recordingEnds.toFixed(1)} s and holds its last frame after that.`);
+      return { result, looks, issues: issues.slice(0, 8) };
     });
   }
 

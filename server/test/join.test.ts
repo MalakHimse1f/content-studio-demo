@@ -247,8 +247,8 @@ test('only the words a viewer reads go on a shot, and unfilled blanks are known'
   // Parentheses that are part of what is said stay.
   for (const said of ['Day 4 loaf (baked Monday)', 'Questions? (text us)', 'Black coffee (white if you must)']) assert.equal(screenWords(said), said);
   assert.deepEqual(gapsIn('[oven temp] · [weekly loaf count] loaves', '[oven temp]'), ['[oven temp]', '[weekly loaf count]']);
-  const shot = (id: string) => ({ id, part: '', from: 0, to: 2, sees: 'x', camera: '', onScreen: '', voice: '', startFrame: '', endFrame: '', chain: false, refIds: [] });
-  const item = (frameId: string, headline: string) => ({ frameId, media: null, composed: null, typeset: false, headline, sub: '', prompt: '', tool: '', note: '', refIds: [], own: false, earlier: [], kept: {} });
+  const shot = (id: string) => ({ id, part: '', from: 0, to: 2, sees: 'x', camera: '', onScreen: '', voice: '', startFrame: '', endFrame: '', chain: false, screen: '' as const, refIds: [] });
+  const item = (frameId: string, headline: string) => ({ frameId, media: null, composed: null, typeset: false, headline, sub: '', prompt: '', tool: '', note: '', refIds: [], own: false, start: null, earlier: [], kept: {} });
   const draft = { body: '', frames: [], video: { aspect: '9:16' as const, style: 'brand' as const, durationSec: 4, music: '', continuity: { characters: '', products: '', places: '', light: '', wardrobe: '', voice: '' }, shots: [shot('a'), shot('b')] } };
   const made = { items: [item('a', '[price] a loaf'), item('b', 'Sold at [market]')], caption: 'Find us [day]', hashtags: [], edit: { shots: { b: { words: 'off' as const } }, voice: null, music: null, musicVolume: 0.3, musicFrom: 0, joined: null } };
   const found = postedGaps(draft, made);
@@ -257,7 +257,7 @@ test('only the words a viewer reads go on a shot, and unfilled blanks are known'
 });
 
 test('a length is counted in whole frames, as the join cuts it', () => {
-  const shot = { id: 'a', part: '', from: 0, to: 2.55, sees: 'x', camera: '', onScreen: '', voice: '', startFrame: '', endFrame: '', chain: false, refIds: [] };
+  const shot = { id: 'a', part: '', from: 0, to: 2.55, sees: 'x', camera: '', onScreen: '', voice: '', startFrame: '', endFrame: '', chain: false, screen: '' as const, refIds: [] };
   const draft = { video: { aspect: '9:16' as const, style: 'brand' as const, durationSec: 5.1, music: '', continuity: { characters: '', products: '', places: '', light: '', wardrobe: '', voice: '' }, shots: [shot, { ...shot, id: 'b', from: 2.55, to: 5.1 }] } };
   const times = shotTimes(draft, { items: [], edit: { shots: { a: { seconds: 2.55 } }, voice: null, music: null, musicVolume: 0.3, musicFrom: 0, joined: null } }, () => null);
   assert.equal(times[1]!.start, 76 / 30);

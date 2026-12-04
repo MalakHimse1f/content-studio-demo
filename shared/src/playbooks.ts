@@ -128,6 +128,47 @@ Generated video is the most expensive thing here. A fault in part of a clip is n
 - Never put words in a real person's mouth or imply a result nobody had.`,
   },
   {
+    key: 'real-photo',
+    title: 'People who should look real',
+    purpose: 'Pictures and clips with a person meant to look organic: UGC, creator-style, influencer, a phone photo.',
+    body: `## Start from a real photo, not from nothing
+When a picture or clip has a person in it and should look like real life rather than a production (organic, UGC, creator-style, when the research says that is the right kind of content), start from a real photo of a similar scene. Its framing, focus, light and clutter are what make it read as real. Only polished, cinematic or obviously made-up concepts are generated from nothing.
+
+## Finding the photo
+- Look for the same kind of moment: who is where, doing what, held how, at what time of day, shot on what.
+- Prefer photos that may be reused and changed: the person's own, or a licence that allows changes and commercial use (Unsplash, Pexels, Pixabay, CC0, CC BY with credit). Say plainly when one may not: a photo taken from elsewhere without that can get the post taken down or claimed.
+- Download it with media_import, look at it with media_view, and save it with start_photo_save: the page it came from, the site, the author, the licence and its link, whether it may be reused, and what it shows. Never present a photo as theirs unless they gave it.
+
+## Replacing the person
+- Replace the person with the character from their Library sheet: attach the sheet's views and repeat its "in every prompt" text word for word. Keep the photo's framing, light, lens, pose and surroundings.
+- Nothing of the original person may remain: face, hair, tattoos, jewellery, clothing logos. Check at full size with media_view.
+- The result must match the sheet. If it drifts, fix the prompt and make it again.
+- Put it in its place with version_put and pass the photo's id as \`start\`, so the start photo, its source and licence stay with the file and show beside it.
+- For a clip, this picture is its first frame.
+
+## Honesty
+- A person made or changed with AI stays disclosed: give version_finish a disclosure line, and turn on the platform's AI label.
+- Never swap a real, recognisable person into something they didn't do.`,
+  },
+  {
+    key: 'screen-in-hand',
+    title: 'A real app on a device someone is using',
+    purpose: 'App and SaaS videos where a person uses a phone, laptop or desktop and the screen shows the real product.',
+    body: `## When
+Use it when the format the piece learned from shows someone using an app ("why did nobody tell me about this"). Research still comes first. In a draft, set the shot's \`screen\` to the device.
+
+## How it is made
+1. The person adds a screen recording of the app.
+2. Find a real photo of someone using that device. No face anywhere in it: hands, arms, a shoulder or the back of a cut-off head are fine. Most of the screen faces the camera, and nothing covers its corners if you can help it. The setting fits the piece. Prefer photos that may be reused and changed (the person's own, or a licence that allows it) and say plainly when one may not. Save it with start_photo_save (use "screen", device, page, site, author, licence, reuse, faces "none"), then screen_set with its id.
+3. The photo is the first frame of a generated clip. Ask the model to turn the device's screen into a flat, evenly lit, pure green screen (#00FF00) that stays green for the whole clip, and to move only the hands and the camera, gently: a small handheld drift, a tap or a scroll. No face enters the frame. Price it with estimate_propose and wait for the yes.
+4. Bring the clip in (media_import) and give it to screen_set as \`plate\`. The studio lays the recording over the green, free, following the screen as the camera and hands move, keeping fingers in front.
+
+## Check it frame by frame
+- clip_frames across the finished clip. The recording stays inside the device, fingers pass in front of it, there is no green fringe, the text can be read and nothing jitters.
+- screen_get lists where the clip lost its green. There the recording is only laid over the whole screen, and fingers vanish behind it. Keep the good part (video playbook, "Use what you paid for"): end the shot before the loss, or remake only the rest from the frame before it.
+- Adjusting and laying it again is free (screen_lay): more or less key, grow the edge, light, softness, grain, which way up, where the recording starts.`,
+  },
+  {
     key: 'motion',
     title: 'Motion graphics',
     purpose: 'Animated text, charts, product moves and brand animation.',

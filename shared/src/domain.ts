@@ -363,6 +363,8 @@ export const shot = z.object({
   startFrame: text(500).default(''),
   endFrame: text(500).default(''),
   chain: z.boolean().default(false),
+  /** A real screen recording shown on a device someone is using (playbook screen-in-hand). */
+  screen: z.enum(['', 'phone', 'laptop', 'desktop']).default(''),
   refIds: z.array(id).default([]),
 });
 
@@ -402,6 +404,7 @@ export const draft = z.object({
 /** How a file stood in a place, so putting it back brings all of it back. */
 const placeMemory = z.object({
   own: z.boolean(), typeset: z.boolean(), headline: text(300), sub: text(500), prompt: text(8000), tool: text(120), note: text(300), refIds: z.array(id).max(20),
+  start: id.nullable().optional(),
   /** Where a clip was trimmed to start. */
   from: z.number().min(0).optional(),
 });
@@ -423,6 +426,8 @@ export const versionPlace = z.object({
   refIds: z.array(id).max(20).default([]),
   /** The person's own file; an agent doesn't replace it unasked. */
   own: z.boolean().default(false),
+  /** The real photo it was made from (a startPhoto), kept with the file so it can be seen beside it. */
+  start: id.nullable().default(null),
   /** What filled this place before, newest last, so it can be put back. */
   earlier: z.array(id).max(30).default([]),
   kept: z.record(z.string(), placeMemory).default({}),
@@ -742,10 +747,79 @@ export const message = z.object({
   looking: text(8000).default(''),
 });
 
+export const DEVICES = ['phone', 'laptop', 'desktop'] as const;
+export const REUSE = ['own', 'free', 'ask', 'no'] as const;
+
+/** A real photo a picture or clip starts from, with where it came from and whether it may be reused. */
+export const startPhoto = z.object({
+  media: id,
+  /** "screen": someone using a device, for a screen recording; "person": a scene whose person is swapped for a character. */
+  use: z.enum(['screen', 'person']),
+  device: z.enum(['', ...DEVICES]).default(''),
+  scene: text(600).default(''),
+  /** The page it was found on. */
+  url: text(1000).default(''),
+  site: text(120).default(''),
+  author: text(160).default(''),
+  licence: text(200).default(''),
+  licenceUrl: text(1000).default(''),
+  /** own: the person's own photo; free: its licence allows reuse and changes; ask: not clear; no: it may not be reused or changed. */
+  reuse: z.enum(REUSE),
+  /** Whether a face shows. A screen-in-hand photo must have none. */
+  faces: z.enum(['none', 'some']).default('none'),
+  note: text(400).default(''),
+});
+
+export const screenSettings = z.object({
+  key: z.number().min(0).max(1).default(0.5),
+  grow: z.number().min(0).max(6).default(1),
+  light: z.number().min(0).max(1).default(0.5),
+  soft: z.number().min(0).max(2).default(0.3),
+  grain: z.number().min(0).max(10).default(2),
+  turn: z.number().int().min(0).max(3).nullable().default(null),
+  from: z.number().min(0).max(3600).default(0),
+});
+
+/** One shot made from a screen recording laid over a green-screen clip of a device someone is using. */
+export const screenDemo = z.object({
+  projectId: id,
+  draftId: id,
+  shotId: text(80),
+  device: z.enum(DEVICES),
+  /** The person's screen recording. */
+  recording: id.nullable().default(null),
+  /** The real photo the clip starts from. */
+  photoId: id.nullable().default(null),
+  /** The clip with the screen turned green: generated from the photo, or the person's own. */
+  plate: id.nullable().default(null),
+  plateBy: z.enum(['', 'agent', 'you']).default(''),
+  settings: screenSettings.prefault({}),
+  status: z.enum(['', 'laying', 'done', 'failed']).default(''),
+  jobId: id.nullable().default(null),
+  /** The finished clip, and the version it was put in. */
+  result: id.nullable().default(null),
+  versionId: id.nullable().default(null),
+  report: z.object({
+    seconds: z.number(),
+    lost: z.array(z.object({ from: z.number(), to: z.number() })),
+    jitter: z.number(),
+    green: z.number(),
+    mended: z.number(),
+    offEdge: z.number(),
+    recordingEnds: z.number().nullable(),
+    turn: z.number().int(),
+  }).nullable().default(null),
+  /** Frames of the finished clip for checking it. */
+  looks: z.array(id).max(8).default([]),
+  error: text(600).default(''),
+  /** What the inputs were when it was last laid, so a change shows as not laid yet. */
+  laid: text(200).default(''),
+});
+
 export const KINDS = {
   workspace, account, strategy, proposal, peer, capture, recipe, run, trend, concept, campaign, project,
   boardItem, connector, draft, version, comment, estimate, charge, job, libraryItem, note, suggestion, playbook, slot, checkin,
-  plan, record, review, thread, message,
+  plan, record, review, thread, message, startPhoto, screenDemo,
 } as const;
 
 export type Kind = keyof typeof KINDS;

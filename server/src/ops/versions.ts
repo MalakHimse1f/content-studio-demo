@@ -57,7 +57,7 @@ function wordsFor(draft: Data<'draft'>, place: string): Pick<Slot, 'typeset' | '
 }
 
 const empty = (draft: Data<'draft'>, place: string, earlier: string[] = [], kept: Slot['kept'] = {}): Slot =>
-  ({ frameId: place, media: null, composed: null, ...wordsFor(draft, place), prompt: '', tool: '', note: '', refIds: [], own: false, earlier, kept });
+  ({ frameId: place, media: null, composed: null, ...wordsFor(draft, place), prompt: '', tool: '', note: '', refIds: [], own: false, start: null, earlier, kept });
 
 /** The history of a place once what is in it now leaves for `next`. */
 function retired(item: Slot, next: string | null): Pick<Slot, 'earlier' | 'kept'> {
@@ -65,8 +65,8 @@ function retired(item: Slot, next: string | null): Pick<Slot, 'earlier' | 'kept'
   const leaving = item.media && item.media !== next ? [item.media] : [];
   // Going back to an older file puts this one at the far end, so going back again reaches the one before that.
   const earlier = (next && item.earlier.includes(next) ? [...leaving, ...others] : [...others, ...leaving]).slice(-30);
-  const { own, typeset, headline, sub, prompt, tool, note, refIds } = item;
-  const all = { ...item.kept, ...(item.media ? { [item.media]: { own, typeset, headline, sub, prompt, tool, note, refIds } } : {}) };
+  const { own, typeset, headline, sub, prompt, tool, note, refIds, start } = item;
+  const all = { ...item.kept, ...(item.media ? { [item.media]: { own, typeset, headline, sub, prompt, tool, note, refIds, start } } : {}) };
   return { earlier, kept: Object.fromEntries(Object.entries(all).filter(([m]) => earlier.includes(m))) };
 }
 
@@ -156,6 +156,8 @@ export const MAKING_RULES = `How each place gets made:
 - Where the draft describes a photograph, make a photograph. A drawing is no stand-in: if you can't make one, leave the place for their own file with only \`prompt\`, and say what to shoot. Draw it only if they ask for drawings, and then take any claim that it was photographed out of the words.
 - No words may say something was photographed, filmed or tested unless it was.
 - Words over a photograph stay out of the picture: put it with typeset true and the studio sets the headline and the line under it.
+- A person who should look real rather than produced (organic, UGC, creator-style, when the research says that is the right kind): start from a real photo of a similar scene, not one generated from nothing, and replace the person with the character from their sheet. Follow playbook_get real-photo. Save the photo with start_photo_save before you use it and pass its id as \`start\` to version_put, so its source and licence stay with the file.
+- A shot whose \`screen\` is set shows their real screen recording on a device someone is using. Don't generate the screen: follow playbook_get screen-in-hand. screen_get says what the shot still needs; the studio lays the recording itself, free.
 - Everything that repeats comes from the Library: library_get each sheet in the draft's refIds, attach its pictures as references, and list the sheets you used in refIds.
 - A video made of shots: keep the on-screen words out of every still and clip. The studio sets them, trims and frames the shots and mixes the sound when it joins them (video_edit, then video_join). Music and voice are sound files brought in with media_import; use only ones you have the right to publish.
 - Check a moving clip frame by frame with clip_frames before you put it in. Where a shot continues the one before, take that clip's last frame (clip_frames with at ["last"]) and start from it. After joining, compare what should stay the same across every cut in the pictures the join returns.
@@ -174,7 +176,7 @@ function mediaTask(project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'v
   return `Make version ${version.data.label} (${version.id}) of draft ${draft.data.label} of “${project.data.title}” (project ${project.id}, ${FORMAT_LABEL[project.data.format].toLowerCase()} for ${PLATFORM_LABEL[project.data.platform]}). ${kind}
 The places to fill:
 ${describe(version, places)}${instruction ? `\nWhat they asked for: ${instruction}` : ''}
-Read project_get (the draft, their stickies and comments), the team notes, library_list and the playbooks that apply (playbook_get: ${video ? 'video, multi-shot, motion, ugc as they fit' : 'images, carousels, motion as they fit'}).
+Read project_get (the draft, their stickies and comments), the team notes, library_list and the playbooks that apply (playbook_get: ${video ? 'video, multi-shot, motion, ugc, real-photo, screen-in-hand as they fit' : 'images, real-photo, carousels, motion as they fit'}).
 ${MAKING_RULES}
 When everything is in, call version_finish, with a disclosure line if anything made by AI could pass as real. Finish with two sentences in plain words: what you made, and what they should check.`;
 }
@@ -240,6 +242,7 @@ const putInput = z.object({
   media: id.nullable().optional().describe('null empties the place.'),
   typeset: z.boolean().optional(), headline: z.string().max(300).optional(), sub: z.string().max(500).optional(),
   prompt: z.string().max(8000).optional(), tool: z.string().max(120).optional(), note: z.string().max(300).optional(), refIds: z.array(id).max(20).optional(),
+  start: id.nullable().optional().describe('The real photo it was made from (start_photo_save), kept with the file.'),
 });
 
 /** Puts something in a place of a version, keeping what was there before. */
@@ -253,6 +256,10 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>) 
     const sheet = ctx.store.get('libraryItem', ref);
     if (sheet.workspaceId !== project.workspaceId) throw new StoreError('invalid', 'That sheet belongs to another client.');
   }
+  if (input.start) {
+    const photo = ctx.store.get('startPhoto', input.start);
+    if (photo.workspaceId !== project.workspaceId) throw new StoreError('invalid', 'That photo belongs to another client.');
+  }
   const current = slotOf(version.data, input.place) ?? empty(draft.data, input.place);
   const swapping = input.media !== undefined && input.media !== current.media;
   if (swapping && isAgent(ctx) && current.own && current.media) throw new StoreError('conflict', `${known.label} holds their own file. Leave it, or ask them to take it out.`);
@@ -263,7 +270,7 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>) 
   const next: Slot = {
     ...current,
     // What arrives now was made for the words as they are now. A new file leaves the old one's story behind.
-    ...(swapping ? { headline: now.headline, sub: now.sub, prompt: '', tool: '', note: '', refIds: [], composed: null, own: !isAgent(ctx) && Boolean(media) } : {}),
+    ...(swapping ? { headline: now.headline, sub: now.sub, prompt: '', tool: '', note: '', refIds: [], start: null, composed: null, own: !isAgent(ctx) && Boolean(media) } : {}),
     ...(swapping && !isAgent(ctx) ? { typeset: Boolean(now.headline || now.sub) && !draft.data.video } : {}),
     // A file put back returns as it was; words the studio sets are today's.
     ...before,
