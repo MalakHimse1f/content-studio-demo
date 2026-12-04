@@ -90,12 +90,13 @@ export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>
   const daily = today.some((r) => !r.data.prompt && !r.data.firstIdea && r.data.status === 'done');
   const firstIdea = needsFirstIdea(runs, ideas);
   const needsSource = firstIdea && runs.some((run) => run.data.firstIdea && run.data.status === 'done');
+  const hasSource = captures.some(({ data }) => wasRead(data));
   const kept = todays.filter((c) => c.data.status === 'accepted').length;
   const refused = todays.filter((c) => c.data.status === 'rejected').length;
   const [title, line] = undecided.length
     ? [`${count(undecided.length, 'idea')} to decide`, todays.length ? 'See what each idea learned from.' : 'These ideas are ready to review.']
     : finished && todays.length ? [`Today: ${count(todays.length, 'idea')}, ${kept} kept, ${refused} turned down`, 'Your reasons are read before the next run.']
-    : needsSource ? ['No sourced idea yet', 'Add a post, video or page worth reading, then try again.']
+    : needsSource ? ['No sourced idea yet', hasSource ? 'Try again with your saved sources.' : 'Add a post, video or page worth reading, then try again.']
     : finished ? ['Research finished without new ideas', 'What it found is beside this page.']
     : broke ? ['Research stopped early', 'What it saved is kept.']
     : ['Today’s research hasn’t run', 'Reads competitors and creators, what is working now and why you turned ideas down. Takes a few minutes.'];
@@ -111,8 +112,8 @@ export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>
             {research.ready
               ? <button type="button" className="btn sm" disabled={research.busy} onClick={() => setAsking(true)}>Ask for ideas</button>
               : <button type="button" className="btn sm" onClick={() => go('agents')}>Connect an agent</button>}
-            {addSource && <button type="button" className="btn sm pri" onClick={() => go('research')}>Add a source</button>}
-            {!daily && <button type="button" className={`btn sm${undecided.length || addSource ? '' : ' pri'}`} disabled={!research.ready || research.busy} onClick={start}>{startLabel}</button>}
+            {addSource && <button type="button" className={`btn sm${hasSource ? '' : ' pri'}`} onClick={() => go('research')}>Add a source</button>}
+            {!daily && <button type="button" className={`btn sm${undecided.length || (addSource && !hasSource) ? '' : ' pri'}`} disabled={!research.ready || research.busy} onClick={start}>{startLabel}</button>}
             {undecided.length > 0 && <button type="button" className="btn sm pri" onClick={() => { narrowDeck(''); go('deck'); }}>Review {undecided.length === 1 ? 'it' : `all ${undecided.length}`}</button>}
           </div>
         )}

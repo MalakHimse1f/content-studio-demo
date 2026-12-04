@@ -137,11 +137,14 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
     setCame(null);
     setLeaving({ id: idea.id, kept, idea, x });
     const firstIdea = research.runs.some((run) => run.id === idea.data.runId && run.data.firstIdea);
+    const more = concepts.some((item) => item.id !== idea.id && item.data.status === 'new' && !done.has(item.id));
+    if (kept && firstIdea && !more) setConfirmed(idea.id);
     setHistory((h) => [...h, { id: idea.id, kept, firstIdea }]);
     setWhy(kept ? '' : idea.id);
     op('concept_decide', { id: idea.id, decision: kept ? 'keep' : 'reject' }, workspace.id)
       .catch((error) => {
         setHistory((h) => h.filter((g) => g.id !== idea.id));
+        setConfirmed((id) => id === idea.id ? '' : id);
         setWhy('');
         failed(error);
       });
