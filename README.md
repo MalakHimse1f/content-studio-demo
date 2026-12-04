@@ -116,10 +116,18 @@ its one action:
    front, follows rounded corners, removes green spill and matches the screen to the room's light.
 
 Where the clip lost its green, the studio says from when to when (pick it to jump there). The screen
-is still filled there, but fingers may vanish behind it, so keep the good part: end the shot before
-it or remake only the rest. **Adjust** changes what counts as green, the screen edge, light,
-softness, grain, which way up and where the recording starts, then **Lay it again**, free. Agents do
-every step the same way and look at the frames the studio hands them.
+is still filled there, following how the device moved, but fingers may vanish behind it, so keep the
+good part: end the shot before it, or remake only the rest, which is made from the green-screen clip
+and laid again by itself. When the green is lost only at the start (many video models keep the
+photo's own screen for a moment), **Start after it** trims that lead-in, free. Where the screen runs
+off the picture or a hand covers an edge, the studio keeps its shape and says where. **Adjust**
+changes what counts as green, the screen edge, light, softness, grain, which way up and where the
+recording starts, then **Lay it again**, free; your trim stays as long as the clip and recording are
+the same. A lay never replaces a clip you put in the shot yourself; it waits beside it with **Put it
+in**. Agents do every step the same way and look at the frames the studio hands them.
+
+A clip remembers the photo it was made from. Choosing another photo afterwards clears the clip, and a
+photo that something was made from is put away when removed, so its source and licence stay.
 
 The overlay has been run on made-up clips (a moving phone with a finger crossing the screen and a
 lost stretch; a real Unsplash laptop photo pushed in by hand) with real screen recordings of this app.
@@ -132,7 +140,8 @@ photo of a similar scene, with the person swapped for your character from the Li
 default in the **real-photo** playbook; change it by asking. The start photo, its source and licence
 stay with the file: they show beside the shot in **Edit** and in the corner of the picture. A photo
 whose licence is unclear, or that may not be reused, is flagged in the checks, and so is a swapped-in
-person without an AI disclosure. In **Edit**, **Start it from my own photo** uses yours instead.
+person without an AI disclosure. In **Edit**, **Start it from my own photo** uses yours instead, for
+pictures and carousels as well as clips. Each photo says whether anyone's face shows.
 
 ## Not paying twice
 

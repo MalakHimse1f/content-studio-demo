@@ -15,6 +15,12 @@ export type PlateOptions = {
   /** A photo the size of the frame to put behind the device. */
   backdrop?: Uint8Array | null;
   samples?: number;
+  /** Moves the camera's aim by this many pixels at frame i, for example to slide the screen off the picture. */
+  shift?: (i: number) => { x: number; y: number };
+  /** How far (0–1) a hand from below covers the screen at frame i: its bottom edge and lower right corner. */
+  cover?: (i: number) => number;
+  /** Colour behind the device instead of the warm room. */
+  room?: [number, number, number];
 };
 
 type M = number[];
@@ -80,8 +86,9 @@ export function plateFrame(i: number, o: PlateOptions): { picture: Picture; quad
   const roll = 0.07 * Math.sin(t * 0.9) + 0.006 * Math.sin(t * 13.1) + 0.004 * Math.sin(t * 21.7);
   const dist = 3.1 - 0.35 * Math.min(1, t / 3);
   const f = (phone ? 1.05 : 0.95) * h;
-  const cx = w * (0.5 + 0.04 * Math.sin(t * 0.6)) + 3 * Math.sin(t * 17.3) * (w / 1080);
-  const cy = h * (0.5 + 0.03 * Math.sin(t * 0.45)) + 3 * Math.sin(t * 14.9 + 1) * (w / 1080);
+  const moved = o.shift?.(i) ?? { x: 0, y: 0 };
+  const cx = w * (0.5 + 0.04 * Math.sin(t * 0.6)) + 3 * Math.sin(t * 17.3) * (w / 1080) + moved.x;
+  const cy = h * (0.5 + 0.03 * Math.sin(t * 0.45)) + 3 * Math.sin(t * 14.9 + 1) * (w / 1080) + moved.y;
   const project = (X: number, Y: number): [number, number] => {
     // Rotate about x, then y, then z.
     let y1 = Y * Math.cos(tiltX), z1 = Y * Math.sin(tiltX);
@@ -100,6 +107,7 @@ export function plateFrame(i: number, o: PlateOptions): { picture: Picture; quad
   const tip = apply(toImage, sw * (1.6 - 1.75 * reach), sh * 0.15);
   const base = [w * 1.15, h * 0.85];
   const fr = 0.038 * h;
+  const covered = Math.min(1, Math.max(0, o.cover?.(i) ?? 0));
   const n = o.samples ?? 2;
   const data = new Uint8Array(w * h * 3);
   for (let y = 0; y < h; y++) {
@@ -112,6 +120,8 @@ export function plateFrame(i: number, o: PlateOptions): { picture: Picture; quad
         if (o.backdrop) {
           const k = (y * w + x) * 3;
           r = o.backdrop[k]!; g = o.backdrop[k + 1]!; b = o.backdrop[k + 2]!;
+        } else if (o.room) {
+          [r, g, b] = o.room;
         } else {
           const v = 0.5 + 0.5 * Math.sin(px / w * 3 + py / h * 2);
           r = 150 + 60 * v; g = 120 + 40 * v; b = 100 + 30 * v;
@@ -134,6 +144,8 @@ export function plateFrame(i: number, o: PlateOptions): { picture: Picture; quad
             r = 26; g = 26; b = 30;
           }
         }
+        // A hand from below, over the bottom edge and the lower right corner, in the device's own plane.
+        if (covered > 0 && box(X - sw * 0.55, Y - (sh * 1.25 + 0.05), sw * 0.85, sh * 0.25 + covered * sh * 0.55, 0.2) < 0) { r = 205; g = 150; b = 122; }
         if (o.finger !== false && reach > 0.02) {
           // A soft shadow first, then the finger over it.
           const seg = (ox: number, oy: number) => {

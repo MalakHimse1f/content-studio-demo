@@ -584,3 +584,22 @@ Review of the idea cards (Opus, read only) and what changed:
 - Paid is a mark on the piece (**Ad**), not a separate kind of campaign. The campaign has its own
   client record; recording it as archived also puts it away.
 - Not done: planning budgets or ad spend per paid piece, and a campaign canvas.
+
+## Screen shots and start photos, after review and the first real clip (2026-12-03)
+
+- Remaking the rest of a screen shot works on the green-screen clip: the plate is cut at the same
+  moment, the rest is made in green from the plate's frame, the plates are spliced and laid again
+  (`screen_set` plate with `keeps`). The laid clip is never continued.
+- Tracking keeps the screen's shape when it runs off the picture (paint clips it) or a hand covers an
+  edge (blocked sides keep the predicted line, the screen can't shrink fast). Lost stretches at the
+  start or end carry on the device's movement; job, agent and screen use the same words.
+- A clip remembers its photo (`plateFrom`); a new photo clears the clip for a person and is refused
+  for an agent. Removing a used photo puts it away (`archived`). `faces` is said on every new photo.
+- Laying again keeps the trim when clip and recording are unchanged, and never replaces media that
+  isn't this setup's last result.
+- Turning applies to phones only, either sideways direction. A recording whose shape differs from the
+  screen by more than 1.25x gets bars; smaller differences are stretched. Crop was not added.
+- Odd-sized clips are scaled to even before encoding. Despill reaches only 4 px beyond the screen.
+- Real Kling clip: the olive fringe count in the phone area went from 37,322 to 19,554 pixels across
+  121 frames (frame 29: 195 to 36; frame 95: 447 to 266). A faint edge stays on the thumb's far side
+  in some frames.

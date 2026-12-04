@@ -175,7 +175,7 @@ function ShotDetail({ project, draft, version, shotId, locked, busy }: Props & {
           </>
         )}
       </section>
-      <ScreenSteps project={project} draft={draft} version={version} shotId={shotId} number={index + 1} locked={locked} busy={busy} start={when.start} from={set.from} />
+      <ScreenSteps project={project} draft={draft} version={version} shotId={shotId} number={index + 1} locked={locked} busy={busy} start={when.start} from={set.from} wanted={set.seconds} />
       {!shot.screen && (item?.start || video.style === 'ugc') && <PersonStart project={project} draft={draft} version={version} shotId={shotId} number={index + 1} startId={item?.start ?? null} locked={locked} busy={busy} />}
       {clip && !locked && <PartWay project={project} draft={draft} version={version} shotId={shotId} number={index + 1} start={when.start} runs={runs} from={set.from} wanted={set.seconds} busy={busy} />}
       <section className="in-sec">

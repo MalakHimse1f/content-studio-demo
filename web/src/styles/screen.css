@@ -40,3 +40,5 @@
 .sinset{position:absolute;left:8px;bottom:8px;z-index:4;display:flex;align-items:center;gap:6px;padding:3px 8px 3px 3px;border-radius:7px;background:rgba(255,255,255,.94);box-shadow:0 2px 8px -4px rgba(0,0,0,.5);font:500 10.5px/1 var(--sans);color:#000;text-decoration:none;border:1px solid transparent}
 .sinset.warn{border-color:#000}
 .sinset img{width:26px;height:26px;border-radius:5px;object-fit:cover;display:block}
+.sask{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--t2);animation:insec .35s var(--glide) backwards}
+.sask>span{flex:1;min-width:140px}

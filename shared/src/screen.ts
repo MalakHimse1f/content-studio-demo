@@ -11,6 +11,31 @@ export const REUSE_WORDS: Record<Data<'startPhoto'>['reuse'], string> = {
 export const DEVICE_NAMES: Record<Data<'screenDemo'>['device'], string> = { phone: 'Phone', laptop: 'Laptop', desktop: 'Desktop' };
 
 export type ScreenStep = 'recording' | 'photo' | 'plate' | 'laying' | 'failed' | 'stale' | 'done';
+type Stretch = { from: number; to: number };
+type Report = NonNullable<Data<'screenDemo'>['report']>;
+
+const secs = (n: number) => `${n.toFixed(1)} s`;
+
+/** One sentence on a stretch where the clip lost its green, the same in the job, for agents and on screen. */
+export function lostWords(l: Stretch, seconds: number, device: Data<'screenDemo'>['device'] = 'phone'): string {
+  const when = `from ${secs(l.from)} to ${secs(l.to)}`;
+  if (l.from <= 0.05 && l.to < seconds - 0.05) return `The clip lost its green ${when}, at the start. There the screen follows how the ${device} moved just after, and fingers go behind the recording.`;
+  if (l.to >= seconds - 0.05 && l.from > 0.05) return `The clip lost its green ${when}, at the end. There the screen carries on the way the ${device} was moving, and fingers go behind the recording.`;
+  return `The clip lost its green ${when}. The recording is laid over the whole screen there, so fingers go behind it.`;
+}
+
+/** Where the screen runs off the picture, in the same words everywhere. */
+export const edgeWords = (e: Stretch) => `The screen runs off the picture from ${secs(e.from)} to ${secs(e.to)}. Its shape is kept and the picture cuts it off.`;
+
+/** The second to start the shot at when the clip lost its green only at its start, or null. */
+export function leadIn(report: Report | null): number | null {
+  if (!report || report.lost.length !== 1) return null;
+  const [l] = report.lost;
+  return l!.from <= 0.05 && l!.to < report.seconds - 0.3 ? l!.to : null;
+}
+
+/** What a lay was made from, so a change to any of it shows as not laid yet. */
+export const inputsOf = (d: Data<'screenDemo'>) => `${d.plate}|${d.recording}|${JSON.stringify(d.settings)}`.slice(0, 200);
 
 /** The step a screen-recording shot is at: the first thing it still needs. */
 export function screenStep(d: Data<'screenDemo'>, extra: { job: Data<'job'> | null }): ScreenStep {
@@ -18,9 +43,9 @@ export function screenStep(d: Data<'screenDemo'>, extra: { job: Data<'job'> | nu
   if (!d.recording) return 'recording';
   if (!d.plate && !d.photoId) return 'photo';
   if (!d.plate) return 'plate';
-  if (extra.job?.status === 'failed' && d.laid !== `${d.plate}|${d.recording}|${JSON.stringify(d.settings)}`.slice(0, 200)) return 'failed';
+  if (extra.job?.status === 'failed' && d.laid !== inputsOf(d)) return 'failed';
   if (!d.result) return 'stale';
-  if (d.laid !== `${d.plate}|${d.recording}|${JSON.stringify(d.settings)}`.slice(0, 200)) return 'stale';
+  if (d.laid !== inputsOf(d)) return 'stale';
   return 'done';
 }
 
@@ -32,6 +57,10 @@ export function screenNext(d: Data<'screenDemo'>, extra: { job: Data<'job'> | nu
     case 'plate': return 'Needs the green-screen clip made from the photo. It costs money: estimate_propose first.';
     case 'failed': return `Laying it failed: ${extra.job?.error ?? ''}`.trim();
     case 'stale': return 'Changed since it was laid: screen_lay lays it again, free.';
-    default: return d.report?.lost.length ? 'Laid, but the clip lost its green in places. Check those frames and keep the good part.' : 'Laid and in the shot. Check it frame by frame.';
+    default: {
+      const start = leadIn(d.report);
+      if (start !== null) return `Laid, but the clip lost its green at the start, up to ${secs(start)}. Start the shot there (video_edit from ${start}, free), or green the start frame and make the clip again.`;
+      return d.report?.lost.length ? 'Laid, but the clip lost its green in places. Check those frames and keep the good part.' : 'Laid and in the shot. Check it frame by frame.';
+    }
   }
 }

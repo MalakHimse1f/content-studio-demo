@@ -774,6 +774,8 @@ export const startPhoto = z.object({
   /** Whether a face shows. A screen-in-hand photo must have none. */
   faces: z.enum(['none', 'some']).default('none'),
   note: text(400).default(''),
+  /** Put away: no longer offered, but kept because something was made from it, so its source and licence stay with that. */
+  archived: z.boolean().default(false),
 });
 
 export const screenSettings = z.object({
@@ -799,6 +801,10 @@ export const screenDemo = z.object({
   /** The clip with the screen turned green: generated from the photo, or the person's own. */
   plate: id.nullable().default(null),
   plateBy: z.enum(['', 'agent', 'you']).default(''),
+  /** The start photo the clip was made from, kept with it: changing the photo afterwards doesn't change what the clip shows. */
+  plateFrom: id.nullable().default(null),
+  /** Seconds at the start of the clip that are the clip before it, unchanged (a remake of only the rest), so the shot's trim still holds. */
+  plateKeeps: z.number().min(0).max(1200).default(0),
   settings: screenSettings.prefault({}),
   status: z.enum(['', 'laying', 'done', 'failed']).default(''),
   jobId: id.nullable().default(null),
@@ -814,12 +820,20 @@ export const screenDemo = z.object({
     offEdge: z.number(),
     recordingEnds: z.number().nullable(),
     turn: z.number().int(),
+    /** Where the screen runs off the picture: its shape is kept and the picture cuts it off. */
+    edges: z.array(z.object({ from: z.number(), to: z.number() })).default([]),
+    /** Lost at the very start or end: the screen there follows how it was moving. */
+    guessed: z.array(z.object({ from: z.number(), to: z.number() })).default([]),
+    held: z.number().default(0),
+    fit: z.enum(['stretch', 'bars']).default('stretch'),
   }).nullable().default(null),
   /** Frames of the finished clip for checking it. */
   looks: z.array(id).max(8).default([]),
   error: text(600).default(''),
   /** What the inputs were when it was last laid, so a change shows as not laid yet. */
   laid: text(200).default(''),
+  /** The clip, recording and starting second the last result was laid from, so a trim of the shot is kept when they haven't changed. */
+  laidWith: z.object({ plate: id, recording: id, from: z.number() }).nullable().default(null),
 });
 
 export const KINDS = {

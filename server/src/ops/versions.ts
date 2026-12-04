@@ -198,6 +198,25 @@ ${MAKING_RULES}
 When it is in, call version_finish. Finish with two sentences in plain words: what you kept and what you remade.`;
 }
 
+/**
+ * The same for a shot that shows a screen recording laid over a green-screen clip: the green-screen clip is
+ * what is cut and continued, in green, and the studio lays the recording over the joined clip again. The laid
+ * clip itself is never continued: a video model would invent the app's screen, and that part couldn't be laid.
+ */
+function screenPatchTask(project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, patch: { number: number; shot: string; plate: string; seconds: number; from: number; at: number; need: number; note: string }) {
+  const { number, shot, plate, seconds, from, at, need, note } = patch;
+  return `Version ${version.data.label} (${version.id}) of draft ${draft.data.label} of “${project.data.title}” (project ${project.id}) carries the last one over with one thing to put right.
+Shot ${number} (place ${shot}) shows their screen recording laid over green-screen clip ${plate} (the plate), ${seconds}s long; the shot starts ${from}s into it. It is good up to ${at}s and goes wrong after that.${note ? ` What goes wrong: ${note}` : ''}
+The plate and the laid clip run frame for frame together. Keep the good stretch of the plate and remake only the other ${need}s of it, in green:
+1. Look at the plate with clip_frames around ${at}s (and screen_get for where its green was lost). If the fault has already begun there, cut earlier.
+2. Take the plate’s frame at your cut (clip_frames on ${plate} with at) and start the new generation from it, with the same model, keeping the screen flat pure green (#00FF00) edge to edge and moving only the hands and the camera. Send the studio’s own file (media_path), never an address from memory. Never continue the laid clip: the model would invent the app’s screen.
+3. Price only the seconds being made, at the shortest length the model offers that covers them, with estimate_propose. End your turn and wait.
+4. Join them with clip_splice [{"media": "${plate}", "from": 0, "to": your cut}, {"media": the new clip}] and check the seam. Keep the plate from 0 so the recording stays in step.
+5. screen_set with draftId ${draft.id}, shotId ${shot}, plate the joined clip and keeps your cut. The studio lays the recording over it again by itself, keeps the shot’s trim and puts it in the shot: job_wait, then check the frames it hands you.
+${MAKING_RULES}
+When it is in, call version_finish. Finish with two sentences in plain words: what you kept and what you remade.`;
+}
+
 /** Sends the request a version waits on. Nothing is left behind when it can't be sent. */
 function askFor(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, created: boolean, ask: { label: string; text: string; provider?: 'claude' | 'codex' | 'antigravity' | undefined; model?: string | undefined; effort?: string | undefined }) {
   let sent: { threadId: string; messageId: string };
@@ -418,9 +437,14 @@ export const versionOps: Op[] = [
       // Asking for the rest to be remade is their leave to replace it here, even when the clip is their own file.
       ctx.store.write(ctx.actor, 'Opened the shot for remaking', (w) => w.update('version', version.id, { items: version.data.items.map((i) => (i.frameId === input.shotId ? { ...i, own: false } : i)) }));
       const note = input.note.trim();
+      // A screen-recording shot is remade on its green-screen clip, which runs frame for frame with the laid one.
+      const screen = ctx.store.list('screenDemo', project.workspaceId).find((d) => d.data.draftId === draft.id && d.data.shotId === input.shotId && d.data.plate && d.data.result === media);
+      const plate = screen ? ctx.media.get(screen.data.plate!) : null;
       return askFor(ctx, project, draft, version, true, {
         label: `Remake shot ${number} from ${round(input.at - set.from)}s, keeping what comes before${note ? `: ${note}` : ''}`.slice(0, 200),
-        text: patchTask(project, draft, version, { number, shot: input.shotId, media: media!, seconds: round(info.durationSec ?? 0), from: set.from, at: round(input.at), need, note }),
+        text: screen && plate
+          ? screenPatchTask(project, draft, version, { number, shot: input.shotId, plate: plate.id, seconds: round(plate.durationSec ?? info.durationSec ?? 0), from: set.from, at: round(input.at), need, note })
+          : patchTask(project, draft, version, { number, shot: input.shotId, media: media!, seconds: round(info.durationSec ?? 0), from: set.from, at: round(input.at), need, note }),
         provider: input.provider, model: input.model, effort: input.effort,
       });
     },

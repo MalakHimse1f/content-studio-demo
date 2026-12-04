@@ -3,20 +3,21 @@ import { useRef, useState } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
 import { DEVICES } from '@studio/shared/domain';
-import { DEVICE_NAMES, REUSE_WORDS, screenStep } from '@studio/shared/screen';
+import { slotOf } from '@studio/shared/media';
+import { DEVICE_NAMES, edgeWords, leadIn, lostWords, REUSE_WORDS, screenStep } from '@studio/shared/screen';
 import { useChoice } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
 import { useDoc, useDocs, useStudio } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
-import { bring, setHead } from './edit.ts';
+import { bring, changeEdit, setHead } from './edit.ts';
 import { makeMedia } from './versions.ts';
 import '../styles/screen.css';
 
 type Setup = Doc<'screenDemo'>;
 type Settings = Setup['data']['settings'];
 type Device = Setup['data']['device'];
-type Props = { project: Doc<'project'>; draft: Doc<'draft'>; version: Doc<'version'>; shotId: string; number: number; locked: boolean; busy: boolean; start: number; from: number };
+type Props = { project: Doc<'project'>; draft: Doc<'draft'>; version: Doc<'version'>; shotId: string; number: number; locked: boolean; busy: boolean; start: number; from: number; wanted: number };
 
 const DEFAULTS: Settings = { key: 0.5, grow: 1, light: 0.5, soft: 0.3, grain: 2, turn: null, from: 0 };
 const A_DEVICE: Record<Device, string> = { phone: 'a phone', laptop: 'a laptop', desktop: 'a computer' };
@@ -86,7 +87,7 @@ function Slider({ label, value, min, max, step, words, onChange }: { label: stri
   );
 }
 
-function Adjust({ settings, onLay, onClose, busy }: { settings: Settings; onLay: (s: Settings) => void; onClose: () => void; busy: boolean }) {
+function Adjust({ settings, onLay, onClose, busy, length }: { settings: Settings; onLay: (s: Settings) => void; onClose: () => void; busy: boolean; length: number | null }) {
   const [s, setS] = useState<Settings>(settings);
   const put = (patch: Partial<Settings>) => setS((now) => ({ ...now, ...patch }));
   const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -97,7 +98,7 @@ function Adjust({ settings, onLay, onClose, busy }: { settings: Settings; onLay:
       <Slider label="Takes the room’s light" value={s.light} min={0} max={1} step={0.05} words={pct} onChange={(light) => put({ light })} />
       <Slider label="Softness" value={s.soft} min={0} max={2} step={0.1} words={(v) => (v < 0.2 ? 'Sharp' : v > 1 ? 'Soft' : 'A little')} onChange={(soft) => put({ soft })} />
       <Slider label="Grain" value={s.grain} min={0} max={10} step={0.5} words={(v) => (v === 0 ? 'None' : v.toFixed(1))} onChange={(grain) => put({ grain })} />
-      <Slider label="Recording starts at" value={s.from} min={0} max={60} step={0.5} words={secs} onChange={(from) => put({ from })} />
+      <Slider label="Recording starts at" value={s.from} min={0} max={Math.max(s.from, length ? Math.max(0, Math.floor((length - 0.1) * 10) / 10) : 60)} step={0.1} words={secs} onChange={(from) => put({ from })} />
       <div className="sturn">
         <span>Which way up</span>
         <div className="reasons flush">
@@ -117,7 +118,7 @@ function Adjust({ settings, onLay, onClose, busy }: { settings: Settings; onLay:
 }
 
 /** The screen-recording steps for one shot: the recording, the photo, the green-screen clip, and the free overlay. */
-export function ScreenSteps({ project, draft, version, shotId, number, locked, busy, start, from }: Props) {
+export function ScreenSteps({ project, draft, version, shotId, number, locked, busy, start, from, wanted }: Props) {
   const ws = draft.workspaceId!;
   const media = useStudio((s) => s.media);
   const [choice] = useChoice(ws, `project:${project.id}`);
@@ -126,6 +127,7 @@ export function ScreenSteps({ project, draft, version, shotId, number, locked, b
   const job = useDoc('job', setup?.data.jobId ?? null);
   const [adjusting, setAdjusting] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [faceAsk, setFaceAsk] = useState(false);
   const recFile = useRef<HTMLInputElement>(null);
   const photoFile = useRef<HTMLInputElement>(null);
   const plateFile = useRef<HTMLInputElement>(null);
@@ -135,6 +137,7 @@ export function ScreenSteps({ project, draft, version, shotId, number, locked, b
   const ask = (step: 'photo' | 'plate') => op('screen_ask', { ...base, step, provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined }, ws)
     .then(() => toast(step === 'photo' ? 'Asked. The photo shows here with where it came from.' : 'Asked. You see the price before anything is made.')).catch(failed);
   const lay = (settings?: Settings) => op('screen_lay', { ...base, settings }, ws).then(() => setAdjusting(false)).catch(failed);
+  const stop = () => job && void op('job_stop', { id: job.id }, ws).then(() => toast('Stopped. The clip in the shot stays as it was.')).catch(failed);
 
   if (!device) {
     if (locked) return null;
@@ -153,17 +156,30 @@ export function ScreenSteps({ project, draft, version, shotId, number, locked, b
     );
   }
 
-  const d: Setup['data'] = setup?.data ?? { projectId: project.id, draftId: draft.id, shotId, device, recording: null, photoId: null, plate: null, plateBy: '', settings: DEFAULTS, status: '', jobId: null, result: null, versionId: null, report: null, looks: [], error: '', laid: '' };
+  const d: Setup['data'] = setup?.data ?? { projectId: project.id, draftId: draft.id, shotId, device, recording: null, photoId: null, plate: null, plateBy: '', plateFrom: null, plateKeeps: 0, settings: DEFAULTS, status: '', jobId: null, result: null, versionId: null, report: null, looks: [], error: '', laid: '', laidWith: null };
   const step = screenStep(d, { job: job?.data ?? null });
   const rec = d.recording ? media.get(d.recording) : undefined;
   const plate = d.plate ? media.get(d.plate) : undefined;
   const lost = d.report?.lost ?? [];
+  const edges = d.report?.edges ?? [];
   const asking = !choice.provider;
   const seek = (t: number) => setHead(version.id, { t: Math.max(start, start + t - from), playing: false });
+  const result = d.result ? media.get(d.result) : undefined;
+  const aside = step === 'done' && Boolean(d.result) && slotOf(version.data, shotId)?.media !== d.result;
+  const begin = leadIn(d.report);
+  const trimmable = step === 'done' && !aside && begin !== null && from < begin - 0.05;
+  const skip = () => {
+    if (begin === null) return;
+    const left = (result?.durationSec ?? d.report?.seconds ?? begin + wanted) - begin;
+    void changeEdit(version, { shot: { id: shotId, from: begin, seconds: Math.round(Math.max(0.5, Math.min(wanted, left)) * 10) / 10 } }).then(() => toast(`Shot ${number} now starts at ${secs(begin)}`));
+  };
+  const putIn = () => void op('version_put', { versionId: version.id, place: shotId, media: d.result, start: d.plateFrom ?? d.photoId }, ws).then(() => toast('Put in the shot')).catch(failed);
+  const ownPhoto = () => { setFaceAsk(false); photoFile.current?.click(); };
   const laidWords = step === 'laying' ? `Laying it · ${Math.round((job?.data.progress ?? 0) * 100)}%`
     : step === 'failed' ? (job?.data.error || d.error || 'It didn’t work.')
     : step === 'stale' ? 'Changed since it was laid.'
-    : step === 'done' ? (lost.length ? 'In the shot, but the clip lost its green in places:' : 'In the shot. Free to adjust and redo.')
+    : aside ? 'Laid, and kept aside: the shot holds another clip.'
+    : step === 'done' ? (lost.length ? 'In the shot, but the clip lost its green:' : 'In the shot. Free to adjust and redo.')
     : 'Free, on this computer, once both are in.';
 
   return (
@@ -177,11 +193,19 @@ export function ScreenSteps({ project, draft, version, shotId, number, locked, b
         <Step n={2} done={Boolean(d.photoId || d.plate)} now={step === 'photo'} title="A real photo to start from"
           actions={!locked && !d.plate && (
             <>
-              <button type="button" className="btn sm" onClick={() => photoFile.current?.click()}>Use mine</button>
+              <button type="button" className="btn sm" onClick={() => setFaceAsk(true)}>Use mine</button>
               <button type="button" className={`btn sm${step === 'photo' ? ' pri' : ''}`} disabled={asking || busy} title={asking ? 'Choose an agent first' : undefined} onClick={() => void ask('photo')}>{d.photoId ? 'Find another' : 'Find one'}</button>
             </>
           )}>
           {d.photoId ? <StartedFrom photoId={d.photoId} title="Someone using it, no face" /> : <span>{d.plate ? 'Not needed: your clip is in.' : `Someone using ${A_DEVICE[device]}, with no face in it. Free photos come first.`}</span>}
+          {faceAsk && (
+            <div className="sask">
+              <span>Does anyone’s face show in your photo?</span>
+              <button type="button" className="btn sm" onClick={() => { setFaceAsk(false); toast('Pick one with no face in it: hands and the screen are enough.'); }}>Yes</button>
+              <button type="button" className="btn sm pri" onClick={ownPhoto}>No face</button>
+            </div>
+          )}
+          {d.plate && d.plateFrom && d.photoId && d.plateFrom !== d.photoId && <span>The clip was made from an earlier photo.</span>}
         </Step>
         <Step n={3} done={Boolean(d.plate)} now={step === 'plate'} title="The clip with a green screen"
           actions={!locked && (
@@ -193,24 +217,27 @@ export function ScreenSteps({ project, draft, version, shotId, number, locked, b
           <span>{plate ? `${d.plateBy === 'agent' ? 'Made from the photo' : 'Your clip'}${plate.durationSec ? ` · ${secs(plate.durationSec)}` : ''}` : 'A video model moves the photo and turns the screen green. It costs money: you see the price first.'}</span>
         </Step>
         <Step n={4} done={step === 'done'} now={step === 'stale' || step === 'failed' || step === 'laying'} title="Your recording laid over it"
-          actions={!locked && d.plate && rec && step !== 'laying' && !adjusting && (
+          actions={!locked && (step === 'laying' ? <button type="button" className="btn sm" onClick={stop}>Stop</button> : d.plate && rec && !adjusting && (
             <>
               <button type="button" className="btn sm" onClick={() => setAdjusting(true)}>Adjust</button>
+              {aside && <button type="button" className="btn sm pri" disabled={busy} onClick={putIn}>Put it in</button>}
+              {trimmable && <button type="button" className="btn sm pri" onClick={skip}>Start after it</button>}
               {(step === 'stale' || step === 'failed') && <button type="button" className="btn sm pri" disabled={busy} onClick={() => void lay()}>{step === 'failed' ? 'Try again' : 'Lay it again'}</button>}
             </>
-          )}>
+          ))}>
           <span>{laidWords}</span>
           {step === 'laying' && <div className="sbar" aria-hidden="true"><i style={{ width: `${Math.round((job?.data.progress ?? 0) * 100)}%` }} /></div>}
-          {step === 'done' && lost.length > 0 && (
-            <>
-              <div className="reasons flush">{lost.map((l) => <button type="button" key={l.from} className="chip" onClick={() => seek(l.from)}>{secs(l.from)} to {secs(l.to)}</button>)}</div>
-              <span>The screen is filled there, but check it. To keep the good part, pause before it and end the shot or remake the rest below.</span>
-            </>
-          )}
+          {step === 'done' && lost.map((l) => (
+            <p key={l.from} className="sline"><span>{lostWords(l, d.report!.seconds, device)}</span><button type="button" className="lk" onClick={() => seek(l.from)}>See it</button></p>
+          ))}
+          {step === 'done' && lost.length > 0 && <span>{trimmable ? `Start the shot after it, free, or green the photo’s screen before making the clip again.` : 'To keep the good part, pause before it and end the shot, or remake the rest below.'}</span>}
+          {step === 'done' && edges.map((e) => (
+            <p key={`e${e.from}`} className="sline"><span>{edgeWords(e)}</span><button type="button" className="lk" onClick={() => seek(e.from)}>See it</button></p>
+          ))}
           {step === 'done' && d.report?.recordingEnds != null && <span>Your recording runs out at {secs(d.report.recordingEnds)}; its last frame holds after that.</span>}
         </Step>
       </ol>
-      {adjusting && <Adjust settings={d.settings} busy={busy} onClose={() => setAdjusting(false)} onLay={(s) => void lay(s)} />}
+      {adjusting && <Adjust settings={d.settings} busy={busy} length={rec?.durationSec ?? null} onClose={() => setAdjusting(false)} onLay={(s) => void lay(s)} />}
       {!locked && <p className="sline end"><button type="button" className="lk" onClick={() => void set({ off: true }, `Shot ${number} is an ordinary shot again`)}>Make it an ordinary shot</button></p>}
       <input ref={recFile} type="file" accept="video/*" hidden onChange={(e) => { void bring(e.target.files?.[0], (m) => set({ recording: m })); e.target.value = ''; }} />
       <input ref={plateFile} type="file" accept="video/*" hidden onChange={(e) => { void bring(e.target.files?.[0], (m) => set({ plate: m })); e.target.value = ''; }} />
@@ -222,13 +249,27 @@ export function ScreenSteps({ project, draft, version, shotId, number, locked, b
   );
 }
 
-/** For a shot with a person: where its picture started, and starting it from the person's own photo instead. */
-export function PersonStart({ draft, version, project, shotId, number, startId, locked, busy }: { draft: Doc<'draft'>; version: Doc<'version'>; project: Doc<'project'>; shotId: string; number: number; startId: string | null; locked: boolean; busy: boolean }) {
+/**
+ * Starting a place's picture from the person's own photo: the photo is kept as theirs, and an agent swaps the
+ * person in it for the character. A filled place gets a new version, so the picture there now is kept.
+ */
+export function useOwnStart(draft: Doc<'draft'>, version: Doc<'version'> | undefined, place: string, label: string) {
   const ws = draft.workspaceId!;
-  const [choice] = useChoice(ws, `project:${project.id}`);
+  const [choice] = useChoice(ws, `project:${draft.data.projectId}`);
   const file = useRef<HTMLInputElement>(null);
-  const start = (m: string) => op<{ id: string }>('start_photo_save', { workspaceId: ws, media: m, use: 'person', reuse: 'own', faces: 'some' }, ws).then((p) =>
-    makeMedia(draft, choice, { versionId: version.id, places: [shotId], instruction: `Start shot ${number} from their own photo (start photo ${p.id}, file ${m}): keep the scene, replace the person in it with the character from the Library using the character sheet, and pass start ${p.id} to version_put.` })).catch(failed);
+  const start = (m: string) => {
+    if (!version) return;
+    const filled = Boolean(slotOf(version.data, place)?.media);
+    return op<{ id: string }>('start_photo_save', { workspaceId: ws, media: m, use: 'person', reuse: 'own', faces: 'some' }, ws).then((p) =>
+      makeMedia(draft, choice, { ...(filled ? { from: version.id } : { versionId: version.id }), places: [place], instruction: `Start ${label} from their own photo (start photo ${p.id}, file ${m}): keep the scene, replace the person in it with the character from the Library using the character sheet, and pass start ${p.id} to version_put.` })).catch(failed);
+  };
+  const input = <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { void bring(e.target.files?.[0], start); e.target.value = ''; }} />;
+  return { ready: Boolean(choice.provider && version), pick: () => file.current?.click(), input };
+}
+
+/** For a shot with a person: where its picture started, and starting it from the person's own photo instead. */
+export function PersonStart({ draft, version, shotId, number, startId, locked, busy }: { draft: Doc<'draft'>; version: Doc<'version'>; project: Doc<'project'>; shotId: string; number: number; startId: string | null; locked: boolean; busy: boolean }) {
+  const own = useOwnStart(draft, version, shotId, `shot ${number}`);
   if (!startId && locked) return null;
   return (
     <section className="in-sec">
@@ -236,10 +277,10 @@ export function PersonStart({ draft, version, project, shotId, number, startId, 
       {startId ? <StartedFrom photoId={startId} /> : <p>People are made from a real photo of a similar scene, with the person swapped for your character.</p>}
       {!locked && (
         <p className="sline end">
-          <button type="button" className="lk" disabled={!choice.provider || busy} onClick={() => file.current?.click()}>Start it from my own photo</button>
+          <button type="button" className="lk" disabled={!own.ready || busy} onClick={own.pick}>Start it from my own photo</button>
         </p>
       )}
-      <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { void bring(e.target.files?.[0], start); e.target.value = ''; }} />
+      {own.input}
     </section>
   );
 }

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { spawnCommand, type Command } from '../util/proc.js';
-import { autoTurn, look, mipsOf, paint, stretches, track, type FrameLook, type PaintScratch, type Picture, type Quad, type ScreenSettings } from './screen.ts';
+import { autoTurn, fitRecording, look, mipsOf, paint, stretches, track, type FrameLook, type PaintScratch, type Picture, type Quad, type ScreenSettings } from './screen.ts';
 
 const run = promisify(execFile);
 
@@ -22,6 +22,8 @@ export type ScreenPlan = {
   out: string;
   report: string;
   settings: ScreenSettings;
+  /** Only a phone's recording is turned by itself. */
+  device?: 'phone' | 'laptop' | 'desktop';
 };
 
 export type ScreenReport = {
@@ -37,6 +39,14 @@ export type ScreenReport = {
   mended: number;
   /** Frames where the screen runs off the picture. */
   offEdge: number;
+  /** Stretches, in seconds into the clip, where the screen runs off the picture: its shape is kept and the picture cuts it off. */
+  edges: Array<{ from: number; to: number }>;
+  /** Frames where part of the screen's edge was covered and kept where the track put it. */
+  held: number;
+  /** Lost stretches at the very start or end, where the screen was carried on from how it was moving. */
+  guessed: Array<{ from: number; to: number }>;
+  /** How the recording fills the screen: stretched over a near match, or fitted inside with bars. */
+  fit: 'stretch' | 'bars';
   /** How much the found corners wobbled before smoothing, in pixels of the clip. */
   jitter: number;
   /** Share of the screen that was green, middle of the clip. */
@@ -147,26 +157,34 @@ export async function lay(plan: ScreenPlan): Promise<ScreenReport> {
 
   // 2. Which way up the recording goes, and the size to read it at: about as big as the screen ever gets.
   const middle = quads[Math.floor(quads.length / 2)]!;
-  const turn = plan.settings.turn ?? autoTurn(middle, rec.width, rec.height);
-  let across = 0, down = 0;
-  for (const q of quads) {
-    across = Math.max(across, Math.hypot(q[1].x - q[0].x, q[1].y - q[0].y), Math.hypot(q[2].x - q[3].x, q[2].y - q[3].y));
-    down = Math.max(down, Math.hypot(q[3].x - q[0].x, q[3].y - q[0].y), Math.hypot(q[2].x - q[1].x, q[2].y - q[1].y));
+  const turn = plan.settings.turn ?? autoTurn(middle, rec.width, rec.height, plan.device ?? 'phone');
+  let across = 0, down = 0, shape = 0, biggest = 0;
+  for (const [i, q] of quads.entries()) {
+    const a = Math.max(Math.hypot(q[1].x - q[0].x, q[1].y - q[0].y), Math.hypot(q[2].x - q[3].x, q[2].y - q[3].y));
+    const d = Math.max(Math.hypot(q[3].x - q[0].x, q[3].y - q[0].y), Math.hypot(q[2].x - q[1].x, q[2].y - q[1].y));
+    across = Math.max(across, a); down = Math.max(down, d);
+    // The screen's shape is read where it is seen largest and clear, so perspective squashes it least.
+    if (!followed.lost[i] && !followed.offEdge[i] && a * d > biggest) { biggest = a * d; shape = a / d; }
   }
-  if (turn % 2) [across, down] = [down, across];
+  if (turn % 2) { [across, down] = [down, across]; shape = shape ? 1 / shape : 0; }
   const k = Math.min(1, Math.max(across / rec.width, down / rec.height) * 1.1);
-  const rw = even(rec.width * k), rh = even(rec.height * k);
+  const fit = fitRecording(rec.width, rec.height, shape || rec.width / rec.height, rec.width * k, rec.height * k);
+  const rw = fit.w, rh = fit.h;
+  const shapeIt = fit.mode === 'bars' ? `scale=${fit.inner.w}:${fit.inner.h}:flags=lanczos,pad=${rw}:${rh}:(ow-iw)/2:(oh-ih)/2:color=0x0b0b0d` : `scale=${rw}:${rh}:flags=lanczos`;
 
   // 3. Paint every frame, full size.
   const big = decode(plan, ['-i', plan.plate]);
   const bigFrames = new Frames(big.child.stdout, W * H * 3);
   const from = Math.max(0, plan.settings.from);
-  const recIn = decode(plan, ['-ss', from.toFixed(3), '-i', plan.recording, '-vf', `fps=${fps.toFixed(5)},scale=${rw}:${rh}:flags=lanczos`]);
+  const recIn = decode(plan, ['-ss', from.toFixed(3), '-i', plan.recording, '-vf', `fps=${fps.toFixed(5)},${shapeIt}`]);
   const recFrames = new Frames(recIn.child.stdout, rw * rh * 3);
   const enc = spawnCommand(plan.ffmpeg, [
     '-hide_banner', '-nostdin', '-v', 'error', '-y',
     '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-framerate', fps.toFixed(5), '-i', '-',
-    '-i', plan.plate, '-map', '0:v', '-map', '1:a?', '-c:v', 'libx264', '-preset', 'medium', '-crf', '16', '-pix_fmt', 'yuv420p',
+    '-i', plan.plate, '-map', '0:v', '-map', '1:a?',
+    // An odd width or height can't be written as the usual video: it is scaled to the nearest even size.
+    ...(W % 2 || H % 2 ? ['-vf', `scale=${W + (W % 2)}:${H + (H % 2)}:flags=bicubic`] : []),
+    '-c:v', 'libx264', '-preset', 'medium', '-crf', '16', '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', plan.out,
   ], { cwd: process.cwd() });
   let encErr = '';
@@ -195,11 +213,13 @@ export async function lay(plan: ScreenPlan): Promise<ScreenReport> {
   await big.done;
   await encoded;
   const frames = i;
-  const lost = stretches(followed.lost.slice(0, frames)).map(([a, b]) => ({ from: Math.round((a / fps) * 100) / 100, to: Math.round(((b + 1) / fps) * 100) / 100 }));
+  const seconds = (marks: boolean[]) => stretches(marks.slice(0, frames)).map(([a, b]) => ({ from: Math.round((a / fps) * 100) / 100, to: Math.round(((b + 1) / fps) * 100) / 100 }));
+  const lost = seconds(followed.lost);
   const coverage = looks.filter((l) => l.quad).map((l) => l.coverage).sort((a, b) => a - b);
   const report: ScreenReport = {
     width: W, height: H, fps: Math.round(fps * 1000) / 1000, frames, seconds: Math.round((frames / fps) * 100) / 100, turn, lost,
-    mended: followed.mended.filter(Boolean).length, offEdge: looks.filter((l) => l.edge).length,
+    mended: followed.mended.filter(Boolean).length, offEdge: followed.offEdge.filter(Boolean).length, edges: seconds(followed.offEdge),
+    held: followed.held.filter(Boolean).length, guessed: seconds(followed.guessed), fit: fit.mode,
     jitter: Math.round(followed.jitter * Math.max(sx, sy) * 100) / 100,
     green: Math.round((coverage[Math.floor(coverage.length / 2)] ?? 0) * 100) / 100,
     recordingEnds: recordingEnds !== null && recordingEnds < frames / fps - 0.05 ? recordingEnds : null,

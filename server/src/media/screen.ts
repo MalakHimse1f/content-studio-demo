@@ -36,9 +36,12 @@ export function keyRange(key: number) {
 
 const MIN_G = 40;
 
+/** One side of the found screen: its line (outward normal, n·p = c), how much of it the green's rim backs up, and whether it is the picture's own edge. */
+export type Side = { nx: number; ny: number; c: number; support: number; border: boolean };
+
 export type FrameLook = {
   quad: Quad | null;
-  /** Share of the screen's area that is green. Fingers take a little; a lost green screen takes most. */
+  /** Share of the screen's visible area that is green. Fingers take a little; a lost green screen takes most. */
   coverage: number;
   /** Green pixels found, all told. */
   green: number;
@@ -46,9 +49,34 @@ export type FrameLook = {
   edge: boolean;
   /** How far in from each sharp corner the green begins, along the diagonal, in pixels. */
   corners: number[];
+  /** The quad's sides, side i running from corner i to corner i + 1. */
+  sides: Side[];
 };
 
-const NONE: FrameLook = { quad: null, coverage: 0, green: 0, edge: false, corners: [] };
+const NONE: FrameLook = { quad: null, coverage: 0, green: 0, edge: false, corners: [], sides: [] };
+
+/** A polygon cut down to the part inside the picture. */
+export function clipTo(q: Pt[], w: number, h: number): Pt[] {
+  let poly = q;
+  const edges: Array<[(p: Pt) => number, (a: Pt, b: Pt) => Pt]> = [
+    [(p) => p.x, (a, b) => ({ x: 0, y: a.y + ((b.y - a.y) * (0 - a.x)) / (b.x - a.x) })],
+    [(p) => w - p.x, (a, b) => ({ x: w, y: a.y + ((b.y - a.y) * (w - a.x)) / (b.x - a.x) })],
+    [(p) => p.y, (a, b) => ({ x: a.x + ((b.x - a.x) * (0 - a.y)) / (b.y - a.y), y: 0 })],
+    [(p) => h - p.y, (a, b) => ({ x: a.x + ((b.x - a.x) * (h - a.y)) / (b.y - a.y), y: h })],
+  ];
+  for (const [inside, cross] of edges) {
+    const out: Pt[] = [];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i]!, b = poly[(i + 1) % poly.length]!;
+      const ia = inside(a) >= 0, ib = inside(b) >= 0;
+      if (ia) out.push(a);
+      if (ia !== ib) out.push(cross(a, b));
+    }
+    poly = out;
+    if (!poly.length) break;
+  }
+  return poly;
+}
 
 function hull(xs: Float64Array, ys: Float64Array, n: number): Pt[] {
   const idx = Array.from({ length: n }, (_, i) => i).sort((a, b) => xs[a]! - xs[b]! || ys[a]! - ys[b]!);
@@ -92,7 +120,7 @@ function toFour(points: Pt[]): Pt[] | null {
  * straight ones. Nearly straight runs are joined, the four longest kept, and where they meet are the
  * screen's sharp corners. Falls back to the hull's four strongest corners.
  */
-function sides(points: Pt[]): Pt[] | null {
+function sides(points: Pt[], w: number, h: number): Pt[] | null {
   const n = points.length;
   if (n < 4) return null;
   const dir = (a: Pt, b: Pt) => Math.atan2(b.y - a.y, b.x - a.x);
@@ -112,7 +140,21 @@ function sides(points: Pt[]): Pt[] | null {
     else runs.push({ a, b, length: len });
   }
   if (runs.length < 4) return toFour(points);
-  const keep = runs.map((r, i) => ({ ...r, i })).sort((x, y) => y.length - x.length).slice(0, 4).sort((x, y) => x.i - y.i);
+  // A run along the picture's own edge is where the screen leaves the picture, not one of its sides:
+  // it is used only when the screen shows no more than three real sides.
+  const onBorder = (r: { a: Pt; b: Pt }) => (Math.abs(r.a.x - 0.5) < 1.5 && Math.abs(r.b.x - 0.5) < 1.5) || (Math.abs(r.a.x - w + 0.5) < 1.5 && Math.abs(r.b.x - w + 0.5) < 1.5)
+    || (Math.abs(r.a.y - 0.5) < 1.5 && Math.abs(r.b.y - 0.5) < 1.5) || (Math.abs(r.a.y - h + 0.5) < 1.5 && Math.abs(r.b.y - h + 0.5) < 1.5);
+  const ranked = runs.map((r, i) => ({ ...r, i, border: onBorder(r) })).sort((x, y) => y.length - x.length);
+  const top = ranked.slice(0, 4);
+  const rest = ranked.slice(4).filter((r) => !r.border);
+  for (let k = 0; k < 4 && rest.length; k++) {
+    const at = top.findIndex((r) => r.border);
+    if (at < 0) break;
+    const real = top.filter((r) => !r.border).map((r) => r.length).sort((a, b) => a - b);
+    if (!real.length || rest[0]!.length < real[0]! * 0.35) break;
+    top[at] = rest.shift()!;
+  }
+  const keep = top.sort((x, y) => x.i - y.i);
   const lineOf = (r: { a: Pt; b: Pt }): Line => { const nx = -(r.b.y - r.a.y), ny = r.b.x - r.a.x; const l = Math.hypot(nx, ny) || 1; return { nx: nx / l, ny: ny / l, c: (nx * r.a.x + ny * r.a.y) / l }; };
   const corners: Pt[] = [];
   for (let k = 0; k < 4; k++) {
@@ -142,6 +184,12 @@ export function orient(q: Pt[]): Quad {
 
 /** The same corners named as close as possible to the frame before, so they don't swap places. */
 export function align(prev: Quad, q: Quad): Quad {
+  const best = alignShift(prev, q);
+  return [0, 1, 2, 3].map((i) => q[(i + best) % 4]!) as Quad;
+}
+
+/** How many places round the quad's corners move to line up with the frame before. */
+function alignShift(prev: Quad, q: Quad): number {
   let best = 0;
   let least = Infinity;
   for (let k = 0; k < 4; k++) {
@@ -149,7 +197,7 @@ export function align(prev: Quad, q: Quad): Quad {
     for (let i = 0; i < 4; i++) { const a = q[(i + k) % 4]!; const b = prev[i]!; d += (a.x - b.x) ** 2 + (a.y - b.y) ** 2; }
     if (d < least) { least = d; best = k; }
   }
-  return [0, 1, 2, 3].map((i) => q[(i + best) % 4]!) as Quad;
+  return best;
 }
 
 type Line = { nx: number; ny: number; c: number };
@@ -254,12 +302,13 @@ export function look(frame: Picture, key: number): FrameLook {
     }
   }
   const hx = Float64Array.from(bx), hy = Float64Array.from(by);
-  const rough = sides(hull(hx, hy, hx.length));
+  const rough = sides(hull(hx, hy, hx.length), w, h);
   if (!rough) return { ...NONE, green: total };
   const roughQ = orient(rough);
   const c = centre(roughQ);
   // Each side refitted to the rim points near it, away from the (often rounded) corners.
   const lines: Line[] = [];
+  const support: number[] = [];
   for (let s = 0; s < 4; s++) {
     const a = roughQ[s]!, b = roughQ[(s + 1) % 4]!;
     const len = Math.hypot(b.x - a.x, b.y - a.y);
@@ -289,6 +338,9 @@ export function look(frame: Picture, key: number): FrameLook {
     }
     // Rim pixels sit half a pixel inside the green's edge.
     lines.push(line ? { ...line, c: line.c + 0.5 } : { nx, ny, c: nx * a.x + ny * a.y + 0.5 });
+    // How much of the side the clean rim backs up: a hand over the edge leaves a gap in it.
+    const kept = line ? xs.length : 0;
+    support.push(Math.min(1, kept / Math.max(1, 0.76 * len * (Math.abs(dx) + Math.abs(dy)))));
   }
   const corners: Pt[] = [];
   for (let s = 0; s < 4; s++) {
@@ -300,6 +352,14 @@ export function look(frame: Picture, key: number): FrameLook {
   const quad = orient(corners);
   const a = area(quad);
   if (a < 16 || quad.some((p) => p.x < -w || p.x > 2 * w || p.y < -h || p.y > 2 * h)) return { ...NONE, green: total };
+  // The sides in the quad's order. A side lying along the picture's edge is where the screen leaves it.
+  const shift = corners.indexOf(quad[0]);
+  const along = (p: Pt, q: Pt) => (Math.abs(p.x) < 1.5 && Math.abs(q.x) < 1.5) || (Math.abs(p.x - w) < 1.5 && Math.abs(q.x - w) < 1.5) || (Math.abs(p.y) < 1.5 && Math.abs(q.y) < 1.5) || (Math.abs(p.y - h) < 1.5 && Math.abs(q.y - h) < 1.5);
+  const sideList: Side[] = [0, 1, 2, 3].map((i) => {
+    const k = (i + Math.max(0, shift)) % 4;
+    return { ...lines[k]!, support: support[k]!, border: along(quad[i]!, quad[(i + 1) % 4]!) };
+  });
+  const seen = area(clipTo(quad, w, h));
   // How round the corners are: the walk in from each sharp corner to the first green.
   const cc = centre(quad);
   const ins = quad.map((p) => {
@@ -310,7 +370,7 @@ export function look(frame: Picture, key: number): FrameLook {
     }
     return L * 0.5;
   });
-  return { quad, coverage: Math.min(1, total / a), green: total, edge, corners: ins };
+  return { quad, coverage: Math.min(1, total / Math.max(16, seen)), green: total, edge, corners: ins, sides: sideList };
 }
 
 export type Track = {
@@ -320,6 +380,12 @@ export type Track = {
   lost: boolean[];
   /** Frames found but out of line with their neighbours, and filled in instead. */
   mended: boolean[];
+  /** Frames where a side was covered (a hand over the edge) and kept where the track said it was. */
+  held: boolean[];
+  /** Frames where the screen runs off the picture: its shape is kept and the picture cuts it off. */
+  offEdge: boolean[];
+  /** Lost frames before the first or after the last good one, carried on from how the screen was moving. */
+  guessed: boolean[];
   /** How much the found corners wobbled around the smoothed path, in pixels. */
   jitter: number;
   /** Corner rounding as a share of the screen's shorter side. */
@@ -330,20 +396,132 @@ const LOST_BELOW = 0.5;
 
 const median = (v: number[]) => { const s = v.slice().sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)]! : 0; };
 
+/** The four sides of a quad as lines with outward normals, side i running from corner i to corner i + 1. */
+function linesOf(q: Quad): Line[] {
+  const c = centre(q);
+  return [0, 1, 2, 3].map((s) => {
+    const a = q[s]!, b = q[(s + 1) % 4]!;
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    let nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
+    if (nx * ((a.x + b.x) / 2 - c.x) + ny * ((a.y + b.y) / 2 - c.y) < 0) { nx = -nx; ny = -ny; }
+    return { nx, ny, c: nx * a.x + ny * a.y };
+  });
+}
+
+function quadOf(lines: Line[]): Quad | null {
+  const out: Pt[] = [];
+  for (let s = 0; s < 4; s++) {
+    const p = meet(lines[(s + 3) % 4]!, lines[s]!);
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
+    out.push(p);
+  }
+  return convex(out) ? (out as Quad) : null;
+}
+
+const sideLength = (q: Quad, s: number) => Math.hypot(q[(s + 1) % 4]!.x - q[s]!.x, q[(s + 1) % 4]!.y - q[s]!.y);
+
+/**
+ * Where a side is not to be believed this frame, it stays where the track says it is: a side along the
+ * picture's edge (the screen goes on past it), or one that moved inward with little clean rim behind it
+ * (a hand over the edge). The screen never shrinks faster than it plausibly can, unless every side
+ * agrees it did (the device moving away).
+ */
+export function holdSides(pred: Quad, found: Quad, sides: Side[]): { quad: Quad; held: boolean; border: boolean } {
+  if (sides.length !== 4) return { quad: found, held: false, border: false };
+  const predicted = linesOf(pred);
+  const short = Math.min(sideLength(pred, 0), sideLength(pred, 1), sideLength(pred, 2), sideLength(pred, 3));
+  const tol = Math.max(1.5, short * 0.015);
+  const inward = sides.map((s, i) => Math.max(s.nx * pred[i]!.x + s.ny * pred[i]!.y - s.c, s.nx * pred[(i + 1) % 4]!.x + s.ny * pred[(i + 1) % 4]!.y - s.c));
+  const together = sides.every((s, i) => !s.border && inward[i]! > tol && s.support > 0.6);
+  const blocked = sides.map((s, i) => s.border || (!together && inward[i]! > tol && s.support < 0.85));
+  // A held side moves with the sides still seen: the shift that best explains them, applied to it.
+  const build = () => {
+    let a11 = 0, a12 = 0, a22 = 0, b1 = 0, b2 = 0, seen = 0;
+    for (let i = 0; i < 4; i++) {
+      if (blocked[i]) continue;
+      const s = sides[i]!, mx = (pred[i]!.x + pred[(i + 1) % 4]!.x) / 2, my = (pred[i]!.y + pred[(i + 1) % 4]!.y) / 2;
+      const out = s.c - (s.nx * mx + s.ny * my);
+      a11 += s.nx * s.nx; a12 += s.nx * s.ny; a22 += s.ny * s.ny; b1 += s.nx * out; b2 += s.ny * out; seen++;
+    }
+    let tx = 0, ty = 0;
+    const det = a11 * a22 - a12 * a12;
+    if (seen && det > 0.2) { tx = (a22 * b1 - a12 * b2) / det; ty = (a11 * b2 - a12 * b1) / det; }
+    // Only parallel sides seen: the shift across them.
+    else if (seen) { tx = b1 / (a11 + a22); ty = b2 / (a11 + a22); }
+    return quadOf(sides.map((s, i) => (blocked[i] ? { ...predicted[i]!, c: predicted[i]!.c + predicted[i]!.nx * tx + predicted[i]!.ny * ty } : s)));
+  };
+  let quad = blocked.some(Boolean) ? build() : found;
+  if (quad && !together && area(quad) < area(pred) * 0.94) {
+    let more = false;
+    for (let i = 0; i < 4; i++) if (!blocked[i] && inward[i]! > tol * 0.5 && sides[i]!.support < 0.97) { blocked[i] = true; more = true; }
+    if (more) quad = build() ?? quad;
+  }
+  if (!quad) return { quad: found, held: false, border: sides.some((s) => s.border) };
+  return { quad, held: blocked.some(Boolean), border: sides.some((s) => s.border) };
+}
+
+/** Moves a quad on in time by `steps` frames at `velocity` per frame, slowing by `damp` each frame. */
+function carry(q: Quad, velocity: Pt[], steps: number, damp = 0.95): Quad {
+  const k = damp === 1 ? steps : (damp * (1 - damp ** steps)) / (1 - damp);
+  return q.map((p, c) => ({ x: p.x + velocity[c]!.x * k, y: p.y + velocity[c]!.y * k })) as Quad;
+}
+
+/** Each corner's movement per frame, fitted over the given frames. */
+function velocityOf(frames: Array<[number, Quad]>): Pt[] {
+  if (frames.length < 2) return [0, 1, 2, 3].map(() => ({ x: 0, y: 0 }));
+  const mt = frames.reduce((s, [t]) => s + t, 0) / frames.length;
+  const den = frames.reduce((s, [t]) => s + (t - mt) ** 2, 0) || 1;
+  return [0, 1, 2, 3].map((c) => {
+    const mx = frames.reduce((s, [, q]) => s + q[c]!.x, 0) / frames.length, my = frames.reduce((s, [, q]) => s + q[c]!.y, 0) / frames.length;
+    return {
+      x: frames.reduce((s, [t, q]) => s + (t - mt) * (q[c]!.x - mx), 0) / den,
+      y: frames.reduce((s, [t, q]) => s + (t - mt) * (q[c]!.y - my), 0) / den,
+    };
+  });
+}
+
 /** Follows the screen across every frame, smoothing out jitter without lagging behind real movement. */
 export function track(looks: FrameLook[], smooth = 0.7): Track {
   const n = looks.length;
   const lost = looks.map((l) => !l.quad || l.coverage < LOST_BELOW);
   const raw: Array<Quad | null> = [];
+  const sidesAt: Side[][] = [];
   let prev: Quad | null = null;
   for (let i = 0; i < n; i++) {
     const q = lost[i] ? null : looks[i]!.quad;
-    if (!q) { raw.push(null); continue; }
-    const named: Quad = prev ? align(prev, q) : q;
+    if (!q) { raw.push(null); sidesAt.push([]); continue; }
+    const k = prev ? alignShift(prev, q) : 0;
+    const named = [0, 1, 2, 3].map((c) => q[(c + k) % 4]!) as Quad;
+    const s = looks[i]!.sides;
+    sidesAt.push(s.length === 4 ? [0, 1, 2, 3].map((c) => s[(c + k) % 4]!) : []);
     raw.push(named);
     prev = named;
   }
   if (!raw.some(Boolean)) throw new Error('No green screen could be found in the clip.');
+  // Covered sides and sides off the picture keep the track's shape: forward from the clearest frame, then back.
+  const held = new Array<boolean>(n).fill(false);
+  const offEdge = looks.map((l, i) => !lost[i] && (l.edge || l.sides.some((s) => s.border)));
+  const clearness = (i: number) => (raw[i] && sidesAt[i]!.length === 4 && !offEdge[i] ? Math.min(...sidesAt[i]!.map((s) => s.support)) : -1);
+  let anchor = -1;
+  for (let i = 0; i < n; i++) if (raw[i] && (anchor < 0 || clearness(i) > clearness(anchor) + 0.02)) anchor = i;
+  const pass = (step: 1 | -1) => {
+    let last: Quad | null = raw[anchor]!, before: Quad | null = null, gap = 0;
+    for (let i = anchor + step; i >= 0 && i < n; i += step) {
+      const q = raw[i];
+      if (!q) { gap++; if (gap > 3) { last = null; before = null; } continue; }
+      if (last && sidesAt[i]!.length === 4) {
+        const pred = before && gap === 0 ? carry(last, last.map((p, c) => ({ x: (p.x - before![c]!.x) * 0.5, y: (p.y - before![c]!.y) * 0.5 })), 1, 1) : last;
+        const kept = holdSides(pred, q, sidesAt[i]!);
+        raw[i] = kept.quad;
+        if (kept.held) held[i] = true;
+      }
+      before = gap === 0 ? last : null;
+      last = raw[i]!;
+      gap = 0;
+    }
+  };
+  pass(1);
+  pass(-1);
   const mended = new Array<boolean>(n).fill(false);
   const areas = raw.map((q) => (q ? area(q) : 0));
   const good = raw.map((q, i) => i).filter((i) => raw[i]);
@@ -365,17 +543,29 @@ export function track(looks: FrameLook[], smooth = 0.7): Track {
   }
   const usable = raw.map((q, i) => (q && !mended[i] ? q : null));
   if (!usable.some(Boolean)) throw new Error('No steady green screen could be found in the clip.');
-  // Fill the gaps in a straight line between the good frames either side.
+  // Fill the gaps in a straight line between the good frames either side. Before the first good frame
+  // and after the last, carry the screen on the way it was moving, slowing, rather than pinning it.
+  const firstGood = usable.findIndex(Boolean);
+  let lastGood = n - 1;
+  while (!usable[lastGood]) lastGood--;
+  const near = (from: number, step: 1 | -1) => {
+    const out: Array<[number, Quad]> = [];
+    for (let j = from; j >= 0 && j < n && out.length < 6; j += step) if (usable[j]) out.push([j, usable[j]!]);
+    return out;
+  };
+  const vStart = velocityOf(near(firstGood, 1));
+  const vEnd = velocityOf(near(lastGood, -1));
+  const guessed = new Array<boolean>(n).fill(false);
   const filled: Quad[] = [];
   for (let i = 0; i < n; i++) {
     if (usable[i]) { filled.push(usable[i]!); continue; }
+    if (i < firstGood) { filled.push(carry(usable[firstGood]!, vStart.map((v) => ({ x: -v.x, y: -v.y })), firstGood - i)); guessed[i] = lost[i]!; continue; }
+    if (i > lastGood) { filled.push(carry(usable[lastGood]!, vEnd, i - lastGood)); guessed[i] = lost[i]!; continue; }
     let a = i - 1; while (a >= 0 && !usable[a]) a--;
     let b = i + 1; while (b < n && !usable[b]) b++;
-    const qa = a >= 0 ? usable[a]! : null, qb = b < n ? usable[b]! : null;
-    if (qa && qb) {
-      const t = (i - a) / (b - a);
-      filled.push(qa.map((p, c) => ({ x: p.x + (qb[c]!.x - p.x) * t, y: p.y + (qb[c]!.y - p.y) * t })) as Quad);
-    } else filled.push((qa ?? qb)!.map((p) => ({ ...p })) as Quad);
+    const qa = usable[a]!, qb = usable[b]!;
+    const t = (i - a) / (b - a);
+    filled.push(qa.map((p, c) => ({ x: p.x + (qb[c]!.x - p.x) * t, y: p.y + (qb[c]!.y - p.y) * t })) as Quad);
   }
   // Smoothed both ways at once, so it neither lags nor leads.
   const sigma = Math.max(0, smooth);
@@ -407,13 +597,13 @@ export function track(looks: FrameLook[], smooth = 0.7): Track {
   const rounds: number[] = [];
   for (let i = 0; i < n; i++) {
     const l = looks[i]!;
-    if (!usable[i] || l.corners.length !== 4) continue;
+    if (!usable[i] || offEdge[i] || l.corners.length !== 4) continue;
     const q = usable[i]!;
     const short = Math.min(Math.hypot(q[1].x - q[0].x, q[1].y - q[0].y), Math.hypot(q[3].x - q[0].x, q[3].y - q[0].y));
     // Along the diagonal, a corner of radius r starts r(√2 − 1) in.
     rounds.push(median(l.corners) / (Math.SQRT2 - 1) / Math.max(1, short));
   }
-  return { quads, lost, mended, jitter: cnt ? Math.sqrt(sq / cnt) : 0, round: Math.min(0.25, median(rounds)) };
+  return { quads, lost, mended, held, offEdge, guessed, jitter: cnt ? Math.sqrt(sq / cnt) : 0, round: Math.min(0.25, median(rounds)) };
 }
 
 /** Stretches of frames, as [first, last] pairs, where `marks` is true, joined across gaps of up to `bridge`. */
@@ -428,11 +618,44 @@ export function stretches(marks: boolean[], bridge = 2): Array<[number, number]>
   return out;
 }
 
-/** Which way the recording sits on the screen: a tall recording on a screen wider than it is tall is turned. */
-export function autoTurn(q: Quad, recW: number, recH: number): 0 | 1 {
+/**
+ * Which way the recording sits on the screen. Only a phone is turned by itself: held sideways, its screen
+ * is wider than tall while the recording is tall (or the reverse). The phone's top is then on the side its
+ * long edge rises towards; held level, the usual counter-clockwise turn is assumed (its top on the left).
+ * A laptop or desktop never turns; a recording of another shape fits inside it instead.
+ */
+export function autoTurn(q: Quad, recW: number, recH: number, device: 'phone' | 'laptop' | 'desktop' = 'phone'): 0 | 1 | 3 {
+  if (device !== 'phone') return 0;
   const across = (Math.hypot(q[1].x - q[0].x, q[1].y - q[0].y) + Math.hypot(q[2].x - q[3].x, q[2].y - q[3].y)) / 2;
   const down = (Math.hypot(q[3].x - q[0].x, q[3].y - q[0].y) + Math.hypot(q[2].x - q[1].x, q[2].y - q[1].y)) / 2;
-  return (recH > recW) !== (down > across) ? 1 : 0;
+  if ((recH > recW) === (down > across)) return 0;
+  // The screen's long edges, as the picture shows them, and which way they rise.
+  const long = across > down ? [[q[0], q[1]], [q[3], q[2]]] : [[q[0], q[3]], [q[1], q[2]]];
+  let rise = 0;
+  for (const [a, b] of long) { const left = a!.x <= b!.x ? a! : b!, right = a!.x <= b!.x ? b! : a!; rise += (left.y - right.y) / Math.max(1, Math.hypot(right.x - left.x, right.y - left.y)); }
+  if (across > down) return rise > 0.05 ? 1 : 3;
+  // A tall screen with a wide recording: the recording's top goes where the phone's top is, the higher end.
+  return rise > 0.05 ? 3 : 1;
+}
+
+export type Fit = { mode: 'stretch' | 'bars'; w: number; h: number; inner: { w: number; h: number } };
+
+/**
+ * How the recording fills a screen of another shape. A small difference is stretched over (the screen's
+ * measured shape is only as good as its perspective); a large one is fitted inside with dark bars,
+ * never stretched. `aspect` is the screen's width over height, after any turn of the recording.
+ */
+export function fitRecording(recW: number, recH: number, aspect: number, maxW: number, maxH: number): Fit {
+  const rec = recW / recH;
+  const off = Math.max(rec / aspect, aspect / rec);
+  const even = (v: number) => Math.max(2, Math.round(v / 2) * 2);
+  if (off <= 1.25) { const w = even(maxW), h = even(maxH); return { mode: 'stretch', w, h, inner: { w, h } }; }
+  // The frame takes the screen's shape; the recording sits in the middle of it at its own shape.
+  const k = Math.min(maxW / recW, maxH / recH, 1) || 1;
+  const innerW = even(recW * k), innerH = even(recH * k);
+  return aspect > rec
+    ? { mode: 'bars', w: even(innerH * aspect), h: innerH, inner: { w: innerW, h: innerH } }
+    : { mode: 'bars', w: innerW, h: even(innerW / aspect), inner: { w: innerW, h: innerH } };
 }
 
 /** Moves every edge of the quad outward by `by` pixels. */
@@ -505,17 +728,68 @@ function bilinear(p: Picture, x: number, y: number, out: Float32Array) {
 
 const GRID = 12;
 
-export type PaintScratch = { cap: number; ga: Float32Array; qa: Float32Array; u: Float32Array; v: Float32Array; edge: Float32Array; mark: Uint8Array; queue: Int32Array };
+export type PaintScratch = { cap: number; ga: Float32Array; qa: Float32Array; u: Float32Array; v: Float32Array; edge: Float32Array; mark: Uint8Array; queue: Int32Array; mix: Float32Array; soft: Float32Array };
 export const scratchFor = (pixels: number): PaintScratch => ({
   cap: pixels, ga: new Float32Array(pixels), qa: new Float32Array(pixels), u: new Float32Array(pixels), v: new Float32Array(pixels), edge: new Float32Array(pixels), mark: new Uint8Array(pixels), queue: new Int32Array(pixels),
+  mix: new Float32Array(pixels), soft: new Float32Array(pixels),
 });
 
 export type PaintOptions = { settings: ScreenSettings; turn: 0 | 1 | 2 | 3; lost: boolean; round: number; seed: number };
 
+/** A coarse grid of averages with its empty cells (NaN) filled from their neighbours, then softened. */
+function fillGrid(raw: Float32Array): Float32Array | null {
+  if (raw.every((x) => Number.isNaN(x))) return null;
+  for (let pass = 0; pass < GRID && raw.some((x) => Number.isNaN(x)); pass++) {
+    const prevRaw = raw.slice();
+    for (let k = 0; k < GRID * GRID; k++) {
+      if (!Number.isNaN(prevRaw[k]!)) continue;
+      const gx = k % GRID, gy = (k - gx) / GRID;
+      let sum = 0, num = 0;
+      for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const nx = gx + ox, ny = gy + oy;
+        if (nx < 0 || ny < 0 || nx >= GRID || ny >= GRID) continue;
+        const val = prevRaw[ny * GRID + nx]!;
+        if (!Number.isNaN(val)) { sum += val; num++; }
+      }
+      if (num) raw[k] = sum / num;
+    }
+  }
+  const out = new Float32Array(GRID * GRID);
+  for (let k = 0; k < GRID * GRID; k++) {
+    const gx = k % GRID, gy = (k - gx) / GRID;
+    let sum = 0, num = 0;
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+      const nx = gx + ox, ny = gy + oy;
+      if (nx < 0 || ny < 0 || nx >= GRID || ny >= GRID) continue;
+      const val = raw[ny * GRID + nx]!;
+      if (!Number.isNaN(val)) { sum += val; num++; }
+    }
+    out[k] = num ? sum / num : 0;
+  }
+  return out;
+}
+
+/** A grid value at (u, v) in the screen, bilinear between cell centres. */
+function atGrid(g: Float32Array, uu: number, vv: number): number {
+  const gx = Math.min(GRID - 1.001, Math.max(0, uu * GRID - 0.5)), gy = Math.min(GRID - 1.001, Math.max(0, vv * GRID - 0.5));
+  const ix = Math.floor(gx), iy = Math.floor(gy), tx = gx - ix, ty = gy - iy;
+  const g00 = g[iy * GRID + ix]!, g10 = g[iy * GRID + Math.min(GRID - 1, ix + 1)]!;
+  const g01 = g[Math.min(GRID - 1, iy + 1) * GRID + ix]!, g11 = g[Math.min(GRID - 1, iy + 1) * GRID + Math.min(GRID - 1, ix + 1)]!;
+  const top = g00 + (g10 - g00) * tx;
+  return top + (g01 + (g11 - g01) * tx - top) * ty;
+}
+
+/** Marks: in front and reaching in from the edge; the same, within two pixels of the green; the green within two pixels of them. */
+const FRONT = 1, FRONT_EDGE = 4, FRONT_EDGE2 = 5, RING = 2, RING2 = 3;
+/** Pixels outside the screen whose green spill is taken out: only the few next to its edge. */
+const SPILL_REACH = 4;
+
 /**
  * Paints one frame of the recording into the screen of one frame of the clip, in place.
  * Inside the screen, anything that isn't green and reaches in from its edge (a finger, a thumb, a rounded
- * corner of the bezel) stays in front; specks of glare inside are covered. Where the clip lost its green,
+ * corner of the bezel) stays in front; specks of glare inside are covered. At a finger's edge the green
+ * mixed into each pixel is taken out against the green next to it and the recording put in its place, so
+ * no dark or green fringe is left, and the edge is softened by a pixel. Where the clip lost its green,
  * the recording is laid over the whole screen, rounded like the screen's corners.
  */
 export function paint(bg: Picture, quad: Quad, rec: Picture[], opts: PaintOptions, scratch?: PaintScratch): PaintScratch {
@@ -533,19 +807,19 @@ export function paint(bg: Picture, quad: Quad, rec: Picture[], opts: PaintOption
     if (nx * (c.x - a.x) + ny * (c.y - a.y) < 0) { nx = -nx; ny = -ny; }
     lines.push({ nx, ny, c: nx * a.x + ny * a.y });
   }
-  const x0 = Math.max(0, Math.floor(Math.min(...q.map((p) => p.x)) - 3)), x1 = Math.min(W - 1, Math.ceil(Math.max(...q.map((p) => p.x)) + 3));
-  const y0 = Math.max(0, Math.floor(Math.min(...q.map((p) => p.y)) - 3)), y1 = Math.min(H - 1, Math.ceil(Math.max(...q.map((p) => p.y)) + 3));
+  const x0 = Math.max(0, Math.floor(Math.min(...q.map((p) => p.x)) - SPILL_REACH)), x1 = Math.min(W - 1, Math.ceil(Math.max(...q.map((p) => p.x)) + SPILL_REACH));
+  const y0 = Math.max(0, Math.floor(Math.min(...q.map((p) => p.y)) - SPILL_REACH)), y1 = Math.min(H - 1, Math.ceil(Math.max(...q.map((p) => p.y)) + SPILL_REACH));
   if (x1 < x0 || y1 < y0) return scratch ?? scratchFor(1);
   const bw = x1 - x0 + 1, bh = y1 - y0 + 1, count = bw * bh;
   const sc = scratch && scratch.cap >= count ? scratch : scratchFor(count);
-  const { ga, qa, u, v, edge, mark, queue } = sc;
+  const { ga, qa, u, v, edge, mark, queue, mix, soft } = sc;
   // The recording's top left goes to the quad corner `turn` places round.
   const r: Quad = [0, 1, 2, 3].map((k) => q[(k + turn) % 4]!) as Quad;
   const inv = invert3(squareToQuad(r));
   const top = rec[0]!;
   const scale = Math.sqrt((top.w * top.h) / Math.max(1, area(q)));
   const lod = Math.min(rec.length - 1, Math.max(0, Math.log2(Math.max(1e-6, scale)) + s.soft));
-  const cells = new Float64Array(GRID * GRID), counts = new Float64Array(GRID * GRID);
+  const cells = [new Float64Array(GRID * GRID), new Float64Array(GRID * GRID), new Float64Array(GRID * GRID)], counts = new Float64Array(GRID * GRID);
 
   for (let y = y0, i = 0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++, i++) {
@@ -560,15 +834,35 @@ export function paint(bg: Picture, quad: Quad, rec: Picture[], opts: PaintOption
       const gk = data[p + 1]! < MIN_G ? 0 : sp <= lo ? 0 : sp >= hi ? 1 : (sp - lo) / (hi - lo);
       ga[i] = gk;
       mark[i] = 0;
-      if (qa[i]! > 0) {
+      if (qa[i]! > 0 || d > -SPILL_REACH) {
         const den = inv[6]! * px + inv[7]! * py + inv[8]!;
         const uu = (inv[0]! * px + inv[1]! * py + inv[2]!) / den, vv = (inv[3]! * px + inv[4]! * py + inv[5]!) / den;
         u[i] = uu; v[i] = vv;
         if (gk > 0.85 && qa[i] === 1) {
           const cx = Math.min(GRID - 1, Math.max(0, Math.floor(uu * GRID))), cy = Math.min(GRID - 1, Math.max(0, Math.floor(vv * GRID)));
-          cells[cy * GRID + cx] += data[p + 1]!;
-          counts[cy * GRID + cx]!++;
+          const k = cy * GRID + cx;
+          cells[0]![k] += data[p]!; cells[1]![k] += data[p + 1]!; cells[2]![k] += data[p + 2]!;
+          counts[k]!++;
         }
+      }
+    }
+  }
+
+  // The green itself, cell by cell: its colour (to take out of a finger's edge) and its light (as a gain over the screen).
+  let key: Float32Array[] | null = null;
+  const gain = new Float32Array(GRID * GRID).fill(1);
+  if (!lost) {
+    const means = [0, 1, 2].map((ch) => Float32Array.from({ length: GRID * GRID }, (_, k) => (counts[k]! >= 6 ? cells[ch]![k]! / counts[k]! : NaN)));
+    const filled = means.map((m) => fillGrid(m));
+    if (filled.every(Boolean)) key = filled as Float32Array[];
+    if (s.light > 0) {
+      const greens: number[] = [];
+      for (let k = 0; k < GRID * GRID; k++) if (counts[k]! >= 6) greens.push(cells[1]![k]! / counts[k]!);
+      const m = median(greens);
+      if (m > 0 && greens.length >= 4) {
+        const raw = Float32Array.from({ length: GRID * GRID }, (_, k) => (counts[k]! >= 6 ? Math.min(1.3, Math.max(0.55, cells[1]![k]! / counts[k]! / m)) : NaN));
+        const g = fillGrid(raw);
+        if (g) for (let k = 0; k < GRID * GRID; k++) gain[k] = 1 + s.light * (g[k]! - 1);
       }
     }
   }
@@ -577,7 +871,7 @@ export function paint(bg: Picture, quad: Quad, rec: Picture[], opts: PaintOption
   if (!lost) {
     let head = 0, tail = 0;
     for (let i = 0; i < count; i++) {
-      if (qa[i]! > 0 && ga[i]! < 0.5 && edge[i]! < 2.5) { mark[i] = 1; queue[tail++] = i; }
+      if (qa[i]! > 0 && ga[i]! < 0.5 && edge[i]! < 2.5) { mark[i] = FRONT; queue[tail++] = i; }
     }
     while (head < tail) {
       const j = queue[head++]!;
@@ -585,56 +879,60 @@ export function paint(bg: Picture, quad: Quad, rec: Picture[], opts: PaintOption
       const next = [x > 0 ? j - 1 : -1, x < bw - 1 ? j + 1 : -1, j - bw, j + bw];
       for (const k of next) {
         if (k < 0 || k >= count || mark[k] || qa[k]! <= 0 || ga[k]! >= 0.5) continue;
-        mark[k] = 1;
+        mark[k] = FRONT;
         queue[tail++] = k;
       }
     }
-    // Their soft edge: the neighbours just outside them.
+    // Two pixels either side of where they meet the green.
+    const spread = (from: (m: number) => boolean, toFront: number, toGreen: number) => {
+      for (let i = 0; i < count; i++) {
+        if (!from(mark[i]!)) continue;
+        const x = i % bw;
+        for (const k of [x > 0 ? i - 1 : -1, x < bw - 1 ? i + 1 : -1, i - bw, i + bw]) {
+          if (k < 0 || k >= count || qa[k]! <= 0) continue;
+          if (mark[k] === 0) mark[k] = toGreen;
+          else if (mark[k] === FRONT && toFront) mark[k] = toFront;
+        }
+      }
+    };
+    // Front pixels touching unmarked green become edge pixels, and that green becomes the ring.
     for (let i = 0; i < count; i++) {
-      if (mark[i] !== 1) continue;
+      if (mark[i] !== FRONT) continue;
       const x = i % bw;
-      if (x > 0 && !mark[i - 1]) mark[i - 1] = 2;
-      if (x < bw - 1 && !mark[i + 1]) mark[i + 1] = 2;
-      if (i >= bw && !mark[i - bw]) mark[i - bw] = 2;
-      if (i + bw < count && !mark[i + bw]) mark[i + bw] = 2;
+      for (const k of [x > 0 ? i - 1 : -1, x < bw - 1 ? i + 1 : -1, i - bw, i + bw]) {
+        if (k < 0 || k >= count || qa[k]! <= 0 || mark[k] === FRONT || mark[k] === FRONT_EDGE) continue;
+        mark[i] = FRONT_EDGE;
+        if (mark[k] === 0) mark[k] = RING;
+      }
     }
-  }
-
-  // The light that fell on the green, as a gain over the screen.
-  const gain = new Float32Array(GRID * GRID).fill(1);
-  if (!lost && s.light > 0) {
-    const means: number[] = [];
-    for (let k = 0; k < GRID * GRID; k++) if (counts[k]! >= 6) means.push(cells[k]! / counts[k]!);
-    const m = median(means);
-    if (m > 0 && means.length >= 4) {
-      const raw = new Float32Array(GRID * GRID).fill(NaN);
-      for (let k = 0; k < GRID * GRID; k++) if (counts[k]! >= 6) raw[k] = Math.min(1.3, Math.max(0.55, cells[k]! / counts[k]! / m));
-      for (let pass = 0; pass < GRID && raw.some((x) => Number.isNaN(x)); pass++) {
-        const prevRaw = raw.slice();
-        for (let k = 0; k < GRID * GRID; k++) {
-          if (!Number.isNaN(prevRaw[k]!)) continue;
-          const gx = k % GRID, gy = (k - gx) / GRID;
-          let sum = 0, num = 0;
-          for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-            const nx = gx + ox, ny = gy + oy;
-            if (nx < 0 || ny < 0 || nx >= GRID || ny >= GRID) continue;
-            const val = prevRaw[ny * GRID + nx]!;
-            if (!Number.isNaN(val)) { sum += val; num++; }
-          }
-          if (num) raw[k] = sum / num;
-        }
+    spread((m) => m === FRONT_EDGE, FRONT_EDGE2, 0);
+    spread((m) => m === RING, 0, RING2);
+    // How much of each pixel near the edge is the green, against the green beside it.
+    for (let i = 0; i < count; i++) {
+      const m = mark[i]!;
+      if (m === 0 || m === FRONT) { mix[i] = m === FRONT ? 0 : qa[i]!; continue; }
+      const x = x0 + (i % bw), y = y0 + Math.floor(i / bw);
+      const p = (y * W + x) * 3;
+      if (!key || data[p + 1]! < MIN_G) { mix[i] = m === RING || m === RING2 ? ga[i]! : 0; continue; }
+      const kr = atGrid(key[0]!, u[i]!, v[i]!), kg = atGrid(key[1]!, u[i]!, v[i]!), kb = atGrid(key[2]!, u[i]!, v[i]!);
+      const t = spillOf(data[p]!, data[p + 1]!, data[p + 2]!) / Math.max(12, spillOf(kr, kg, kb));
+      mix[i] = t <= 0 ? 0 : t >= 1 ? 1 : t;
+    }
+    // Softened by a pixel, which also chokes the edge in by about half of one.
+    for (let i = 0; i < count; i++) {
+      const m = mark[i]!;
+      if (m === 0 || m === FRONT) { soft[i] = mix[i]!; continue; }
+      const x = i % bw;
+      let sum = mix[i]! * 4, wsum = 4;
+      for (const k of [x > 0 ? i - 1 : -1, x < bw - 1 ? i + 1 : -1, i - bw, i + bw]) {
+        if (k < 0 || k >= count) continue;
+        sum += (mark[k] === 0 ? qa[k]! : mix[k]!) * 2; wsum += 2;
       }
-      for (let k = 0; k < GRID * GRID; k++) {
-        const gx = k % GRID, gy = (k - gx) / GRID;
-        let sum = 0, num = 0;
-        for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
-          const nx = gx + ox, ny = gy + oy;
-          if (nx < 0 || ny < 0 || nx >= GRID || ny >= GRID) continue;
-          const val = raw[ny * GRID + nx]!;
-          if (!Number.isNaN(val)) { sum += val; num++; }
-        }
-        gain[k] = num ? 1 + s.light * (sum / num - 1) : 1;
+      for (const k of [x > 0 ? i - bw - 1 : -1, x < bw - 1 ? i - bw + 1 : -1, x > 0 ? i + bw - 1 : -1, x < bw - 1 ? i + bw + 1 : -1]) {
+        if (k < 0 || k >= count) continue;
+        sum += mark[k] === 0 ? qa[k]! : mix[k]!; wsum += 1;
       }
+      soft[i] = sum / wsum;
     }
   }
 
@@ -647,43 +945,59 @@ export function paint(bg: Picture, quad: Quad, rec: Picture[], opts: PaintOption
     for (let x = x0; x <= x1; x++, i++) {
       const p = (y * W + x) * 3;
       const R0 = data[p]!, G0 = data[p + 1]!, B0 = data[p + 2]!;
-      // No green is left anywhere near the screen, on fingers or the bezel either.
       const most = R0 > B0 ? R0 : B0;
       const bgG = G0 > most ? most : G0;
-      if (qa[i] === 0) { data[p + 1] = bgG; continue; }
-      let a = qa[i]!;
+      const m = mark[i]!;
+      // Outside the screen, only the few pixels next to its edge are touched: green spill taken off,
+      // and green the edge didn't quite reach taken out and filled from the recording's edge.
+      const outside = qa[i] === 0;
+      // Only a pixel green enough to count as the screen is filled; anything else just loses its spill.
+      if (outside && (edge[i]! <= -SPILL_REACH || lost || !key || ga[i] === 0)) { if (edge[i]! > -SPILL_REACH) data[p + 1] = bgG; continue; }
+      if (m === FRONT) continue;
       const uu = u[i]!, vv = v[i]!;
       const rx = uu * top.w, ry = vv * top.h;
-      if (lost) {
+      let a = qa[i]!;
+      // Right at the screen's edge, the green's own share decides, so the clip's soft edge carries over.
+      const band = !lost && key !== null && m === 0 && edge[i]! < 1.5;
+      const unmix = !lost && key !== null && (m !== 0 || band);
+      if (band) {
+        const t = spillOf(R0, G0, B0) / Math.max(12, spillOf(atGrid(key![0]!, uu, vv), atGrid(key![1]!, uu, vv), atGrid(key![2]!, uu, vv)));
+        a = t <= 0 ? 0 : t >= 1 ? 1 : t;
+      } else if (lost) {
         if (radius > 0) {
           const cx = Math.min(Math.max(rx, radius), top.w - radius), cy = Math.min(Math.max(ry, radius), top.h - radius);
           const dist = Math.hypot(rx - cx, ry - cy);
           const over = (dist - radius) / Math.max(1, scale);
           a *= over <= -0.5 ? 1 : over >= 0.5 ? 0 : 0.5 - over;
         }
-      } else if (mark[i]) {
-        a *= ga[i]!;
+      } else if (m) {
+        a = key ? soft[i]! : a * ga[i]!;
       }
-      if (a <= 0) { data[p + 1] = bgG; continue; }
+      // What is in front, with the green that was mixed into it taken out.
+      let fr = R0, fg = bgG, fb = B0;
+      if (unmix) {
+        fr = R0 - a * atGrid(key![0]!, uu, vv); fg = G0 - a * atGrid(key![1]!, uu, vv); fb = B0 - a * atGrid(key![2]!, uu, vv);
+        fr = fr < 0 ? 0 : fr; fg = fg < 0 ? 0 : fg; fb = fb < 0 ? 0 : fb;
+        // Right against the green, a little more: the edge's own colour, never a green one.
+        const cap = m === FRONT_EDGE || m === RING ? Math.max((fr + fb) / 2, Math.min(fr, fb)) : Math.max(fr, fb);
+        if (fg > cap) fg = cap;
+      }
+      if (a <= 0) { data[p] = Math.round(fr); data[p + 1] = Math.round(unmix ? fg : bgG); data[p + 2] = Math.round(fb); continue; }
       bilinear(fine, rx / (top.w / fine.w), ry / (top.h / fine.h), A);
       if (blend > 0.15 && coarse !== fine) {
         bilinear(coarse, rx / (top.w / coarse.w), ry / (top.h / coarse.h), B);
         for (let k = 0; k < 3; k++) A[k] = A[k]! + (B[k]! - A[k]!) * blend;
       }
-      const gx = Math.min(GRID - 1.001, Math.max(0, uu * GRID - 0.5)), gy = Math.min(GRID - 1.001, Math.max(0, vv * GRID - 0.5));
-      const ix = Math.floor(gx), iy = Math.floor(gy), tx = gx - ix, ty = gy - iy;
-      const g00 = gain[iy * GRID + ix]!, g10 = gain[iy * GRID + Math.min(GRID - 1, ix + 1)]!;
-      const g01 = gain[Math.min(GRID - 1, iy + 1) * GRID + ix]!, g11 = gain[Math.min(GRID - 1, iy + 1) * GRID + Math.min(GRID - 1, ix + 1)]!;
-      const k = (g00 + (g10 - g00) * tx) + ((g01 + (g11 - g01) * tx) - (g00 + (g10 - g00) * tx)) * ty;
+      const k = atGrid(gain, uu, vv);
       let noise = 0;
       if (s.grain > 0) {
         seed ^= seed << 13; seed >>>= 0; seed ^= seed >>> 17; seed ^= seed << 5; seed >>>= 0;
         noise = ((seed & 0xffff) / 0xffff - 0.5) * 2 * s.grain;
       }
-      const bg0 = [R0, bgG, B0];
+      const front = [fr, fg, fb];
       for (let ch = 0; ch < 3; ch++) {
-        const fg = A[ch]! * k + noise;
-        const out = bg0[ch]! * (1 - a) + fg * a;
+        const rc = A[ch]! * k + noise;
+        const out = unmix ? front[ch]! + rc * a : front[ch]! * (1 - a) + rc * a;
         data[p + ch] = out < 0 ? 0 : out > 255 ? 255 : Math.round(out);
       }
     }

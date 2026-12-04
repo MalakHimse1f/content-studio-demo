@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import type { Doc } from '@studio/shared/domain';
+import { edgeWords, lostWords } from '@studio/shared/screen';
 import { aspectOf, cutMark, cutSettings, PIXELS, screenWords, slideBase, slideHtml, slotOf, unfilledShots, wordsHtml } from '@studio/shared/media';
 import type { Actor } from '@studio/shared/protocol';
 import type { Config } from '../config.ts';
@@ -35,7 +36,7 @@ type Running = { abort: AbortController; done: Promise<void> };
 const RUNNER = fileURLToPath(new URL('./screen-run.ts', import.meta.url));
 
 export type ScreenAsk = {
-  projectId: string | null; label: string; targets: string[]; plate: string; recording: string; settings: ScreenSettings;
+  projectId: string | null; label: string; targets: string[]; plate: string; recording: string; settings: ScreenSettings; device: 'phone' | 'laptop' | 'desktop';
   /** Takes the finished clip, before the job is marked done. */
   then: (done: { media: string; report: ScreenReport; looks: string[] }) => Promise<void> | void;
 };
@@ -230,7 +231,7 @@ export class Making {
       const recording = await this.#media.local(ask.recording);
       const out = path.join(dir, 'screen.mp4');
       const reportFile = path.join(dir, 'report.json');
-      const plan: ScreenPlan = { ffmpeg: need(ffmpeg(), 'ffmpeg'), ffprobe: 'ffprobe', plate, recording, out, report: reportFile, settings: ask.settings };
+      const plan: ScreenPlan = { ffmpeg: need(ffmpeg(), 'ffmpeg'), ffprobe: 'ffprobe', plate, recording, out, report: reportFile, settings: ask.settings, device: ask.device };
       const planFile = path.join(dir, 'plan.json');
       fs.writeFileSync(planFile, JSON.stringify(plan));
       const ran = await runProcess({
@@ -255,7 +256,7 @@ export class Making {
       }
       signal.throwIfAborted();
       await ask.then({ media: result, report, looks });
-      const issues = report.lost.map((l) => `The clip lost its green from ${l.from.toFixed(1)} s to ${l.to.toFixed(1)} s. The recording is laid over the whole screen there, so fingers go behind it.`);
+      const issues = [...report.lost.map((l) => lostWords(l, report.seconds, ask.device)), ...report.edges.map(edgeWords)];
       if (report.recordingEnds !== null) issues.push(`The recording runs out at ${report.recordingEnds.toFixed(1)} s and holds its last frame after that.`);
       return { result, looks, issues: issues.slice(0, 8) };
     });

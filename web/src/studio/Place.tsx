@@ -9,7 +9,7 @@ import { op, upload } from '../lib/api.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { hasEdit, join } from './edit.ts';
-import { StartInset } from './Screen.tsx';
+import { StartInset, useOwnStart } from './Screen.tsx';
 import { copy, makeMedia, type State } from './versions.ts';
 
 /** A file as it arrives on screen: out of a blur, in its turn. */
@@ -70,6 +70,9 @@ export function PlaceArt({ draft, version, state, place, turn = 0, settled = fal
   const running = drawing?.data.status === 'running';
   const joining = drawing?.data.kind === 'video';
   const joinable = place === 'cut' && hasEdit(draft);
+  // A picture with a person can start from their own photo; shots do this in the edit.
+  const own = useOwnStart(draft, version, place, `slide ${Math.max(1, draft.data.frames.findIndex((f) => f.id === place) + 1)}`);
+  const ownStart = !draft.data.video && place !== 'cut';
 
   if (item?.media) {
     const behind = !settled && behindWords(draft.data, version!.data).some((b) => b.frameId === place);
@@ -84,6 +87,8 @@ export function PlaceArt({ draft, version, state, place, turn = 0, settled = fal
         {!settled && (
           <span className="art-act">
             <button type="button" onClick={() => file.current?.click()}>{sending ? 'Adding…' : 'Use my file'}</button>
+            {ownStart && <button type="button" disabled={!own.ready || state === 'making'} title="Keeps your photo’s scene and swaps the person for your character" onClick={own.pick}>Start from my photo</button>}
+            {ownStart && own.input}
             {item.earlier.length > 0 && <button type="button" onClick={() => void op('version_put', { versionId: version!.id, place, media: item.earlier.at(-1) }, draft.workspaceId).then(() => toast('Put the one before back')).catch(failed)}>Previous one</button>}
             {picker}
           </span>
@@ -116,6 +121,8 @@ export function PlaceArt({ draft, version, state, place, turn = 0, settled = fal
             ? <p>Joined once every shot is filled.</p>
             : <button type="button" className="btn sm" onClick={() => void join(version)}>Join the shots</button>)}
           <button type="button" className="btn sm" onClick={() => file.current?.click()}>{sending ? 'Adding…' : 'Use my file'}</button>
+          {ownStart && <button type="button" className="btn sm" disabled={!own.ready} title="Keeps your photo’s scene and swaps the person for your character" onClick={own.pick}>Start from my photo</button>}
+          {ownStart && own.input}
           {picker}
         </div>
       )}

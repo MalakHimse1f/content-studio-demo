@@ -137,7 +137,8 @@ When a picture or clip has a person in it and should look like real life rather 
 ## Finding the photo
 - Look for the same kind of moment: who is where, doing what, held how, at what time of day, shot on what.
 - Prefer photos that may be reused and changed: the person's own, or a licence that allows changes and commercial use (Unsplash, Pexels, Pixabay, CC0, CC BY with credit). Say plainly when one may not: a photo taken from elsewhere without that can get the post taken down or claimed.
-- Download it with media_import, look at it with media_view, and save it with start_photo_save: the page it came from, the site, the author, the licence and its link, whether it may be reused, and what it shows. Never present a photo as theirs unless they gave it.
+- Download it with media_import, look at it with media_view, and save it with start_photo_save: the page it came from, the site, the author, the licence and its link, whether it may be reused, whether a face shows, and what it shows. Never present a photo as theirs unless they gave it.
+- From then on use the studio's own copy. When you hand the photo to an image or video tool, send that file (media_path gives its path on disk), never an image address typed from memory: one wrong letter sends a stranger's picture.
 
 ## Replacing the person
 - Replace the person with the character from their Library sheet: attach the sheet's views and repeat its "in every prompt" text word for word. Keep the photo's framing, light, lens, pose and surroundings.
@@ -160,12 +161,17 @@ Use it when the format the piece learned from shows someone using an app ("why d
 ## How it is made
 1. The person adds a screen recording of the app.
 2. Find a real photo of someone using that device. No face anywhere in it: hands, arms, a shoulder or the back of a cut-off head are fine. Most of the screen faces the camera, and nothing covers its corners if you can help it. The setting fits the piece. Prefer photos that may be reused and changed (the person's own, or a licence that allows it) and say plainly when one may not. Save it with start_photo_save (use "screen", device, page, site, author, licence, reuse, faces "none"), then screen_set with its id.
-3. The photo is the first frame of a generated clip. Ask the model to turn the device's screen into a flat, evenly lit, pure green screen (#00FF00) that stays green for the whole clip, and to move only the hands and the camera, gently: a small handheld drift, a tap or a scroll. No face enters the frame. Price it with estimate_propose and wait for the yes.
-4. Bring the clip in (media_import) and give it to screen_set as \`plate\`. The studio lays the recording over the green, free, following the screen as the camera and hands move, keeping fingers in front.
+3. The photo is the first frame of a generated clip. Send the studio's own file (media_path), never an image address from memory. Ask the model to turn the device's screen into a flat, evenly lit, pure green screen (#00FF00) that stays green for the whole clip, and to move only the hands and the camera, gently: a small handheld drift, a tap or a scroll. No face enters the frame.
+4. Most image-to-video models keep the first frame exactly as given, so the photo's own screen shows for the first moments (about half a second on the first real run) before it turns green. With such a model, first make the screen green in the still: an image edit (only the screen turns flat pure green, edge to edge), checked with media_view, and start the clip from that. Price the edit in the same estimate as the clip. Without an image edit, make the clip from the photo and trim the lead-in afterwards, free: the studio offers it.
+5. Price it all with estimate_propose and wait for the yes. Bring the clip in (media_import) and give it to screen_set as \`plate\`. The studio lays the recording over the green, free, following the screen as the camera and hands move, keeping fingers in front. A clip remade later stays tied to the photo it was made from: a new photo means a new clip.
 
 ## Check it frame by frame
 - clip_frames across the finished clip. The recording stays inside the device, fingers pass in front of it, there is no green fringe, the text can be read and nothing jitters.
-- screen_get lists where the clip lost its green. There the recording is only laid over the whole screen, and fingers vanish behind it. Keep the good part (video playbook, "Use what you paid for"): end the shot before the loss, or remake only the rest from the frame before it.
+- screen_get lists where the clip lost its green. There the recording is only laid over the whole screen, and fingers vanish behind it. Keep the good part (video playbook, "Use what you paid for"), always on the green-screen clip, never on the laid one:
+  - Lost only at the start: start the shot after it (video_edit from, free).
+  - Otherwise end the shot before it, or remake only the rest: cut the plate at the same moment, take the plate's frame there (clip_frames on the plate) and make the rest from it in green, priced first. clip_splice the plate from 0 up to the cut with the new part, then screen_set plate with \`keeps\` set to the cut. The studio lays the recording again by itself and keeps the shot's trim.
+  - Never continue or splice the laid clip: the model would invent the app's screen, and that part could not be laid.
+- Where the screen runs off the picture, the studio keeps its shape and the picture cuts it off; where a hand covers part of its edge, the edge stays where it was. Both show in screen_get.
 - Adjusting and laying it again is free (screen_lay): more or less key, grow the edge, light, softness, grain, which way up, where the recording starts.`,
   },
   {

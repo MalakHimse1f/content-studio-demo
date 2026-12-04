@@ -22,7 +22,12 @@ matching brightness, blur and reflections; what to do when the model fails to ke
 Built: Edit → the shot → four steps (recording, photo, green-screen clip, overlay). The overlay is
 `server/src/media/screen.ts` (pure) run by `screen-run.ts` in its own process. Proven on made-up and
 real-photo clips with real screen recordings of the app; frames in `docs/judges/screens/r1-r2/`.
-Not yet proven: a clip from a paid video model (does it keep the screen green and flat?).
+First real clip (Kling, 2026-12-03): the screen stayed green except a 0.6 s lead-in, where the model
+kept the photo's own screen. The studio now carries the screen through such stretches, offers the
+lead-in trim, and the playbook greens the still first when the model keeps its first frame. A dark
+fringe around the thumb was halved (before/after crops `fringe-*-before-after` in the same folder);
+a faint edge remains on some frames.
+Not yet proven: a clip from a paid video model made with the green still.
 
 ## R2. Real-photo start frames for organic-looking people
 

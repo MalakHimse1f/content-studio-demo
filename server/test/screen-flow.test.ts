@@ -9,9 +9,10 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 
 import { slotOf } from '@studio/shared/media';
-import { screenStep } from '@studio/shared/screen';
+import { leadIn, screenNext, screenStep } from '@studio/shared/screen';
 import type { AgentDriver } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
+import { lay } from '../src/media/screen-run.ts';
 import { tellsFor } from '../src/ops/review.ts';
 import { plateFrame, recordingFrame } from './plate.ts';
 
@@ -100,9 +101,14 @@ test('a screen-recording shot is set up, laid for free, says where the green was
   assert.match((await op('start_photo_save', { media: photoMedia, use: 'screen', device: 'phone', reuse: 'free', faces: 'some', url: 'https://example.com/p', licence: 'Unsplash License' }, ws)).error!, /face/);
   assert.match((await op('start_photo_save', { media: photoMedia, use: 'screen', device: 'phone', reuse: 'free' }, ws)).error!, /where it came from/);
   assert.match((await op('start_photo_save', { media: recording, use: 'screen', reuse: 'own' }, ws)).error!, /has to be a photo/);
-  const photo = await must('start_photo_save', { media: photoMedia, use: 'screen', device: 'phone', reuse: 'free', url: 'https://unsplash.com/photos/abc', site: 'Unsplash', author: 'A. Photographer', licence: 'Unsplash License', licenceUrl: 'https://unsplash.com/license', scene: 'A hand holding a phone' }, ws);
+  const keep = { media: photoMedia, use: 'screen', device: 'phone', reuse: 'free', url: 'https://unsplash.com/photos/abc', site: 'Unsplash', author: 'A. Photographer', licence: 'Unsplash License', licenceUrl: 'https://unsplash.com/license', scene: 'A hand holding a phone' };
+  assert.match((await op('start_photo_save', keep, ws)).error!, /face shows/, 'whether a face shows has no default');
+  const photo = await must('start_photo_save', { ...keep, faces: 'none' }, ws);
+  // Changing something else keeps what was said about faces.
+  assert.equal((await must('start_photo_save', { ...keep, id: photo.id, scene: 'A hand holding a phone, close' }, ws)).faces, 'none');
   assert.equal(photo.mayUse, 'Free to reuse and change');
-  const person = await must('start_photo_save', { media: photoMedia, use: 'person', reuse: 'ask', url: 'https://example.com/q', licence: 'not stated' }, ws);
+  const person = await must('start_photo_save', { media: photoMedia, use: 'person', reuse: 'ask', url: 'https://example.com/q', licence: 'not stated', faces: 'some' }, ws);
+  assert.equal((await must('start_photo_save', { media: photoMedia, use: 'person', reuse: 'ask', url: 'https://example.com/q', licence: 'not stated', id: person.id, note: 'kept' }, ws)).faces, 'some', 'an edit doesn’t reset faces to none');
   assert.match((await op('screen_set', { draftId: draft.id, shotId: shot, photoId: person.id }, ws)).error!, /swapping in a character/);
   const after2 = await must('screen_set', { draftId: draft.id, shotId: shot, photoId: photo.id }, ws);
   assert.match(after2.next, /costs money/);
@@ -155,4 +161,114 @@ test('a screen-recording shot is set up, laid for free, says where the green was
   await must('screen_set', { draftId: draft.id, shotId: shot, off: true }, ws);
   assert.equal(studio.store.get('draft', draft.id).data.video!.shots[0]!.screen, '');
   assert.equal(studio.store.list('screenDemo', ws).length, 0);
+});
+
+test('laying again keeps the trim, never lays over a clip put there by hand, remakes on the green-screen clip, and keeps photos tied to what was made from them', { timeout: 300_000 }, async () => {
+  const ws = (await must('workspace_create', { name: 'Apps again' }, null)).id as string;
+  const idea = await must('concept_save', { idea: { platform: 'tiktok', format: 'short_video', title: 'One more app', topic: 'apps', hook: 'Look at this.', angle: 'Show it.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'Phone' }] } } }, ws);
+  await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
+  const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
+  const draft = await must('draft_save', { projectId: project, draft: { caption: 'It.', video: { durationSec: 1, style: 'ugc', continuity: {}, shots: [{ part: 'Hook', from: 0, to: 1, sees: 'A phone in hand', screen: 'phone' }] } } }, ws);
+  const shot = draft.video.shots[0].id as string;
+  const v = (await must('version_start', { draftId: draft.id }, ws)).id as string;
+  const asAgent = (name: string, input: unknown) => studio.registry.call(name, input, { ...studio.services, actor: { type: 'agent', provider: 'claude', model: 'm1', threadId: null }, workspaceId: ws, threadId: null }) as Promise<any>;
+  const W = 270, H = 480, N = 30;
+  const recording = await film('recording2.mp4', 180, 390, Array.from({ length: 45 }, (_, i) => recordingFrame(i, 180, 390).data));
+  const still = path.join(files, 'photo2.png');
+  execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-i', '-', still], { input: Buffer.from(plateFrame(0, { w: W, h: H, frames: N, finger: false }).picture.data), windowsHide: true });
+  const photoMedia = await upload(still);
+  const save = (url: string) => must('start_photo_save', { media: photoMedia, use: 'screen', device: 'phone', reuse: 'ask', url, licence: 'not stated', faces: 'none' }, ws);
+  const first = await save('https://example.com/first');
+  const second = await save('https://example.com/second');
+  await must('screen_set', { draftId: draft.id, shotId: shot, recording, photoId: first.id }, ws);
+
+  // The model kept the photo's own screen for the first frames: lost only at the start.
+  const plate = await film('plate2.mp4', W, H, Array.from({ length: N }, (_, i) => plateFrame(i, { w: W, h: H, frames: N, lost: [0, 5] }).picture.data));
+  const laid = await must('screen_set', { draftId: draft.id, shotId: shot, plate }, ws);
+  const job = await finished(laid.laying);
+  let d = setup(laid.id).data;
+  assert.equal(d.plateFrom, first.id, 'the clip remembers the photo it was made from');
+  assert.equal(slotOf(studio.store.get('version', v).data, shot)!.start, first.id);
+  assert.ok(leadIn(d.report) !== null && Math.abs(leadIn(d.report)! - 0.2) < 0.05, JSON.stringify(d.report));
+  assert.deepEqual(d.report!.guessed, d.report!.lost, 'lost at the start, the screen there was carried on from how it moved');
+  assert.match(job.data.issues.join(' '), /at the start\. There the screen follows how the phone moved/);
+  assert.match(screenNext(d, { job: job.data }), /Start the shot there \(video_edit from 0\.2/);
+  const seen = (await must('screen_get', { draftId: draft.id, shotId: shot }, ws))[0];
+  assert.match(seen.greenLost[0], /at the start/, 'the agent reads the same words as the job and the screen');
+  assert.match(seen.keepTheGoodPart, /green-screen clip \(the plate, not the laid clip\)/);
+
+  // Trimmed past the lead-in, then laid again with other settings: the trim stays.
+  await must('video_edit', { versionId: v, shot: { id: shot, from: 0.2, seconds: 0.8 } }, ws);
+  await finished((await must('screen_lay', { draftId: draft.id, shotId: shot, settings: { grain: 0 } }, ws)).jobId);
+  d = setup(laid.id).data;
+  let version = studio.store.get('version', v).data;
+  assert.equal(slotOf(version, shot)!.media, d.result);
+  assert.equal(version.edit.shots[shot]?.from, 0.2, 'same clip and recording: the trim is kept');
+  // Starting the recording elsewhere changes what the trim was set against: it goes.
+  await finished((await must('screen_lay', { draftId: draft.id, shotId: shot, settings: { from: 0.3 } }, ws)).jobId);
+  assert.equal(studio.store.get('version', v).data.edit.shots[shot]?.from, undefined, 'a different starting second drops the trim');
+  await must('video_edit', { versionId: v, shot: { id: shot, from: 0.2, seconds: 0.8 } }, ws);
+  await must('screen_set', { draftId: draft.id, shotId: shot, settings: { from: 0 } }, ws);
+  await finished(setup(laid.id).data.jobId!);
+
+  // A clip put in the shot by hand (spliced, trimmed, their own) is never laid over: the lay waits aside.
+  const byHand = (await must('clip_splice', { parts: [{ media: setup(laid.id).data.result, from: 0, to: 0.5 }, { media: setup(laid.id).data.result, from: 0.5 }] }, ws)).media as string;
+  await must('version_put', { versionId: v, place: shot, media: byHand }, ws);
+  await finished((await must('screen_lay', { draftId: draft.id, shotId: shot, settings: { grain: 1 } }, ws)).jobId);
+  d = setup(laid.id).data;
+  assert.equal(slotOf(studio.store.get('version', v).data, shot)!.media, byHand, 'the clip put there by hand stays');
+  assert.equal(d.versionId, null);
+  assert.match((await must('screen_get', { draftId: draft.id, shotId: shot }, ws))[0].notInShot, /kept this lay aside/);
+  await must('version_put', { versionId: v, place: shot, media: d.result, start: d.plateFrom }, ws);
+  await must('video_edit', { versionId: v, shot: { id: shot, from: 0.2, seconds: 0.8 } }, ws);
+
+  // Remaking the rest of a screen shot works on the green-screen clip, never the laid one.
+  const next = await must('version_patch', { versionId: v, shotId: shot, at: 0.6, note: 'The thumb slips.', provider: 'claude' }, ws);
+  const asked = studio.store.get('message', next.messageId).data;
+  const text = asked.prompt ?? JSON.stringify(asked.parts);
+  assert.match(text, new RegExp(`clip_splice \\[\\{"media": "${plate}", "from": 0`), 'the plate is cut and spliced');
+  assert.match(text, /screen_set with draftId .* keeps your cut/);
+  assert.match(text, /Never continue the laid clip/);
+  assert.doesNotMatch(text, new RegExp(`"media": "${d.result}"`), 'the laid clip is not what gets spliced');
+  await studio.agents.settled(next.threadId);
+  // What the agent then does: the plate up to the cut, then a new rest (here the plate again), with keeps.
+  const spliced = (await must('clip_splice', { parts: [{ media: plate, from: 0, to: 0.6 }, { media: plate, from: 0.6 }] }, ws)).media as string;
+  const relaid = await asAgent('screen_set', { draftId: draft.id, shotId: shot, plate: spliced, keeps: 0.6 });
+  await finished(relaid.laying);
+  d = setup(laid.id).data;
+  version = studio.store.get('version', next.id).data;
+  assert.equal(slotOf(version, shot)!.media, d.result, 'laid again by itself into the new version');
+  assert.equal(version.edit.shots[shot]?.from, 0.2, 'the start kept is before the cut, so the shot keeps its trim');
+  assert.equal(d.plateKeeps, 0.6);
+  studio.store.write({ type: 'system' }, 'Done', (w) => w.update('version', next.id, { making: false }));
+
+  // The photo stays tied to the clip: an agent can't swap it under the clip; the person's swap clears the clip.
+  await assert.rejects(asAgent('screen_set', { draftId: draft.id, shotId: shot, photoId: second.id }), /made from the photo there now/);
+  const swapped = await must('screen_set', { draftId: draft.id, shotId: shot, photoId: second.id }, ws);
+  assert.equal(swapped.plate, null, 'a different photo means a different clip');
+  assert.equal(swapped.plateFrom, null);
+  assert.equal(slotOf(studio.store.get('version', next.id).data, shot)!.start, first.id, 'the shot still says which photo its clip came from');
+
+  // Removing a photo something was made from puts it away: its licence warning stays with the shot.
+  const removed = await must('start_photo_remove', { id: first.id }, ws);
+  assert.equal(removed.archived, first.id);
+  assert.equal(studio.store.get('startPhoto', first.id).data.archived, true);
+  assert.ok(!(await must('start_photos_list', {}, ws)).some((p: { id: string }) => p.id === first.id), 'no longer offered');
+  const tells = tellsFor({ ...studio.services, actor: { type: 'user' }, workspaceId: ws, threadId: null }, studio.store.get('project', project), studio.store.get('draft', draft.id), studio.store.get('version', next.id));
+  assert.ok(tells.some((t) => t.key === `photo:${first.id}`), 'its unclear licence is still flagged');
+  const unused = await save('https://example.com/unused');
+  assert.equal((await must('start_photo_remove', { id: unused.id }, ws)).removed, unused.id, 'a photo nothing was made from is removed');
+});
+
+test('a clip with an odd width or height is laid and written at the nearest even size', { timeout: 120_000 }, async () => {
+  const W = 271, H = 481, N = 12;
+  const plate = path.join(files, 'odd.mkv');
+  execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-framerate', '30', '-i', '-', '-c:v', 'ffv1', plate], { input: Buffer.concat(Array.from({ length: N }, (_, i) => plateFrame(i, { w: W, h: H, frames: N, finger: false }).picture.data)), windowsHide: true });
+  const recording = path.join(files, 'odd-rec.mp4');
+  execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', '180x390', '-framerate', '30', '-i', '-', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', recording], { input: Buffer.concat(Array.from({ length: N }, (_, i) => recordingFrame(i, 180, 390).data)), windowsHide: true });
+  const out = path.join(files, 'odd-out.mp4');
+  const report = await lay({ ffmpeg: { file: 'ffmpeg', prefixArgs: [] }, ffprobe: 'ffprobe', plate, recording, out, report: `${out}.json`, device: 'phone', settings: { key: 0.5, grow: 1, light: 0.5, soft: 0.3, grain: 0, turn: null, from: 0 } });
+  assert.equal(report.frames, N);
+  const size = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', out], { windowsHide: true }).toString().trim();
+  assert.equal(size, '272,482');
 });

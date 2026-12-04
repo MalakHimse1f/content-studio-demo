@@ -5,7 +5,7 @@ import { z } from 'zod';
 
 import { DEVICES, REUSE, screenSettings, startPhoto, type Data, type Doc } from '@studio/shared/domain';
 import { slotOf } from '@studio/shared/media';
-import { REUSE_WORDS, screenNext } from '@studio/shared/screen';
+import { edgeWords, inputsOf, leadIn, lostWords, REUSE_WORDS, screenNext } from '@studio/shared/screen';
 import type { ScreenSettings } from '../media/screen.ts';
 import { StoreError } from '../store/store.ts';
 import { defineOp, workspaceOf, type Op, type OpContext } from './registry.ts';
@@ -32,21 +32,36 @@ function shotOf(ctx: OpContext, draftId: string, shotId: string) {
 export const setupOf = (ctx: OpContext, draftId: string, shotId: string, workspaceId: string | null): Setup | null =>
   ctx.store.list('screenDemo', workspaceId).find((d) => d.data.draftId === draftId && d.data.shotId === shotId) ?? null;
 
-/** What a lay was made from, so a change to any of it shows as not laid yet. */
-export const inputsOf = (d: Data<'screenDemo'>) => `${d.plate}|${d.recording}|${JSON.stringify(d.settings)}`.slice(0, 200);
+export { inputsOf };
 
 const running = (ctx: OpContext, d: Setup) => Boolean(d.data.jobId && ctx.store.find('job', d.data.jobId)?.data.status === 'running');
+
+/** How to keep the good part of a screen shot whose clip went wrong part way: always on the green-screen clip, never the laid one. */
+export const PATCH_PLATE = 'Keep the good part. To end the shot before it: video_edit, free. To remake only the rest: cut the green-screen clip (the plate, not the laid clip) at the same moment, take the plate’s frame there with clip_frames and make the rest from it in green, priced first; clip_splice the plate up to the cut with the new part, then screen_set plate with keeps set to the cut. The studio lays the recording again by itself and the shot keeps its trim. Never remake or splice the laid clip: the model would invent the app’s screen, and the new part could not be laid.';
+
+/** The shot's slot holds this setup's own last result (or nothing yet), not something put there by hand. */
+function inShot(ctx: OpContext, d: Setup) {
+  const draft = ctx.store.find('draft', d.data.draftId);
+  const version = draft?.data.showing ? ctx.store.find('version', draft.data.showing) : null;
+  const slot = version ? slotOf(version.data, d.data.shotId) : undefined;
+  return !d.data.result || slot?.media === d.data.result;
+}
 
 /** How the shot stands, in words for an agent. */
 function describe(ctx: OpContext, d: Setup) {
   const job = d.data.jobId ? ctx.store.find('job', d.data.jobId) : null;
   const photo = d.data.photoId ? ctx.store.find('startPhoto', d.data.photoId) : null;
+  const report = d.data.report;
+  const start = leadIn(report);
   return {
     ...brief(d),
     next: screenNext(d.data, { job: job?.data ?? null }),
     ...(photo ? { photo: { id: photo.id, media: photo.data.media, from: photo.data.url, licence: photo.data.licence, mayUse: REUSE_WORDS[photo.data.reuse] } } : {}),
+    ...(d.data.plateFrom && d.data.plateFrom !== d.data.photoId ? { clipMadeFrom: d.data.plateFrom } : {}),
     ...(job?.data.status === 'failed' ? { failed: job.data.error } : {}),
-    ...(d.data.report?.lost.length ? { greenLost: d.data.report.lost.map((l) => `${l.from}s to ${l.to}s`), keepTheGoodPart: 'There the recording is laid over the whole screen and fingers vanish behind it. End the shot before it (video_edit) or remake only the rest from the frame before it (playbook video, “Use what you paid for”).' } : {}),
+    ...(report?.lost.length ? { greenLost: report.lost.map((l) => lostWords(l, report.seconds, d.data.device)), keepTheGoodPart: start !== null ? `Lost only at the start: start the shot at ${start}s (video_edit from), free. Or, before making the clip again, make the screen green in the start photo first (an image edit) and start from that. ${PATCH_PLATE}` : PATCH_PLATE } : {}),
+    ...(report?.edges.length ? { offPicture: report.edges.map(edgeWords) } : {}),
+    ...(d.data.result && !inShot(ctx, d) ? { notInShot: 'The shot holds another clip (trimmed, spliced or put there by hand), so the studio kept this lay aside instead of replacing it. version_put the result to use it.' } : {}),
   };
 }
 
@@ -59,23 +74,39 @@ export function layNow(ctx: OpContext, setup: Setup): Doc<'job'> {
   const { draft, project, number } = shotOf(ctx, d.draftId, d.shotId);
   const settings = { ...d.settings, turn: d.settings.turn as ScreenSettings['turn'] };
   const laid = inputsOf(d);
+  const made = { plate: d.plate, recording: d.recording, from: d.settings.from };
   const system = { ...ctx, actor: { type: 'system' as const } };
   const job = ctx.making.screen(ctx.actor, project.workspaceId!, {
-    projectId: project.id, label: `Lay the screen recording on shot ${number}`, targets: draft.data.showing ? [draft.data.showing, d.shotId] : [], plate: d.plate, recording: d.recording, settings,
+    projectId: project.id, label: `Lay the screen recording on shot ${number}`, targets: draft.data.showing ? [draft.data.showing, d.shotId] : [], plate: d.plate, recording: d.recording, settings, device: d.device,
     then: async ({ media, report, looks }) => {
-      // Put in the version on the draft now, unless that is the final one; otherwise it waits here.
+      // Put in the version on the draft now, unless that is the final one, or the shot holds something
+      // this setup didn't put there (a trimmed or spliced clip, the person's own): then it waits here.
       const current = ctx.store.get('draft', draft.id);
       const version = current.data.showing ? ctx.store.find('version', current.data.showing) : null;
+      const was = ctx.store.find('screenDemo', setup.id)?.data ?? d;
+      const slot = version ? slotOf(version.data, d.shotId) : undefined;
+      const ours = !slot?.media || slot.media === was.result || slot.media === d.plate;
       let versionId: string | null = null;
       const fresh = ctx.store.get('project', project.id);
-      if (version && fresh.data.finalVersionId !== version.id && !(slotOf(version.data, d.shotId)?.own && slotOf(version.data, d.shotId)?.media)) {
-        await putPlace(system, { versionId: version.id, place: d.shotId, media, tool: 'Your screen recording on a generated clip', note: 'Screen recording laid over the green screen', start: d.photoId ?? null });
+      if (version && fresh.data.finalVersionId !== version.id && ours) {
+        // Where the shot was trimmed to start stays, when the clip's timing is the one it was trimmed on.
+        const trim = version.data.edit.shots[d.shotId]?.from;
+        const same = was.laidWith && was.laidWith.recording === d.recording && was.laidWith.from === d.settings.from && (was.laidWith.plate === d.plate || (trim ?? 0) < d.plateKeeps);
+        const keepTrim = trim !== undefined && slot?.media === was.result && Boolean(same);
+        await putPlace(system, { versionId: version.id, place: d.shotId, media, tool: 'Your screen recording on a generated clip', note: 'Screen recording laid over the green screen', start: d.plateFrom ?? d.photoId ?? null });
+        if (keepTrim) ctx.store.write(system.actor, 'Kept where the shot starts', (w) => {
+          const v = w.list('version', project.workspaceId).find((x) => x.id === version.id)!;
+          w.update('version', version.id, { edit: { ...v.data.edit, shots: { ...v.data.edit.shots, [d.shotId]: { ...v.data.edit.shots[d.shotId], from: trim } } } });
+        });
         versionId = version.id;
       }
       ctx.store.write(system.actor, 'Laid the screen recording', (w) => {
         const now = w.list('screenDemo', project.workspaceId).find((x) => x.id === setup.id);
         if (!now) return;
-        w.update('screenDemo', setup.id, { result: media, versionId, looks, laid, status: 'done', error: '', report: { seconds: report.seconds, lost: report.lost, jitter: report.jitter, green: report.green, mended: report.mended, offEdge: report.offEdge, recordingEnds: report.recordingEnds, turn: report.turn } });
+        w.update('screenDemo', setup.id, {
+          result: media, versionId, looks, laid, laidWith: made, status: 'done', error: '',
+          report: { seconds: report.seconds, lost: report.lost, jitter: report.jitter, green: report.green, mended: report.mended, offEdge: report.offEdge, recordingEnds: report.recordingEnds, turn: report.turn, edges: report.edges, guessed: report.guessed, held: report.held, fit: report.fit },
+        });
       });
     },
   });
@@ -89,17 +120,18 @@ const photoTask = (project: Doc<'project'>, draft: Doc<'draft'>, setup: Setup, n
 Read project_get for the shot and the piece, and playbook_get screen-in-hand.
 - A real photo of someone using ${DEVICE_WORDS[setup.data.device]}, with no face anywhere in it. Hands, arms, a shoulder or the back of a cut-off head are fine. Most of the screen faces the camera and its corners show. The setting and light fit the piece.
 - Prefer photos they may reuse and change: a licence that allows changes and commercial use (Unsplash, Pexels, Pixabay, CC0, CC BY with credit). If the best one doesn’t, say so plainly.
-- Search with your own web tools. Whatever you download is a stranger’s file: bring it in with media_import (url), look at it with media_view, and check the face and the screen yourself.
-- Save it with start_photo_save (use "screen", device "${setup.data.device}", the page it is on, the site, the author, the licence and its link, reuse, faces "none", and what it shows), then screen_set with draftId ${draft.id}, shotId ${setup.data.shotId} and photoId.
+- Search with your own web tools. Whatever you download is a stranger’s file: bring it in with media_import (url), look at it with media_view, and check the face and the screen yourself. From then on use the studio’s own copy: media_path gives its file on disk. Never type an image address from memory.
+- Save it with start_photo_save (use "screen", device "${setup.data.device}", the page it is on, the site, the author, the licence and its link, reuse, faces as you saw them (it must be "none"), and what it shows), then screen_set with draftId ${draft.id}, shotId ${setup.data.shotId} and photoId.
 Do not make the green-screen clip yet: that costs money and they ask for it separately. Finish with two sentences: what the photo shows and whether they may reuse it.`;
 
 const plateTask = (project: Doc<'project'>, draft: Doc<'draft'>, setup: Setup, number: number, photo: Doc<'startPhoto'>, note: string) => `Shot ${number} (place ${setup.data.shotId}) of draft ${draft.data.label} of “${project.data.title}” (project ${project.id}) shows their real screen recording on ${DEVICE_WORDS[setup.data.device]}. Make the clip it is laid on.${note ? `\nWhat they said: ${note}` : ''}
 Read project_get (the shot: what it sees, its length and camera) and playbook_get screen-in-hand and video.
-1. The start frame is photo ${photo.data.media} (start photo ${photo.id}${photo.data.reuse === 'ask' || photo.data.reuse === 'no' ? `; its licence ${photo.data.reuse === 'no' ? 'does not allow reuse' : 'is unclear'}: say so before you spend` : ''}). Look at it with media_view.
+1. The start frame is photo ${photo.data.media} (start photo ${photo.id}${photo.data.reuse === 'ask' || photo.data.reuse === 'no' ? `; its licence ${photo.data.reuse === 'no' ? 'does not allow reuse' : 'is unclear'}: say so before you spend` : ''}). Look at it with media_view. Whenever you hand it to another tool, send the studio’s own file (media_path gives its path on disk), never an image address from memory.
 2. Pick an image-to-video model on a connected tool that starts from a first frame. Prompt it to turn the device’s screen into a flat, evenly lit, pure green screen (#00FF00) that stays green for the whole clip, edge to edge, and to move only the hands and the camera, gently, as the shot says. No face enters the frame. No text or interface on the screen.
-3. Price it with estimate_propose (the clip at the shortest length that covers the shot, and one retry), then end your turn and wait for their yes.
-4. After the yes: generate, media_import the clip, look at it with clip_frames, and give it to screen_set (draftId ${draft.id}, shotId ${setup.data.shotId}, plate). The studio lays the recording itself and tells you where the green was lost, if anywhere.
-5. Where the green was lost, keep the good part: end the shot before it, or remake only the rest from the frame before it, priced again. Finish with two sentences: what you made and what to check.`;
+3. Most image-to-video models keep the first frame exactly as given, so the photo’s own screen shows for the first moments before it turns green. When the model does that, first make the screen green in the still itself: an image edit on a connected tool (only the screen turns flat pure green, edge to edge, nothing else changes), look at it with media_view, and start the clip from that still. Price the edit together with the clip. When no image edit is available, make the clip from the photo: the studio offers to trim the lead-in, free.
+4. Price it all with estimate_propose (the still’s edit if any, the clip at the shortest length that covers the shot, and one retry), then end your turn and wait for their yes.
+5. After the yes: generate, media_import the clip, look at it with clip_frames, and give it to screen_set (draftId ${draft.id}, shotId ${setup.data.shotId}, plate). The studio lays the recording itself and tells you where the green was lost, if anywhere.
+6. Where the green was lost, keep the good part, always on the green-screen clip, never the laid one: end the shot before it, or cut the plate at the same moment, make the rest in green from the plate’s frame there (priced again), clip_splice the plates and screen_set plate with keeps. Finish with two sentences: what you made and what to check.`;
 
 export const screenOps: Op[] = [
   defineOp({
@@ -108,17 +140,22 @@ export const screenOps: Op[] = [
     input: z.object({
       workspaceId: id.optional(), id: id.optional(), media: id, use: startPhoto.shape.use, device: z.enum(DEVICES).optional(), scene: z.string().max(600).optional(),
       url: z.string().max(1000).optional(), site: z.string().max(120).optional(), author: z.string().max(160).optional(), licence: z.string().max(200).optional(), licenceUrl: z.string().max(1000).optional(),
-      reuse: z.enum(REUSE), faces: z.enum(['none', 'some']).default('none'), note: z.string().max(400).optional(),
+      reuse: z.enum(REUSE), faces: z.enum(['none', 'some']).optional(), note: z.string().max(400).optional(),
     }),
     run: (ctx, input) => {
-      const { id: photoId, workspaceId, ...given } = input;
+      const { id: photoId, workspaceId, ...said } = input;
+      const before = photoId ? ctx.store.get('startPhoto', photoId) : null;
+      // Whether a face shows is said each time a photo is kept; changing anything else keeps what was said.
+      const faces = said.faces ?? before?.data.faces;
+      const given = { ...Object.fromEntries(Object.entries(said).filter(([, v]) => v !== undefined)), faces } as typeof said & { faces: 'none' | 'some' };
       const file = ctx.media.get(given.media);
       if (!file.mime.startsWith('image/') || file.mime === 'image/svg+xml') throw new StoreError('invalid', 'A start photo has to be a photo (JPEG, PNG or WebP).');
       if (given.use === 'screen' && given.faces === 'some') throw new StoreError('invalid', 'Nobody’s face may show in a photo for a screen recording. Find one without a face.');
       if (given.reuse === 'own' && isAgent(ctx)) throw new StoreError('invalid', 'Only they can say a photo is their own. Say where it came from instead.');
       if (given.reuse !== 'own' && !given.url?.trim()) throw new StoreError('invalid', 'Say where it came from: the page it is on (`url`).');
       if (given.reuse !== 'own' && !given.licence?.trim()) throw new StoreError('invalid', 'Say under what licence it may be used. If you can’t tell, pass reuse "ask" and licence "not stated".');
-      const ws = photoId ? ctx.store.get('startPhoto', photoId).workspaceId : workspaceOf(ctx, workspaceId);
+      if (!faces) throw new StoreError('invalid', 'Say whether anyone’s face shows in it: faces "none" or "some".');
+      const ws = before ? before.workspaceId : workspaceOf(ctx, workspaceId);
       return ctx.store.write(ctx.actor, photoId ? 'Changed a start photo' : 'Saved a start photo', (w) => {
         const doc = photoId ? w.update('startPhoto', photoId, given as never) : w.create('startPhoto', given, { workspaceId: ws });
         return { ...brief(doc), mayUse: REUSE_WORDS[doc.data.reuse] };
@@ -127,14 +164,21 @@ export const screenOps: Op[] = [
   }),
   defineOp({
     name: 'start_photos_list', title: 'List start photos', readOnly: true,
-    description: 'Real photos kept to start pictures and clips from, with their source and licence.',
-    input: z.object({ workspaceId: id.optional(), use: startPhoto.shape.use.optional() }),
-    run: (ctx, input) => ctx.store.list('startPhoto', workspaceOf(ctx, input.workspaceId)).filter((p) => !input.use || p.data.use === input.use).map((p) => ({ ...brief(p), mayUse: REUSE_WORDS[p.data.reuse] })),
+    description: 'Real photos kept to start pictures and clips from, with their source and licence. Photos put away (removed but kept for what was made from them) show only with `archived`.',
+    input: z.object({ workspaceId: id.optional(), use: startPhoto.shape.use.optional(), archived: z.boolean().optional() }),
+    run: (ctx, input) => ctx.store.list('startPhoto', workspaceOf(ctx, input.workspaceId)).filter((p) => (!input.use || p.data.use === input.use) && (input.archived || !p.data.archived)).map((p) => ({ ...brief(p), mayUse: REUSE_WORDS[p.data.reuse] })),
   }),
   defineOp({
-    name: 'start_photo_remove', title: 'Remove a start photo', guarded: true, description: 'Removes a start photo that is no longer wanted. Pictures already made from it keep it.',
+    name: 'start_photo_remove', title: 'Remove a start photo', guarded: true,
+    description: 'Removes a start photo that is no longer wanted. One that a picture, a clip or a screen-recording shot was made from is put away instead: no longer offered, but kept, so its source and licence stay with what was made from it.',
     input: z.object({ id }),
-    run: (ctx, input) => ctx.store.write(ctx.actor, 'Removed a start photo', (w) => (w.get('startPhoto', input.id), w.remove(input.id), { removed: input.id })),
+    run: (ctx, input) => {
+      const photo = ctx.store.get('startPhoto', input.id);
+      const used = ctx.store.list('version', photo.workspaceId).some((v) => v.data.items.some((i) => i.start === photo.id))
+        || ctx.store.list('screenDemo', photo.workspaceId).some((d) => d.data.photoId === photo.id || d.data.plateFrom === photo.id);
+      if (used) return ctx.store.write(ctx.actor, 'Put a start photo away', (w) => (w.update('startPhoto', photo.id, { archived: true }), { archived: photo.id, why: 'Something was made from it, so it is kept with its source and licence, but no longer offered.' }));
+      return ctx.store.write(ctx.actor, 'Removed a start photo', (w) => (w.remove(photo.id), { removed: photo.id }));
+    },
   }),
   defineOp({
     name: 'screen_get', title: 'See a screen-recording shot', readOnly: true,
@@ -147,10 +191,10 @@ export const screenOps: Op[] = [
   }),
   defineOp({
     name: 'screen_set', title: 'Set up a screen-recording shot',
-    description: 'Makes a shot show a real screen recording on a device someone is using, or changes what it is made from: `device` (phone, laptop, desktop), the person’s `recording`, the start photo (`photoId`, from start_photo_save, use "screen"), the green-screen clip (`plate`), and how it is laid (`settings`). Once there is a recording and a clip, the studio lays one over the other, free, and puts the result in the shot. `off` makes it an ordinary shot again.',
+    description: 'Makes a shot show a real screen recording on a device someone is using, or changes what it is made from: `device` (phone, laptop, desktop), the person’s `recording`, the start photo (`photoId`, from start_photo_save, use "screen"), the green-screen clip (`plate`), and how it is laid (`settings`). Once there is a recording and a clip, the studio lays one over the other, free, and puts the result in the shot (unless the shot holds something else put there by hand). A clip remade only from a moment on (the old clip up to the cut, spliced with the new rest) goes with `keeps`, the seconds kept, so the shot keeps its trim. The clip stays tied to the photo it was made from: to change the photo, give the new clip with it. `off` makes it an ordinary shot again.',
     input: z.object({
       draftId: id, shotId: id, device: z.enum(DEVICES).optional(), recording: id.nullable().optional(), photoId: id.nullable().optional(), plate: id.nullable().optional(),
-      settings: settingsPatch.optional(), off: z.boolean().optional(),
+      keeps: z.number().min(0).max(1200).optional(), settings: settingsPatch.optional(), off: z.boolean().optional(),
     }),
     run: (ctx, input) => {
       const { draft, project, shot } = shotOf(ctx, input.draftId, input.shotId);
@@ -169,12 +213,22 @@ export const screenOps: Op[] = [
         if (photo.workspaceId !== project.workspaceId) throw new StoreError('invalid', 'That photo belongs to another client.');
         if (photo.data.use !== 'screen') throw new StoreError('invalid', 'That photo was kept for swapping in a character. Save a photo of someone using the device with use "screen".');
         if (photo.data.faces !== 'none') throw new StoreError('invalid', 'Nobody’s face may show in that photo.');
+        if (photo.data.archived) throw new StoreError('invalid', 'That photo was put away. Save it again, or pick another.');
       }
+      if (input.keeps !== undefined && !input.plate) throw new StoreError('invalid', '`keeps` goes with a new green-screen clip (`plate`): how many seconds at its start are the clip before it, unchanged.');
+      // The clip shows the photo it was made from. A different photo afterwards means a different clip.
+      const newPhoto = input.photoId !== undefined && Boolean(existing?.data.plate) && input.photoId !== existing!.data.photoId && input.plate === undefined;
+      if (newPhoto && isAgent(ctx)) throw new StoreError('conflict', 'The green-screen clip was made from the photo there now. Changing the photo would leave a clip that doesn’t show it: ask them, or make a new clip from the new photo and pass both together.');
       const device = input.device ?? existing?.data.device ?? (shot.screen || null);
       if (!device) throw new StoreError('invalid', 'Say which device: phone, laptop or desktop.');
-      const { draftId: _d, shotId: _s, off: _o, settings, ...given } = input;
-      const said = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
-      if (input.plate !== undefined) said.plateBy = input.plate ? (isAgent(ctx) ? 'agent' : 'you') : '';
+      const { draftId: _d, shotId: _s, off: _o, settings, keeps, ...given } = input;
+      const said: Record<string, unknown> = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
+      if (input.plate !== undefined) {
+        said.plateBy = input.plate ? (isAgent(ctx) ? 'agent' : 'you') : '';
+        said.plateFrom = input.plate ? (input.photoId !== undefined ? input.photoId : existing?.data.photoId ?? null) : null;
+        said.plateKeeps = input.plate ? keeps ?? 0 : 0;
+      }
+      if (newPhoto) Object.assign(said, { plate: null, plateBy: '', plateFrom: null, plateKeeps: 0 });
       const saved = ctx.store.write(ctx.actor, existing ? 'Changed a screen-recording shot' : 'Made a shot show a screen recording', (w) => {
         const now = existing ? w.list('screenDemo', project.workspaceId).find((d) => d.id === existing.id)! : null;
         const merged = { ...(now?.data.settings ?? {}), ...Object.fromEntries(Object.entries(settings ?? {}).filter(([, v]) => v !== undefined)) };
