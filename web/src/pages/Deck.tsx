@@ -66,7 +66,8 @@ function Face({ idea, flags, live, onLike }: { idea: Idea; flags: string[]; live
 }
 
 export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; selected: string }) {
-  const concepts = useDocs('concept', workspace.id).filter((c) => c.workspaceId === workspace.id);
+  // A campaign's pieces are decided on the campaign, beside the rest of its plan.
+  const concepts = useDocs('concept', workspace.id).filter((c) => c.workspaceId === workspace.id && !(c.data.campaignId && c.data.status === 'new'));
   const trends = useDocs('trend', workspace.id);
   const research = useResearch(workspace.id);
   const [history, setHistory] = useState<Gone[]>([]);

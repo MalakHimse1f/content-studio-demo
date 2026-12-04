@@ -52,7 +52,9 @@ type Open = { id: string; kind: PopKind; anchor: HTMLElement };
 
 export function Ideas({ workspace, selected }: { workspace: Doc<'workspace'>; selected: string }) {
   const ws = workspace.id;
-  const concepts = useDocs('concept', ws).filter((c) => c.workspaceId === ws);
+  // Until it is kept, a campaign's piece is decided on its campaign.
+  const concepts = useDocs('concept', ws).filter((c) => c.workspaceId === ws && !(c.data.campaignId && c.data.status === 'new'));
+  const campaigns = useDocs('campaign', ws);
   const projects = useDocs('project', ws).filter((p) => p.workspaceId === ws);
   const slots = useDocs('slot', ws).filter((s) => s.workspaceId === ws);
   const checkins = useDocs('checkin', ws).filter((c) => c.workspaceId === ws);
@@ -134,7 +136,7 @@ export function Ideas({ workspace, selected }: { workspace: Doc<'workspace'>; se
             {shown.map((r, i) => (
               <Fragment key={r.id}>
                 {grouped && (i === 0 ? r.needs : shown[i - 1]!.needs && !r.needs) && <tr className="bt-grp" role="row"><th role="rowheader" colSpan={COLUMNS.length + 1} scope="rowgroup">{r.needs ? 'Waiting on you' : 'Everything else'}</th></tr>}
-                <Line row={r} zone={zone} account={mixed ? accounts.find((a) => a.id === r.accountId)?.data.name : undefined}
+                <Line row={r} zone={zone} account={mixed ? accounts.find((a) => a.id === r.accountId)?.data.name : undefined} campaign={campaigns.find((c) => c.id === (r.concept?.data.campaignId ?? r.project?.data.campaignId))}
                   on={selected === r.id} popped={open?.id === r.id ? open.kind : null} onSelect={() => select(r)}
                   onPop={(kind, anchor) => setOpen(open?.id === r.id && open.kind === kind ? null : { id: r.id, kind, anchor })} onDelete={() => setDoomed(r.id)} />
               </Fragment>
@@ -168,8 +170,8 @@ export function Ideas({ workspace, selected }: { workspace: Doc<'workspace'>; se
 
 type Act = { label: string; pri?: boolean; run: (anchor: HTMLElement) => void; pop?: PopKind };
 
-function Line({ row: r, zone, account, on, popped, onSelect, onPop, onDelete }: {
-  row: Row; zone: string; account: string | undefined; on: boolean; popped: PopKind | null;
+function Line({ row: r, zone, account, campaign, on, popped, onSelect, onPop, onDelete }: {
+  row: Row; zone: string; account: string | undefined; campaign?: Doc<'campaign'>; on: boolean; popped: PopKind | null;
   onSelect: () => void; onPop: (kind: PopKind, anchor: HTMLElement) => void; onDelete: () => void;
 }) {
   const [sending, setSending] = useState(false);
@@ -212,6 +214,7 @@ function Line({ row: r, zone, account, on, popped, onSelect, onPop, onDelete }: 
     ...(stand === 'making' && !finishing && project?.data.stage === 'draft' ? [{ label: 'Go to the final step', icon: IC.okb, run: final }] : []),
     ...(['approved', 'scheduled', 'posted'].includes(stand) && project?.data.finalVersionId ? [{ label: 'See the final', icon: IC.okb, run: final }] : []),
     ...(stand === 'scheduled' ? [{ label: 'See it on the schedule', icon: IC.sch, run: schedule }] : []),
+    ...(campaign ? [{ label: 'Open its campaign', icon: formatIcon('campaign'), run: () => go('campaign', campaign.id) }] : []),
     ...(project && !isAway(stand) && stand !== 'decide' ? [
       { label: 'Client record…', icon: IC.people, run: viaMenu('record') },
       { label: 'Archive', icon: IC.lib, run: () => run('record_set', { targetKind: 'project', targetId: project.id, status: 'archived' }, 'Archived') },
@@ -223,7 +226,7 @@ function Line({ row: r, zone, account, on, popped, onSelect, onPop, onDelete }: 
 
   let when: ReactNode = <span className="bt-none">{stand === 'approved' ? 'No time yet' : ''}</span>;
   if (r.when) when = <><span>{weekdayIn(r.when, zone)}, {dateIn(r.when, zone)}</span><small>{timeIn(r.when, zone)}</small></>;
-  const sub = [kindOf(r), account].filter(Boolean).join(' · ');
+  const sub = [kindOf(r), account, campaign?.data.name].filter(Boolean).join(' · ');
 
   return (
     <tr role="row" className={`bt-r${on ? ' sel' : ''}${popped ? ' open' : ''}${isAway(stand) ? ' away' : ''}`} data-id={r.id}

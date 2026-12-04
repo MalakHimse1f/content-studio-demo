@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
+import { piecesOf } from '@studio/shared/campaign';
 import { playbooksFor } from '@studio/shared/playbooks';
 import { draftStrategy, lockedStrategy, openProposal } from '@studio/shared/strategy';
 import { formatGap } from '@studio/shared/research';
@@ -64,7 +65,9 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
   // The piece the pane is about, on the schedule: the open slot's, or the first one still without a time.
   const slotPiece = thing?.kind === 'slot' ? allProjects.find((p) => p.id === (thing as Doc<'slot'>).data.projectId)
     : place === 'schedule' ? allProjects.find((p) => p.workspaceId === workspace.id && p.data.stage === 'done' && !allSlots.some((s) => s.data.projectId === p.id)) : undefined;
-  const context = contextFor(place, workspace, thing, { slotPiece, gap, canDraw, book, strategy, editing: cutting, editingShot });
+  const allCheckins = useDocs('checkin', workspace.id);
+  const pieces = useMemo(() => (thing?.kind === 'campaign' ? piecesOf(thing as Doc<'campaign'>, { concepts, projects: allProjects, slots: allSlots, checkins: allCheckins }) : []), [thing, concepts, allProjects, allSlots, allCheckins]);
+  const context = contextFor(place, workspace, thing, { slotPiece, gap, canDraw, book, strategy, editing: cutting, editingShot, pieces, busy: Boolean(activity) });
 
   const all = useMemo(() => {
     if (!thread) return [];
@@ -72,7 +75,8 @@ export function ContextPane({ workspace, place, onLearning }: Props) {
     const here = (d: { id: string; data: { threadId: string | null } }) => d.data.threadId === thread.id && d.id !== thing?.id && d.id !== book?.doc?.id;
     return requests(allMessages.filter((m) => m.data.threadId === thread.id), [
       ...notes.filter((n) => here(n) && (n.data.active || n.data.proposed)),
-      ...concepts.filter(here), ...recipes.filter(here), ...suggestions.filter(here), ...sheets.filter(here), ...playbooks.filter(here),
+      // A campaign's pieces are on the page beside it.
+      ...concepts.filter((c) => here(c) && !(thing?.kind === 'campaign' && c.data.campaignId === thing.id)), ...recipes.filter(here), ...suggestions.filter(here), ...sheets.filter(here), ...playbooks.filter(here),
       // On the Brand page these are right there on the page.
       ...(place.startsWith('brand') ? [] : [...strategies.filter(here), ...proposals.filter(here), ...peers.filter(here)]),
     ]);

@@ -505,3 +505,32 @@ Review of the idea cards (Opus, read only) and what changed:
 - The owner's own studio is connected to a private R2 bucket with a token limited to it; checked by
   writing, reading and removing a small file. The test bucket and token are deleted. The sample is
   not connected.
+
+## Campaigns (2026-12-03)
+
+- No sidebar item. Campaigns are a section of the Backlog with a **New campaign** button, so ideas
+  and campaigns are planned in one place; the page crumb reads "Backlog / name".
+- A piece is an ordinary idea carrying `campaignId`, made through the same checks as any idea (no
+  repeats, real sources, honest strength). Undecided pieces are decided on the campaign page and kept
+  off the deck and the idea table until kept, so nothing is decided twice. Kept pieces are projects
+  linked to the campaign and go through the usual steps; a planned day is kept when a time is picked.
+- Every piece's day must fall inside the campaign, on one of its platforms and accounts; the server
+  refuses otherwise, so an agent can't drift out of the brief. A replacement must point at a
+  turned-down piece.
+- Questions about a piece are asked from the campaign, in its own thread, not a separate idea page.
+- Results come only from confirmed check-ins: counts of above, as and below usual, plus each piece's
+  numbers. No made-up score.
+- Removing a campaign removes its undecided ideas and keeps every decided one and every project,
+  just unlinked. It waits for the person when the agent has read the web.
+- Not built: a campaign canvas, moving pieces by dragging on the timeline, campaign-wide reporting
+  beyond check-ins.
+- Real run, the app's own agent (Claude, Opus, medium) in a made-up Fernway Coffee studio: from the
+  form it planned 8 pieces over two weeks around one thread (a hand-numbered bag, one of 600), each
+  tied to posts it had read. It kept the team notes (Maya on camera, no discounts, no gift guide,
+  drunk black), spaced posts at least two days apart per account, and left [brackets] where research
+  was thin. A turned-down piece ("a stock count invites people to wait") was replaced well, and the
+  reason was carried to a later piece too. A typed change moved a test to Maya's account in her own
+  voice and proposed a note. Judged as the owner: a plan I'd keep most of, with one honest weak spot,
+  the research behind the TikTok pieces was thin and said so.
+- Tests: `server/test/campaigns.test.ts`. The one failing test in the suite (`join.test.ts`, screen
+  values) comes from the video work landing at the same time, not from campaigns.

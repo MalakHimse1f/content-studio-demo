@@ -4,10 +4,11 @@ import { useState, type FormEvent } from 'react';
 import type { Doc } from '@studio/shared/domain';
 import { useTask } from '../lib/ask.ts';
 
-export function Questions({ idea }: { idea: Doc<'concept'> }) {
+/** `place` is where the answer is worked on: the idea itself, or the campaign it is part of. */
+export function Questions({ idea, place = `backlog:${idea.id}` }: { idea: Doc<'concept'>; place?: string }) {
   const { questions } = idea.data;
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  const task = useTask(idea.workspaceId!, `backlog:${idea.id}`);
+  const task = useTask(idea.workspaceId!, place);
   const given = questions.filter((q) => answers[q]?.trim());
   const submit = (e: FormEvent) => {
     e.preventDefault();

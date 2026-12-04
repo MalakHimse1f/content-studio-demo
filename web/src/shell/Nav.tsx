@@ -109,7 +109,8 @@ export function Nav({ workspace, route, folded, onFold }: { workspace: Doc<'work
   // A piece that went out is finished, even one reopened afterwards.
   const wentOut = new Set(slots.filter((s) => s.data.status === 'posted').map((s) => s.data.projectId));
   const inStudio = projects.filter((p) => ['board', 'draft', 'media'].includes(p.data.stage) && p.data.record !== 'posted' && !wentOut.has(p.id)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 6);
-  const undecided = concepts.filter((c) => c.data.status === 'new').length;
+  // A campaign's pieces are decided on the campaign, and counted there.
+  const undecided = concepts.filter((c) => c.data.status === 'new' && !c.data.campaignId).length;
   // The same list the schedule leads with, so the count and the page agree.
   const asking = needsOf(projects.filter((p) => p.workspaceId === workspace.id), slots.filter((s) => s.workspaceId === workspace.id), checkins.filter((c) => c.workspaceId === workspace.id)).length;
   const reading = captures.some((c) => c.data.status === 'reading');
@@ -119,7 +120,7 @@ export function Nav({ workspace, route, folded, onFold }: { workspace: Doc<'work
     <nav className="nav" aria-label="Navigation">
       <Switcher workspace={workspace} />
       <div className="nav-b">
-        <Item folded={folded} icon={IC.bl} label="Backlog" on={route.page === 'backlog' || route.page === 'deck'} count={undecided} busy={working('backlog')} onClick={() => go('backlog')} />
+        <Item folded={folded} icon={IC.bl} label="Backlog" on={route.page === 'backlog' || route.page === 'deck' || route.page === 'campaign'} count={undecided} busy={working('backlog') || working('campaign')} onClick={() => go('backlog')} />
         <Item folded={folded} icon={IC.sch} label="Schedule" on={route.page === 'schedule'} count={asking} busy={working('schedule')} onClick={() => go('schedule')} />
         <Item folded={folded} icon={IC.research} label="Research" on={route.page === 'research'} count={captures.length} quiet busy={reading || working('research')} onClick={() => go('research')} />
         <Item folded={folded} icon={IC.lib} label="Library" on={route.page === 'library'} busy={working('library')} onClick={() => go('library')} />

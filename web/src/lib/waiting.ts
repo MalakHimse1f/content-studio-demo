@@ -6,7 +6,7 @@ import { useDocs, useStudio } from './store.ts';
 /** One thing waiting on the person, said as they would say it, with where it is answered. */
 export type Waiting = { key: string; place: string; workspaceId: string | null; what: string; about: string };
 
-const PAGE: Record<string, string> = { backlog: 'Backlog', brand: 'Brand', schedule: 'Schedule', research: 'Research', library: 'Library', knowledge: 'What agents know', records: 'Records', deck: 'Ideas to decide' };
+const PAGE: Record<string, string> = { campaign: 'New campaign', backlog: 'Backlog', brand: 'Brand', schedule: 'Schedule', research: 'Research', library: 'Library', knowledge: 'What agents know', records: 'Records', deck: 'Ideas to decide' };
 const cut = (text: string, n = 70) => (text.length > n ? `${text.slice(0, n - 1).trimEnd()}…` : text);
 
 /** Things waiting on the person: a permission question, a spend to approve, or something to OK. */
@@ -20,6 +20,8 @@ export function useWaiting(): Waiting[] {
   const strategies = useDocs('strategy');
   const checkins = useDocs('checkin');
   const slots = useDocs('slot');
+  const campaigns = useDocs('campaign');
+  const concepts = useDocs('concept');
   return useMemo(() => {
     const titleOf = (id: string | null | undefined): string => {
       const doc = id ? docs.get(id) : undefined;
@@ -57,9 +59,14 @@ export function useWaiting(): Waiting[] {
     for (const c of checkins.filter((c) => c.data.status === 'review' || (c.data.status === 'waiting' && Date.parse(c.data.dueAt) <= Date.now()))) {
       out.push({ key: c.id, place: `schedule:${c.data.slotId}`, workspaceId: c.workspaceId, what: c.data.status === 'review' ? 'Numbers to check' : 'A check-in is due: add a screenshot', about: cut(titleOf(c.data.slotId)) });
     }
+    // A campaign's planned pieces wait to be kept or turned down there.
+    for (const c of campaigns.filter((c) => c.data.status === 'active')) {
+      const open = concepts.filter((x) => x.data.campaignId === c.id && x.data.status === 'new').length;
+      if (open) out.push({ key: `${c.id}:decide`, place: `campaign:${c.id}`, workspaceId: c.workspaceId, what: open === 1 ? 'A campaign piece to keep or turn down' : `${open} campaign pieces to keep or turn down`, about: cut(c.data.name) });
+    }
     for (const p of proposals.filter((p) => p.data.status === 'open')) out.push({ key: p.id, place: p.data.origin === 'research' ? 'brand:strategy' : 'brand:proposal', workspaceId: p.workspaceId, what: 'A change to the strategy to answer', about: cut(p.data.summary) });
     return out;
-  }, [docs, threads, estimates, notes, suggestions, proposals, strategies, slots, checkins]);
+  }, [docs, threads, estimates, notes, suggestions, proposals, strategies, slots, checkins, campaigns, concepts]);
 }
 
 /** What is waiting, by client: the one open first, then the rest; what applies to every client last. */

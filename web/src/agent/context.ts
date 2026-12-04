@@ -1,4 +1,5 @@
 // What the right pane says about the thing on screen, and what can be done about it.
+import { learnTask, planTask, replaceTask, resultsOf, unreplaced, type Piece } from '@studio/shared/campaign';
 import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, LIBRARY_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import type { Playbook } from '@studio/shared/playbooks';
@@ -27,6 +28,10 @@ type Extra = {
   editingShot?: number;
   /** The piece a slot on the schedule is for. */
   slotPiece?: Doc<'project'>;
+  /** The pieces of the campaign on screen. */
+  pieces?: Piece[];
+  /** An agent is working on the thing on screen. */
+  busy?: boolean;
   /** Where the strategy stands. */
   strategy?: { locked: Doc<'strategy'> | null; draft: Doc<'strategy'> | null; proposal: Doc<'proposal'> | null };
 };
@@ -42,8 +47,32 @@ const ASKS: Record<string, string> = {
   sheets: 'e.g. add a back view to product sheets',
 };
 
-export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Doc | null, { gap = '', canDraw = false, book, strategy, editing = '', editingShot = 0, slotPiece }: Extra = {}): Context {
+export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Doc | null, { gap = '', canDraw = false, book, strategy, editing = '', editingShot = 0, slotPiece, pieces = [], busy = false }: Extra = {}): Context {
   const name = workspace.data.name;
+  if (thing?.kind === 'campaign') {
+    const campaign = thing as Doc<'campaign'>;
+    const deciding = pieces.filter((p) => p.stand === 'decide').length;
+    const turned = unreplaced(pieces);
+    const results = resultsOf(pieces);
+    return {
+      eyebrow: 'Campaign',
+      title: campaign.data.name,
+      blurb: busy && !pieces.length ? 'Planning from what has been read. Pieces show on the page as they are ready.'
+        : !pieces.length ? 'Nothing planned yet. Plan it, or say what you have in mind first.'
+        : deciding ? `Keep the pieces you want. Say why when one isn’t right: agents learn from it.`
+        : results.checked ? 'Ask what worked, or what to change next time.'
+        : 'Say what to change in the plan: a day, a piece, the thread.',
+      placeholder: pieces.length ? 'e.g. move the launch to Friday, one more TikTok' : 'e.g. lean on the limited run, no discounts',
+      actions: [
+        ...(!pieces.length && !busy ? [run(planTask(campaign, name))] : []),
+        ...(turned.length ? [run(replaceTask(campaign, turned))] : []),
+        ...(results.checked ? [run(learnTask(campaign))] : []),
+      ],
+    };
+  }
+  if (place === 'campaign') {
+    return { eyebrow: 'New campaign', title: name, blurb: 'Fill in what you know. Or describe it here and the agent fills it in.', placeholder: 'Describe the campaign', actions: [] };
+  }
   if (book) {
     return {
       eyebrow: 'Playbook',

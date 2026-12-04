@@ -27,6 +27,23 @@ Turning one down asks why, and every agent reads your reasons before pitching ag
 about anything, or **More like this** on a card. There are no made-up scores: each idea shows the real
 posts it learned from and how far above usual they did.
 
+## Campaigns
+
+**New campaign** on the Backlog asks what you know: what it is for, who it is for, how long, where it
+posts, and anything else. **Plan it** has your agent read your strategy, notes, earlier ideas and
+saved posts (researching more if it needs to), then lay out the thread that ties the pieces together
+and each piece in order, with its day, platform, account and why it is there. Nothing it plans repeats
+an earlier idea, and every day falls inside the campaign on one of its platforms.
+
+Each piece is an ordinary idea. **Keep** it and it goes through the usual board, drafts, media, final
+and schedule, staying linked to the campaign; its planned day is kept when a time is picked. **Not for
+us** asks why, and agents learn from the reason; **Plan one in place** asks for a replacement. Ask
+for any change to the plan in the side pane.
+
+The campaign page shows at a glance where every piece is, what needs you next, and, once posts are
+checked in, how many did above, as or below usual. Undecided pieces stay off the idea deck and table
+until kept. Campaigns live on the Backlog; there is no campaign canvas.
+
 ## Studio
 
 A kept idea opens as a piece. The first time, your agent puts its board together: the brief, how it

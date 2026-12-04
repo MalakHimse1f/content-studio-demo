@@ -2,6 +2,7 @@
 import type { Doc } from '@studio/shared/domain';
 import { draftStrategy } from '@studio/shared/strategy';
 import { Ideas } from '../backlog/Ideas.tsx';
+import { CampaignList } from '../campaign/CampaignList.tsx';
 import { ResearchCard } from '../backlog/ResearchCard.tsx';
 import { FirstAsk } from '../idea/FirstAsk.tsx';
 import { useTask } from '../lib/ask.ts';
@@ -9,12 +10,14 @@ import { useResearch } from '../lib/research.ts';
 import { go } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { readSite } from '../lib/tasks.ts';
+import { formatIcon, Icon } from '../ui/icons.tsx';
 
 export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'workspace'>; selected: string; onLearning: () => void }) {
   const name = workspace.data.name;
   const ready = useStudio((s) => s.providers.some((p) => p.state === 'ready'));
   const notes = useDocs('note', workspace.id).filter((n) => n.data.active);
-  const concepts = useDocs('concept', workspace.id);
+  // A campaign's undecided pieces wait on the campaign, not here.
+  const concepts = useDocs('concept', workspace.id).filter((c) => !(c.data.campaignId && c.data.status === 'new'));
   const projects = useDocs('project', workspace.id);
   const task = useTask(workspace.id, 'backlog');
   const unlocked = draftStrategy(useDocs('strategy', workspace.id).filter((s) => s.workspaceId === workspace.id));
@@ -35,6 +38,7 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
     <div className="doc-in bl">
       <div className="pg-h">
         <div><h1>Backlog</h1><p className="doc-l">Ideas for {name}, from first spark to posted.</p></div>
+        {!beginning && <button type="button" className="btn sm" onClick={() => go('campaign')}><Icon svg={formatIcon('campaign')} />New campaign</button>}
       </div>
       {unlocked && (
         <div className="bl-note">
@@ -52,6 +56,7 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
         <FirstAsk workspace={workspace} ready={research.ready} find={find} read={readFirst ? { label: readFirst.label, run: () => void task.run(readFirst.label, readFirst.text) } : null} />
       )}
       {!beginning && <ResearchCard workspace={workspace} ideas={concepts} />}
+      <CampaignList workspace={workspace} />
       {(!empty || projects.length > 0) && <Ideas key={workspace.id} workspace={workspace} selected={selected} />}
       {empty && known.length > 0 && (
         <section className="sec">

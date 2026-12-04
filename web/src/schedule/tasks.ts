@@ -9,7 +9,7 @@ type Checkin = Doc<'checkin'>;
 
 export const findTime = (project: Doc<'project'>) => ({
   label: `Find a time for “${project.data.title}”`,
-  text: `Schedule project ${project.id} for me. Read schedule_get, strategy_get (cadence and what each account is for) and the posting plan first. If nothing here says when this audience is around, look up what is known about posting times for this platform, and be plain about whether your reason rests on something you read, on our own numbers, or on a rule of thumb. Save it with slot_save with a short reason and an after-post plan that suits this format: replying to early comments, anything worth reposting or following with, and a check-in about three days out. Then tell me the time (as slot_save returned it) and why in two sentences, naming any source in a few words, with no list of links.`,
+  text: `Schedule project ${project.id} for me. Read schedule_get, strategy_get (cadence and what each account is for) and the posting plan first. If it is part of a campaign, it goes out on the day the campaign planned for it unless that day can't work; then say why. If nothing here says when this audience is around, look up what is known about posting times for this platform, and be plain about whether your reason rests on something you read, on our own numbers, or on a rule of thumb. Save it with slot_save with a short reason and an after-post plan that suits this format: replying to early comments, anything worth reposting or following with, and a check-in about three days out. Then tell me the time (as slot_save returned it) and why in two sentences, naming any source in a few words, with no list of links.`,
 });
 
 export const readScreenshot = (checkin: Checkin, project: Doc<'project'>) => ({

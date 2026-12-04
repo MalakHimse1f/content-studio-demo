@@ -11,6 +11,8 @@ import { Agents } from './pages/Agents.tsx';
 import { Backlog } from './pages/Backlog.tsx';
 import { Backup } from './pages/Backup.tsx';
 import { Brand } from './pages/Brand.tsx';
+import { Campaign } from './campaign/Campaign.tsx';
+import { NewCampaign } from './campaign/NewCampaign.tsx';
 import { Deck } from './pages/Deck.tsx';
 import { Format } from './pages/Format.tsx';
 import { Knowledge } from './pages/Knowledge.tsx';
@@ -57,10 +59,13 @@ export function App() {
   }, [ready, workspaces.length]);
 
   // An idea still to be decided is looked at in the deck, wherever the link to it was.
+  // A piece of a campaign is decided on the campaign.
   const undecided = route.page === 'backlog' && thing?.kind === 'concept' && thing.workspaceId === current?.id && (thing as Doc<'concept'>).data.status === 'new';
+  const ofCampaign = undecided ? (thing as Doc<'concept'>).data.campaignId : null;
   useEffect(() => {
-    if (undecided) swap('deck', route.id);
-  }, [undecided, route.id]);
+    if (ofCampaign) swap('campaign', ofCampaign);
+    else if (undecided) swap('deck', route.id);
+  }, [undecided, ofCampaign, route.id]);
 
   if (!ready) return <div className="app boot">{problem ? <p>{problem}</p> : <i className="bar-load" role="status" aria-label="Opening the studio" />}</div>;
   if (!current || !welcomed) return <Welcome onDone={() => setWelcomed(true)} />;
@@ -81,6 +86,11 @@ export function App() {
     : route.page === 'knowledge' ? <Knowledge workspace={current} selected={route.id} />
     : route.page === 'deck' ? <Deck workspace={current} selected={route.id} />
     : route.page === 'project' ? <Studio workspace={current} projectId={route.id} />
+    : route.page === 'campaign' ? (
+      thing?.kind === 'campaign' ? <Campaign key={thing.id} workspace={current} campaign={thing as Doc<'campaign'>} />
+      : route.id ? <div className="doc-in"><div className="kn-none"><h3>This campaign is gone</h3><button type="button" className="btn sm" onClick={() => go('backlog')}>Back to the backlog</button></div></div>
+      : <NewCampaign workspace={current} />
+    )
     : route.page === 'research' ? (
       thing?.kind === 'recipe' && thing.workspaceId === current.id ? <Format workspace={current} format={thing as Doc<'recipe'>} />
       : route.id ? <Source workspace={current} id={route.id} /> : <Research workspace={current} />
