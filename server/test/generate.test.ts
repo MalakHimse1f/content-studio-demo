@@ -9,7 +9,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 import { cannotRead, POST_TYPES, typeOf, typesFor } from '@studio/shared/posts';
-import { progressOf, sameAddress, unreadLinks } from '@studio/shared/research';
+import { deckOrder, progressInWords, progressOf, sameAddress, unreadLinks } from '@studio/shared/research';
 import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
 
@@ -96,9 +96,17 @@ test('the five types take in every older, finer one', () => {
   assert.equal(cannotRead('text_post', { video: true, browser: false }) !== '', true);
 });
 
+test('the deck starts with the newest run, older undecided ideas after it', () => {
+  const runs = [{ id: 'r1', data: { startedAt: '2026-12-01' } }, { id: 'r2', data: { startedAt: '2026-12-04' } }];
+  const idea = (id: string, runId: string | null, createdAt: string) => ({ id, createdAt, data: { runId } });
+  const order = deckOrder([idea('old', null, '2026-11-01'), idea('a', 'r1', '2026-12-01'), idea('b2', 'r2', '2026-12-04T02'), idea('b1', 'r2', '2026-12-04T01')], runs);
+  assert.deepEqual(order.map((c) => c.id), ['b1', 'b2', 'a', 'old']);
+});
+
 test('progress counts ideas per type against what was asked, and unread links are named', () => {
   const run = { asks: [{ type: 'text_post', note: '', count: 2 }, { type: 'short_video', note: '', count: 1 }], formats: [] } as never;
   assert.deepEqual(progressOf(run, [{ data: { format: 'ugc_video' } }, { data: { format: 'text_post' } }] as never), [{ type: 'text_post', count: 2, made: 1 }, { type: 'short_video', count: 1, made: 1 }]);
+  assert.equal(progressInWords(progressOf(run, [] as never)), '0 of 2 text posts, 0 of 1 short form video');
   assert.ok(sameAddress('https://www.tiktok.com/@a/video/1/', 'https://tiktok.com/@a/video/1#x'));
   const read = [{ url: 'https://tiktok.com/@a/video/1', status: 'read' }, { url: 'https://example.com/b', status: 'blocked' }] as never;
   assert.deepEqual(unreadLinks(['https://www.tiktok.com/@a/video/1', 'https://example.com/b'], read), ['https://example.com/b']);

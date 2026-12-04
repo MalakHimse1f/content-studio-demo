@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as D
 
 import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
-import { timesUsual } from '@studio/shared/research';
+import { deckOrder, timesUsual } from '@studio/shared/research';
 import { tooClose } from '@studio/shared/similar';
 import { openGenerate } from '../backlog/Generate.tsx';
 import { Reel } from '../idea/Reel.tsx';
@@ -67,6 +67,37 @@ function Face({ idea, flags, live, onLike }: { idea: Idea; flags: string[]; live
   );
 }
 
+/** A decided idea opened from the table: its card, the decision, how to undo it and what comes next. */
+function Settled({ idea, workspace }: { idea: Idea; workspace: Doc<'workspace'> }) {
+  const project = useDocs('project', workspace.id).find((p) => p.data.conceptId === idea.id);
+  const [busy, setBusy] = useState(false);
+  const kept = idea.data.status === 'accepted';
+  // The table's rule: a piece already being made is archived, not undone.
+  const undoable = !kept || !project || project.data.stage === 'todo';
+  const reopen = () => {
+    setBusy(true);
+    op('concept_decide', { id: idea.id, decision: 'reopen' }, workspace.id).catch(failed).finally(() => setBusy(false));
+  };
+  const said = kept ? (project ? `Being made as “${project.data.title}”` : 'Kept') : idea.data.rejectReason ? `Your reason: ${idea.data.rejectReason}` : 'No reason given';
+  return (
+    <div className="doc-in dk">
+      <div className="dk-in">
+        <div className="dk-h">
+          <div><h2>{kept ? 'You kept this idea' : 'You turned this down'}</h2><p>{said}{idea.data.decidedAt ? ` · ${ago(idea.data.decidedAt)}` : ''}</p></div>
+        </div>
+        <div className="stack"><article className="ccard"><Face idea={idea} flags={[]} live /></article></div>
+        <div className="dk-foot">
+          <div className="dk-b">
+            {undoable && <button type="button" className="btn" disabled={busy} onClick={reopen}><Icon svg={IC.undo} /> {kept ? 'Undo keep' : 'Bring back'}</button>}
+            <button type="button" className="btn" onClick={() => go('backlog')}>Back to Backlog</button>
+            {kept && project && <button type="button" className="btn pri" onClick={() => go('project', project.id)}>Open in studio</button>}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; selected: string }) {
   // A campaign's pieces are decided on the campaign, beside the rest of its plan.
   const concepts = useDocs('concept', workspace.id).filter((c) => c.workspaceId === workspace.id && !(c.data.campaignId && c.data.status === 'new'));
@@ -89,10 +120,10 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
 
   const done = new Set(history.map((h) => h.id));
   const narrowed = only ? trends.find((t) => t.id === only) : undefined;
-  const open = concepts
-    .filter((c) => c.data.status === 'new' && !done.has(c.id) && (!narrowed || c.data.trendId === narrowed.id))
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const open = deckOrder(concepts.filter((c) => c.data.status === 'new' && !done.has(c.id) && (!narrowed || c.data.trendId === narrowed.id)), research.runs);
   const front = open.find((c) => c.id === selected) ?? open[0];
+  // Opened from the table on an idea already decided: that idea, not the pile.
+  const settled = selected && !done.has(selected) ? concepts.find((c) => c.id === selected && c.data.status !== 'new') : undefined;
   const stack = front ? [front, ...open.filter((c) => c.id !== front.id)].slice(0, 3) : [];
   const total = history.length + open.length;
   const refused = concepts.filter((c) => c.data.status === 'rejected');
@@ -105,19 +136,19 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
 
   // The pane beside the deck follows the card in front.
   useEffect(() => {
-    if (firstHandoff) return;
+    if (firstHandoff || settled) return;
     // A card brought back by Undo is on its way into the list; don't move off it before it lands.
     if (came?.id === selected && !open.some((c) => c.id === came.id)) return;
     if (front && front.id !== selected) swap('deck', front.id);
-  }, [front?.id, selected, firstHandoff]);
+  }, [front?.id, selected, firstHandoff, settled?.id]);
 
   // After the last one, back to the backlog, once any question about it is answered.
   useEffect(() => {
-    if (!empty || why || firstHandoff) return;
+    if (!empty || why || firstHandoff || settled) return;
     // Nothing to decide on arrival: swap, so Back doesn't land here again.
     const wait = setTimeout(() => (history.length ? go('backlog') : swap('backlog')), history.length ? 2200 : 0);
     return () => clearTimeout(wait);
-  }, [empty, why, firstHandoff, history.length]);
+  }, [empty, why, firstHandoff, history.length, settled?.id]);
   useEffect(() => {
     if (!firstHandoff || !firstKept || !firstProject || leaving) return;
     setConfirmed(firstKept);
@@ -131,7 +162,7 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
   }, [leaving]);
 
   const decide = (kept: boolean, x = 0) => {
-    if (!front || firstHandoff) return;
+    if (!front || firstHandoff || settled) return;
     const idea = front;
     setDrag(null);
     setCame(null);
@@ -151,7 +182,7 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
   };
   const undo = () => {
     const last = firstHandoff ? history.find((entry) => entry.id === firstKept) : history.at(-1);
-    if (!last || undoing || (last.id === firstKept && !firstProject)) return;
+    if (!last || undoing || settled || (last.id === firstKept && !firstProject)) return;
     const route = location.hash;
     setUndoing(true);
     op('concept_decide', { id: last.id, decision: 'reopen' }, workspace.id)
@@ -223,6 +254,7 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
   const run = front?.data.runId ? research.runs.find((r) => r.id === front.data.runId) : undefined;
   const kept = history.filter((h) => h.kept).length;
 
+  if (settled) return <Settled idea={settled} workspace={workspace} />;
   return (
     <div className="doc-in dk">
       <div className="dk-in">
@@ -234,7 +266,7 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
           {!firstHandoff && <button type="button" className="btn sm" onClick={(e) => openGenerate(workspace.id, e.currentTarget)}>Ask for ideas</button>}
         </div>
         <div className="dk-x">
-          {research.running && !firstHandoff && <div className="ask-run" role="status"><i />Researching. New ideas land at the back. <button type="button" className="lk" onClick={() => go('backlog')}>Watch</button></div>}
+          {research.running && !firstHandoff && <div className="ask-run" role="status"><i />Researching. New ideas join the deck as they are found. <button type="button" className="lk" onClick={() => go('backlog')}>Watch</button></div>}
           {narrowed && <span className="fchip">{narrowed.data.name}<button type="button" aria-label="Show every idea" onClick={everything}><Icon svg={IC.x} /></button></span>}
         </div>
         <div className="ticks" aria-hidden="true">

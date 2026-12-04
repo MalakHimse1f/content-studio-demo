@@ -57,10 +57,10 @@ function checkRepeat(ctx: OpContext, workspaceId: string, idea: Idea, difference
   const fresh = (test: typeof tooClose, all = false) => others.filter((o) => test(idea, o) && (all || !(self && test(self.before, o))));
   const named = (list: typeof others) => list.slice(0, 4).map((c) => `“${c.title}” (${c.status === 'rejected' ? `turned down${c.reason ? `: ${c.reason}` : ''}` : c.status})`).join('; ');
   const same = fresh(sameIdea);
-  if (same.length) throw new StoreError('conflict', `That repeats what has already been pitched: ${named(same)}. Pitch something else.`);
+  if (same.length) throw new StoreError('conflict', `That repeats what has already been pitched: ${named(same)}. It was not saved. Pitch a different idea instead, from another post or angle.`);
   const close = fresh(tooClose, reshaped);
   if (close.length && difference.trim().length < 20) {
-    throw new StoreError('conflict', `This is too close to what has already been pitched: ${named(close)}. Pitch something else, or say concretely in distinctFrom what makes this a different piece.`);
+    throw new StoreError('conflict', `This is too close to what has already been pitched: ${named(close)}. It was not saved. Pitch a different idea instead, or say concretely in distinctFrom what makes this a different piece.`);
   }
   return others.filter((o) => tooClose(idea, o)).slice(0, 4).map((o) => o.id);
 }

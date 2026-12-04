@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 
 import type { Doc, MediaInfo } from '@studio/shared/domain';
 import { asksFor, cannotRead, MOST_OF_A_TYPE, TYPE_LABEL, typesInWords } from '@studio/shared/posts';
-import { progressOf } from '@studio/shared/research';
+import { progressInWords, progressOf } from '@studio/shared/research';
 import { FirstAsk, saveAnswers, thinBrand, type Said } from '../idea/FirstAsk.tsx';
 import { upload } from '../lib/api.ts';
 import { ago } from '../lib/format.ts';
@@ -155,8 +155,8 @@ function Generate({ workspace, anchor }: { workspace: Doc<'workspace'>; anchor: 
     const progress = progressOf(run.data, ideas.filter((c) => c.data.runId === run.id));
     return (
       <Pop anchor={anchor} title="Research is running" sub={`${name} · started ${ago(run.data.startedAt)}`} onClose={closeGenerate} width={400} align={align}>
+        <p className="ask-run" role="status"><i />Saved so far: {progressInWords(progress)}</p>
         <p className="fly-n">Finding {typesInWords(run.data.formats) || 'ideas'}. A new run can start when this one ends.</p>
-        <p className="gi-prog">{progress.map((p) => `${TYPE_LABEL[p.type]} ${p.made}${p.count ? ` of ${p.count}` : ''}`).join(' · ')}</p>
         <div className="fly-a">
           <button type="button" className="btn sm" onClick={() => { void research.stop(); }}>Stop</button>
           <button type="button" className="btn sm pri" data-first onClick={() => { closeGenerate(); go('backlog'); }}>Watch</button>
@@ -170,59 +170,58 @@ function Generate({ workspace, anchor }: { workspace: Doc<'workspace'>; anchor: 
   return (
     <Pop anchor={anchor} title={title} sub={sub} onClose={closeGenerate} width={440} align={align}>
       <form ref={form} className="gi" onSubmit={next}>
-        {!research.ready && step !== 'go' && (
-          <div className="gi-need"><span>Research needs an agent. Your choices here are kept while you connect one.</span><button type="button" className="lk" onClick={connect}>Connect an agent</button></div>
-        )}
+        {!research.ready && step !== 'go' && <p className="fly-n">Research needs an agent. What you choose here is kept while you <button type="button" className="lk" onClick={connect}>connect one</button>.</p>}
+        <div key={step} className="gi-s">
         {step === 'types' && <>
           <TypePick value={types} onChange={(t) => change({ types: t })} />
-          <ul className="gi-l">
+          <div className="pl"><ul>
             {asks.map((a) => {
               const label = TYPE_LABEL[a.type]!;
               const warn = tools ? cannotRead(a.type, tools) : '';
+              const open = describing.has(a.type) || a.note;
               return (
                 <li key={a.type}>
-                  <div className="gi-r">
+                  <div>
                     <b>{label}</b>
-                    {!describing.has(a.type) && !a.note && <button type="button" className="lk gi-d" onClick={() => setDescribing(new Set(describing).add(a.type))} aria-label={`Describe what you want from ${label}`}>Describe</button>}
-                    <span className="stp" role="group" aria-label={`Ideas of ${label}`}>
-                      <button type="button" disabled={a.count <= 1} onClick={() => setAsk(a.type, { count: a.count - 1 })} aria-label={`Fewer ${label} ideas`}>−</button>
-                      <b>{a.count}</b>
-                      <button type="button" disabled={a.count >= MOST_OF_A_TYPE} onClick={() => setAsk(a.type, { count: a.count + 1 })} aria-label={`More ${label} ideas`}>+</button>
-                      <small>{a.count === 1 ? 'idea' : 'ideas'}</small>
-                    </span>
+                    {(warn || !open) && <small>{warn}{warn && !open && ' '}{!open && <button type="button" className="lk" onClick={() => setDescribing(new Set(describing).add(a.type))} aria-label={`Describe what you want from ${label}`}>Describe it</button>}</small>}
                   </div>
-                  {(describing.has(a.type) || a.note) && <input className="nin" autoFocus={!a.note} value={a.note} onChange={(e) => setAsk(a.type, { note: e.target.value })} placeholder={`For example: ${HINT[a.type] ?? ''}`} aria-label={`What you want from ${label}, optional`} maxLength={300} />}
-                  {warn && <small className="gi-warn">{warn}</small>}
+                  <span className="stp" role="group" aria-label={`Ideas of ${label}`}>
+                    <button type="button" disabled={a.count <= 1} onClick={() => setAsk(a.type, { count: a.count - 1 })} aria-label={`Fewer ${label} ideas`}>−</button>
+                    <b>{a.count}</b>
+                    <button type="button" disabled={a.count >= MOST_OF_A_TYPE} onClick={() => setAsk(a.type, { count: a.count + 1 })} aria-label={`More ${label} ideas`}>+</button>
+                    <small>{a.count === 1 ? 'idea' : 'ideas'}</small>
+                  </span>
+                  {open && <input className="nin" autoFocus={!a.note} value={a.note} onChange={(e) => setAsk(a.type, { note: e.target.value })} placeholder={`For example: ${HINT[a.type] ?? ''}`} aria-label={`What you want from ${label}, optional`} maxLength={300} />}
                 </li>
               );
             })}
-          </ul>
+          </ul></div>
         </>}
         {step === 'about' && <FirstAsk workspace={workspace} said={draft.said} onSaid={(said) => change({ said })} />}
         {step === 'steer' && <>
           {draft.like && <span className="fchip">More like “{draft.like.title}”<button type="button" aria-label="Don’t start from this idea" onClick={() => change({ like: null })}><Icon svg={IC.x} /></button></span>}
           <label className="field"><span>What you like or want</span><textarea className="nin" data-first rows={3} value={draft.text} onChange={(e) => change({ text: e.target.value })} placeholder="I like how this one explains the roast. Make ideas like it." maxLength={500} /></label>
           <label className="field"><span>A link to a post or page</span><input className="nin" type="url" inputMode="url" value={draft.link} onChange={(e) => change({ link: e.target.value })} placeholder="https://" maxLength={1000} /></label>
-          <div className="gi-img">
+          <div className="files">
             {draft.images.map((m) => (
-              <span key={m.id}><img src={`/media/${m.id}`} alt={m.name} /><button type="button" aria-label={`Remove ${m.name}`} onClick={() => change({ images: draft.images.filter((i) => i.id !== m.id) })}><Icon svg={IC.x} /></button></span>
+              <span key={m.id} className="file"><img src={`/media/${m.id}`} alt={m.name} /><button type="button" aria-label={`Remove ${m.name}`} onClick={() => change({ images: draft.images.filter((i) => i.id !== m.id) })}><Icon svg={IC.x} /></button></span>
             ))}
-            {draft.images.length < 4 && <button type="button" className="btn sm" disabled={adding > 0} onClick={() => file.current?.click()}><Icon svg={IC.clip} />{adding ? 'Adding…' : 'Add an image'}</button>}
+            {adding > 0 && <span className="file loading" aria-label="Adding an image" />}
+            {draft.images.length < 4 && <button type="button" className="btn sm" disabled={adding > 0} onClick={() => file.current?.click()}><Icon svg={IC.clip} />Add an image</button>}
             <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
           </div>
-          {badLink && <small className="gi-warn">“{badLink}” isn’t a link the studio can read. Research will run without it.</small>}
-          {draft.unreadable.map((n, i) => <small className="gi-warn" key={`${n}${i}`}>Couldn’t read {n}. Research will run without it.</small>)}
+          {badLink && <p className="fly-n">“{badLink}” isn’t a link the studio can read. Research will run without it.</p>}
+          {draft.unreadable.map((n, i) => <p className="fly-n" key={`${n}${i}`}>Couldn’t read {n}. Research will run without it.</p>)}
         </>}
         {step === 'go' && <>
-          <dl className="gi-sum">
-            <div><dt>Ideas</dt><dd>{asks.map((a) => `${TYPE_LABEL[a.type]}: ${a.count} ${a.count === 1 ? 'idea' : 'ideas'}${a.note ? ` (${a.note})` : ''}`).join(' · ')}</dd></div>
-            <div><dt>Steering</dt><dd>{steered ? [draft.like ? `More like “${draft.like.title}”` : '', draft.text.trim() ? `“${draft.text.trim().slice(0, 160)}”` : '', ...links.filter((l) => !draft.text.includes(l)), draft.images.length ? `${draft.images.length} ${draft.images.length === 1 ? 'image' : 'images'}` : ''].filter(Boolean).join(' · ') : 'None. It starts from the brand.'}</dd></div>
-            <div><dt>Read first</dt><dd>Strategy, notes, earlier ideas and why you turned some down</dd></div>
-          </dl>
+          <div className="pl"><ul>
+            <li><div><b>Ideas</b><small>{asks.map((a) => `${TYPE_LABEL[a.type]}: ${a.count} ${a.count === 1 ? 'idea' : 'ideas'}${a.note ? ` (${a.note})` : ''}`).join(' · ')}</small></div></li>
+            <li><div><b>Steering</b><small>{steered ? [draft.like ? `More like “${draft.like.title}”` : '', draft.text.trim() ? `“${draft.text.trim().slice(0, 160)}”` : '', ...links.filter((l) => !draft.text.includes(l)), draft.images.length ? `${draft.images.length} ${draft.images.length === 1 ? 'image' : 'images'}` : ''].filter(Boolean).join(' · ') : 'None. It starts from the brand.'}</small></div></li>
+          </ul></div>
           {!research.ready && <p className="fly-n">Research needs an agent. Connect Claude, ChatGPT or Gemini on your own subscription; what you chose here is kept.</p>}
         </>}
-        <div className="gi-f">
-          <small>Step {at + 1} of {steps.length}</small>
+        </div>
+        <div className="fly-a">
           {at > 0 && <button type="button" className="btn sm" onClick={() => setAt(at - 1)}>Back</button>}
           {step === 'go' && !research.ready
             ? <button type="button" className="btn sm pri" data-first onClick={connect}>Connect an agent</button>

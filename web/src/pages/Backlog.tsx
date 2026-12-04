@@ -35,7 +35,7 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
         <div><h1>Backlog</h1><p className="doc-l">Ideas for {name}, from first spark to posted.</p></div>
         <div className="bl-act">
           {!beginning && <button type="button" className="btn sm" onClick={() => go('campaign')}><Icon svg={formatIcon('campaign')} />New campaign</button>}
-          <button type="button" className="btn pri gen" data-generate onClick={(e) => openGenerate(workspace.id, e.currentTarget)}><Icon svg={IC.spark} />Generate ideas</button>
+          <button type="button" className="btn sm pri" data-generate onClick={(e) => openGenerate(workspace.id, e.currentTarget)}><Icon svg={IC.spark} />Generate ideas</button>
         </div>
       </div>
       {unlocked && (

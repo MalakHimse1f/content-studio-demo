@@ -43,6 +43,14 @@ export function progressOf(run: Data<'run'>, ideas: Array<{ data: Pick<Data<'con
   return asks.map((a) => ({ type: typeOf(a.type), count: a.count, made: ideas.filter((c) => typeOf(c.data.format) === typeOf(a.type)).length }));
 }
 
+const NOUN: Record<string, [string, string]> = {
+  text_post: ['text post', 'text posts'], image_post: ['image', 'images'], carousel: ['carousel', 'carousels'],
+  short_video: ['short form video', 'short form videos'], long_video: ['long form video', 'long form videos'],
+};
+/** Progress as a person says it: "1 of 2 text posts, 0 of 1 carousel". */
+export const progressInWords = (progress: ReturnType<typeof progressOf>) =>
+  progress.map((p) => { const n = p.count || p.made; const [one, many] = NOUN[p.type] ?? [p.type, p.type]; return `${p.count ? `${p.made} of ${p.count}` : p.made} ${n === 1 ? one : many}`; }).join(', ');
+
 /** One address, written however it was pasted: no www, no trailing slash, no #part. */
 export function sameAddress(a: string, b: string): boolean {
   const plain = (s: string) => {
@@ -59,3 +67,10 @@ export function sameAddress(a: string, b: string): boolean {
 // ponytail: matched by address only; a link the site redirects elsewhere reads as unread. Compare final URLs if captures start keeping the one asked for.
 /** The links a run was pointed at that no source was read from. */
 export const unreadLinks = (links: string[], captures: Data<'capture'>[]) => links.filter((l) => !captures.some((c) => wasRead(c) && sameAddress(c.url, l)));
+
+/** The deck's order: the newest run's ideas first, then each earlier run's, then the rest; oldest first within each. */
+export function deckOrder<T extends { createdAt: string; data: { runId?: string | null } }>(ideas: T[], runs: Array<{ id: string; data: { startedAt: string } }>): T[] {
+  const rank = new Map([...runs].sort((a, b) => b.data.startedAt.localeCompare(a.data.startedAt)).map((r, i) => [r.id, i]));
+  const of = (c: T) => rank.get(c.data.runId ?? '') ?? rank.size;
+  return [...ideas].sort((a, b) => of(a) - of(b) || a.createdAt.localeCompare(b.createdAt));
+}

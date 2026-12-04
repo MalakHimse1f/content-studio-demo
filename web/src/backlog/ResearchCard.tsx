@@ -2,8 +2,7 @@
 import { useEffect, useRef } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
-import { TYPE_LABEL } from '@studio/shared/posts';
-import { progressOf, unreadLinks, wasRead } from '@studio/shared/research';
+import { progressInWords, progressOf, unreadLinks, wasRead } from '@studio/shared/research';
 import { LiveStatus } from '../agent/Activity.tsx';
 import { useThread } from '../lib/ask.ts';
 import { isToday, narrowDeck, useResearch } from '../lib/research.ts';
@@ -12,6 +11,8 @@ import { useDocs, useStudio } from '../lib/store.ts';
 import { openGenerate } from './Generate.tsx';
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** Whose posts they were, for a line such as "It read 3 posts by maker1 and maker2". */
+const accounts = (read: Doc<'capture'>[]) => { const who = [...new Set(read.map((c) => c.data.account).filter(Boolean))].slice(0, 3); return who.length ? ` by ${who.join(', ')}` : ''; };
 
 function Patterns({ trends, ideas }: { trends: Doc<'trend'>[]; ideas: Doc<'concept'>[] }) {
   if (!trends.length) return null;
@@ -31,8 +32,7 @@ function Patterns({ trends, ideas }: { trends: Doc<'trend'>[]; ideas: Doc<'conce
 }
 
 /** Per type: saved against wanted. */
-const progressLine = (run: Doc<'run'>, ideas: Doc<'concept'>[]) =>
-  progressOf(run.data, ideas.filter((c) => c.data.runId === run.id)).map((p) => `${TYPE_LABEL[p.type]} ${p.made}${p.count ? ` of ${p.count}` : ''}`).join(' · ');
+const progressLine = (run: Doc<'run'>, ideas: Doc<'concept'>[]) => progressInWords(progressOf(run.data, ideas.filter((c) => c.data.runId === run.id)));
 
 export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>; ideas: Doc<'concept'>[] }) {
   const research = useResearch(workspace.id);
@@ -62,6 +62,7 @@ export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>
 
   if (running) {
     const since = running.data.startedAt;
+    const fresh = undecided.filter((c) => c.data.runId === running.id).length;
     const read = captures.filter((c) => wasRead(c.data) && c.createdAt >= since).length;
     const studied = captures.filter((c) => c.data.analysis && c.updatedAt >= since).length;
     const found = trends.filter((t) => t.data.runId === running.id);
@@ -69,10 +70,10 @@ export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>
     return (
       <section className="rcard live" aria-label="Research in progress">
         <div className="rc-h">
-          <div className="rc-t" role="status"><h2>{running.data.firstIdea ? 'Finding your first idea' : 'Finding ideas'}</h2><p>{running.data.prompt || 'Reading what is working right now, then pitching from it.'}</p><p className="rc-as rc-prog">{progressLine(running, ideas)}</p></div>
+          <div className="rc-t" role="status"><h2>{running.data.firstIdea ? 'Finding your first idea' : 'Finding ideas'}</h2><p>{running.data.prompt || 'Reading what is working right now, then pitching from it.'}<span className="rc-as"> Saved so far: {progressLine(running, ideas)}.</span></p></div>
           <div className="rc-a">
             <button type="button" className="btn sm" onClick={research.stop}>Stop</button>
-            {undecided.length > 0 && <button type="button" className="btn sm pri" onClick={review}>Review {undecided.length} so far</button>}
+            {fresh > 0 && <button type="button" className="btn sm pri" onClick={review}>Review {fresh} so far</button>}
           </div>
         </div>
         <div className="rc-read">
@@ -100,7 +101,7 @@ export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>
   const nothing = last?.data.status === 'done' && !fromLast.length;
   const [title, line] = broke
     ? ['Research stopped', last.data.status === 'stopped' ? 'You stopped it. What it saved is kept.' : `${last.data.summary.trim() || 'The agent stopped on an error.'} What it saved is kept.`]
-    : nothing ? ['Research finished without new ideas', read.length ? `It read ${count(read.length, 'post')}, from ${[...new Set(read.map((c) => c.data.account || c.data.title).filter(Boolean))].slice(0, 3).join(', ') || 'the web'}.` : 'It found no post it could read.']
+    : nothing ? ['Research finished without new ideas', read.length ? `It read ${count(read.length, 'post')}${accounts(read)} and saved no idea from ${read.length === 1 ? 'it' : 'them'}.` : 'It found no post it could read.']
     : undecided.length ? [`${count(undecided.length, 'idea')} to decide`, todays.length ? 'See what each idea learned from.' : 'These ideas are ready to review.']
     : [`Today: ${count(todays.length, 'idea')}, ${kept} kept, ${refused} turned down`, 'Your reasons are read before the next run.'];
   // What the agent said about it matters when something came back short.
@@ -117,9 +118,8 @@ export function ResearchCard({ workspace, ideas }: { workspace: Doc<'workspace'>
       </div>
       {last && (last.data.asks.length > 0 || unread.length > 0 || report) && (
         <div className="rc-why">
-          {last.data.asks.length > 0 && <p className="rc-as rc-prog">{progressLine(last, ideas)}</p>}
-          {!broke && !nothing && short.length > 0 && <p>{short.map((p) => `${TYPE_LABEL[p.type]} came back ${p.made ? 'short' : 'empty'}`).join('. ')}.</p>}
-          {report && <p>{report}</p>}
+          {last.data.asks.length > 0 && <p>Saved {progressLine(last, ideas)}.</p>}
+          {report && <p>The agent said: “{report}”</p>}
           {unread.map((l) => <p key={l}>Couldn’t read <a className="lk" href={l} target="_blank" rel="noreferrer">{l}</a>. Research carried on without it.</p>)}
         </div>
       )}

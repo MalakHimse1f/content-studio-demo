@@ -93,7 +93,8 @@ export function Ideas({ workspace, selected }: { workspace: Doc<'workspace'>; se
   const gone = rows.find((r) => r.id === doomed);
   const mixed = new Set(rows.map((r) => r.accountId)).size > 1;
   const order = (by: Sort['by']) => change({ sort: view.sort.by === by ? { by, down: !view.sort.down } : { by, down: first(by) } });
-  const select = (r: Row) => (r.concept ? go('backlog', r.id === selected ? '' : r.id) : go('project', r.project!.id));
+  // An idea opens on its card in the deck, decided or not; a campaign's undecided piece is decided on its campaign.
+  const select = (r: Row) => (!r.concept ? go('project', r.project!.id) : r.concept.data.campaignId && r.concept.data.status === 'new' ? go('backlog', r.id === selected ? '' : r.id) : go('deck', r.id));
   const opened = open ? rows.find((r) => r.id === open.id) : undefined;
   const close = () => setOpen(null);
   // Sorted by what needs doing, the table says where waiting on you ends.

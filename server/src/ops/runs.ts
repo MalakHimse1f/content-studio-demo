@@ -52,7 +52,8 @@ export function research(name: string, asks: Ask[], steer: Steer): string {
     `Make the content and formats you see working your own: each idea is ${name}’s original version of real posts you read, in their format (a motion graphic, a UGC style, a talking head, a viral trend, whatever it is), and names that format in seenFormat. Where a playbook covers that kind of content (playbooks_list), follow it as well.`,
     'Every idea cites at least one real post you read in inspiredBy, and how that post did against its account’s usual (account_scan). Never save an idea of a type you found no real example for.',
     `${EACH} Every idea must serve a pillar, account and format the locked strategy allows, if one is locked.`,
-    'Finish with a short report: how many ideas of each type you saved, why any type came back short or empty, and any link or image you could not read.',
+    'When concept_save refuses an idea, it was not saved: read why, then pitch a different one (another post or angle) until you have the number asked for or no real example is left.',
+    'Finish with a short report: how many ideas of each type concept_save accepted (never count a refused one), why any type came back short or empty, and any link or image you could not read.',
   ].filter(Boolean).join('\n');
 }
 
