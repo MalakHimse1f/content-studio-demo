@@ -492,5 +492,6 @@ Review of the idea cards (Opus, read only) and what changed:
 - Keyboard focus stays in the list after a row moves; the account filter is remembered and an empty
   one says so; counts that depend on the clock refresh each minute.
 - Not changed: "Keep yours" in the side pane (the old time is shown struck through right above it).
-- Walked in a headless browser against a stand-in bucket; not re-run against real R2.
+- Walked in a headless browser against a stand-in bucket, and the end-to-end check re-run against the
+  real R2 test bucket, including a file deleted there.
 
