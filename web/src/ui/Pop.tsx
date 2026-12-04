@@ -10,8 +10,10 @@ const GAP = 6;
 const EDGE = 12;
 const NARROW = 560;
 
-export function Pop({ anchor, title, sub, onClose, children, width = 380 }: {
+export function Pop({ anchor, title, sub, onClose, children, width = 380, align = 'end' }: {
   anchor: HTMLElement | null; title: string; sub?: string; onClose: () => void; children: ReactNode; width?: number;
+  /** Which edge of the button the box lines up with: its right (for buttons at the end of a row) or its left (for a header control). */
+  align?: 'start' | 'end';
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<{ left: number; top: number; up: boolean } | null>(null);
@@ -26,7 +28,7 @@ export function Pop({ anchor, title, sub, onClose, children, width = 380 }: {
       const r = anchor.getBoundingClientRect();
       const h = box.current?.offsetHeight ?? 0;
       const w = Math.min(width, innerWidth - EDGE * 2);
-      const left = Math.max(EDGE, Math.min(r.right - w, innerWidth - w - EDGE));
+      const left = Math.max(EDGE, Math.min(align === 'start' ? r.left : r.right - w, innerWidth - w - EDGE));
       const up = r.bottom + GAP + h > innerHeight - EDGE && r.top - GAP - h > EDGE;
       setAt({ left, top: up ? r.top - GAP - h : r.bottom + GAP, up });
     };
@@ -36,7 +38,7 @@ export function Pop({ anchor, title, sub, onClose, children, width = 380 }: {
     addEventListener('scroll', place, true);
     addEventListener('resize', place);
     return () => { ro.disconnect(); removeEventListener('scroll', place, true); removeEventListener('resize', place); };
-  }, [anchor, sheet, width]);
+  }, [anchor, sheet, width, align]);
 
   useEffect(() => {
     const find = (q: string) => box.current?.querySelector<HTMLElement>(q);
@@ -66,7 +68,7 @@ export function Pop({ anchor, title, sub, onClose, children, width = 380 }: {
   return createPortal(
     <>
       {sheet && <div className="fly-veil" aria-hidden="true" />}
-      <div ref={box} className={`fly${sheet ? ' low' : ''}${at?.up ? ' up' : ''}`} style={style} role="dialog" aria-modal={sheet || undefined} aria-label={title} tabIndex={-1} onKeyDown={holdFocus}>
+      <div ref={box} className={`fly${sheet ? ' low' : ''}${at?.up ? ' up' : ''}${align === 'start' ? ' start' : ''}`} style={style} role="dialog" aria-modal={sheet || undefined} aria-label={title} tabIndex={-1} onKeyDown={holdFocus}>
         <header className="fly-h">
           <div><h3>{title}</h3>{sub && <p>{sub}</p>}</div>
           <button type="button" className="fly-x" onClick={onClose} aria-label="Close"><Icon svg={IC.x} /></button>
