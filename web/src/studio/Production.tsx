@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 import { PRODUCTION_PRESETS, SOUND_ROLES, SOUND_ROLE_LABEL, type Data, type Doc } from '@studio/shared/domain';
 import { playbooksFor, versionOf } from '@studio/shared/playbooks';
@@ -206,7 +206,14 @@ function ExcerptCredit({ excerpt }: { excerpt: Excerpt }) {
   </>;
 }
 
-function ExcerptForm({ draft, shot, current, ensureVersion, close }: { draft: Draft; shot: Shot; current?: Excerpt; ensureVersion: () => Promise<string>; close: () => void }) {
+function ExcerptForm({ draft, shot, current, ensureVersion, close, reviewRev }: {
+  draft: Draft; shot: Shot; current?: Excerpt; ensureVersion: () => Promise<string>; close: () => void; reviewRev?: number;
+}) {
+  const reuseOnly = reviewRev !== undefined;
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    form.current?.querySelector<HTMLElement>(reuseOnly ? '[name="reuseDecision"]' : 'select,input')?.focus();
+  }, [reuseOnly]);
   const media = useStudio((s) => s.media);
   const concept = useStudio((s) => {
     const project = s.docs.get(draft.data.projectId) as Doc<'project'> | undefined;
@@ -240,65 +247,67 @@ function ExcerptForm({ draft, shot, current, ensureVersion, close }: { draft: Dr
   const preview = local ? localUrl : mediaId ? `/media/${mediaId}` : '';
   const reset = (creator: string, reference: string) => set({ ...settings, creator, reference, from: 0, to: wanted, rights: 'unreviewed', permission: '' });
   const patch = (changes: Partial<ExcerptSettings>) => set({ ...settings, ...changes });
-  const save = () => void action.run('Preparing the source excerpt…', async () => {
+  const save = () => void action.run(reuseOnly ? 'Saving the reuse decision…' : 'Preparing the source excerpt…', async () => {
     if (local && uploaded.current?.file !== local) uploaded.current = { file: local, id: (await upload(local)).id };
     const source = local ? { media: uploaded.current!.id } : captureId ? { captureId } : undefined;
     const versionId = await ensureVersion();
-    await op('video_excerpt', { versionId, shotId: shot.id, source, excerpt: settings }, draft.workspaceId);
+    await op('video_excerpt', { versionId, shotId: shot.id, source, excerpt: settings, rev: reviewRev }, draft.workspaceId);
     close();
   });
-  return <form className="prod-card prod-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
-    {captures.length > 0 && <label>Choose a saved source<select value={local ? 'uploaded' : captureId} disabled={!!action.busy} onChange={(e) => {
-      const match = captures.find((item) => item.id === e.target.value);
-      setCapture(e.target.value);
-      setLocal(null);
-      if (uploadInput.current) uploadInput.current.value = '';
-      if (!match && current) set(current);
-      else reset((match?.data.account ?? '').slice(0, 200), (match?.data.url || match?.data.title || '').slice(0, 1000));
-    }}>
-      <option value="">{current ? 'Keep the attached source' : 'Choose a video from Research'}</option>
-      {local && <option value="uploaded" disabled>Using your selected file</option>}
-      {captures.map((item) => <option key={item.id} value={item.id}>{item.data.title || item.data.url || item.data.account || 'Saved video'}</option>)}
-    </select></label>}
-    <label>{current ? 'Or replace with a video file' : 'Attach a video file'}<input ref={uploadInput} type="file" accept={camera} disabled={!!action.busy} onChange={(e) => {
-      const file = e.currentTarget.files?.[0];
-      if (!file) return;
-      setLocal(file);
-      setCapture('');
-      reset('', file.name);
-    }} /></label>
-    {preview && <video key={preview} className="prod-source-video" controls playsInline preload="metadata" src={preview} aria-label="Original source video"
-      onLoadedMetadata={(e) => {
-        const duration = e.currentTarget.duration;
-        if ((local || captureId) && Number.isFinite(duration) && duration < settings.to) patch({ to: Math.floor(duration * 1000) / 1000 });
-      }} />}
-    <div className="prod-grid">
-      <NumberField key={preview + 'in'} label="Source in (s)" value={settings.from} set={(from) => patch({ from })} max={86400} />
-      <NumberField key={preview + 'out'} label="Source out (s)" value={settings.to} set={(to) => patch({ to })} max={86400} />
-    </div>
-    <p className="prod-muted">Use times from the start of the source file.</p>
-    <div className="prod-grid">
-      <label>Picture<select value={settings.layout} onChange={(e) => patch(e.target.value === 'stacked' ? { layout: 'stacked' } : { layout: 'source', audio: settings.audio === 'host' ? 'silent' : settings.audio })}>
-        <option value="stacked">Source above host</option><option value="source">Full-frame source</option>
-      </select></label>
-      <label>Clip audio<select value={settings.audio} onChange={(e) => patch({ audio: e.target.value as Excerpt['audio'] })}>
-        {settings.layout === 'stacked' && <option value="host">{EXCERPT_AUDIO.host}</option>}
-        <option value="source">{EXCERPT_AUDIO.source}</option>
-        <option value="silent">{settings.layout === 'source' ? 'Mute source' : EXCERPT_AUDIO.silent}</option>
-      </select></label>
-    </div>
-    <p className="prod-muted">Choose one clip to hear. Voiceover, music and cues use their own controls.</p>
-    <div className="prod-grid">
-      <label>Creator or rights holder<input className="nin" required maxLength={200} value={settings.creator} onChange={(e) => patch({ creator: e.target.value })} /></label>
-      <label>Original link or reference<input className="nin" required maxLength={1000} value={settings.reference} onChange={(e) => patch({ reference: e.target.value })} /></label>
-    </div>
-    <label>Reuse decision<select value={settings.rights} onChange={(e) => patch({ rights: e.target.value as Excerpt['rights'] })}>
+  return <form ref={form} className="prod-card prod-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
+    {reuseOnly && current ? <ExcerptCredit excerpt={current} /> : <>
+      {captures.length > 0 && <label>Choose a saved source<select value={local ? 'uploaded' : captureId} disabled={!!action.busy} onChange={(e) => {
+        const match = captures.find((item) => item.id === e.target.value);
+        setCapture(e.target.value);
+        setLocal(null);
+        if (uploadInput.current) uploadInput.current.value = '';
+        if (!match && current) set(current);
+        else reset((match?.data.account ?? '').slice(0, 200), (match?.data.url || match?.data.title || '').slice(0, 1000));
+      }}>
+        <option value="">{current ? 'Keep the attached source' : 'Choose a video from Research'}</option>
+        {local && <option value="uploaded" disabled>Using your selected file</option>}
+        {captures.map((item) => <option key={item.id} value={item.id}>{item.data.title || item.data.url || item.data.account || 'Saved video'}</option>)}
+      </select></label>}
+      <label>{current ? 'Or replace with a video file' : 'Attach a video file'}<input ref={uploadInput} type="file" accept={camera} disabled={!!action.busy} onChange={(e) => {
+        const file = e.currentTarget.files?.[0];
+        if (!file) return;
+        setLocal(file);
+        setCapture('');
+        reset('', file.name);
+      }} /></label>
+      {preview && <video key={preview} className="prod-source-video" controls playsInline preload="metadata" src={preview} aria-label="Original source video"
+        onLoadedMetadata={(e) => {
+          const duration = e.currentTarget.duration;
+          if ((local || captureId) && Number.isFinite(duration) && duration < settings.to) patch({ to: Math.floor(duration * 1000) / 1000 });
+        }} />}
+      <div className="prod-grid">
+        <NumberField key={preview + 'in'} label="Source in (s)" value={settings.from} set={(from) => patch({ from })} max={86400} />
+        <NumberField key={preview + 'out'} label="Source out (s)" value={settings.to} set={(to) => patch({ to })} max={86400} />
+      </div>
+      <p className="prod-muted">Use times from the start of the source file.</p>
+      <div className="prod-grid">
+        <label>Picture<select value={settings.layout} onChange={(e) => patch(e.target.value === 'stacked' ? { layout: 'stacked' } : { layout: 'source', audio: settings.audio === 'host' ? 'silent' : settings.audio })}>
+          <option value="stacked">Source above host</option><option value="source">Full-frame source</option>
+        </select></label>
+        <label>Clip audio<select value={settings.audio} onChange={(e) => patch({ audio: e.target.value as Excerpt['audio'] })}>
+          {settings.layout === 'stacked' && <option value="host">{EXCERPT_AUDIO.host}</option>}
+          <option value="source">{EXCERPT_AUDIO.source}</option>
+          <option value="silent">{settings.layout === 'source' ? 'Mute source' : EXCERPT_AUDIO.silent}</option>
+        </select></label>
+      </div>
+      <p className="prod-muted">Choose one clip to hear. Voiceover, music and cues use their own controls.</p>
+      <div className="prod-grid">
+        <label>Creator or rights holder<input className="nin" required maxLength={200} value={settings.creator} onChange={(e) => patch({ creator: e.target.value })} /></label>
+        <label>Original link or reference<input className="nin" required maxLength={1000} value={settings.reference} onChange={(e) => patch({ reference: e.target.value })} /></label>
+      </div>
+    </>}
+    <label>Reuse decision<select name="reuseDecision" value={settings.rights} onChange={(e) => patch({ rights: e.target.value as Excerpt['rights'] })}>
       {Object.entries(EXCERPT_RIGHTS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
     </select></label>
     {settings.rights !== 'unreviewed' && <label>Permission or reason<input className="nin" required={settings.rights === 'cleared'} maxLength={500} value={settings.permission} onChange={(e) => patch({ permission: e.target.value })} /></label>}
     <Feedback {...action} />
     <div className="prod-actions"><button type="button" className="btn sm" onClick={close}>Cancel</button>
-      <button className="btn sm pri" disabled={!!action.busy || !(local || captureId || current)}>Save source excerpt</button></div>
+      <button className="btn sm pri" disabled={!!action.busy || !(local || captureId || current)}>{reuseOnly ? 'Save reuse decision' : 'Save source excerpt'}</button></div>
   </form>;
 }
 
@@ -565,13 +574,13 @@ function Preset({ draft }: { draft: Draft }) {
 function Dialog({ title, tab, choose, close, children }: { title: string; tab?: Tab; choose?: (tab: Tab) => void; close: () => void; children: ReactNode }) {
   const el = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = el.current!;
     dialog.showModal();
     return () => { dialog.close(); };
   }, []);
   useEffect(() => { if (body.current) body.current.scrollTop = 0; }, [tab]);
-  return <dialog className="prod-dialog" ref={el} aria-label={title} onCancel={(e) => { e.preventDefault(); close(); }}>
+  return <dialog className="prod-dialog" ref={el} aria-label={title} onKeyDown={(e) => e.stopPropagation()} onCancel={(e) => { e.preventDefault(); close(); }}>
     <header className="prod-head"><h3>{title}</h3><button autoFocus className="btn sm" onClick={close}>Done</button></header>
     {choose && <nav aria-label="Production sections" className="prod-nav">
       {(['Recordings', 'Source clips', 'Captions', 'Sound', 'Preset'] as const).map((name) => <button key={name} className="btn sm" aria-pressed={tab === name} onClick={() => choose(name)}>{name}</button>)}
@@ -629,6 +638,7 @@ export function ShotSource({ draft, version, shot, title, locked }: { draft: Dra
 }
 
 export function ExcerptReview({ draft, version, onEdit }: { draft: Draft; version: Version; onEdit?: (shotId: string) => void }) {
+  const [review, setReview] = useState<{ versionId: string; rev: number; shot: Shot; title: string; excerpt: Excerpt } | null>(null);
   const state = cutState(draft.data, version.data);
   if (state === 'whole') return null;
   const excerpts = state === 'behind' ? version.data.edit.joined?.excerpts ?? {} : activeExcerpts(draft.data, version.data);
@@ -637,12 +647,23 @@ export function ExcerptReview({ draft, version, onEdit }: { draft: Draft; versio
   return <section className="prod-card prod-review"><h4>Source excerpts</h4>
     {entries.map(([id, excerpt]) => {
       const index = draft.data.video?.shots.findIndex((shot) => shot.id === id) ?? -1;
+      const shot = draft.data.video?.shots[index];
+      const title = shot ? shotName(shot, index) : 'Earlier shot';
+      const reviewable = state !== 'behind' && excerpt.rights !== 'cleared';
       return <div key={id}>
-        <b>{index < 0 ? 'Earlier shot' : shotName(draft.data.video!.shots[index]!, index)}</b>
+        <b>{title}</b>
         <ExcerptCredit excerpt={excerpt} />
-        {onEdit && index >= 0 && <button type="button" className="btn sm" onClick={() => onEdit(id)}>Open shot</button>}
+        {onEdit && shot && <button type="button" className="btn sm" aria-haspopup={reviewable ? 'dialog' : undefined} onClick={() => {
+          if (!reviewable) { onEdit(id); return; }
+          setHead(version.id, { playing: false });
+          setReview({ versionId: version.id, rev: version.rev, shot, title, excerpt });
+        }}>{reviewable ? 'Review reuse' : 'Open shot'}</button>}
       </div>;
     })}
+    {onEdit && review?.versionId === version.id && <Dialog title={`Review reuse for ${review.title}`} close={() => setReview(null)}>
+      <ExcerptForm draft={draft} shot={review.shot} current={review.excerpt} ensureVersion={() => Promise.resolve(version.id)}
+        reviewRev={review.rev} close={() => setReview(null)} />
+    </Dialog>}
   </section>;
 }
 

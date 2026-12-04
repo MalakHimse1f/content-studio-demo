@@ -79,11 +79,12 @@ export const productionOps: Op[] = [
     name: 'video_excerpt', title: 'Set a source excerpt on a shot',
     description: 'Sets exact in/out seconds in the original source, creator, reference, reuse decision, layout, and the one audible clip. Use source.captureId for a saved video source or source.media for an uploaded original. Omit source to edit an existing excerpt. Use excerpt null to detach. Stacked uses the selected host camera take, with source above. Source layout plays the excerpt full-frame. Only the person can record a reuse decision. Join to export the result.',
     input: z.object({
-      versionId: id, shotId: id, excerpt: excerptSettings.nullable(),
+      versionId: id, shotId: id, excerpt: excerptSettings.nullable(), rev: z.number().int().positive().optional(),
       source: z.union([z.object({ captureId: id }), z.object({ media: id })]).optional(),
     }),
-    run: async (ctx, { versionId, shotId, excerpt, source }) => {
+    run: async (ctx, { versionId, shotId, excerpt, source, rev }) => {
       const { version, draft } = editable(ctx, versionId);
+      if (rev !== undefined && version.rev !== rev) throw new StoreError('conflict', 'The edit changed. Close this review and reopen it to see the current source.');
       anchor(draft, shotId);
       const prior = version.data.edit.excerpts[shotId];
       if (!excerpt) {
@@ -125,7 +126,7 @@ export const productionOps: Op[] = [
         ? { ...edit.joined, excerpts: { ...edit.joined.excerpts, [shotId]: saved } } : edit.joined;
       return ctx.store.write(ctx.actor, 'Saved a source excerpt', (w) => w.update('version', versionId, {
         edit: { ...edit, excerpts, joined },
-      }));
+      }, { rev }));
     },
   }),
   defineOp({

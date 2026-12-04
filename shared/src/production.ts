@@ -49,7 +49,7 @@ export function excerptApprovalIssue(draft: Draft, version: Version) {
   if (cutState(draft, version) === 'whole') return null;
   const shots = draft.video?.shots ?? [];
   const index = shots.findIndex((shot) => version.edit.excerpts?.[shot.id]?.rights !== undefined && version.edit.excerpts[shot.id]!.rights !== 'cleared');
-  return index < 0 ? null : { shotId: shots[index]!.id, message: `Review reuse for ${shots[index]!.part || `shot ${index + 1}`} in Source clips before approving.` };
+  return index < 0 ? null : { shotId: shots[index]!.id, message: `Review reuse for ${shots[index]!.part || `shot ${index + 1}`} before approving.` };
 }
 
 export function atTime(cue: { shotId: string | null; at: number }, times: Time[]) {
