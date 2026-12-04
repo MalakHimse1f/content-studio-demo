@@ -178,7 +178,6 @@ export function pictureTells(draft: Draft, version: Version | null | undefined, 
   if (!version) return [];
   const out: Tell[] = [];
   const phoneClip = draft.video?.style === 'ugc';
-  const people = new Set(sheets.filter((s) => s.data.kind === 'character' && s.data.isAi).map((s) => s.id));
   let started = false;
   // A person swapped into a photo is certain; the rest is named only when nothing surer is there.
   type Owed = { place: string; label: string; key: string } | null;
@@ -198,7 +197,8 @@ export function pictureTells(draft: Draft, version: Version | null | undefined, 
         : 'It starts from a photo whose licence doesn’t clearly allow reuse and changes. Check it, or use your own photo or one that allows it.' });
     }
     if (photo?.data.use === 'person') swapped ??= { place: p.id, label: p.label, key: `disclose:${photo.id}` };
-    else if (made && (phoneClip || item.refIds.some((id) => people.has(id)))) {
+    // Nothing here can see who is in a generated picture, so anything made is asked about, in every format.
+    else if (made) {
       likely ??= { place: p.id, label: p.label, key: 'disclose:ai' };
       maybes.push(item.media);
     }

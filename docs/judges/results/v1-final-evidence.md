@@ -4,7 +4,7 @@ Screens: `../screens/v1-final` (not in git), taken from a copy of the studio the
 Clips and numbered frame sheets: `../screens/v1-final/clips`. All studios and brands in them are
 made up. Pieces used to test one thing (the app video, the real-photo video, the motion piece) were
 started without a board, so their boards are empty. What each later panel found, and what happened
-to each finding, is in `v1-panel-2.md` to `v1-panel-6.md`.
+to each finding, is in `v1-panel-2.md` to `v1-panel-7.md`.
 
 ## Paid video
 

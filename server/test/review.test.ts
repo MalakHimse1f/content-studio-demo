@@ -147,6 +147,9 @@ test('a phone-style video is flagged where it skipped the real photo, and AI peo
   assert.deepEqual(keys([slot('a', { start: 'startp_1' }), slot('b')], 'Made with AI.'), [], 'a shot that carries on shares the start');
   assert.deepEqual(keys([slot('a', { own: true }), slot('b', { tool: 'Drawn in code' })]), [], 'their own clip and drawn cards owe nothing');
   assert.deepEqual(keys([slot('a', { refIds: ['lib_bea'] })], '', 'brand'), ['disclose:ai'], 'an AI character in any style is said to be one');
+  assert.deepEqual(keys([slot('a')], '', 'brand'), ['disclose:ai'], 'nothing can see who is in a made picture, so it is asked in any style');
+  const poster = pictureTells({ frames: [{ id: 'f', role: 'Cover' }], video: null } as never, { items: [slot('f')], aiLine: '', disclosure: '' } as never, [], []);
+  assert.deepEqual(poster.map((t) => t.key.split(':').slice(0, 2).join(':')), ['disclose:ai'], 'a generated picture too');
 });
 
 test('what the rules flag follows the team’s notes and evidence, and waving a flag teaches agents why', async () => {
