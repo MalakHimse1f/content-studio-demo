@@ -96,6 +96,7 @@ test('what a run reads and pitches is kept with it, and it ends with the agentâ€
   };
   const run = (await op('research_start', {}, ws)).result;
   assert.equal(run.status, 'running');
+  assert.match(studio.store.get('message', run.messageId).data.prompt, /Find one idea Fernway could make this week/);
   await studio.agents.settled(run.threadId);
   assert.match(again, /already running/);
   const [made] = studio.store.list('concept', ws);
@@ -103,6 +104,10 @@ test('what a run reads and pitches is kept with it, and it ends with the agentâ€
   assert.deepEqual([made!.data.runId, pattern!.data.runId, made!.data.trendId], [run.id, run.id, pattern!.id]);
   const done = studio.store.get('run', run.id).data;
   assert.deepEqual([done.status, done.summary], ['done', 'Found one pattern and pitched from it.']);
+
+  const next = (await op('research_start', {}, ws)).result;
+  assert.match(studio.store.get('message', next.messageId).data.prompt, /todayâ€™s research for Fernway and pitch six ideas/);
+  await studio.agents.settled(next.threadId);
 });
 
 test('a run that fails says so, and a later request is not counted as research', async () => {

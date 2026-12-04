@@ -29,11 +29,19 @@ const REPORT = 'Finish with two sentences on what you found, including anything 
 const EACH = 'For each idea write several openings, drop any that another business could post just as well, keep the strongest as the hook and two or three others in altHooks. Save each with concept_save, citing what it borrows and carrying the trendId of the pattern it uses and the pillar it serves. Put anything only the person can answer in that idea’s questions.';
 const STUDY = 'Read the best with capture_url, look at their frames and comments, and save a breakdown of each with capture_analyze. Where several share a shape, save it as a format with recipe_save. Whenever two or more posts show the same thing working, save the pattern with trend_save as soon as you see it, before you pitch.';
 
-function research(name: string, prompt: string, types: string[]): string {
+function research(name: string, prompt: string, types: string[], first: boolean): string {
   const read = 'First read the strategy (strategy_get), the team notes, concepts_list (including why ideas were turned down), peer_list, captures_list and any formats already learned (read kind recipe).';
   const kinds = typesAsk(types as never);
   const text = wantsText(types as never) ? ` ${TEXT_STUDY}` : '';
   const onlyText = types.length === 1 && types[0] === 'text_post';
+  if (first) {
+    return [
+      `Find one idea ${name} could make this week${prompt ? ` about ${prompt}` : ''}.`, kinds, read,
+      'Start from the audience’s current question or an approach that is working for a comparable account. Read two or three promising examples with capture_url. Prefer a public source that opens directly. Use capture_analyze for a video you cite. Save one useful idea as soon as you have a source it draws on, then finish the run.',
+      'Say what the reference shows and how the brand would make the idea its own. Claim a trend only when the observed dates and numbers support it. If one source is all you can verify, pitch it as a reference. If none opens, say what you tried and what link the person could add.',
+      `Give the idea one strong opening and one alternate. Cite the source with concept_save and include what only the person can answer. ${REPORT}`,
+    ].join('\n');
+  }
   if (prompt) {
     return `Find content ideas for ${name} about this: ${prompt}\n${kinds}\n${read} Use what has already been read where it covers this, and read more posts where it doesn’t. ${onlyText ? '' : STUDY}${text} Pitch three to five ideas that answer the request. ${EACH} ${REPORT}`;
   }
@@ -54,13 +62,16 @@ export const runOps: Op[] = [
     input: z.object({ workspaceId: id.optional(), prompt: z.string().max(600).default(''), formats: z.array(format).max(12).optional().describe('The kinds of posts wanted. Left out: what the workspace asks for.'), trigger: z.enum(['button', 'ask', 'setup']).default('button'), provider: provider.optional(), model: z.string().max(80).optional(), effort: z.string().max(30).optional() }),
     run: (ctx, input) => {
       const workspaceId = workspaceOf(ctx, input.workspaceId);
-      if (ctx.store.list('run', workspaceId).some((r) => r.workspaceId === workspaceId && r.data.status === 'running')) throw new StoreError('conflict', 'Research is already running here.');
+      const runs = ctx.store.list('run', workspaceId).filter((r) => r.workspaceId === workspaceId);
+      if (runs.some((r) => r.data.status === 'running')) throw new StoreError('conflict', 'Research is already running here.');
       const prompt = input.prompt.trim();
+      const first = input.trigger === 'setup' || (!prompt && !runs.some((run) => run.data.status === 'done'));
       const { name } = ctx.store.get('workspace', workspaceId).data;
       const formats = typesAsked(ctx, workspaceId, input.formats);
       if (input.formats?.length) ctx.store.write(ctx.actor, 'Chose the kinds of posts', (w) => w.update('workspace', workspaceId, { postTypes: formats as never }));
       const sent = ctx.agents.send({
-        workspaceId, place: 'backlog', attachments: [], text: research(name, prompt, formats), label: prompt ? `Ideas about: ${prompt}`.slice(0, 200) : 'Today’s research',
+        workspaceId, place: 'backlog', attachments: [], text: research(name, prompt, formats, first),
+        label: first ? 'Find a first idea' : prompt ? `Ideas about: ${prompt}`.slice(0, 200) : 'Today’s research',
         provider: input.provider, model: input.model, effort: input.effort,
       });
       return ctx.store.write(ctx.actor, 'Started research', (w) => brief(w.create('run', {
