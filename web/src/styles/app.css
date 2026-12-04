@@ -1680,6 +1680,7 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
   .shell.live:not(.making) .chead{padding-right:130px}
   .pane-tab svg{width:14px;height:14px}
   .shell.making .pane-tab{top:60px;right:12px}
+  .shell.making .tp-page{padding-top:60px}
   .bl .rc-tr{flex-direction:column;align-items:stretch}
   .bl .rc-tr button,.bl .rc-tr span{justify-content:space-between;gap:12px;height:auto;min-height:34px;padding:7px 12px;border-radius:10px;text-align:left;line-height:1.35}
   .bl .rc-tr small{flex:none;white-space:nowrap}
