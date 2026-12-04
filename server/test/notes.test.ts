@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -90,6 +91,27 @@ test('a missing title is written by one run that can only answer, and the words 
   assert.match((await op('note_save', { id: saved.id, text: 'Late.', ifRev: saved.rev }, ws)).error!, /changed while you were editing/);
   assert.match((await op('note_remove', { id: saved.id, ifRev: saved.rev }, ws)).error!, /changed/);
   assert.ok((await op('note_remove', { id: saved.id, ifRev: noteRev(note(saved.id)) }, ws)).ok);
+});
+
+test('titles are kept even while the agent’s process still holds its folder', async () => {
+  const ws = (await op('workspace_create', { name: 'Held folder co' })).result.id;
+  const saved = (await op('note_save', { text: 'The side door sticks in wet weather.' }, ws)).result;
+  reply = () => '{"n1":"The side door sticks when wet"}';
+  const open = driver.open;
+  let child: ReturnType<typeof spawn> | undefined;
+  driver.open = async (spec) => {
+    // A real agent's process is still in the folder for a moment after it is told to close.
+    child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 20000)'], { cwd: spec.cwd, stdio: 'ignore' });
+    return open(spec);
+  };
+  try {
+    await op('notes_title_start', { ids: [saved.id] }, ws);
+    await until(() => note(saved.id).data.title !== '');
+    assert.equal(note(saved.id).data.titling, '');
+  } finally {
+    driver.open = open;
+    child?.kill();
+  }
 });
 
 test('an answer that is no title leaves it untitled, to be asked again', async () => {

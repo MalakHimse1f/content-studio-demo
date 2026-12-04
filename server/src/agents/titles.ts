@@ -128,9 +128,9 @@ ${HUMANIZER_PLAYBOOK}`, model: writer.model, effort: writer.effort, resume: '',
         this.#open.delete(session);
         await session.close().catch(() => {});
       }
-      fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 3 });
-      const named = finished ? titlesIn([...blocks.values()].join('\n')) : {};
-      this.#keep(seen, named);
+      this.#keep(seen, finished ? titlesIn([...blocks.values()].join('\n')) : {});
+      // Windows holds a folder for as long as the agent's process is still going down. The names are kept either way.
+      await fs.promises.rm(cwd, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }).catch((error) => console.error('[titles]', (error as Error).message));
     }
   }
 
