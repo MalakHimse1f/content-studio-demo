@@ -394,16 +394,50 @@ test('article comments use the words rendered by GitHub-flavored Markdown', asyn
   const ws = (await op('workspace_create', { name: 'Article comments' }, null)).result.id as string;
   const project = studio.store.write({ type: 'user' }, 'Create article', (w) =>
     w.create('project', { title: 'Updating a caption', format: 'blog_post', platform: 'blog' }, { workspaceId: ws }));
-  const saved = await op('draft_save', { projectId: project.id, draft: { body: 'Keep ~~the old caption~~ for comparison.' } }, ws);
+  const body = 'Keep ~~the old caption~~ for comparison.\n\n| Source | Claim |\n| --- | --- |\n| Field notes | Checked last week |';
+  const saved = await op('draft_save', { projectId: project.id, draft: { body } }, ws);
   assert.equal(saved.ok, true, saved.error);
-  const quote = 'Keep the old caption for comparison.';
-  const comment = await op('comment_ask', {
-    projectId: project.id,
-    anchor: { kind: 'text', targetId: saved.result.id, stage: 'drafts', field: 'article', quote },
-    text: 'Explain what changed.',
-  }, ws);
-  assert.equal(comment.ok, true, comment.error);
-  assert.equal(studio.store.get('comment', comment.result.id).data.anchor.quote, quote);
+  for (const quote of ['Keep the old caption for comparison.', 'Checked last week']) {
+    const comment = await op('comment_ask', {
+      projectId: project.id,
+      anchor: { kind: 'text', targetId: saved.result.id, stage: 'drafts', field: 'article', quote },
+      text: 'Explain what changed.',
+    }, ws);
+    assert.equal(comment.ok, true, comment.error);
+    assert.equal(studio.store.get('comment', comment.result.id).data.anchor.quote, quote);
+  }
   const thread = studio.store.list('thread', ws).find((t) => t.data.place === 'project:' + project.id)!;
   await studio.agents.settled(thread.id);
+});
+
+test('legacy article artwork feedback stays with the displayed file', async () => {
+  const ws = (await op('workspace_create', { name: 'Legacy figures' }, null)).result.id as string;
+  const [project, draft, original, same, replacement] = studio.store.write({ type: 'user' }, 'Seed legacy figures', (w) => {
+    const project = w.create('project', { title: 'An illustrated article', format: 'blog_post', platform: 'blog' }, { workspaceId: ws });
+    const draft = w.create('draft', { projectId: project.id, label: 'A', body: 'An illustrated note.', frames: [{ id: 'figure' }] }, { workspaceId: ws });
+    const make = (label: string, media: string) => w.create('version', {
+      projectId: project.id, draftId: draft.id, label, items: [{ frameId: 'figure', media }],
+    }, { workspaceId: ws });
+    const original = make('A1', 'original-image');
+    const same = make('A2', 'original-image');
+    const replacement = make('A3', 'replacement-image');
+    w.update('draft', draft.id, { showing: same.id });
+    return [project, draft, original, same, replacement] as const;
+  });
+  const anchor = { kind: 'spot', targetId: draft.id, stage: 'drafts', field: 'figure:figure',
+    versionId: original.id, artwork: 'original-image', x: 0.4, y: 0.5 };
+  const send = () => op('comment_ask', { projectId: project.id, anchor, text: 'Crop this corner.' }, ws);
+  const created = await send();
+  assert.equal(created.ok, true, created.error);
+  assert.equal(studio.store.get('draft', draft.id).data.showing, same.id);
+  const thread = studio.store.list('thread', ws).find((t) => t.data.place === 'project:' + project.id)!;
+  await studio.agents.settled(thread.id);
+
+  studio.store.write({ type: 'user' }, 'Show the replacement figure', (w) => w.update('draft', draft.id, { showing: replacement.id }));
+  assert.match((await send()).error ?? '', /current comment target/);
+  const reply = await op('comment_ask', { projectId: project.id, commentId: created.result.id, text: 'Can you still crop it?' }, ws);
+  assert.equal(reply.ok, true, reply.error);
+  await studio.agents.settled(thread.id);
+  assert.match(asked, /original target is unavailable/);
+  assert.equal(studio.store.get('comment', created.result.id).data.anchor.artwork, 'original-image');
 });

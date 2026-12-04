@@ -31,7 +31,12 @@ export function ArticleDocument({ article, mode }: { article: Article; mode?: { 
     h1: ({ node: _, ...props }) => <h1 {...props} {...commentMark(active, 'Article heading', 'article', 'quote')} />,
     h2: ({ node: _, ...props }) => <h2 {...props} {...commentMark(active, 'Article heading', 'article', 'quote')} />,
     h3: ({ node: _, ...props }) => <h3 {...props} {...commentMark(active, 'Article heading', 'article', 'quote')} />,
+    h4: ({ node: _, ...props }) => <h4 {...props} {...commentMark(active, 'Article heading', 'article', 'quote')} />,
+    h5: ({ node: _, ...props }) => <h5 {...props} {...commentMark(active, 'Article heading', 'article', 'quote')} />,
+    h6: ({ node: _, ...props }) => <h6 {...props} {...commentMark(active, 'Article heading', 'article', 'quote')} />,
     li: ({ node: _, ...props }) => <li {...props} {...commentMark(active, 'Article list item', 'article', 'quote')} />,
+    th: ({ node: _, ...props }) => <th {...props} {...commentMark(active, 'Article table heading', 'article', 'quote')} />,
+    td: ({ node: _, ...props }) => <td {...props} {...commentMark(active, 'Article table cell', 'article', 'quote')} />,
     img: ({ src, alt }) => {
       if (typeof src !== 'string' || !src.startsWith('/media/')) return <a href={String(src)} target="_blank" rel="noreferrer noopener">{alt || 'picture'}</a>;
       const [url, key] = src.split('?figure=');

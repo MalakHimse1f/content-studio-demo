@@ -18,7 +18,8 @@ export function uniqueQuote(text: string, quote: string) {
 function markdownWords(node: { type: string; value?: string; children?: unknown[] }): string {
   if (node.type === 'break') return ' ';
   if (node.value !== undefined) return node.value;
-  return node.children?.map((child) => markdownWords(child as typeof node)).join('') ?? '';
+  const separator = node.type === 'table' || node.type === 'tableRow' ? ' ' : '';
+  return node.children?.map((child) => markdownWords(child as typeof node)).join(separator) ?? '';
 }
 
 /** Resolve within the original owner before interpreting the card, field, text, or image. */
@@ -51,13 +52,17 @@ export function commentTarget(sources: Sources, anchor: Anchor) {
       if (targetId === draft.id) {
         if (field === 'caption' || field === 'body') value = data[field];
         if (field === 'article-brief') value = data.article?.imageBrief;
-        if (field?.startsWith('figure:')) {
-          const image = articleImages(articleOf(data, version?.data)).find((img) => 'figure:' + img.id === field);
-          if (image?.media) { file = image.media; value = ''; }
-        }
-        if (field === 'article') {
-          const markdown = articleMarkdown(articleOf(data, version?.data), () => '/media/image');
-          value = fromMarkdown(markdown, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }).children.map(markdownWords).join('\n\n');
+        if (field === 'article' || field?.startsWith('figure:')) {
+          // Drafts renders the currently shown version of a legacy illustrated article.
+          const shown = sources.versions.find((doc) => doc.id === data.showing && doc.data.draftId === draft.id);
+          const article = articleOf(data, shown?.data);
+          if (field === 'article') {
+            const markdown = articleMarkdown(article, () => '/media/image');
+            value = fromMarkdown(markdown, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }).children.map(markdownWords).join('\n\n');
+          } else {
+            const image = articleImages(article).find((img) => 'figure:' + img.id === field);
+            if (image?.media) { file = image.media; value = ''; }
+          }
         }
       } else {
         if (frame && (field === 'headline' || field === 'sub')) value = frame[field];

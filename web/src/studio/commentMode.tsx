@@ -1,6 +1,7 @@
 import { Fragment, type KeyboardEvent as ReactKey, type MouseEvent as ReactClick } from 'react';
 
 import { commentQuote } from '@studio/shared/commentTarget';
+import { COMMENT_QUOTE_LIMIT } from '@studio/shared/domain';
 import type { Anchor } from './CommentPop.tsx';
 
 export const commentMark = (active: boolean, label: string, field?: string, part?: 'quote' | 'spot') => ({
@@ -34,7 +35,8 @@ export function pickComment(e: ReactClick | ReactKey, open: (picked: PickedComme
   const selected = selection && !selection.isCollapsed && selection.rangeCount ? selection.getRangeAt(0) : null;
   const within = selected && el.contains(selected.startContainer) && el.contains(selected.endContainer);
   if (pointer && selected && el.dataset.field && !within) return;
-  const quote = commentQuote(within ? selected.toString() : el.dataset.part === 'quote' ? el.textContent ?? '' : '');
+  const text = within ? selected.toString() : el.dataset.part === 'quote' ? el.textContent ?? '' : '';
+  const quote = commentQuote(text).slice(0, COMMENT_QUOTE_LIMIT).replace(/[\uD800-\uDBFF]$/, '').trimEnd();
   if (el.dataset.part === 'quote' && !quote) return;
   const r = el.getBoundingClientRect();
   const ratio = (point: number, start: number, length: number) => Math.max(0, Math.min(1, (point - start) / length));

@@ -552,7 +552,7 @@ export const studioOps: Op[] = [
       const exact = scoped && (anchor.card || anchor.field || anchor.quote || anchor.artwork !== undefined);
       const original = exact ? commentTarget({
         board: inProject(ctx, 'boardItem', project), drafts: inProject(ctx, 'draft', project),
-        versions: seen ? [seen] : ctx.store.list('version', project.workspaceId).filter((v) => v.data.projectId === project.id),
+        versions: versionsOf(ctx, project),
       }, anchor) : undefined;
       if (!current && exact && !original) throw new StoreError('conflict', 'Choose a current comment target or words that appear once in that field.');
       const commentId = current?.id ?? newId('comment');

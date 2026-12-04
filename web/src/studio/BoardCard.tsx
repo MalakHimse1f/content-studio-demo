@@ -39,7 +39,7 @@ export function BoardCard({ item, project, selected, fresh, onDropped, ws, from,
   // Words the person wrote are theirs to change; the agent's cards are too, for the person.
   const words = (value: string, key: 'title' | 'text', className: string, placeholder = '') => (
     <Editable value={value} className={className} lines={key === 'text'} placeholder={placeholder} onSave={(v) => void save({ [key]: v })} fresh={fresh && loose && !d.text} onEmpty={onDropped}
-      comment={key === 'text' ? { active: commenting, field: key, label: label + ' text', paragraphs: true } : undefined} />
+      comment={key === 'text' || d.title ? { active: commenting, field: key, label: label + ' ' + key, paragraphs: key === 'text' } : undefined} />
   );
   const style = { left: from + d.x, top: d.y, '--r': `${tilt}deg`, ...(d.kind === 'note' ? { maxWidth: 280 } : {}) } as CSSProperties;
 

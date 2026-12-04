@@ -670,6 +670,8 @@ export const version = z.object({
 export const reviewLane = z.enum(['words', 'video', 'voice', 'music', 'mixed']);
 export const reviewRevision = z.object({ versionId: id, cutId: text(160) });
 
+export const COMMENT_QUOTE_LIMIT = 1000;
+
 export const comment = z.object({
   projectId: id,
   about: text(200).optional(),
@@ -683,7 +685,7 @@ export const comment = z.object({
     /** The version being looked at when it was said. */
     versionId: id.nullable().default(null),
     /** The words picked out, for a comment on part of a text. */
-    quote: text(1000).optional(),
+    quote: text(COMMENT_QUOTE_LIMIT).optional(),
     /** Where the person made the comment. Older comments are located using their anchor. */
     stage: z.enum(['board', 'drafts', 'edit', 'final']).optional(),
     /** Canvas card within the anchor, such as a shot's picture note. */
