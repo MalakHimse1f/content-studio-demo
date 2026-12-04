@@ -432,7 +432,7 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
   const popAt = (): CSSProperties => {
     const box = shownComment && boxes.get(shownComment.bid);
     const el = wrap.current;
-    if (!box || !cam || !el) return { right: 16, top: 60 };
+    if (!box || !cam || !el) return { right: 8, top: 60 };
     const right = cam.x + (box.x + box.w) * cam.k + 14;
     const left = right + 316 > el.clientWidth - 8 ? Math.max(cam.x + box.x * cam.k - 330, 8) : right;
     return { left: clamp(left, 8, Math.max(el.clientWidth - 324, 8)), top: clamp(cam.y + box.y * cam.k, 8, Math.max(el.clientHeight - 340, 8)) };

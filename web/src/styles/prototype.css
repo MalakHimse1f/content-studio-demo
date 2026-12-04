@@ -246,6 +246,7 @@ button.tag:hover{border-color:var(--ink);color:var(--ink)}
 
 /* inline comment popover, anchored to a pin, a slide or a moment */
 .cpop{position:absolute;z-index:20;width:316px;background:var(--raised);border:1px solid var(--ink);border-radius:12px;box-shadow:0 24px 50px -26px rgba(0,0,0,.55);display:flex;flex-direction:column;max-height:min(440px,70%);opacity:0;visibility:hidden;transform:translateY(6px) scale(.96);filter:blur(6px);transform-origin:top left;transition:opacity .2s,transform var(--spring-d) var(--spring),filter .2s,visibility 0s .2s}
+.canvas.studio .cpop{max-width:calc(100% - 16px)}
 .cpop.on{opacity:1;visibility:visible;transform:none;filter:none;transition-delay:0s}
 .cp-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px 8px 12px;border-bottom:1px solid var(--hair);font-size:12px;font-weight:600}
 .cp-h span{font:400 11px var(--mono);color:var(--t2);font-weight:400}

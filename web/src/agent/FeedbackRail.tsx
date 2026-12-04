@@ -38,18 +38,28 @@ export function FeedbackRail({ project, workspace, saved, messages, navigate, re
   const scroller = useRef<HTMLDivElement>(null);
   const contents = useRef<HTMLDivElement>(null);
   const following = useRef(true);
+  const beforeDetails = useRef<{ top: number; following: boolean } | null>(null);
   const latest = () => {
     following.current = true;
     const box = scroller.current;
     if (box) box.scrollTop = box.scrollHeight;
   };
   const showDetails = (open: boolean) => {
-    if (open) {
+    if (open && !details) {
+      beforeDetails.current = { top: scroller.current?.scrollTop ?? 0, following: following.current };
       following.current = false;
       scroller.current?.scrollTo({ top: 0 });
     }
     setDetails(open);
   };
+  useLayoutEffect(() => {
+    const before = beforeDetails.current;
+    if (details || !before) return;
+    beforeDetails.current = null;
+    following.current = before.following;
+    if (before.following) latest();
+    else scroller.current?.scrollTo({ top: before.top });
+  }, [details]);
   useLayoutEffect(() => {
     if (following.current) latest();
     const observer = new ResizeObserver(() => { if (following.current) latest(); });
