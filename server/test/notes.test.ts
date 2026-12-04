@@ -114,6 +114,28 @@ test('titles are kept even while the agent’s process still holds its folder', 
   }
 });
 
+test('a reply that streams in and then closes with nothing is still read', async () => {
+  const ws = (await op('workspace_create', { name: 'Streaming co' })).result.id;
+  const saved = (await op('note_save', { text: 'Deliveries go to the back gate.' }, ws)).result;
+  const open = driver.open;
+  driver.open = async (spec) => ({
+    ...(await open(spec)),
+    turn: async (_input, emit) => {
+      emit({ type: 'text', block: 'a', delta: '{"n1":"Send deliveries ' });
+      emit({ type: 'text', block: 'a', delta: 'to the back gate"}' });
+      emit({ type: 'text-end', block: 'a', text: '' });
+      return { reason: 'done' };
+    },
+  });
+  try {
+    await op('notes_title_start', { ids: [saved.id] }, ws);
+    await until(() => note(saved.id).data.title !== '');
+    assert.equal(note(saved.id).data.title, 'Send deliveries to the back gate');
+  } finally {
+    driver.open = open;
+  }
+});
+
 test('an answer that is no title leaves it untitled, to be asked again', async () => {
   const ws = (await op('workspace_create', { name: 'No title co' })).result.id;
   const saved = (await op('note_save', { text: 'Pickup is Wednesday.' }, ws)).result;

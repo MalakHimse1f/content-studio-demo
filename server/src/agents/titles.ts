@@ -119,7 +119,8 @@ ${HUMANIZER_PLAYBOOK}`, model: writer.model, effort: writer.effort, resume: '',
           void session!.interrupt().catch(() => {});
         }
         if (event.type === 'text') blocks.set(event.block, (blocks.get(event.block) ?? '') + event.delta);
-        else if (event.type === 'text-end') blocks.set(event.block, event.text);
+        // A block that ends without its words again (Claude’s way) keeps what streamed.
+        else if (event.type === 'text-end' && event.text) blocks.set(event.block, event.text);
       });
       clearTimeout(late);
       finished = result.reason === 'done' && !reached;
