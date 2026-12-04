@@ -120,14 +120,14 @@ test('research asked for text posts is told how to read them, remembers the choi
   during = async (use) => {
     refused = (await use('concept_save', { idea: idea('A carousel on hiring', 'carousel') })).text;
     const inspiredBy = [{ captureId: reference.id, borrow: 'Use a specific hiring mistake to introduce the improved process.' }];
-    kept = (await use('concept_save', { idea: idea('What I got wrong about hiring', 'text_post', { inspiredBy }) })).ok;
+    kept = (await use('concept_save', { idea: idea('What I got wrong about hiring', 'text_post', { inspiredBy, seenFormat: 'Founder lesson post' }) })).ok;
     return 'done';
   };
-  const run = await must('research_start', { formats: ['text_post'] }, ws);
+  const run = await must('research_start', { asks: [{ type: 'text_post' }] }, ws);
   await studio.agents.settled(run.threadId);
   assert.deepEqual(studio.store.get('run', run.id).data.formats, ['text_post']);
   assert.deepEqual(studio.store.get('workspace', ws).data.postTypes, ['text_post']);
-  assert.match(refused, /text post only/i);
+  assert.match(refused, /text posts only/i);
   assert.ok(kept);
   assert.match(lastPrompt, /reactions are the measure/);
   assert.match(lastPrompt, /Never invent an experience/);
@@ -151,7 +151,7 @@ test('a campaign planned in text posts takes no other kind from an agent', async
   };
   const { threadId } = await must('agent_ask', { text: 'Plan it.', place: `campaign:${c.id}`, workspaceId: ws }, ws);
   await studio.agents.settled(threadId);
-  assert.match(refused, /text post only/i);
+  assert.match(refused, /text posts only/i);
   assert.ok(planned);
 });
 

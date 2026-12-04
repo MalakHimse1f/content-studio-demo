@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { held, piecesOf, resultsOf, unreplaced } from '@studio/shared/campaign';
 import { campaign, day, format, id, platform, type Doc } from '@studio/shared/domain';
-import { FORMAT_LABEL } from '@studio/shared/labels';
+import { typeOf, typesInWords } from '@studio/shared/posts';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { citable } from './evidence.ts';
 import { humanized } from './humanized.ts';
@@ -68,7 +68,7 @@ function overview(ctx: OpContext, doc: Doc<'campaign'>) {
 
 /** The piece's idea fits the campaign it is planned for. A day it already had is kept, even if the dates have since moved. */
 function checkFit(c: Doc<'campaign'>['data'], when: string, idea: { platform?: string; accountId?: string | null; format?: string }, had?: string) {
-  if (idea.format && c.postTypes.length && !c.postTypes.includes(idea.format as never)) throw new StoreError('invalid', `This campaign is planned in ${c.postTypes.map((t) => FORMAT_LABEL[t].toLowerCase()).join(', ')} only. Plan the piece as one of those, or ask the person to add ${FORMAT_LABEL[idea.format as never] ?? idea.format}.`);
+  if (idea.format && c.postTypes.length && !c.postTypes.map(typeOf).includes(typeOf(idea.format as never))) throw new StoreError('invalid', `This campaign is planned in ${typesInWords(c.postTypes)} only. Plan the piece as one of those, or ask the person to add ${typesInWords([idea.format as never])}.`);
   if (when !== had && (when < c.from || when > c.to)) throw new StoreError('invalid', `${when} is outside the campaign, which runs ${c.from} to ${c.to}.`);
   if (idea.platform && c.platforms.length && !c.platforms.includes(idea.platform as never)) throw new StoreError('invalid', `This campaign posts on ${c.platforms.join(', ')}. Plan the piece for one of those, or ask the person to add ${idea.platform}.`);
   if (idea.accountId && c.accountIds.length && !c.accountIds.includes(idea.accountId)) throw new StoreError('invalid', 'That account isn’t one this campaign posts from.');

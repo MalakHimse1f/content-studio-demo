@@ -1,8 +1,8 @@
 // Ideas: proposed from real sources, never twice, and decided by the person with their reasons kept.
 import { z } from 'zod';
 
-import { concept, id, type Doc } from '@studio/shared/domain';
-import { FORMAT_LABEL } from '@studio/shared/labels';
+import { concept, id, type Data, type Doc } from '@studio/shared/domain';
+import { FORMATS_IN, typeOf, typesFor, typesInWords } from '@studio/shared/posts';
 import { formatGap } from '@studio/shared/research';
 import { sameIdea, stems, tooClose } from '@studio/shared/similar';
 import { now, StoreError, type Writer } from '../store/store.ts';
@@ -66,6 +66,29 @@ function checkRepeat(ctx: OpContext, workspaceId: string, idea: Idea, difference
 }
 
 type Idea = Doc<'concept'>['data'];
+type Format = Data<'concept'>['format'];
+
+/**
+ * An agent's new idea keeps to what the person asked for: in a run, its types and numbers, from a real
+ * example, naming the format it saw; outside one, the types the brand chose. A campaign keeps to its own.
+ */
+function checkType(ctx: OpContext, workspaceId: string, idea: Idea, run: Doc<'run'> | null, forCampaign: boolean) {
+  const type = typeOf(idea.format);
+  const wanted = (types: Format[]) => `Pitch it as one of those (format ${types.flatMap((t) => FORMATS_IN[t]!).join(', ')}), or pitch something else.`;
+  if (!run) {
+    if (forCampaign) return;
+    const { types, chosen } = typesFor(ctx.store.get('workspace', workspaceId), ctx.store.list('account', workspaceId), ctx.store.list('strategy', workspaceId));
+    if (chosen && !types.includes(type)) throw new StoreError('invalid', `This brand wants ${typesInWords(types)} only. ${wanted(types)}`);
+    return;
+  }
+  const kinds = [...new Set(run.data.formats.map(typeOf))];
+  if (kinds.length && !kinds.includes(type)) throw new StoreError('invalid', `They asked for ${typesInWords(kinds)} only. ${wanted(kinds)}`);
+  const ask = run.data.asks.find((a) => typeOf(a.type) === type);
+  const made = ctx.store.list('concept', workspaceId).filter((c) => c.data.runId === run.id && typeOf(c.data.format) === type).length;
+  if (ask && made >= ask.count) throw new StoreError('invalid', `That makes more than the ${ask.count} ${typesInWords([type])} they asked for. Pitch a type that is still short, or finish.`);
+  if (!idea.inspiredBy.length) throw new StoreError('invalid', 'Cite in inspiredBy at least one real post you read. An idea never goes out without a real example.');
+  if (!idea.seenFormat.trim() && !idea.recipeId) throw new StoreError('invalid', 'Name in seenFormat the format of the posts you are making your own version of, such as “UGC talking head” or “motion graphic explainer”.');
+}
 
 /** Longest an agent's opening may run. Any more is an explanation, not a hook. */
 const HOOK = 160;
@@ -110,13 +133,7 @@ export function saveIdea(ctx: OpContext, input: { workspaceId?: string; id?: str
   checkSources(ctx, workspaceId, idea);
   checkTrend(ctx, workspaceId, idea.trendId);
   const run = runningRun(ctx, workspaceId);
-  const kinds = run?.data.formats ?? [];
-  if (agent && kinds.length && !kinds.includes(idea.format)) {
-    throw new StoreError('invalid', `They asked for ${kinds.map((k) => FORMAT_LABEL[k].toLowerCase()).join(', ')} only. Pitch it as one of those (format ${kinds.join(', ')}), or pitch something else.`);
-  }
-  if (agent && run?.data.firstIdea && !idea.inspiredBy.length) {
-    throw new StoreError('invalid', 'Cite a reference you read in inspiredBy for the first researched idea.');
-  }
+  if (agent) checkType(ctx, workspaceId, idea, run, Boolean(asked.campaignId));
   idea.runId = run?.id ?? null;
   idea.strength = strengthOf(ctx, idea, asked.strength);
   idea.nearIds = checkRepeat(ctx, workspaceId, idea, idea.distinctFrom);
@@ -136,7 +153,7 @@ export const ideaOps: Op[] = [
   }),
   defineOp({
     name: 'concept_save', title: 'Save an idea',
-    description: 'Put an idea on the backlog, or revise one (pass id; only what you pass changes). It needs a specific title, `topic` (the subject or claim in a few words), the angle (two or three sentences), the strategy `pillar` it serves, the hook (under 160 characters) in the words or picture that open it, two or three other ways to open it in `altHooks`, and a sketch of how it unfolds, ending on the payoff, each line about ten words (detail belongs in the angle). `inspiredBy` cites sources you read with capture_url (videos need a saved breakdown) and what exactly you borrow from each; `recipeId` names the learned format it is made in. Say in `originality` what makes it theirs. In `recordingReason` name the real voice or camera work the researched format calls for and why, when it applies. `whyNow` and `risks` are short and honest. Anything only the person can answer goes in `questions`, at most three. If it resembles something already pitched, say in `distinctFrom` how it differs, or pitch something else.',
+    description: 'Put an idea on the backlog, or revise one (pass id; only what you pass changes). It needs a specific title, `topic` (the subject or claim in a few words), the angle (two or three sentences), the strategy `pillar` it serves, the hook (under 160 characters) in the words or picture that open it, two or three other ways to open it in `altHooks`, and a sketch of how it unfolds, ending on the payoff, each line about ten words (detail belongs in the angle). `inspiredBy` cites sources you read with capture_url (videos need a saved breakdown) and what exactly you borrow from each; `recipeId` names the learned format it is made in, and `seenFormat` says in words the format of the real posts it makes its own version of. Say in `originality` what makes it theirs. In `recordingReason` name the real voice or camera work the researched format calls for and why, when it applies. `whyNow` and `risks` are short and honest. Anything only the person can answer goes in `questions`, at most three. If it resembles something already pitched, say in `distinctFrom` how it differs, or pitch something else.',
     input: z.object({ ...maybeWorkspace, id: id.optional(), idea: fields }),
     run: (ctx, input) => saveIdea(ctx, input),
   }),

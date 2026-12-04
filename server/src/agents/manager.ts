@@ -616,7 +616,7 @@ export class AgentManager {
       if (result.reason === 'stopped') w.create('message', { threadId, role: 'event', turn: reply.turn, parts: [{ type: 'text', text: 'You stopped this.' }] }, { workspaceId: thread.workspaceId });
       w.update('thread', threadId, { status: result.reason === 'failed' ? 'error' : 'idle', error: result.reason === 'failed' ? result.error.slice(0, 1500) : '' });
       const last = reply.parts.findLast((p) => p.type === 'text');
-      endRun(w, thread.workspaceId, messageId, result.reason === 'failed' ? 'failed' : result.reason === 'stopped' ? 'stopped' : 'done', last?.type === 'text' ? last.text : '');
+      endRun(w, thread.workspaceId, messageId, result.reason === 'failed' ? 'failed' : result.reason === 'stopped' ? 'stopped' : 'done', result.reason === 'failed' ? result.error : last?.type === 'text' ? last.text : '');
       endMaking(w, thread.workspaceId, messageId);
       turnEnded(w, store, thread, messageId, result.reason === 'done');
       endReview(w, thread.workspaceId, messageId, result.reason === 'failed' ? 'failed' : result.reason === 'stopped' ? 'stopped' : 'done', result.reason === 'failed' ? result.error : '');

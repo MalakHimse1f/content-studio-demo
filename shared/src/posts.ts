@@ -5,30 +5,42 @@ import type { Data, Doc } from './domain.ts';
 type Format = Data<'concept'>['format'];
 type Platform = Data<'concept'>['platform'];
 
-/** What can be asked for when ideas are wanted, in the order they are offered. */
-export const POST_TYPES: readonly Format[] = ['text_post', 'image_post', 'carousel', 'short_video', 'ugc_video', 'motion_graphic', 'long_video', 'blog_post', 'newsletter', 'meme', 'story'];
-/** Offered first; the rest are one tap away. */
-export const MAIN_TYPES: readonly Format[] = ['text_post', 'image_post', 'carousel', 'short_video', 'ugc_video', 'motion_graphic'];
+/**
+ * The five types of content a brand can ask ideas for, in the order they are offered. Finer formats
+ * (UGC, motion graphic, a meme, a viral style) live inside them and come from research.
+ */
+export const POST_TYPES: readonly Format[] = ['text_post', 'image_post', 'carousel', 'short_video', 'long_video'];
 
-/** Short names for the choice, where "post" would be said every time. */
 export const TYPE_LABEL: Partial<Record<Format, string>> = {
-  text_post: 'Text', image_post: 'Image', carousel: 'Carousel', short_video: 'Short video', ugc_video: 'UGC video',
-  motion_graphic: 'Motion graphic', long_video: 'Long video', blog_post: 'Article', newsletter: 'Newsletter', meme: 'Meme', story: 'Story',
+  text_post: 'Text', image_post: 'Image', carousel: 'Carousel', short_video: 'Short form video', long_video: 'Long form video',
 };
+
+/** The formats each type takes in. Every format belongs to exactly one, so older ideas and choices still find their place. */
+export const FORMATS_IN: Record<string, readonly Format[]> = {
+  text_post: ['text_post', 'blog_post', 'newsletter', 'tandem', 'campaign'],
+  image_post: ['image_post', 'meme', 'story', 'ad'],
+  carousel: ['carousel'],
+  short_video: ['short_video', 'ugc_video', 'motion_graphic', 'brand_video'],
+  long_video: ['long_video'],
+};
+
+/** Which of the five a format belongs to. */
+export const typeOf = (format: Format): Format => POST_TYPES.find((t) => FORMATS_IN[t]!.includes(format)) ?? 'text_post';
 
 const BY_PLATFORM: Record<Platform, Format[]> = {
   linkedin: ['text_post', 'carousel', 'image_post'],
   x: ['text_post', 'image_post'],
   instagram: ['carousel', 'short_video', 'image_post'],
-  tiktok: ['short_video', 'ugc_video'],
+  tiktok: ['short_video'],
   youtube: ['short_video', 'long_video'],
   facebook: ['image_post', 'short_video', 'text_post'],
-  blog: ['blog_post'],
-  newsletter: ['newsletter'],
+  blog: ['text_post'],
+  newsletter: ['text_post'],
 };
 
+/** The five, in order, from any list of formats old or new. */
 const ordered = (list: Iterable<Format>) => {
-  const set = new Set(list);
+  const set = new Set([...list].map(typeOf));
   return POST_TYPES.filter((f) => set.has(f));
 };
 
@@ -50,8 +62,27 @@ export function typesFor(workspace: Doc<'workspace'>, accounts: Doc<'account'>[]
   return { types: defaultTypes(platforms, locked?.data.cadence.flatMap((c) => c.formats) ?? []), chosen: false };
 }
 
+/** One type asked for: how many ideas, and what the person wants from it, if they said. */
+export type Ask = { type: Format; note: string; count: number };
+
+/** Most ideas of one type a run is asked for. */
+export const MOST_OF_A_TYPE = 5;
+
+/** The brand's types with what it said about each; one idea each unless it said more. */
+export function asksFor(workspace: Doc<'workspace'>, types: readonly Format[]): Ask[] {
+  return types.map((type) => ({ type, note: workspace.data.typeAsks?.[type]?.note ?? '', count: workspace.data.typeAsks?.[type]?.count ?? 1 }));
+}
+
+/** Why research can't find real examples of a type on this computer yet, or '' when it can. */
+export function cannotRead(type: Format, tools: { video: boolean; browser: boolean }): string {
+  const video = type === 'short_video' || type === 'long_video';
+  if (video && !tools.video) return 'This computer can’t download videos yet, so these may not come back.';
+  if (!video && !tools.browser) return 'This computer has no browser to read posts with yet, so these may not come back.';
+  return '';
+}
+
 /** The kinds in words, for an agent: "text posts, carousels". */
-export const typesInWords = (types: readonly Format[]) => types.map((t) => (TYPE_LABEL[t] ?? t).toLowerCase() + (t === 'text_post' ? ' posts' : '')).join(', ');
+export const typesInWords = (types: readonly Format[]) => types.map((t) => (TYPE_LABEL[typeOf(t)] ?? t).toLowerCase() + (typeOf(t) === 'text_post' ? ' posts' : '')).join(', ');
 
 /** The platforms a text-only post can go out on. */
 export const TEXT_PLATFORMS: readonly Platform[] = ['linkedin', 'x', 'facebook', 'instagram'];
@@ -117,9 +148,9 @@ export type TextShape = ReturnType<typeof textShape>;
 
 /** What an agent is told about the kinds asked for. */
 export const typesAsk = (types: readonly Format[]) =>
-  types.length ? `Pitch only these kinds of posts: ${typesInWords(types)} (format ${types.join(', ')}); any other kind is refused.` : '';
+  types.length ? `Pitch only these types: ${ordered(types).map((t) => `${typesInWords([t])} (format ${FORMATS_IN[t]!.filter((f) => f !== 'tandem' && f !== 'campaign').join(' or ')})`).join(', ')}; any other type is refused.` : '';
 
 /** How research for posts that are words goes, for every request that asks for them. */
 export const TEXT_STUDY = `For text posts (words only, as a person posts on LinkedIn or X): find text posts that did far better than usual for people like the ones who post here (for an executive, other executives and founders in the same field). Find their public addresses with your own web search (linkedin.com/posts/…) and read each with capture_url: the studio reads the words with their line breaks, the reactions, the comments and the writer's followers. LinkedIn shows nobody but the writer how many saw a post, so reactions are the measure. A company or showcase page can be listed with account_scan; a person's profile can't without signing in, so read four or more posts by the same person and the studio works out what is usual for them from those. Break each one down with capture_analyze, filling \`text\`: what the lines before the fold do, how it is built, its rhythm, what makes it believable, how it ends, how the writer sounds. Where three or more share a shape, from two or more writers, save it as a format with recipe_save (format text_post; skeleton places such as "Lines 1–2, before the fold", "Body", "Close"; rules.captions for line breaks and length), with an ordinary post by one of them to compare. Read the account's own posts to learn how they sound (sources marked as their own writing; mark a post the studio read with capture_own). Never invent an experience, number, quote or opinion for a real person: an idea that needs one asks for it in questions, and the sketch leaves a [bracket].`;
 
-export const wantsText = (types: readonly Format[]) => types.includes('text_post');
+export const wantsText = (types: readonly Format[]) => types.some((t) => typeOf(t) === 'text_post');

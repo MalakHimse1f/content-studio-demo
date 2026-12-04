@@ -26,6 +26,8 @@ export const workspace = z.object({
   scheduling: z.enum(['agent', 'ask']).default('agent'),
   /** The kinds of posts the person wants ideas for. Empty: what fits the accounts and strategy. */
   postTypes: z.array(format).max(12).default([]),
+  /** For each chosen type: how many ideas a run brings, and what the person wants from it. */
+  typeAsks: z.record(z.string(), z.object({ note: text(300).default(''), count: z.number().int().min(1).max(5).default(1) })).default({}),
 });
 
 export const account = z.object({
@@ -236,6 +238,11 @@ export const run = z.object({
   prompt: text(2000).default(''),
   /** The kinds of posts asked for; ideas of any other kind are refused while it runs. */
   formats: z.array(format).max(12).default([]),
+  /** How many of each type, and what was wanted from it. */
+  asks: z.array(z.object({ type: format, note: text(300).default(''), count: z.number().int().min(1).max(5).default(1) })).max(5).default([]),
+  /** Steering for this run only: links to read and pictures to look at. The words are `prompt`. */
+  links: z.array(text(1000)).max(5).default([]),
+  images: z.array(id).max(4).default([]),
   status: z.enum(['running', 'done', 'failed', 'stopped']),
   threadId: id.nullable().default(null),
   /** The request that started it; its turn ending is what ends the run. */
@@ -270,6 +277,8 @@ export const concept = z.object({
   hook: text(300),
   sketch,
   inspiredBy: z.array(z.object({ captureId: id, borrow: text(500) })).default([]),
+  /** The format of the real posts it makes its own version of, in words: "UGC talking head", "motion graphic explainer". */
+  seenFormat: text(160).default(''),
   /** The format it is made in, when one has been learned. */
   recipeId: id.nullable().default(null),
   recordingReason: text(400).default(''),
