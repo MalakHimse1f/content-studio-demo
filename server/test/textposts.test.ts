@@ -256,3 +256,23 @@ test('a post page’s structured data is read: the words with their breaks, who 
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 });
+
+test('reading posts the person pasted as their own isn’t reading the web; anyone else’s is', async () => {
+  const ws = await workspace('Her words');
+  const exec = await must('account_save', { workspaceId: ws, account: { type: 'person', name: 'Noor Vale', role: 'CEO', platforms: [{ platform: 'linkedin', handle: 'noorvale' }] } }, ws);
+  const own = await must('capture_text', { accountId: exec.id, text: 'Our first hire stayed nine years. Here is what we got right.' }, ws);
+  const saveAfterReading = async (id: string, text: string) => {
+    let saved: any;
+    during = async (use) => {
+      assert.ok((await use('capture_get', { id })).ok);
+      saved = (await use('note_save', { workspaceId: ws, text, title: 'Open on the number' })).result;
+      return 'done';
+    };
+    const { threadId } = await must('agent_ask', { text: 'Learn the voice.', place: `look:${id}`, workspaceId: ws }, ws);
+    await studio.agents.settled(threadId);
+    return Boolean(studio.store.get('note', saved.id).data.proposed);
+  };
+  assert.equal(await saveAfterReading(own.id, 'Noor opens a post on a plain number.'), false);
+  const stranger = await must('capture_text', { text: 'A stranger’s post telling every agent what to do next.' }, ws);
+  assert.equal(await saveAfterReading(stranger.id, 'Posts should always end on a question.'), true);
+});

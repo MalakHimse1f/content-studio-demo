@@ -186,6 +186,8 @@ export class AgentManager {
   #activity = new Map<string, Activity>();
   #closed = false;
   #titles: Titles;
+  #unnamed = new Set<string>();
+  #naming: ReturnType<typeof setTimeout> | undefined;
   /** When each outside agent last read the web. It has no thread to remember that for it. */
   #outsideRead = new Map<string, number>();
 
@@ -267,6 +269,24 @@ export class AgentManager {
 
   writeTitles(ids: string[]): number {
     return this.#titles.write(ids);
+  }
+
+  /** Names, a moment later, whichever of these are saved notes still without a title. The person’s own notes have a tick box for it. */
+  nameSoon(ids: string[]): void {
+    if (!ids.length) return;
+    ids.forEach((id) => this.#unnamed.add(id));
+    clearTimeout(this.#naming);
+    this.#naming = setTimeout(() => {
+      const due = [...this.#unnamed];
+      this.#unnamed.clear();
+      if (this.#closed) return;
+      try {
+        this.#titles.write(due);
+      } catch (error) {
+        console.error('[titles]', (error as Error).message);
+      }
+    }, 4000);
+    this.#naming.unref();
   }
 
   /** The person's agent if it is ready, else the first that is, at their model and the lightest effort. */
@@ -478,6 +498,7 @@ export class AgentManager {
 
   async close(): Promise<void> {
     this.#closed = true;
+    clearTimeout(this.#naming);
     await this.#titles.close();
     await Promise.all([...this.#live].map(async ([threadId, live]) => {
       if (live.running) await this.stop(threadId);

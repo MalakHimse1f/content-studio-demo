@@ -1,7 +1,7 @@
 // Starts the studio: node server/src/main.ts
 import { createStudio } from './app.ts';
 
-const studio = await createStudio();
+const studio = await createStudio({ nameNotes: true });
 try {
   const port = await studio.listen();
   console.log(`Content Studio is running at http://127.0.0.1:${port}`);

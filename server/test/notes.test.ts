@@ -132,3 +132,29 @@ test('naming a note in the background doesn’t make a waiting change to it look
   assert.equal(note(saved.id).data.title, 'Rye moved to Saturdays');
   await client.close();
 });
+
+test('in the running studio a note an agent leaves unnamed is named without being asked, and the person’s isn’t', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-naming-'));
+  const running = await createStudio({ home: dir, port: 0, drivers: [driver], nameNotes: true });
+  const was = [studio, base] as const;
+  studio = running;
+  base = `http://127.0.0.1:${await running.listen()}`;
+  try {
+    await op('agents_probe', {});
+    const ws = (await op('workspace_create', { name: 'Naming co' })).result.id;
+    reply = () => '{"n1":"Pickup happens on Wednesday"}';
+    const mine = (await op('note_save', { text: 'My own words stay untitled until I ask.' }, ws)).result;
+    const helper = await outside(ws, 'helper');
+    const saved = await helper.use('note_save', { workspaceId: ws, text: 'Pickup is on Wednesday.' });
+    assert.ok(saved.ok, saved.text);
+    const id = JSON.parse(saved.text).id as string;
+    for (let i = 0; i < 400 && !note(id).data.title; i++) await new Promise((r) => setTimeout(r, 25));
+    assert.equal(note(id).data.title, 'Pickup happens on Wednesday');
+    assert.equal(note(mine.id).data.title, '');
+    await helper.client.close();
+  } finally {
+    await running.close();
+    [studio, base] = was;
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  }
+});

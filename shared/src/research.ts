@@ -11,6 +11,9 @@ export function timesUsual(capture: Data<'capture'>): number | null {
 /** A post that is words, read from the page rather than watched. */
 export const isTextPost = (capture: Data<'capture'>) => capture.kind === 'post' && !capture.video && !capture.transcript.length && Boolean(capture.caption.trim());
 
+/** Words the person pasted in and said an account of theirs wrote. Only the person can say that of pasted words. */
+export const theirOwn = (capture: Data<'capture'>) => capture.method === 'user-upload' && capture.ownBy !== null;
+
 export const wasRead = (capture: Data<'capture'>) => capture.status === 'read' || capture.status === 'partial';
 
 /** Who made it, so two posts by one account don't count as two proofs. */

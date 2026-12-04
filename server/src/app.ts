@@ -38,7 +38,7 @@ import { Store } from './store/store.ts';
 
 export type Studio = Awaited<ReturnType<typeof createStudio>>;
 
-export async function createStudio(overrides: { home?: string; port?: number; drivers?: AgentDriver[]; browsing?: Browsing; renderer?: Renderer } = {}) {
+export async function createStudio(overrides: { home?: string; port?: number; drivers?: AgentDriver[]; browsing?: Browsing; renderer?: Renderer; nameNotes?: boolean } = {}) {
   const config: Config = loadConfig(overrides);
   const store = new Store(config.database);
   const media = new Media(store, config.mediaDir);
@@ -59,6 +59,7 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
 
   store.onCommit(({ seq, actor, changes, summary }) => hub.publish({ type: 'changes', seq, actor, changes, summary }));
   media.onAdd((info) => hub.publish({ type: 'media', media: info }));
+  if (overrides.nameNotes) store.onCommit(({ actor, changes }) => { if (actor.type === 'agent' || actor.type === 'outside') agents.nameSoon(changes.flatMap((c) => (c.type === 'put' && c.doc.kind === 'note' ? [c.doc.id] : []))); });
 
   const snapshot = (): Snapshot => ({ seq: store.seq(), docs: agents.overlay(store.all()), media: media.list(), providers: agents.providers(), prefs: agents.prefs(), activity: hub.activity() });
 

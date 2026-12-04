@@ -5,7 +5,7 @@ import { z } from 'zod';
 
 import { capture, id, platform, type Doc } from '@studio/shared/domain';
 import { textShape } from '@studio/shared/posts';
-import { isTextPost, timesUsual } from '@studio/shared/research';
+import { isTextPost, theirOwn, timesUsual } from '@studio/shared/research';
 import { canonical } from '../research/capture.ts';
 import { frameAt } from '../research/video.ts';
 import { median, search } from '../research/ytdlp.ts';
@@ -99,24 +99,26 @@ export const researchOps: Op[] = [
     },
   }),
   defineOp({
-    name: 'capture_get', title: 'Open a source', web: true, readOnly: true,
+    name: 'capture_get', title: 'Open a source', readOnly: true,
     description: 'Everything the studio read from one source. Pass wait: true while it is still being read.',
     input: z.object({ id, wait: z.boolean().optional() }),
     run: async (ctx, input) => {
-      ctx.store.get('capture', input.id);
+      if (!theirOwn(ctx.store.get('capture', input.id).data)) ctx.agents.sawWeb(ctx);
       if (input.wait) await ctx.research.wait(input.id, PATIENCE);
       return reading(ctx, input.id);
     },
   }),
   defineOp({
-    name: 'captures_list', title: 'List sources', web: true, readOnly: true,
+    name: 'captures_list', title: 'List sources', readOnly: true,
     description: 'The research library of a workspace, newest first. Check it before reading something again.',
     input: z.object({ ...maybeWorkspace, search: z.string().max(200).optional() }),
     run: (ctx, input) => {
       const words = input.search?.toLowerCase() ?? '';
-      return ctx.store.list('capture', workspaceOf(ctx, input.workspaceId))
+      const found = ctx.store.list('capture', workspaceOf(ctx, input.workspaceId))
         .filter((c) => !words || `${c.data.title} ${c.data.account} ${c.data.url} ${c.data.caption}`.toLowerCase().includes(words))
-        .reverse().slice(0, 100).map(summary);
+        .reverse().slice(0, 100);
+      if (!found.length || found.some((c) => !theirOwn(c.data))) ctx.agents.sawWeb(ctx);
+      return found.map(summary);
     },
   }),
   defineOp({

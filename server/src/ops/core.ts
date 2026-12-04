@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { TOOL_NAMES } from '@studio/shared/labels';
 import { account, id, KINDS, note, noteRev, record, VOICE_KINDS, workspace, type Data, type Kind, type Doc } from '@studio/shared/domain';
 import { draftStrategy, lockedStrategy, openProposal } from '@studio/shared/strategy';
+import { theirOwn } from '@studio/shared/research';
 import { ownWords } from '@studio/shared/similar';
 import { StoreError, now } from '../store/store.ts';
 import { humanized } from './humanized.ts';
@@ -21,7 +22,7 @@ const maybeWorkspace = { workspaceId: id.optional().describe('Defaults to the wo
 const brief = (doc: { id: string; rev: number; data: unknown }) => ({ id: doc.id, rev: doc.rev, ...(doc.data as object) });
 
 /** Records an agent drafted from the web that nobody has agreed to, or that are about strangers' pages. */
-const fromStrangers = (doc: Doc) => doc.kind === 'capture' || doc.kind === 'peer' || doc.kind === 'trend'
+const fromStrangers = (doc: Doc) => (doc.kind === 'capture' && !theirOwn((doc as Doc<'capture'>).data)) || doc.kind === 'peer' || doc.kind === 'trend'
   || (doc.kind === 'strategy' && (doc as Doc<'strategy'>).data.fromWeb)
   || (doc.kind === 'proposal' && (doc as Doc<'proposal'>).data.fromWeb);
 
@@ -230,7 +231,7 @@ export const coreOps: Op[] = [
     input: z.object({ ...maybeWorkspace, kind: kind.optional(), id: id.optional(), where: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional().describe('Keep records whose fields equal these values, for example {"projectId": "pc_1"}.'), limit: z.number().int().min(1).max(300).optional() }),
     run: (ctx, input) => {
       const found = input.id ? ctx.store.any(input.id) : null;
-      if (input.kind === 'capture' || input.kind === 'peer' || (found && fromStrangers(found))) ctx.agents.sawWeb(ctx);
+      if (input.kind === 'peer' || (found && fromStrangers(found))) ctx.agents.sawWeb(ctx);
       if (input.id) {
         const doc = found;
         if (!doc) throw new StoreError('not_found', `There is nothing with id ${input.id}.`);
@@ -240,7 +241,7 @@ export const coreOps: Op[] = [
       const docs = ctx.store.list(input.kind, input.workspaceId ?? ctx.workspaceId ?? undefined)
         .filter((d) => Object.entries(input.where ?? {}).every(([k, v]) => (d.data as Record<string, unknown>)[k] === v))
         .slice(-(input.limit ?? 100));
-      if (docs.some(fromStrangers)) ctx.agents.sawWeb(ctx);
+      if (docs.some(fromStrangers) || (input.kind === 'capture' && !docs.length)) ctx.agents.sawWeb(ctx);
       return docs.map(brief);
     },
   }),
@@ -250,7 +251,7 @@ export const coreOps: Op[] = [
     input: z.object({ id }),
     run: (ctx, input) => {
       const doc = ctx.store.any(input.id);
-      if (input.id.startsWith('cap_') || (doc && fromStrangers(doc))) ctx.agents.sawWeb(ctx);
+      if (doc ? fromStrangers(doc) : input.id.startsWith('cap_')) ctx.agents.sawWeb(ctx);
       return ctx.store.history(input.id).slice(0, 30);
     },
   }),
