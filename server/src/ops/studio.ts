@@ -5,10 +5,11 @@ import { z } from 'zod';
 
 import { boardItem, comment, draft, id, type Data, type Doc } from '@studio/shared/domain';
 import { placeInDraft } from '@studio/shared/draftLayout';
+import { finalReview, LANE_NAMES, reviewRange, reviewRevisionReady } from '@studio/shared/finalReview';
 import { FORMAT_LABEL, isVideoFormat, PLATFORM_LABEL } from '@studio/shared/labels';
 import { placesOf, stylingIn } from '@studio/shared/media';
 import { rulesOf } from '@studio/shared/posts';
-import { now, StoreError, type Writer } from '../store/store.ts';
+import { newId, now, StoreError, type Writer } from '../store/store.ts';
 import { flagged } from './review.ts';
 import { followDraft, MAKING_RULES, versionsOf } from './versions.ts';
 import { draftWords, humanized } from './humanized.ts';
@@ -495,32 +496,73 @@ export const studioOps: Op[] = [
       const project = ctx.store.get('project', input.projectId);
       const current = input.commentId ? ctx.store.get('comment', input.commentId) : null;
       if (current && current.data.projectId !== project.id) throw new StoreError('invalid', 'That comment belongs to another piece.');
-      const anchor = current?.data.anchor ?? input.anchor;
+      let anchor = current?.data.anchor ?? input.anchor;
       if (!anchor) throw new StoreError('invalid', 'Say what the comment is on.');
-      const message = { by: 'user' as const, at: now(), text: input.text.trim() };
-      const doc = ctx.store.write(ctx.actor, 'Commented', (w) => current
-        ? w.update('comment', current.id, { messages: [...current.data.messages, message], resolved: false })
-        : w.create('comment', { projectId: project.id, anchor, messages: [message], sent: true }, { workspaceId: project.workspaceId }));
-      const card = ctx.store.find('boardItem', anchor.targetId);
-      if (card && !card.data.sent) ctx.store.write(ctx.actor, 'Sent a card with a comment', (w) => w.update('boardItem', card.id, { sent: true }));
-      const on = [anchor.kind, anchor.targetId, anchor.quote ? `the words “${anchor.quote}”` : '', anchor.t === null ? '' : `at ${anchor.t}s`, anchor.x === null || anchor.y === null ? '' : `at ${Math.round(anchor.x * 100)}% across, ${Math.round(anchor.y * 100)}% down`].filter(Boolean).join(' ');
       const seen = anchor.versionId ? ctx.store.find('version', anchor.versionId) : null;
+      const draft = seen?.data.draftId ? ctx.store.find('draft', seen.data.draftId) : null;
+      const displayed = anchor.review && seen && draft?.data.video && seen.data.projectId === project.id
+        ? finalReview(draft.data, seen.data, (file) => ctx.media.find(file)) : null;
+      if (!current && anchor.review) {
+        const { cutId, lane, start, end, sourceId } = anchor.review;
+        if (anchor.kind !== 'time' || !draft || !displayed || displayed.cutId !== cutId || displayed.duration <= 0
+          || (sourceId && (!displayed.sources || displayed.sourceId !== sourceId))
+          || (!displayed.lanes.some((offered) => offered === lane) && !(lane === 'mixed' && displayed.film))) {
+          throw new StoreError('conflict', 'The cut or channel changed. Select the moment again in Final.');
+        }
+        const range = reviewRange(start, end, displayed.duration);
+        anchor = { ...anchor, targetId: draft.id, t: range.start, x: null, y: null,
+          review: { cutId, lane, ...range, sourceId: displayed.sources && (sourceId || (lane !== 'video' && lane !== 'mixed')) ? displayed.sourceId : undefined } };
+      }
+      const commentId = current?.id ?? newId('comment');
+      const words = input.text.trim();
+      if (!words) throw new StoreError('invalid', 'Write a comment first.');
+      const on = [anchor.kind, anchor.targetId, anchor.quote ? `the words “${anchor.quote}”` : '', anchor.t === null ? '' : `at ${anchor.t}s`, anchor.x === null || anchor.y === null ? '' : `at ${Math.round(anchor.x * 100)}% across, ${Math.round(anchor.y * 100)}% down`].filter(Boolean).join(' ');
       const media = seen
         ? ` They said it looking at version ${seen.data.label} (${seen.id}). If only words the studio set over a picture need changing, draft_save does it and the studio sets them again; words drawn into a graphic mean drawing that place again. If a picture or clip has to change, open a new version (version_start with draftId ${seen.data.draftId}, from ${seen.id} and remake naming that place), make only that, and finish with version_finish.\n${MAKING_RULES}`
         : ' Make no pictures or video.';
-      ask(ctx, project, input.about ? `On ${input.about}: ${message.text}` : message.text,
-        `A comment (${doc.id}) on ${on} in ${projectName(project)}: "${message.text}"\nRead project_get. Make the change it asks for (draft_save, board_change, board_add, video_caption, video_cue, video_excerpt or video_edit). Rejoin the video if you change its edit. Then answer with comment_reply on ${doc.id} in a sentence or two saying what changed. If it asks for something the team notes or locked strategy rule out, don't do it: say which and offer what would work.${media}`, input);
-      return brief(doc);
+      const review = anchor.review;
+      const useFile = displayed?.film && (!displayed.sources || displayed.sourceId !== review?.sourceId);
+      const task = review
+        ? `A Final comment (${commentId}) in ${projectName(project)}, on ${LANE_NAMES[review.lane]} from ${review.start}s to ${review.end}s of version ${anchor.versionId}, exact cut ${review.cutId}: "${words}"\nRead project_get. ${displayed?.cutId === review.cutId
+          ? `Use those times only on that cut. If a change is needed, start a separate version with version_start (draftId ${draft!.id}, from ${seen!.id}${useFile ? ', remake ["cut"]' : ''}) before changing anything. Keep the original and any approval intact. ${useFile ? `Use the displayed video file ${displayed.film} as the source; the current shot tracks are not a timing reference for it. Put the new video in the copy's cut slot.` : 'Change only the copy and join it.'} If the work will take a while, use comment_reply to tell the person what you are doing. Finish the version and wait with job_wait if a render is running. When the video is ready, use comment_reply with commentId ${commentId} and reviewVersionId set to the finished new version. If you cannot make the change, explain in comment_reply without reviewVersionId.\n${MAKING_RULES}`
+          : `That cut is no longer displayed. Don't apply its times to another cut. Answer with comment_reply on ${commentId}; if a change is requested, ask for the moment on the current cut.`}`
+        : `A comment (${commentId}) on ${on} in ${projectName(project)}: "${words}"\nRead project_get. Make the change it asks for (draft_save, board_change, board_add, video_caption, video_cue, video_excerpt or video_edit). Rejoin the video if you change its edit. Then answer with comment_reply on ${commentId} in a sentence or two saying what changed. If it asks for something the team notes or locked strategy rule out, don't do it: say which and offer what would work.${media}`;
+      const { messageId: requestId } = ask(ctx, project, input.about ? `On ${input.about}: ${words}` : words, task, input);
+      const message = { by: 'user' as const, at: now(), text: words, requestId };
+      const card = ctx.store.find('boardItem', anchor.targetId);
+      return ctx.store.write(ctx.actor, 'Commented', (w) => {
+        if (card && !card.data.sent) w.update('boardItem', card.id, { sent: true });
+        return brief(current
+          ? w.update('comment', current.id, { messages: [...current.data.messages, message], resolved: false })
+          : w.create('comment', { projectId: project.id, anchor, messages: [message], sent: true }, { id: commentId, workspaceId: project.workspaceId }));
+      });
     },
   }),
   defineOp({
     name: 'comment_reply', title: 'Answer a comment', agentOnly: true,
-    description: 'Answers a comment, saying shortly what you changed or why not. Set resolved when what was asked is done.',
-    input: z.object({ commentId: id, text: z.string().min(1).max(1000), resolved: z.boolean().optional() }),
+    description: 'Answers a comment, saying shortly what changed. For a Final timeline comment, pass reviewVersionId once the new video made for this request is finished and ready to watch.',
+    input: z.object({ commentId: id, text: z.string().min(1).max(1000), resolved: z.boolean().optional(), reviewVersionId: id.optional() }),
     run: (ctx, input) => {
       const current = ctx.store.get('comment', input.commentId);
+      const active = ctx.threadId ? ctx.agents.current(ctx.threadId) : null;
+      const requestId = active && current.data.messages.some((m) => m.by === 'user' && m.requestId === active) ? active : undefined;
+      const anchor = current.data.anchor;
+      if (anchor.review && !requestId) throw new StoreError('conflict', 'Answer this Final comment in its own request.');
+      let revision: Data<'comment'>['messages'][number]['revision'];
+      if (input.reviewVersionId) {
+        const version = ctx.store.get('version', input.reviewVersionId);
+        const original = anchor.versionId ? ctx.store.find('version', anchor.versionId) : null;
+        if (!anchor.review || !requestId || !original || version.id === original.id || version.data.messageId !== requestId
+          || version.data.projectId !== current.data.projectId || !version.data.draftId || version.data.draftId !== original.data.draftId) {
+          throw new StoreError('conflict', 'Choose the new version made from this cut for this comment request.');
+        }
+        const draft = ctx.store.get('draft', version.data.draftId);
+        const cutId = reviewRevisionReady(draft.data, version.data, (file) => ctx.media.find(file));
+        if (!cutId || cutId === anchor.review.cutId) throw new StoreError('conflict', 'The revised video must be finished and ready to watch first.');
+        revision = { versionId: version.id, cutId };
+      }
       humanized(ctx, current.workspaceId!, input.text);
-      return ctx.store.write(ctx.actor, 'Answered a comment', (w) => brief(w.update('comment', current.id, { messages: [...current.data.messages, { by: 'agent', at: now(), text: input.text }], ...(input.resolved === undefined ? {} : { resolved: input.resolved }) })));
+      return ctx.store.write(ctx.actor, 'Answered a comment', (w) => brief(w.update('comment', current.id, { messages: [...current.data.messages, { by: 'agent', at: now(), text: input.text, requestId, revision }], ...(input.resolved === undefined ? {} : { resolved: input.resolved }) })));
     },
   }),
   defineOp({

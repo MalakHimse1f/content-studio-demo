@@ -640,6 +640,9 @@ export const version = z.object({
   messageId: id.nullable().default(null),
 });
 
+export const reviewLane = z.enum(['words', 'video', 'voice', 'music', 'mixed']);
+export const reviewRevision = z.object({ versionId: id, cutId: text(160) });
+
 export const comment = z.object({
   projectId: id,
   anchor: z.object({
@@ -652,8 +655,18 @@ export const comment = z.object({
     versionId: id.nullable().default(null),
     /** The words picked out, for a comment on part of a text. */
     quote: text(1000).optional(),
+    /** A range on the exact cut displayed by the Final player, in seconds. */
+    review: z.object({
+      cutId: text(160).min(1), lane: reviewLane, start: z.number().min(0), end: z.number().min(0),
+      sourceId: text(160).optional(),
+    }).optional(),
   }),
-  messages: z.array(z.object({ by: z.enum(['user', 'agent']), at: iso, text: text(4000) })),
+  messages: z.array(z.object({
+    by: z.enum(['user', 'agent']), at: iso, text: text(4000),
+    requestId: id.optional(),
+    outcome: z.enum(['done', 'failed', 'stopped']).optional(),
+    revision: reviewRevision.optional(),
+  })),
   sent: z.boolean().default(false),
   resolved: z.boolean().default(false),
 });

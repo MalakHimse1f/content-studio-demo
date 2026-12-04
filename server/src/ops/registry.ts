@@ -11,6 +11,7 @@ import type { Making } from '../media/making.ts';
 import type { Media } from '../media/media.ts';
 import type { Research } from '../research/capture.ts';
 import { Store, StoreError } from '../store/store.ts';
+import { protectReviewedCut } from './finalComment.ts';
 import { suggest } from './suggest.ts';
 
 export type Services = { config: Config; store: Store; media: Media; agents: AgentManager; research: Research; making: Making; backup: Backup };
@@ -94,6 +95,9 @@ export class Registry {
     const parsed = op.input.safeParse(raw ?? {});
     if (!parsed.success) {
       throw new StoreError('invalid', parsed.error.issues.slice(0, 6).map((i) => `${i.path.join('.') || name}: ${i.message}`).join('; '));
+    }
+    if (!op.readOnly && ctx.actor.type === 'agent' && (parsed.data.versionId || parsed.data.id || name === 'version_start')) {
+      protectReviewedCut(ctx, name, parsed.data);
     }
     const waits = (op.asksPerson && ctx.actor.type !== 'user') || (op.guarded && ctx.agents.hasReadWeb(ctx));
     if (waits && !ctx.approved) return suggest(ctx, op, parsed.data);

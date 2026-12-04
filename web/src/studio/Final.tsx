@@ -1,6 +1,6 @@
 // The last step of a piece: see it as the post it will be, and approve it. Once approved, what is left
 // is to give it a time, post it and say so.
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
 import { gapsIn } from '@studio/shared/media';
@@ -14,7 +14,7 @@ import { failed, toast } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 import { useChecks } from './Checks.tsx';
 import { Open } from './Lightbox.tsx';
-import { goTo, useView } from './piece.ts';
+import { arrived, goTo, useView } from './piece.ts';
 import { FinalPost, postText } from './TextPost.tsx';
 
 type Project = Doc<'project'>;
@@ -107,7 +107,14 @@ function Words({ workspace, project, draft }: { workspace: Doc<'workspace'>; pro
 
 export function FinalStep({ workspace, project, drafts, versions }: { workspace: Doc<'workspace'>; project: Project; drafts: Draft[]; versions: Version[] }) {
   const { final } = useFinalVersion(project, versions);
-  const { version, draft } = finalOf(useView(project.id).ws, project, drafts, versions, final?.id ?? null);
+  const { ws } = useView(project.id);
+  const { version, draft } = finalOf(ws, project, drafts, versions, final?.id ?? null);
+  useLayoutEffect(() => {
+    // Freeze a generic Final entry on the selected video while revisions appear in the version list.
+    if (version && draft?.data.video && (ws === 'final' || ws === finalWs('') || ws === finalWs(draft.id))) {
+      arrived(project.id, finalWs(version.id));
+    }
+  }, [ws, version?.id, draft?.id, project.id]);
   if (!draft) return null;
   if (!version || project.data.format === 'text_post') return <Words key={draft.id} workspace={workspace} project={project} draft={draft} />;
   return <Open workspace={workspace} project={project} drafts={drafts} versions={versions} version={version} draft={draft} inline={{ pick: (id) => goTo(project.id, finalWs(id)) }} />;

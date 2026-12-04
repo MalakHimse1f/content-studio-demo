@@ -41,6 +41,7 @@ export type AgentPrefs = {
 /** Live only: what an agent is doing right now. Drives the typing indicator. */
 export type Activity = {
   threadId: string;
+  requestId?: string;
   /** Only `thinking` and `writing` come from the model itself; those are the ones that show typing dots. */
   state: 'starting' | 'thinking' | 'writing' | 'tool' | 'working' | 'waiting' | 'idle';
   label: string;

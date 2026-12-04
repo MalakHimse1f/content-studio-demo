@@ -15,6 +15,7 @@ import type { Tokens } from '../mcp/tokens.ts';
 import type { Media } from '../media/media.ts';
 import type { Registry } from '../ops/registry.ts';
 import { endReview } from '../ops/review.ts';
+import { endCommentRequest } from '../ops/finalComment.ts';
 import { endRun } from '../ops/runs.ts';
 import { endMaking } from '../ops/versions.ts';
 import { newId, StoreError, type Store } from '../store/store.ts';
@@ -382,6 +383,7 @@ export class AgentManager {
           endRun(w, message.workspaceId, id, 'stopped');
           endMaking(w, message.workspaceId, id);
           endReview(w, message.workspaceId, id, 'stopped');
+          endCommentRequest(w, message.workspaceId, id, 'stopped');
           for (const part of message.data.parts) {
             // A button's request has nothing of the person's to hand back; the button is still there.
             if (part.type === 'text' && !message.data.prompt) unsent.push(part.text);
@@ -617,6 +619,7 @@ export class AgentManager {
       endMaking(w, thread.workspaceId, messageId);
       turnEnded(w, store, thread, messageId, result.reason === 'done');
       endReview(w, thread.workspaceId, messageId, result.reason === 'failed' ? 'failed' : result.reason === 'stopped' ? 'stopped' : 'done', result.reason === 'failed' ? result.error : '');
+      endCommentRequest(w, thread.workspaceId, messageId, result.reason === 'failed' ? 'failed' : result.reason === 'stopped' ? 'stopped' : 'done');
     });
     live.at = null;
     this.#setActivity(threadId, 'idle', '');
@@ -705,10 +708,11 @@ export class AgentManager {
 
   #setActivity(threadId: string, state: Activity['state'], label: string): void {
     const current = this.#activity.get(threadId);
+    const requestId = this.current(threadId) ?? undefined;
     const now = Date.now();
-    const same = current?.state === state && current.label === label;
+    const same = current?.state === state && current.label === label && current.requestId === requestId;
     if (same && now - current.heardAt < 2000) return;
-    const activity: Activity = { threadId, state, label, since: same ? current.since : now, heardAt: now };
+    const activity: Activity = { threadId, requestId, state, label, since: same ? current.since : now, heardAt: now };
     if (state === 'idle') this.#activity.delete(threadId);
     else this.#activity.set(threadId, activity);
     this.#deps.hub.publish({ type: 'activity', activity });

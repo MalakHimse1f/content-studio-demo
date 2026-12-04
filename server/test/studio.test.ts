@@ -236,3 +236,99 @@ test('a comment is answered in place, and only the person can start work', async
   for (const name of ['project_get', 'board_add', 'draft_save', 'comment_reply']) assert.ok(names.includes(name));
   await client.close();
 });
+
+test('Final ranges keep their exact cut, request and revision without changing approved media', async () => {
+  const { ws, project } = await piece('Final ranges');
+  studio.store.write({ type: 'user' }, 'Made it a video', (w) => w.update('project', project, { format: 'short_video' }));
+  const saved = await op('draft_save', { projectId: project, draft: { video: {
+    style: 'motion', durationSec: 5, continuity: {}, shots: [{ part: 'Title', from: 0, to: 5, sees: 'An animated title.' }],
+  } } }, ws);
+  assert.ok(saved.ok, saved.error);
+  const draftId = saved.result.id;
+  const source = (await op('version_start', { draftId }, ws)).result.id;
+  const unrelated = (await op('version_start', { draftId }, ws)).result.id;
+  const media = [];
+  for (const name of ['original', 'new', 'unrelated']) {
+    const file = await studio.media.add(Buffer.from(`0000ftypmp42${name}`), `${name}.mp4`);
+    studio.store.db.prepare('UPDATE media SET duration = 5 WHERE id = ?').run(file.id);
+    media.push(file.id);
+  }
+  const [original, revised, other] = media;
+  assert.ok((await op('version_put', { versionId: source, place: 'cut', media: original }, ws)).ok);
+  assert.ok((await op('version_put', { versionId: unrelated, place: 'cut', media: other }, ws)).ok);
+  assert.ok((await op('version_disclose', { versionId: source, nobody: true }, ws)).ok);
+  const approved = await op('version_final', { projectId: project, versionId: source }, ws);
+  assert.ok(approved.ok, approved.error);
+
+  const range = { kind: 'time', versionId: source, review: { cutId: `media:${original}`, lane: 'mixed', start: 8, end: 1.12345 } };
+  const send = (anchor: typeof range) => op('comment_ask', { projectId: project, anchor, text: 'Quieter here.' }, ws);
+  const wrongCut = await send({ ...range, review: { ...range.review, cutId: `media:${other}` } });
+  assert.match(wrongCut.error!, /cut or channel changed/);
+  assert.equal(studio.store.list('comment', ws).length, 0);
+  const wrongLane = await send({ ...range, review: { ...range.review, lane: 'music' } });
+  assert.match(wrongLane.error!, /cut or channel changed/);
+
+  const hold = Promise.withResolvers<void>();
+  let first = '';
+  let second = '';
+  let revision = '';
+  let completed = false;
+  during = async (use) => {
+    await hold.promise;
+    assert.match(asked, /Mixed audio from 1\.123s to 5s/);
+    assert.match((await use('comment_reply', { commentId: second, text: 'Changed it.' })).text, /own request/);
+    assert.match((await use('comment_reply', { commentId: first, text: 'Changed it.', reviewVersionId: unrelated })).text, /this comment request/);
+    assert.match((await use('version_put', { versionId: source, place: 'cut', media: revised })).text, /reviewed cut/);
+    assert.match((await use('version_start', { draftId, from: unrelated })).text, /exact cut/);
+    const opened = await use('version_start', { draftId, from: source, remake: ['cut'] });
+    assert.ok(opened.ok, opened.text);
+    revision = opened.result.id;
+    assert.match((await use('comment_reply', { commentId: first, text: 'Changed it.', reviewVersionId: revision })).text, /ready to watch/);
+    assert.ok((await use('version_put', { versionId: revision, place: 'cut', media: revised })).ok);
+    assert.ok((await use('version_finish', { versionId: revision })).ok);
+    assert.ok((await use('comment_reply', { commentId: first, text: 'Turned the sound down.', reviewVersionId: revision, resolved: true })).ok);
+    completed = true;
+  };
+  try {
+    const one = await send(range);
+    assert.ok(one.ok, one.error);
+    first = one.result.id;
+    const two = await send({ ...range, review: { ...range.review, start: 2, end: 2 } });
+    assert.ok(two.ok, two.error);
+    second = two.result.id;
+    const a = studio.store.get('comment', first).data;
+    const b = studio.store.get('comment', second).data;
+    const am = a.messages[0]!;
+    const bm = b.messages[0]!;
+    assert.deepEqual(a.anchor.review, { cutId: `media:${original}`, lane: 'mixed', start: 1.123, end: 5 });
+    assert.equal(a.anchor.t, 1.123);
+    assert.equal(b.anchor.review?.start, b.anchor.review?.end);
+    assert.ok(am.requestId && bm.requestId);
+    assert.notEqual(am.requestId, bm.requestId);
+    const message = studio.store.get('message', bm.requestId);
+    assert.equal(message.data.queued, true);
+    assert.equal(studio.agents.current(message.data.threadId), am.requestId);
+  } finally {
+    hold.resolve();
+  }
+  await studio.agents.settled(studio.store.list('thread', ws)[0]!.id);
+  assert.ok(completed, 'the review turn completed');
+  const firstThread = studio.store.get('comment', first).data;
+  assert.equal(firstThread.messages[0]?.requestId, firstThread.messages[1]?.requestId);
+  assert.deepEqual(firstThread.messages[1]?.revision, { versionId: revision, cutId: `media:${revised}` });
+  assert.equal(studio.store.get('comment', second).data.messages.length, 1);
+  assert.equal(studio.store.get('project', project).data.finalVersionId, source);
+  assert.equal(studio.store.get('version', source).data.items.find((i) => i.frameId === 'cut')?.media, original);
+
+  // A subsequent replacement must neither accept a new old-cut pin nor repoint the saved comment.
+  assert.ok((await op('version_final', { projectId: project, versionId: null }, ws)).ok);
+  assert.ok((await op('version_put', { versionId: source, place: 'cut', media: other }, ws)).ok);
+  assert.match((await send(range)).error!, /cut or channel changed/);
+  during = async (use) => {
+    assert.match(asked, /cut is no longer displayed/);
+    assert.match((await use('version_start', { draftId, from: source, remake: ['cut'] })).text, /exact cut/);
+  };
+  assert.ok((await op('comment_ask', { projectId: project, commentId: first, text: 'Can we try again?' }, ws)).ok);
+  await studio.agents.settled(studio.store.list('thread', ws)[0]!.id);
+  assert.deepEqual(studio.store.get('comment', first).data.anchor, firstThread.anchor);
+});

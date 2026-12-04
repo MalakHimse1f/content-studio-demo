@@ -19,6 +19,7 @@ import { IC, Icon } from '../ui/icons.tsx';
 import { ExcerptReview, ProductionSoundReview } from './Production.tsx';
 import { Checks, useChecks } from './Checks.tsx';
 import { Approved } from './Final.tsx';
+import { FinalVideoReview, type ReviewLink } from './FinalVideoReview.tsx';
 import { editOf, hasEdit, join, setHead, useJoin, useRunning } from './edit.ts';
 import { goTo } from './piece.ts';
 import { arrived, lengthOf, Preview, useShotTimes } from './Preview.tsx';
@@ -88,7 +89,7 @@ function Player({ version, draft, seek, onTime }: { version: Version; draft: Dra
   );
 }
 
-function Post({ workspace, project, draft, version, slide, setSlide, seek, onTime, includeAiLine }: { workspace: Doc<'workspace'>; project: Project; draft: Draft; version: Version; slide: number; setSlide: (n: number) => void; seek: Seek; onTime: (t: number, place: string) => void; includeAiLine: boolean }) {
+function Post({ workspace, project, draft, version, slide, setSlide, seek, onTime, includeAiLine, reviewPlayer }: { workspace: Doc<'workspace'>; project: Project; draft: Draft; version: Version; slide: number; setSlide: (n: number) => void; seek: Seek; onTime: (t: number, place: string) => void; includeAiLine: boolean; reviewPlayer?: ReactNode }) {
   const account = useStudio((s) => (project.data.accountId ? (s.docs.get(project.data.accountId) as Doc<'account'> | undefined) : undefined));
   const name = account?.data.name ?? workspace.data.name;
   const handle = account?.data.platforms.find((p) => p.platform === project.data.platform)?.handle.replace(/^@/, '') || name;
@@ -105,7 +106,7 @@ function Post({ workspace, project, draft, version, slide, setSlide, seek, onTim
     return (
       <div className={tall ? 'ttm' : 'lim wide'}>
         {!tall && <div className="ih3">{face}<div><b>{name}</b><small>{account?.data.role ?? PLATFORM_LABEL[project.data.platform]}</small></div></div>}
-        <div className="lbv" style={tall ? undefined : { aspectRatio: `${shape.w} / ${shape.h}` }}><Player version={version} draft={draft} seek={seek} onTime={onTime} /></div>
+        <div className="lbv" style={tall ? undefined : { aspectRatio: `${shape.w} / ${shape.h}` }}>{reviewPlayer ?? <Player version={version} draft={draft} seek={seek} onTime={onTime} />}</div>
         {tall ? (
           <div className={unfolded ? 'ttc unfolded' : 'ttc'}>
             <b>{handle}</b><span>{text}</span>
@@ -221,8 +222,14 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
   const [shownAt, setShownAt] = useState(0);
   const stage = useRef<HTMLDivElement>(null);
   const post = useRef<HTMLDivElement>(null);
+  const [follow, setFollow] = useState<ReviewLink | null>(null);
+  const videoReview = Boolean(inline && draft.data.video);
   const at = versions.findIndex((v) => v.id === version.id);
-  const turn = (versionId: string) => (inline ? inline.pick(versionId) : preview(project.id, versionId));
+  const turn = (versionId: string) => {
+    setFollow(null);
+    if (inline) inline.pick(versionId);
+    else preview(project.id, versionId);
+  };
   const go = (n: number) => { const next = versions[n]; if (next) turn(next.id); };
   const slides = draft.data.video ? 0 : draft.data.frames.length;
   /** Back to the canvas, where whatever was just asked for lands. */
@@ -344,23 +351,32 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
   };
   const section = (title: string, body: ReactNode, more = false) => <section className={`in-sec${more ? ' lb-more' : ''}`}><h4>{title}</h4>{body}</section>;
 
-  return (
-    <div className={`lb on${inline ? ' inline' : ''}`} {...(inline ? { role: 'region' } : { role: 'dialog', 'aria-modal': true })} aria-label={inline ? 'Final' : `Version ${version.data.label}`}>
-      {!inline && <div className="lb-sc" onClick={close} />}
+  const show = (reviewPlayer?: ReactNode) => (
       <div className="lb-st" ref={stage} onClick={(e) => { if (!inline && e.target === e.currentTarget) close(); }}>
         {!inline && <button type="button" className="lb-x" onClick={close} aria-label="Close"><Icon svg={IC.x} /></button>}
         <span className="lb-lab">{PLATFORM_LABEL[project.data.platform]} · {FORMAT_LABEL[project.data.format]} · as it will look</span>
         <button type="button" className="lb-nv l" disabled={at <= 0} onClick={() => go(at - 1)} aria-label="Earlier version"><Icon svg={IC.al} /></button>
         <div className="lb-in" ref={post} onPointerDown={() => setTouched(true)}>
-          <Post workspace={workspace} project={project} draft={draft} version={version} includeAiLine={includeAiLine} slide={slide} setSlide={(n) => { setTouched(true); setSlide(n); }} seek={seek}
+          <Post workspace={workspace} project={project} draft={draft} version={version} includeAiLine={includeAiLine} slide={slide} setSlide={(n) => { setTouched(true); setSlide(n); }} seek={seek} reviewPlayer={reviewPlayer}
             onTime={(t, place) => { moment.current = { t, place }; setShownAt(t); }} />
         </div>
         <button type="button" className="lb-nv r" disabled={at >= versions.length - 1} onClick={() => go(at + 1)} aria-label="Later version"><Icon svg={IC.ar} /></button>
       </div>
+  );
+  return (
+    <div className={`lb on${inline ? ' inline' : ''}${videoReview ? ' final-video' : ''}`} {...(inline ? { role: 'region' } : { role: 'dialog', 'aria-modal': true })} aria-label={inline ? 'Final' : `Version ${version.data.label}`}>
+      {!inline && <div className="lb-sc" onClick={close} />}
+      {videoReview ? <FinalVideoReview key={version.id} workspace={workspace} project={project} draft={draft} version={version}
+        show={show} seek={seek} follow={follow} onReview={(link) => { setFollow(link); inline?.pick(link.versionId); }} /> : show()}
       <aside className="lb-side">
         <section className="in-sec">
-          <div className="in-k"><span>Version {version.data.label} · {at + 1} of {versions.length}</span></div>
-          <h3>{posted ? 'Posted' : stateWords(state, version, draft)}</h3>
+          {videoReview ? <>
+            <h3>Version {version.data.label}</h3>
+            <div className="in-k"><span>{at + 1} of {versions.length}{posted ? ' · Posted' : state === 'ready' ? '' : ` · ${stateWords(state, version, draft)}`}</span></div>
+          </> : <>
+            <div className="in-k"><span>Version {version.data.label} · {at + 1} of {versions.length}</span></div>
+            <h3>{posted ? 'Posted' : stateWords(state, version, draft)}</h3>
+          </>}
           {version.data.note && <p>{version.data.note}</p>}
           {missing.length > 0 && state !== 'making' && <p>Still empty: {missing.map((p) => p.label.toLowerCase()).join(', ')}.</p>}
         </section>
@@ -428,7 +444,7 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
         {(sheets.length > 0 || tools.length > 0) && section('Made with', (
           <ul className="lb-made">{sheets.map((s) => <li key={s}>{s}</li>)}{tools.map((t) => <li key={t}>{t}</li>)}</ul>
         ), true)}
-        {(draft.data.video || onSlide) && section(`Say what should change ${remarking}`, (
+        {!videoReview && (draft.data.video || onSlide) && section(`Say what should change ${remarking}`, (
           <form className="gen-f" onSubmit={say}>
             <input className="nin" value={remark} onChange={(e) => setRemark(e.target.value)} onFocus={() => setTouched(true)} maxLength={1000} placeholder={draft.data.video ? 'Pause where you mean, then say it' : 'Turn to the slide, then say it'} aria-label={`What should change ${remarking}`} />
             <button className="btn sm" disabled={!choice.provider || !remark.trim()}>Send</button>

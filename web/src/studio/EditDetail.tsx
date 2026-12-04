@@ -109,7 +109,7 @@ function Remark({ project, comment }: { project: Doc<'project'>; comment: Doc<'c
   const workspace = useStudio((s) => s.docs.get(project.workspaceId!) as Doc<'workspace'>);
   return (
     <div className="eremark">
-      <Said workspace={workspace} project={project} messages={comment.data.messages} />
+      <Said workspace={workspace} messages={comment.data.messages} />
       {comment.data.resolved
         ? <small>Done</small>
         : <button type="button" className="lk" onClick={() => void op('comment_resolve', { commentId: comment.id, resolved: true }, project.workspaceId!).catch(failed)}>Resolve</button>}

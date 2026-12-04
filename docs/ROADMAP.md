@@ -125,6 +125,11 @@ A playback bar with the video and audio channels from Edit. The "ready to look a
 rebuilt. A Comment button (key C) turns on comment mode: select a stretch of any channel and say what
 is wrong. The agent works on it, reports in the comment as it goes, and the page updates in place.
 
+Video Final shares Edit's timeline and adds review-only controls. A click marks a time, and dragging
+or using the keyboard marks a range. The comment stays with the reviewed cut, and the comment thread
+shows its own request's progress and links to the finished revision when available. Standalone and
+earlier renders use Video and Mixed audio when the source timing cannot be verified.
+
 ## R7. One feedback rail
 
 The side rail reads oldest to newest with the latest at the bottom, and gathers all feedback given
