@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { ArticleLayout, InlineImage } from '@studio/shared/article';
+import { articlePlacement, articleSections, type ArticleLayout, type InlineImage } from '@studio/shared/article';
 import type { MediaInfo } from '@studio/shared/domain';
 import { onChanges } from '../lib/store.ts';
 
@@ -116,7 +116,7 @@ function figureOrder(ids: string[], base: InlineImage[], mine: InlineImage[], sa
   return sortedIds(compatible)!;
 }
 
-function mergeInline(base: InlineImage[], mine: InlineImage[], saved: InlineImage[], preferSaved: boolean, conflicts: string[]) {
+function mergeInline(base: InlineImage[], mine: InlineImage[], saved: InlineImage[], body: string, preferSaved: boolean, conflicts: string[]) {
   const byId = (images: InlineImage[]) => new Map(images.map((image) => [image.id, image]));
   const [before, local, remote] = [byId(base), byId(mine), byId(saved)];
   const combined = new Map<string, InlineImage>();
@@ -143,9 +143,24 @@ function mergeInline(base: InlineImage[], mine: InlineImage[], saved: InlineImag
     if (image) combined.set(id, image);
     if (hasConflict) conflicts.push('inline image ' + (index + 1));
   }
-  return figureOrder([...combined.keys()], base, mine, saved, preferSaved, () => {
+  const sections = articleSections(body);
+  const placement = (image: InlineImage) => articlePlacement(image.after, sections);
+  const groups = new Map<string | null, string[]>();
+  for (const [id, image] of combined) {
+    const section = placement(image);
+    const group = groups.get(section);
+    if (group) group.push(id);
+    else groups.set(section, [id]);
+  }
+  const orderConflict = () => {
     if (!conflicts.includes('inline image order')) conflicts.push('inline image order');
-  }).map((id) => combined.get(id)!);
+  };
+  for (const [section, ids] of groups) {
+    const inSection = (images: InlineImage[]) => images.filter((image) => placement(image) === section);
+    groups.set(section, figureOrder(ids, inSection(base), inSection(mine), inSection(saved), preferSaved, orderConflict));
+  }
+  // Preserve the order of section slots in the editor, even when earlier drafts interleaved them.
+  return [...combined.values()].map((image) => combined.get(groups.get(placement(image))!.shift()!)!);
 }
 
 /** Merge independent changes. Competing edits to one field require the owner's choice. */
@@ -154,7 +169,7 @@ export function mergeArticleEdit(edit: ArticleSession, latest: ArticleFields, pr
   const conflicts: string[] = [];
   for (const key of keys) {
     if (key === 'inline' && !same(edit.base.inline, edit.value.inline) && !same(edit.base.inline, latest.inline)) {
-      value.inline = mergeInline(edit.base.inline, edit.value.inline, latest.inline, preferSaved, conflicts);
+      value.inline = mergeInline(edit.base.inline, edit.value.inline, latest.inline, value.body, preferSaved, conflicts);
     } else {
       Object.assign(value, { [key]: mergeValue(edit.base[key], edit.value[key], latest[key], preferSaved, () => conflicts.push(labels[key])) });
     }

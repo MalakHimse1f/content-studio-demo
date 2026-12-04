@@ -162,6 +162,24 @@ test('saving only the headline on a legacy framed draft keeps its composed image
   assert.ok(articleMarkdown(article, () => 'images/lettered.png').includes('images/lettered.png'));
 
   await op('version_final', { projectId: project.id, versionId: null });
+  const full = await op('draft_save', { id, draft: { body: article.body, article: {
+    headline: 'Updated in the editor', hero: null, inline: article.inline, imageBrief: '',
+  } } });
+  const updated = await approve(id, full.rev);
+  const fromEditor = studio.store.get('version', updated.finalVersionId).data.article!;
+  assert.equal(fromEditor.headline, 'Updated in the editor');
+  assert.equal(fromEditor.body, article.body);
+  assert.deepEqual(fromEditor.inline, article.inline);
+
+  await op('version_final', { projectId: project.id, versionId: null });
+  const original = article.inline[0]!;
+  const replacedFigure = { ...original, media: raw.id };
+  const newFigure = { ...original, id: 'added-image' };
+  const changed = await op('draft_save', { id, draft: { article: { inline: [replacedFigure, newFigure] } } });
+  await assert.rejects(approve(id, changed.rev), /Describe inline image 1/);
+  const described = await op('draft_save', { id, draft: { article: { inline: [{ ...replacedFigure, alt: 'Early plans' }, newFigure] } } });
+  await assert.rejects(approve(id, described.rev), /Describe inline image 2/);
+
   const textOnly = await op('draft_save', { id, draft: { article: { inline: [] } } });
   const replacement = await approve(id, textOnly.rev);
   const replaced = studio.store.get('version', replacement.finalVersionId).data.article!;

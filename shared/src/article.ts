@@ -2,7 +2,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 import type { Data } from './domain.ts';
 
 export type Article = NonNullable<Data<'version'>['article']>;
-export type ArticleLayout = Omit<NonNullable<Data<'draft'>['article']>, 'inheritFrames'>;
+export type ArticleLayout = Omit<NonNullable<Data<'draft'>['article']>, 'inheritFrames' | 'legacyAlt'>;
 export type ArticleImage = NonNullable<Article['hero']>;
 export type InlineImage = Article['inline'][number];
 
@@ -10,6 +10,9 @@ export const emptyArticle = (): ArticleLayout => ({ headline: '', imageBrief: ''
 
 type LegacyMedia = Pick<Data<'version'>, 'items' | 'caption' | 'hashtags' | 'aiLine'>;
 export const hasLegacyArticleFrames = (draft: Data<'draft'>) => (!draft.article || draft.article.inheritFrames === true) && draft.frames.length > 0;
+export const sameArticleImage = (a: Pick<ArticleImage, 'id' | 'media'>, b: Pick<ArticleImage, 'id' | 'media'>) => a.id === b.id && a.media === b.media;
+export const canOmitArticleAlt = (draft: Data<'draft'>, image: InlineImage) =>
+  hasLegacyArticleFrames(draft) || Boolean(draft.article?.legacyAlt?.some((original) => sameArticleImage(original, image)));
 
 /** Keep body-only drafts verbatim. Older illustrated drafts placed their saved pictures in frame order. */
 export function articleOf(draft: Data<'draft'>, version?: LegacyMedia): Article {
@@ -54,7 +57,7 @@ export const articleImages = ({ hero, inline }: Article): ArticleImage[] => hero
 export const articlePlacement = (after: string | null, sections: ReturnType<typeof articleSections>) =>
   after === sections.at(-1)?.key ? null : after;
 
-export function articleProblems(article: Article, hasImage: (id: string) => boolean, requireAlt = true) {
+export function articleProblems(article: Article, hasImage: (id: string) => boolean, canOmitAlt: (image: InlineImage) => boolean = () => false) {
   const problems: string[] = [];
   if (!article.body.trim()) problems.push('Write the article body.');
   if (article.hero && (!article.hero.media || !hasImage(article.hero.media))) problems.push('Choose a hero image or remove its placeholder.');
@@ -62,7 +65,7 @@ export function articleProblems(article: Article, hasImage: (id: string) => bool
   const sections = new Set(articleSections(article.body).map((s) => s.key));
   article.inline.forEach((image, index) => {
     if (!image.media || !hasImage(image.media)) problems.push('Choose a file for inline image ' + (index + 1) + ' or remove it.');
-    else if (requireAlt && !image.alt.trim()) problems.push('Describe inline image ' + (index + 1) + ' in its alt text.');
+    else if (!image.alt.trim() && !canOmitAlt(image)) problems.push('Describe inline image ' + (index + 1) + ' in its alt text.');
     if (image.after !== null && !sections.has(image.after)) problems.push('Choose a new placement for inline image ' + (index + 1) + '.');
   });
   for (const gap of articleGaps(article)) problems.push('Fill in ' + gap.slice(2, -1).trim() + '.');

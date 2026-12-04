@@ -3,7 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 
-import { articleOf, hasLegacyArticleFrames } from '@studio/shared/article';
+import { articleOf, hasLegacyArticleFrames, sameArticleImage } from '@studio/shared/article';
 import { articleLayout, boardItem, comment, draft, id, type Data, type Doc } from '@studio/shared/domain';
 import { placeInDraft } from '@studio/shared/draftLayout';
 import { finalReview, LANE_NAMES, reviewRange, reviewRevisionReady } from '@studio/shared/finalReview';
@@ -422,8 +422,13 @@ export const studioOps: Op[] = [
       const legacyVersion = legacy?.data.showing ? ctx.store.find('version', legacy.data.showing) : null;
       // A partial layout can still use the old frames. When inline images are explicitly replaced,
       // carry the legacy posting text into the body unless a new body was supplied.
-      const body = legacy && given.article?.inline !== undefined && given.body === undefined
-        ? articleOf(legacy.data, legacyVersion?.data).body : undefined;
+      const migrated = legacy && given.article?.inline !== undefined ? articleOf(legacy.data, legacyVersion?.data) : undefined;
+      const body = given.body ?? migrated?.body;
+      const originalAlt = migrated?.inline ?? current?.data.article?.legacyAlt;
+      const legacyAlt = originalAlt && given.article?.inline
+        ? given.article.inline.flatMap((image) => image.media && originalAlt.some((original) => sameArticleImage(original, image))
+          ? [{ id: image.id, media: image.media }] : [])
+        : current?.data.article?.legacyAlt;
       const keep = (known: string[], prefix: string) => <T extends { id?: string }>(part: T) => ({ ...part, id: part.id && known.includes(part.id) ? part.id : short(prefix) });
       const others = inProject(ctx, 'draft', project);
       const merged = {
@@ -431,7 +436,7 @@ export const studioOps: Op[] = [
         ...given,
         projectId,
         label: current?.data.label ?? letter(others.map((d) => d.data.label)),
-        ...(given.article ? { article: { ...current?.data.article, ...given.article, inheritFrames } } : {}),
+        ...(given.article ? { article: { ...current?.data.article, ...given.article, inheritFrames, legacyAlt } } : {}),
         ...(body !== undefined ? { body } : {}),
         ...(given.frames ? { frames: given.frames.map(keep(current?.data.frames.map((f) => f.id) ?? [], 'fr')) } : {}),
         ...(given.video ? { video: { ...given.video, shots: given.video.shots.map(keep(current?.data.video?.shots.map((s) => s.id) ?? [], 'sh')).map((s) => {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
-import { articleImages, articleMarkdown, articleOf, articlePlacement, articleProblems, articleSections, hasLegacyArticleFrames, type Article, type ArticleImage, type InlineImage } from '@studio/shared/article';
+import { articleImages, articleMarkdown, articleOf, articlePlacement, articleProblems, articleSections, canOmitArticleAlt, hasLegacyArticleFrames, type Article, type ArticleImage, type InlineImage } from '@studio/shared/article';
 import type { Doc, MediaInfo } from '@studio/shared/domain';
 import { Markdown } from '../agent/Markdown.tsx';
 import { op, upload } from '../lib/api.ts';
@@ -142,7 +142,10 @@ function ArticleEditor({ project, draft, board, latest, session, onClose }: {
     update((edit) => ({ ...edit, busy: 'Saving draft…' }));
     try {
       const inline = layout.inline.map((image) => ({ ...image, after: articlePlacement(image.after, sections) }));
-      const saved = await track(op<{ rev: number }>('draft_save', { id: draft.id, rev: draft.rev, draft: { body, article: { ...layout, inline } } }, project.workspaceId));
+      const keepFrames = hasLegacyArticleFrames(draft.data) && body === latest.body && JSON.stringify(inline) === JSON.stringify(latest.inline);
+      const { headline, imageBrief, hero } = layout;
+      const draftPatch = keepFrames ? { article: { headline, imageBrief, hero } } : { body, article: { headline, imageBrief, hero, inline } };
+      const saved = await track(op<{ rev: number }>('draft_save', { id: draft.id, rev: draft.rev, draft: draftPatch }, project.workspaceId));
       updateArticleEdit(draft.id, (edit) => ({ ...edit, savedRev: saved.rev }));
     } catch (error) {
       failed(error);
@@ -264,7 +267,7 @@ export function ArticleFinal({ workspace, project, draft, snapshot, active, post
   const syncing = Boolean(session?.savedRev && draft && draft.rev < session.savedRev);
   const unsaved = syncing || Boolean(session && session.savedRev === undefined && (session.busy || hasArticleEdits(session)));
   const article = useMemo(() => snapshot?.data.article ?? (draft && articleOf(draft.data, (snapshot ?? shown)?.data)), [snapshot, draft, shown]);
-  const problems = useMemo(() => snapshot || !article ? [] : articleProblems(article, (id) => Boolean(media.get(id)?.mime.startsWith('image/')), !legacy), [article, snapshot, media, legacy]);
+  const problems = useMemo(() => snapshot || !article || !draft ? [] : articleProblems(article, (id) => Boolean(media.get(id)?.mime.startsWith('image/')), (image) => canOmitArticleAlt(draft.data, image)), [article, snapshot, media, draft]);
   const [confirm, setConfirm] = useState(false);
   const [saving, setSaving] = useState(false);
   const approve = () => {

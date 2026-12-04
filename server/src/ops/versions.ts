@@ -2,7 +2,7 @@
 // and nothing that costs money is made without the person's OK.
 import { z } from 'zod';
 
-import { articleOf, articleProblems, hasLegacyArticleFrames } from '@studio/shared/article';
+import { articleOf, articleProblems, canOmitArticleAlt, hasLegacyArticleFrames } from '@studio/shared/article';
 import { cutShot, videoEdit, type Data, type Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { aspectOf, CUT, cutSettings, cutState, madeWithWords, PIXELS, placesOf, gapsIn, placesToMake, postedGaps, slotOf, stillMissing, unfilledShots, type Place } from '@studio/shared/media';
@@ -356,7 +356,7 @@ function pickArticle(ctx: OpContext, project: Doc<'project'>, input: { draftId?:
   const source = from ?? shown;
   if (input.versionRev !== undefined && source?.rev !== input.versionRev) throw new StoreError('conflict', 'The images changed. Read the updated article before approving.');
   const article = articleOf(draft.data, source?.data);
-  const problem = articleProblems(article, (file) => Boolean(ctx.media.find(file)?.mime.startsWith('image/')), !legacy)[0];
+  const problem = articleProblems(article, (file) => Boolean(ctx.media.find(file)?.mime.startsWith('image/')), (image) => canOmitArticleAlt(draft.data, image))[0];
   if (problem) throw new StoreError('invalid', problem);
   const label = nextLabel(ctx, project, draft);
   return ctx.store.write(ctx.actor, `Picked ${label} as final for “${project.data.title}”`, (w) => {

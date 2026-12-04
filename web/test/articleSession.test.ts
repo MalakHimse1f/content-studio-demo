@@ -39,3 +39,18 @@ test('resolving incompatible reorders keeps an independent reordered group and i
   const savedResult = mergeArticleEdit(session(base, mine), saved, true);
   assert.deepEqual(savedResult.value.inline.map((image) => image.id), ['a', 'c', 'b', 'e', 'd', 'new']);
 });
+
+test('independent swaps in interleaved sections merge, treating the last section and document end alike', () => {
+  const base = { ...fields(), body: '## First\n\nFirst section.\n\n## Last\n\nLast section.' };
+  const a1 = { ...figure('a1'), after: '1:First' };
+  const a2 = { ...figure('a2'), after: '1:First' };
+  const b1 = { ...figure('b1'), after: '1:Last' };
+  const b2 = figure('b2');
+  base.inline = [a1, b1, a2, b2];
+  const mine = { ...base, inline: [a2, b1, a1, b2] };
+  const saved = { ...base, inline: [a1, b2, a2, { ...b1, caption: 'Saved credit' }] };
+  const result = mergeArticleEdit(session(base, mine), saved);
+  assert.deepEqual(result.conflicts, []);
+  assert.deepEqual(result.value.inline.map((image) => image.id), ['a2', 'b2', 'a1', 'b1']);
+  assert.equal(result.value.inline.at(-1)?.caption, 'Saved credit');
+});
