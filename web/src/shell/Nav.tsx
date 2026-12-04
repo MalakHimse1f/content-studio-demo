@@ -141,7 +141,7 @@ export function Nav({ workspace, route, folded, onFold }: { workspace: Doc<'work
         <Item folded={folded} icon={IC.learn} label="What agents know" on={route.page === 'knowledge'} count={notes.filter((n) => n.data.proposed).length} quiet onClick={() => go('knowledge')} />
         <Item folded={folded} icon={IC.backup} label="Backup" on={route.page === 'backup'} onClick={() => go('backup')} />
         <Item folded={folded} icon={IC.agents} label="Agents" on={route.page === 'agents'} count={trouble ? 1 : 0} onClick={() => go('agents')} />
-        <Appearance />
+        <Appearance folded={folded} place={place} />
         <Item folded={folded} icon={IC.side} label={folded ? 'Open sidebar' : 'Close sidebar'} onClick={onFold} />
       </div>
     </nav>

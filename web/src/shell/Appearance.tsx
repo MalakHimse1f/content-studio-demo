@@ -7,7 +7,7 @@ type Preference = keyof typeof OPTIONS;
 
 const root = document.documentElement;
 
-export function Appearance() {
+export function Appearance({ folded, place }: { folded: boolean; place: (element: HTMLElement) => void }) {
   const [preference, setPreference] = useState<Preference>(() => {
     const saved = root.dataset.appearance;
     return saved === 'light' || saved === 'dark' ? saved : 'system';
@@ -26,11 +26,16 @@ export function Appearance() {
   }
 
   return (
-    <label className="nav-i appearance">
+    <label
+      className="nav-i appearance"
+      data-tip={folded ? `Appearance · ${OPTIONS[preference]}` : undefined}
+      onPointerEnter={(event) => place(event.currentTarget)}
+      onFocus={(event) => place(event.currentTarget)}
+    >
       <Icon svg={IC.appearance} />
       <span className="lb2">Appearance</span>
       <span className="appearance-value" aria-hidden="true">{OPTIONS[preference]}</span>
-      <select aria-label="Appearance" title="Appearance" value={preference} onChange={(event) => choose(event.currentTarget.value as Preference)}>
+      <select aria-label="Appearance" value={preference} onChange={(event) => choose(event.currentTarget.value as Preference)}>
         {Object.entries(OPTIONS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
     </label>
