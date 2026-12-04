@@ -271,7 +271,7 @@ export class AgentManager {
     return this.#titles.write(ids);
   }
 
-  /** Names, a moment later, whichever of these are saved notes still without a title. The person’s own notes have a tick box for it. */
+  /** Names, a moment later, whichever of these are saved notes still without a title. */
   nameSoon(ids: string[]): void {
     if (!ids.length) return;
     ids.forEach((id) => this.#unnamed.add(id));

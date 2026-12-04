@@ -1,4 +1,5 @@
 // Puts the studio together: storage, actions, tools for agents, the agents themselves and the web server.
+import type { Doc } from '@studio/shared/domain';
 import type { Snapshot } from '@studio/shared/protocol';
 
 import { antigravityDriver } from './agents/acp.ts';
@@ -59,7 +60,12 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
 
   store.onCommit(({ seq, actor, changes, summary }) => hub.publish({ type: 'changes', seq, actor, changes, summary }));
   media.onAdd((info) => hub.publish({ type: 'media', media: info }));
-  if (overrides.nameNotes) store.onCommit(({ actor, changes }) => { if (actor.type === 'agent' || actor.type === 'outside') agents.nameSoon(changes.flatMap((c) => (c.type === 'put' && c.doc.kind === 'note' ? [c.doc.id] : []))); });
+  // Notes the person types have a tick box for their title. Those an agent writes, or the studio writes
+  // from something the person did (they say where from), are named on their own.
+  if (overrides.nameNotes) store.onCommit(({ actor, changes }) => {
+    if (actor.type === 'system') return;
+    agents.nameSoon(changes.flatMap((c) => (c.type === 'put' && c.doc.kind === 'note' && (actor.type !== 'user' || (c.doc as Doc<'note'>).data.source) ? [c.doc.id] : [])));
+  });
 
   const snapshot = (): Snapshot => ({ seq: store.seq(), docs: agents.overlay(store.all()), media: media.list(), providers: agents.providers(), prefs: agents.prefs(), activity: hub.activity(), outside: hub.outside() });
 
