@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { cutShot, videoEdit, type Data, type Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { aspectOf, CUT, cutSettings, cutState, madeWithWords, PIXELS, placesOf, gapsIn, placesToMake, postedGaps, slotOf, stillMissing, unfilledShots, type Place } from '@studio/shared/media';
+import { overlayBehind } from '@studio/shared/screen';
 import { aiPerson } from '@studio/shared/tells';
 import { MOST_SECONDS } from '../media/making.ts';
 import { KNOWN_FONTS } from '../media/render.ts';
@@ -268,14 +269,26 @@ const putInput = z.object({
   typeface: z.string().max(80).regex(/^[\w .'-]*$/, 'Give the family name alone, as fonts_list reports it.').optional().describe('The family the studio sets its words in on every slide of this version (fonts_list). Empty: the studio’s own.'),
 });
 
-/** What a clip cut or joined from footage this place has held takes over: how that footage was made, and from what. */
-function cutFromHere(ctx: OpContext, current: Slot, media: string): Partial<Pick<Slot, 'prompt' | 'tool' | 'refIds' | 'start' | 'own'>> {
-  const parts = JSON.parse(ctx.store.setting(`cutFrom:${media}`) ?? '[]') as string[];
-  const records = parts.flatMap((p) => (p === current.media ? [current] : current.kept?.[p] ? [current.kept[p]] : []));
-  // Whose footage it is stays too: a clip with any made stretch in it isn't the person's own, and keeps everyone shown in it.
-  const made = records.filter((r) => !r.own);
-  const source = made.find((r) => r === current) ?? made[0] ?? records[0];
-  return source ? { prompt: source.prompt, tool: source.tool, refIds: [...new Set(records.flatMap((r) => r.refIds ?? []))], start: source.start ?? records.find((r) => r.start)?.start ?? null, own: !made.length } : {};
+/** A file, and every file it was cut or joined from, however many cuts back. */
+function sourcesOf(ctx: OpContext, media: string, seen = new Set<string>()): Set<string> {
+  if (seen.has(media)) return seen;
+  seen.add(media);
+  for (const part of JSON.parse(ctx.store.setting(`cutFrom:${media}`) ?? '[]') as string[]) sourcesOf(ctx, part, seen);
+  return seen;
+}
+
+/** What arriving footage takes over when it, or a stretch of it, is known here: how it was made, and from what.
+ * A clip with any made stretch in it isn't the person's own, whichever shot or version that stretch was made for. */
+function cutFromHere(ctx: OpContext, workspaceId: string, current: Slot, media: string): Partial<Pick<Slot, 'prompt' | 'tool' | 'refIds' | 'start' | 'own'>> {
+  const sources = [...sourcesOf(ctx, media)];
+  const records = (slot: Slot) => sources.flatMap((m) => (m === slot.media ? [slot] : slot.kept?.[m] ? [slot.kept[m]] : []));
+  const here = records(current);
+  const elsewhere = ctx.store.list('version', workspaceId).flatMap((v) => v.data.items.flatMap(records)).filter((r) => !r.own && Boolean(r.tool || r.prompt || r.start || r.refIds?.length));
+  const made = [...here.filter((r) => !r.own), ...elsewhere];
+  const source = made.find((r) => r.refIds?.length && madeWithWords([r.tool])[0] !== 'Drawn in code') ?? made.find((r) => r === current) ?? made[0] ?? here[0];
+  if (!source) return {};
+  const all = [...made, ...here];
+  return { prompt: source.prompt, tool: source.tool, refIds: [...new Set(all.flatMap((r) => r.refIds ?? []))], start: source.start ?? all.find((r) => r.start)?.start ?? null, own: !made.length };
 }
 
 /** What would go out as a bracket. */
@@ -316,7 +329,7 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>) 
   if (said.tool !== undefined) said.tool = madeWithWords([said.tool])[0] ?? '';
   const now = wordsFor(draft.data, place);
   const { from: trimBefore, ...before } = (swapping && media ? current.kept?.[media] : undefined) ?? ({} as Partial<Slot['kept'][string]>);
-  const carried = swapping && media && !current.kept?.[media] ? cutFromHere(ctx, current, media) : {};
+  const carried = swapping && media && !current.kept?.[media] ? cutFromHere(ctx, project.workspaceId!, current, media) : {};
   const next: Slot = {
     ...current,
     // What arrives now was made for the words as they are now. A new file leaves the old one's story behind.
@@ -567,6 +580,15 @@ export const versionOps: Op[] = [
       const missing = stillMissing(draft.data, version.data);
       if (missing.length) throw new StoreError('invalid', `${version.data.label} isn’t complete: ${missing.map((p) => p.label.toLowerCase()).join(', ')} ${missing.length === 1 ? 'is' : 'are'} still empty.`);
       if (version.data.making || drawing(ctx, version)) throw new StoreError('conflict', `${version.data.label} is still being made.`);
+      // A screen shot that still shows the overlay from before a change would post the wrong recording.
+      const setups = ctx.store.list('screenDemo', project.workspaceId!).filter((d) => d.data.draftId === draft.id);
+      (draft.data.video?.shots ?? []).forEach((shot, i) => {
+        const setup = setups.find((d) => d.data.shotId === shot.id);
+        const media = slotOf(version!.data, shot.id)?.media;
+        if (shot.screen && setup && media && overlayBehind(setup.data) && sourcesOf(ctx, media).has(setup.data.result!)) {
+          throw new StoreError('invalid', `Shot ${i + 1} still shows the screen overlay from before your latest change. Lay the recording again, then approve ${version!.data.label}.`);
+        }
+      });
       // A video made of shots goes out as one file, and it has to be the one these shots make.
       if (draft.data.video && draft.data.video.style !== 'motion') {
         const cut = cutState(draft.data, version.data);

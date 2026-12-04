@@ -697,3 +697,13 @@ Findings and what changed are in `results/v1-panel-4.md`. Calls made without ask
 - It goes after the caption and before the hashtags.
 - An approved piece keeps its words. Reopening it is the way to change them.
 - A video is approved only when the joined file matches the latest edit.
+
+## After the fifth v1 panel (2026-12-03)
+
+Findings and what changed are in `results/v1-panel-5.md`. Calls made without asking:
+
+- Only the person's own line, or their saying nobody there is made with AI, settles the disclosure
+  flag. An agent's note no longer does.
+- Where a person only may be made with AI, the line is offered and never required.
+- A shot whose screen overlay is behind its set-up blocks approval. Changing only the start photo,
+  with no new clip yet, does not.

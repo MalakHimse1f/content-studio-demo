@@ -242,6 +242,36 @@ test('the good part of a clip is kept and only the rest replaced', { timeout: 18
   assert.ok(asking.threadId);
 });
 
+test('footage made for one shot stays made, with who it shows, wherever it is cut or moved to', { timeout: 180_000 }, async () => {
+  const ws = (await must('workspace_create', { name: 'Provenance' }, null)).id as string;
+  const mine = await make('my-own.mp4', ['-f', 'lavfi', '-i', 'color=c=green:size=360x640:rate=30:duration=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p']);
+  const theirs = await make('made-with-bea.mp4', ['-f', 'lavfi', '-i', 'color=c=yellow:size=360x640:rate=30:duration=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p']);
+  const bea = (await must('library_save', { workspaceId: ws, item: { kind: 'character', name: 'Bea', isAi: true } }, ws)).id as string;
+  const idea = await must('concept_save', { idea: { platform: 'tiktok', format: 'short_video', title: 'Two shots', topic: 'brew', hook: 'Look.', angle: 'Two shots.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'Pour' }] } } }, ws);
+  await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
+  const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
+  const draft = await must('draft_save', { projectId: project, draft: { video: { durationSec: 4, style: 'ugc', continuity: {}, shots: [{ part: 'Me', from: 0, to: 2, sees: 'Me' }, { part: 'Bea', from: 2, to: 4, sees: 'Bea' }] } } }, ws);
+  const [a, b] = draft.video.shots.map((s: { id: string }) => s.id) as [string, string];
+  const v = (await must('version_start', { draftId: draft.id }, ws)).id as string;
+  await must('version_put', { versionId: v, place: a, media: mine }, ws);
+  await must('version_put', { versionId: v, place: b, media: theirs, refIds: [bea], tool: 'Kling' }, ws);
+  await finished(joins().at(-1)!.id);
+  studio.store.write({ type: 'system' }, 'An agent made it', (w) => w.update('version', v, { items: version(v).data.items.map((i) => (i.frameId === b ? { ...i, own: false } : i)) }));
+
+  // Cut together with their own clip and put into the other shot: still made, still Bea.
+  const mixed = (await must('clip_splice', { parts: [{ media: mine, to: 1 }, { media: theirs, to: 1 }] }, ws)).media as string;
+  const swapped = await must('version_put', { versionId: v, place: a, media: mixed }, ws);
+  assert.deepEqual([swapped.own, swapped.refIds, swapped.tool], [false, [bea], 'Kling']);
+  // Cut again from that cut, in a fresh version that never held either: the same.
+  const again = (await must('clip_splice', { parts: [{ media: mixed, from: 0.5 }, { media: mine, to: 0.5 }] }, ws)).media as string;
+  const fresh = (await must('version_start', { draftId: draft.id }, ws)).id as string;
+  assert.deepEqual([(await must('version_put', { versionId: fresh, place: a, media: again }, ws)).refIds], [[bea]]);
+  // Moved as it is: the same. Their own clip moved stays theirs.
+  assert.equal((await must('version_put', { versionId: fresh, place: b, media: theirs }, ws)).own, false);
+  const other = (await must('version_start', { draftId: draft.id }, ws)).id as string;
+  assert.deepEqual([(await must('version_put', { versionId: other, place: b, media: mine }, ws)).own], [true]);
+});
+
 test('words over a shot are escaped, and drawn on nothing', () => {
   const draft = { video: { aspect: '9:16' as const, style: 'ugc' as const, durationSec: 3, music: '', continuity: { characters: '', products: '', places: '', light: '', wardrobe: '', voice: '' }, shots: [] } };
   const page = wordsHtml(draft, 'Fish & <chips>', 'top', 1080, 1920);

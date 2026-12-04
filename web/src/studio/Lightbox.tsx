@@ -5,7 +5,8 @@ import { createPortal } from 'react-dom';
 
 import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
-import { aiPerson } from '@studio/shared/tells';
+import { overlayBehind } from '@studio/shared/screen';
+import { aiPerson, pictureTells } from '@studio/shared/tells';
 import { aspectOf, behindWords, CUT, cutState, drawnForPhoto, madeWithWords, PIXELS, placesOf, postedGaps, slotOf, stillMissing, stillShots, stillWords } from '@studio/shared/media';
 import { useChoice } from '../lib/ask.ts';
 import { useFinal } from '../schedule/tasks.ts';
@@ -81,6 +82,9 @@ function Post({ workspace, project, draft, version, slide, setSlide, seek, onTim
   const handle = account?.data.platforms.find((p) => p.platform === project.data.platform)?.handle.replace(/^@/, '') || name;
   const face = <i className="av f">{name.slice(0, 1).toUpperCase()}</i>;
   const text = captionOf(version);
+  /** A vertical video folds its caption away, as the apps do; opening it shows every line that goes out. */
+  const [unfolded, setUnfolded] = useState(false);
+  const folds = text.length > 70 || text.includes('\n');
   const shape = PIXELS[aspectOf(project.data, draft.data)];
   const places = placesOf(draft.data).filter((p) => p.kind === 'picture');
 
@@ -90,7 +94,12 @@ function Post({ workspace, project, draft, version, slide, setSlide, seek, onTim
       <div className={tall ? 'ttm' : 'lim wide'}>
         {!tall && <div className="ih3">{face}<div><b>{name}</b><small>{account?.data.role ?? PLATFORM_LABEL[project.data.platform]}</small></div></div>}
         <div className="lbv" style={tall ? undefined : { aspectRatio: `${shape.w} / ${shape.h}` }}><Player version={version} draft={draft} seek={seek} onTime={onTime} /></div>
-        {tall ? <div className="ttc"><b>{handle}</b><span>{text}</span></div> : <div className="lt2">{text}</div>}
+        {tall ? (
+          <div className={unfolded ? 'ttc unfolded' : 'ttc'}>
+            <b>{handle}</b><span>{text}</span>
+            {folds && <button type="button" className="ttc-more" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)}>{unfolded ? 'Less' : 'More'}</button>}
+          </div>
+        ) : <div className="lt2">{text}</div>}
       </div>
     );
   }
@@ -136,14 +145,19 @@ function Post({ workspace, project, draft, version, slide, setSlide, seek, onTim
 /** Shown as the piece's Final step rather than over the canvas: how to turn to another version there. */
 type Inline = { pick: (versionId: string) => void };
 
-/** The line an AI person owes whoever watches. It goes out with the post, and is written before approval. */
-function AiLine({ version, workspaceId, noun, locked }: { version: Version; workspaceId: string; noun: string; locked: boolean }) {
-  const [line, setLine] = useState(version.data.aiLine || `The person in this ${noun} was made with AI.`);
+/** The line an AI person owes whoever watches. It goes out with the post. Where one is surely shown it is
+ * written before approval; where one only may be (`maybe`), the person can say nobody here is. */
+function AiLine({ version, workspaceId, noun, locked, required, maybe }: { version: Version; workspaceId: string; noun: string; locked: boolean; required: boolean; maybe: { key: string; quote: string } | undefined }) {
+  const usual = `The person in this ${noun} was made with AI.`;
+  const [line, setLine] = useState(version.data.aiLine || usual);
   const [editing, setEditing] = useState(false);
+  /** A line that isn't owed can be taken off again. */
+  const removable = Boolean(version.data.aiLine) && !required;
   const save = (e: FormEvent) => {
     e.preventDefault();
-    void op('version_disclose', { versionId: version.id, line }, workspaceId).then(() => setEditing(false)).catch(failed);
+    void op('version_disclose', { versionId: version.id, line }, workspaceId).then(() => { setEditing(false); if (!line.trim()) setLine(usual); }).catch(failed);
   };
+  const nobody = () => void op('flag_wave', { projectId: version.data.projectId, key: maybe!.key, quote: maybe!.quote }, workspaceId).catch(failed);
   if (version.data.aiLine && !editing) {
     return (
       <div className="lb-warn lb-disc" role="note">
@@ -154,9 +168,12 @@ function AiLine({ version, workspaceId, noun, locked }: { version: Version; work
   }
   return (
     <form className="lb-warn lb-disc" onSubmit={save}>
-      <b>A person made with AI</b>This line goes out with the post. Turn on the platform’s AI label too.
+      <b>{maybe ? 'Is a person here made with AI?' : 'A person made with AI'}</b>{maybe ? 'If so, say it in a line that goes out with the post, and turn on the platform’s AI label.' : 'This line goes out with the post. Turn on the platform’s AI label too.'}
       <textarea className="nin" rows={2} value={line} onChange={(e) => setLine(e.target.value)} maxLength={300} aria-label="Line saying a person was made with AI" />
-      <button className="btn sm" disabled={!line.trim()}>{version.data.aiLine ? 'Save the line' : 'Add the line'}</button>
+      <div className="lb-ask">
+        {maybe && <button type="button" className="btn sm" onClick={nobody}>No, nobody is</button>}
+        <button className="btn sm" disabled={!line.trim() && !removable}>{!line.trim() && removable ? 'Take it off' : version.data.aiLine ? 'Save the line' : 'Add the line'}</button>
+      </div>
     </form>
   );
 }
@@ -246,10 +263,15 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
   const photos = useDocs('startPhoto', workspace.id);
   const cast = useDocs('libraryItem', workspace.id);
   const presenter = aiPerson(draft.data, version.data, photos, cast);
+  const setups = useDocs('screenDemo', workspace.id).filter((d) => d.data.draftId === draft.id && overlayBehind(d.data));
+  /** The first shot still showing a screen overlay from before a change. */
+  const oldOverlay = done ? 0 : 1 + (draft.data.video?.shots ?? []).findIndex((s) => s.screen && setups.some((d) => d.data.shotId === s.id && d.data.result === slotOf(version.data, s.id)?.media));
   const unsaid = !done && Boolean(presenter) && !version.data.aiLine.trim();
-  const checks = useChecks(project, draft, version, unsaid);
+  /** Footage that may show a person made with AI, though nothing says for certain. */
+  const maybe = done || presenter || version.data.aiLine ? undefined : pictureTells(draft.data, version.data, photos, cast).find((t) => t.key.startsWith('disclose:') && !project.data.waved.some((w) => w.key === t.key));
+  const checks = useChecks(project, draft, version, unsaid || Boolean(maybe));
   /** What the server will not let through. */
-  const owed = stale ? 'It can be approved once the video is joined again.' : blanks.length ? 'It can be approved once the blanks are filled in.' : unsaid ? 'It can be approved once the AI line is written.' : '';
+  const owed = oldOverlay ? `It can be approved once the screen recording on shot ${oldOverlay} is laid again.` : stale ? 'It can be approved once the video is joined again.' : blanks.length ? 'It can be approved once the blanks are filled in.' : unsaid ? 'It can be approved once the AI line is written.' : '';
   const numbered = (of: Array<{ number: number }>) => (of.length === 1 ? `Slide ${of[0]!.number}` : of.length === slides ? 'Every slide' : `Slides ${of.map((s) => s.number).join(', ')}`);
   /** What is worth a second press before this is made the final. */
   const doubt = behind.length ? { why: `${numbered(behind)} still ${behind.length === 1 ? 'shows' : 'show'} the old words.`, pick: 'with the old words' }
@@ -316,7 +338,7 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
           </div>
         ), true)}
         {version.data.disclosure && <p className="lb-warn" role="note"><b>Before you post</b>{version.data.disclosure}</p>}
-        {(version.data.aiLine || (presenter && !done)) && !missing.length && state !== 'making' && <AiLine key={`say-${version.id}`} version={version} workspaceId={workspace.id} noun={draft.data.video ? 'video' : 'post'} locked={done} />}
+        {(version.data.aiLine || (presenter && !done) || maybe) && !missing.length && state !== 'making' && <AiLine key={`say-${version.id}`} version={version} workspaceId={workspace.id} noun={draft.data.video ? 'video' : 'post'} locked={done} required={Boolean(presenter)} maybe={maybe} />}
         {behind.length > 0 && (
           <div className="lb-warn" role="note"><b>Old words in the picture</b>{numbered(behind)} {behind.length === 1 ? 'was' : 'were'} drawn before the words changed.
             <button type="button" className="btn sm" disabled={!choice.provider || state === 'making'} onClick={() => remake(behind, 'The words changed. Make these again with the draft’s words and change nothing else.')}>Make {behind.length === 1 ? `slide ${behind[0]!.number}` : 'them'} again</button>
@@ -343,7 +365,7 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
           </div>
         )}
         {!missing.length && state !== 'making' && (
-          <Checks key={version.id} boxed={unsaid} project={project} draft={draft} version={version} lookable={!unjoined} notYet="Join the shots into one video first." onSent={close} settled={done} out={posted} onPick={turnTo} />
+          <Checks key={version.id} boxed={unsaid || Boolean(maybe)} project={project} draft={draft} version={version} lookable={!unjoined} notYet="Join the shots into one video first." onSent={close} settled={done} out={posted} onPick={turnTo} />
         )}
         {(sheets.length > 0 || tools.length > 0) && section('Made with', (
           <ul className="lb-made">{sheets.map((s) => <li key={s}>{s}</li>)}{tools.map((t) => <li key={t}>{t}</li>)}</ul>

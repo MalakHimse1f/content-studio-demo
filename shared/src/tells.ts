@@ -206,9 +206,8 @@ export function pictureTells(draft: Draft, version: Version | null | undefined, 
     if (item.start) started = true;
   }
   const owed = swapped ?? likely;
-  // Where an AI person is certain, only the line that goes out settles it; elsewhere the maker's note will do.
-  const said = version.aiLine?.trim() || (!aiPerson(draft, version, photos, sheets) && version.disclosure.trim());
-  if (owed && !said) {
+  // Only the line that goes out settles it: a note the maker left is read by nobody but the person.
+  if (owed && !version.aiLine?.trim()) {
     out.push({ id: `${owed.key}@${owed.place}`, key: owed.key, place: owed.place, label: owed.label, quote: owed.label, why: 'If a person in it was made or put there with AI, the post has to say so. The line is written on the Final step; turn on the platform’s AI label too.' });
   }
   return out;

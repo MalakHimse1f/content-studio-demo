@@ -8,6 +8,7 @@ import { op } from '../lib/api.ts';
 import { go } from '../lib/route.ts';
 import { useStudio } from '../lib/store.ts';
 import { nameOf, pictureOf } from '../research/Thumb.tsx';
+import { watch } from '../research/watching.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 import { Editable } from './Editable.tsx';
@@ -59,7 +60,7 @@ export function BoardCard({ item, project, selected, fresh, onDropped, ws, from 
         <div className="bb">
           <span className="hk clamp">{source.data.analysis?.hook || nameOf(source)}</span>
           {d.text && words(d.text, 'text', 'clamp')}
-          <button type="button" className="lk" onClick={() => go('research', source.id)} onPointerDown={(e) => e.stopPropagation()}>Open source</button>
+          <button type="button" className="lk" aria-haspopup="dialog" onClick={(e) => watch(source.id, e.currentTarget, d.text, e.currentTarget.closest('.bcard')?.querySelector('.med') ?? e.currentTarget)} onPointerDown={(e) => e.stopPropagation()}>Watch it here</button>
         </div>
       </>) : <div className="bb">This source has been removed.</div>;
       break;

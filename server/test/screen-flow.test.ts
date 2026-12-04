@@ -175,6 +175,15 @@ test('a screen-recording shot is set up, laid for free, says where the green was
   assert.ok(tells.some((t) => t.key === `disclose:${person.id}`), 'a person put there with AI needs a disclosure');
   assert.ok(!tells.some((t) => t.key === `photo:${photo.id}`), 'a photo free to reuse is not');
 
+  // A new recording that never got laid (the job failed or was stopped) leaves the old one in the shot: no approval.
+  const real = setup(laid.id).data.recording;
+  studio.store.write({ type: 'system' }, 'Done', (w) => w.update('version', v, { making: false }));
+  for (const job of studio.store.list('job').filter((j) => j.data.status === 'running')) await studio.services.making.wait(job.id, 60_000);
+  studio.store.write({ type: 'system' }, 'A replacement that never laid', (w) => w.update('screenDemo', laid.id, { recording: photoMedia }));
+  assert.match((await op('version_final', { projectId: project, versionId: v }, ws)).error!, /Shot 1 still shows the screen overlay from before your latest change/);
+  studio.store.write({ type: 'system' }, 'Put back', (w) => w.update('screenDemo', laid.id, { recording: real }));
+  assert.doesNotMatch((await op('version_final', { projectId: project, versionId: v }, ws)).error ?? '', /screen overlay/);
+
   // An ordinary shot again.
   await must('screen_set', { draftId: draft.id, shotId: shot, off: true }, ws);
   assert.equal(studio.store.get('draft', draft.id).data.video!.shots[0]!.screen, '');
