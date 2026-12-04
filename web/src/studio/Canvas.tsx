@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 
 import { commentTarget } from '@studio/shared/commentTarget';
 import type { Doc } from '@studio/shared/domain';
+import { selectOnCanvas } from '../agent/seeing.ts';
 import { op } from '../lib/api.ts';
 import { useChoice } from '../lib/ask.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
@@ -91,6 +92,9 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
   const [tool, setTool] = useState<Tool>('sel');
   const [adding, setAdding] = useState(false);
   const [selected, setSelected] = useState('');
+  // The agent sees which card is selected.
+  useEffect(() => selectOnCanvas(project.id, selected.startsWith('line:') ? '' : selected), [project.id, selected]);
+  useEffect(() => () => selectOnCanvas(project.id, ''), [project.id]);
   const [boxes, setBoxes] = useState<ReadonlyMap<string, Placed>>(new Map());
   const [moved, setMoved] = useState<{ id: string; x: number; y: number } | null>(null);
   const [linking, setLinking] = useState<{ from: string; x: number; y: number; over: string } | null>(null);

@@ -3,6 +3,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
+import { onScreen } from '../agent/seeing.ts';
 import { choiceFor, type Choice } from './agents.ts';
 import { op } from './api.ts';
 import { useDocs, useStudio } from './store.ts';
@@ -56,11 +57,9 @@ export function useReader(workspaceId: string, place: string): [Choice, (c: Choi
   return [choice, (c) => pick(key, c)];
 }
 
-export const send = (workspaceId: string, place: string, choice: Choice, ask: { text: string; label?: string; attachments?: string[]; looking?: { versionId: string; shotId: string; t: number } }) => {
-  // In a narrow window the pane sits under the page, so bring it up to where the answer will appear.
-  if (matchMedia('(max-width: 760px)').matches) document.querySelector('.ctxpane')?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  return op<{ threadId: string }>('agent_ask', { workspaceId, place, ...ask, provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined }, workspaceId);
-};
+/** Every ask carries what is on screen, so “this” means what the person is looking at. */
+export const send = (workspaceId: string, place: string, choice: Choice, ask: { text: string; label?: string; attachments?: string[]; looking?: { versionId: string; shotId: string; t: number } }) =>
+  op<{ threadId: string }>('agent_ask', { workspaceId, place, ...ask, seeing: onScreen() ?? undefined, provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined }, workspaceId);
 
 /** For a button that has the agent do something: `label` is what the person sees they asked for. */
 export function useTask(workspaceId: string, place: string) {

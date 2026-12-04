@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
 import { op } from '../lib/api.ts';
@@ -10,7 +10,6 @@ import { CommentStatus } from '../studio/CommentPop.tsx';
 import { feedbackAnchor } from '../studio/feedbackAnchor.ts';
 import { finalWs } from '../studio/Final.tsx';
 import { goTo, usePiece } from '../studio/piece.ts';
-import { PieceDetail } from '../studio/PieceDetail.tsx';
 import { preview, useVersions } from '../studio/versions.ts';
 import { feedbackRows } from './feedback.ts';
 import { RequestView } from './RequestView.tsx';
@@ -33,33 +32,14 @@ export function FeedbackRail({ project, workspace, saved, messages, navigate, re
   const providers = useStudio((s) => s.providers);
   const rows = useMemo(() => feedbackRows(project, threads, messages, saved, piece.comments, reviews),
     [project, threads, messages, saved, piece.comments, reviews]);
-  const [details, setDetails] = useState(false);
-  const detailsId = useId();
   const scroller = useRef<HTMLDivElement>(null);
   const contents = useRef<HTMLDivElement>(null);
   const following = useRef(true);
-  const beforeDetails = useRef<{ top: number; following: boolean } | null>(null);
   const latest = () => {
     following.current = true;
     const box = scroller.current;
     if (box) box.scrollTop = box.scrollHeight;
   };
-  const showDetails = (open: boolean) => {
-    if (open && !details) {
-      beforeDetails.current = { top: scroller.current?.scrollTop ?? 0, following: following.current };
-      following.current = false;
-      scroller.current?.scrollTo({ top: 0 });
-    }
-    setDetails(open);
-  };
-  useLayoutEffect(() => {
-    const before = beforeDetails.current;
-    if (details || !before) return;
-    beforeDetails.current = null;
-    following.current = before.following;
-    if (before.following) latest();
-    else scroller.current?.scrollTo({ top: before.top });
-  }, [details]);
   useLayoutEffect(() => {
     if (following.current) latest();
     const observer = new ResizeObserver(() => { if (following.current) latest(); });
@@ -92,22 +72,15 @@ export function FeedbackRail({ project, workspace, saved, messages, navigate, re
     navigate(source, false);
     preview(project.id, null);
     goTo(project.id, version ? finalWs(version.id) : draft.id);
-    if (!version) showDetails(true);
   };
 
   return (
     <>
-      <header className="feedback-head">
-        <h4>Feedback</h4>
-        <button type="button" className="lk" aria-expanded={details} aria-controls={detailsId} onClick={() => showDetails(!details)}>Piece details</button>
-        <button type="button" className="lk" onClick={latest}>Latest feedback</button>
-      </header>
       <div className="ctx-b feedback-scroll" ref={scroller} tabIndex={0} aria-label="Feedback history" onScroll={(e) => {
         const box = e.currentTarget;
         following.current = box.scrollHeight - box.scrollTop - box.clientHeight <= 28;
       }} onWheel={(e) => { if (e.deltaY < 0) following.current = false; }}>
         <div ref={contents}>
-          <div id={detailsId} hidden={!details}>{details && <PieceDetail project={project} />}</div>
           {rows.length === 0 && <p className="feedback-empty">Comments and requests for this piece will appear here.</p>}
           <ol className="feedback-list" aria-label="Feedback, oldest first">
             {rows.map((row) => {

@@ -245,3 +245,22 @@ test('typing stops being claimed when the words stop', async () => {
   const states = events.filter((e) => e.type === 'activity' && e.activity.threadId === threadId).map((e) => e.activity.state);
   assert.deepEqual(states.slice(-4), ['writing', 'working', 'thinking', 'idle']);
 });
+
+test('what is on screen goes with the message, named from the store and only from this brand', async () => {
+  script = async () => {};
+  const note = (await op('note_save', { text: 'Warm light, never flash.' }, ws)).result;
+  const other = (await op('workspace_create', { name: 'Elsewhere' })).result.id as string;
+  const theirs = (await op('note_save', { text: 'Their secret plan.' }, other)).result;
+  const { threadId, messageId } = await send('Make this shorter', { place: 'seeing', seeing: { page: 'knowledge', step: 'board', open: [note.id], selected: [theirs.id, 'no-such-thing'] } });
+  await studio.agents.settled(threadId);
+  const prompt = prompts.at(-1)!;
+  assert.match(prompt, /On screen when they wrote this: the What agents know page, Board step, brand “Fernway” \(workspace /);
+  assert.match(prompt, new RegExp(`Open: note “[^”]+” \\(id ${note.id}\\)\\. “This”, “it” and “here” mean what is open`));
+  assert.doesNotMatch(prompt, /secret|no-such-thing|Selected:/);
+  assert.match(studio.store.get('message', messageId).data.looking, /What agents know page/, 'kept with the message');
+
+  // Without it, nothing is claimed about the screen.
+  await send('And again', { place: 'seeing' });
+  await studio.agents.settled(threadId);
+  assert.doesNotMatch(prompts.at(-1)!, /On screen when they wrote this/);
+});
