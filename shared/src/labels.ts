@@ -35,6 +35,6 @@ export const LIBRARY_LABEL: Record<Data<'libraryItem'>['kind'], string> = {
 };
 
 export const KIND_LABEL: Partial<Record<Kind, string>> = {
-  concept: 'idea', project: 'piece', draft: 'draft', version: 'version', boardItem: 'board', connector: 'board', comment: 'comment',
+  concept: 'idea', campaign: 'campaign', project: 'piece', draft: 'draft', version: 'version', boardItem: 'board', connector: 'board', comment: 'comment',
   note: 'note', playbook: 'playbook', libraryItem: 'library', slot: 'schedule', capture: 'research', estimate: 'estimate', charge: 'paid request',
 };

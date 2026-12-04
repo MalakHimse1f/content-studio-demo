@@ -878,6 +878,11 @@ export class AgentManager {
       }
       if (doc?.kind === 'recipe') return `The user has the format "${(doc as Doc<'recipe'>).data.name}" open (id ${doc.id}). Read it with read before changing it.`;
       if (doc?.kind === 'libraryItem') return `The user has the ${(doc as Doc<'libraryItem'>).data.kind.replace('_', ' ')} sheet "${(doc as Doc<'libraryItem'>).data.name}" open (id ${doc.id}). Read it with library_get.`;
+      if (doc?.kind === 'campaign') {
+        const c = (doc as Doc<'campaign'>).data;
+        return `The user has the campaign "${c.name}" open (campaign ${doc.id}, ${c.from} to ${c.to}). "This", "it" and "the plan" mean that campaign. Read campaign_get before changing it. The thread changes with campaign_frame, the brief with campaign_save, pieces with campaign_piece_save (and campaign_piece_remove for one nobody has decided). The user keeps or turns down pieces; record a decision only when they told you it (concept_decide).`;
+      }
+      if (doc?.kind === 'concept' && (doc as Doc<'concept'>).data.campaignId) return `The user has the idea "${(doc as Doc<'concept'>).data.title}" open (id ${doc.id}), a piece of campaign ${(doc as Doc<'concept'>).data.campaignId}. Read it and campaign_get before changing it; change it with campaign_piece_save.`;
       if (doc?.kind === 'concept') return `The user has the idea "${(doc as Doc<'concept'>).data.title}" open (id ${doc.id}). Read it with read before changing it.`;
       if (doc?.kind === 'capture') {
         const c = (doc as Doc<'capture'>).data;
@@ -885,6 +890,7 @@ export class AgentManager {
       }
       if (doc) return `The user has this ${kind} open: id ${doc.id}.`;
     }
+    if (kind === 'campaign') return 'The user is starting a new campaign. If they describe it, start it with campaign_save from what they said, inventing nothing they did not say.';
     if (kind === 'schedule') return 'The user is on the Schedule page: finished pieces and when they go out. Read schedule_get; schedule with slot_save and set how often with plan_save.';
     if (kind === 'records') return 'The user is on their Records page: what has been sent, approved, rejected and posted across clients. records_search reads the history; record_set adds to it.';
     if (kind === 'brand') return 'The user is on the Brand page: accounts, strategy (strategy_get; a locked one changes only through strategy_propose), voice notes, competitors and creators (peer_list).';

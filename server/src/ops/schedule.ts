@@ -78,6 +78,13 @@ export function unschedule(w: Writer, project: Doc<'project'>) {
   for (const s of w.list('slot', project.workspaceId)) if (s.data.projectId === project.id && open(s)) w.remove(s.id);
 }
 
+/** A campaign piece goes out on the day its campaign planned, unless the person says otherwise. */
+function plannedFor(ctx: OpContext, p: Doc<'project'>) {
+  const c = p.data.campaignId ? ctx.store.find('campaign', p.data.campaignId) : null;
+  const planned = c?.data.pieces.find((x) => x.conceptId === p.data.conceptId);
+  return c && planned ? { campaign: { id: c.id, name: c.data.name, plannedDay: planned.day, role: planned.role } } : {};
+}
+
 export const scheduleOps: Op[] = [
   defineOp({
     name: 'schedule_get', title: 'Read the schedule', readOnly: true,
@@ -95,7 +102,7 @@ export const scheduleOps: Op[] = [
         mode: ctx.store.get('workspace', ws).data.scheduling === 'ask' ? 'The person approves each time you pick.' : 'You schedule finished pieces.',
         slots: slots.sort((a, b) => a.data.at.localeCompare(b.data.at)).map((s) => ({ ...brief(s), local: local(s.data.at, timeZone), piece: titleOf(ctx, s.data.projectId), account: name(s.data.accountId) })),
         unscheduled: projects.filter((p) => p.data.stage === 'done' && !slots.some((s) => s.data.projectId === p.id && s.data.status !== 'skipped'))
-          .map((p) => ({ projectId: p.id, piece: p.data.title, platform: p.data.platform, format: p.data.format, accountId: p.data.accountId, account: name(p.data.accountId) })),
+          .map((p) => ({ projectId: p.id, piece: p.data.title, platform: p.data.platform, format: p.data.format, accountId: p.data.accountId, account: name(p.data.accountId), ...plannedFor(ctx, p) })),
         plan: ctx.store.list('plan', ws).filter((p) => p.workspaceId === ws).map((p) => ({ ...brief(p), account: name(p.data.accountId) })),
         checkins: ctx.store.list('checkin', ws).filter((c) => c.workspaceId === ws).map(brief),
       };

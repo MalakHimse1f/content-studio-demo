@@ -11,11 +11,11 @@ import { runningRun } from './runs.ts';
 
 const maybeWorkspace = { workspaceId: id.optional().describe('Defaults to the workspace the person is in.') };
 
-const fields = patchOf(concept.omit({ status: true, rejectReason: true, decidedAt: true, runId: true, score: true, scoreNotes: true, nearIds: true, threadId: true, threadAt: true }));
+export const fields = patchOf(concept.omit({ status: true, rejectReason: true, decidedAt: true, runId: true, score: true, scoreNotes: true, nearIds: true, campaignId: true, threadId: true, threadAt: true }));
 
 /** Everything already pitched or being made in a workspace. */
 const catalog = (ctx: OpContext, workspaceId: string) => [
-  ...ctx.store.list('concept', workspaceId).filter((c) => c.workspaceId === workspaceId).map((c) => ({ id: c.id, title: c.data.title, topic: c.data.topic, hook: c.data.hook, angle: c.data.angle, status: c.data.status, reason: c.data.rejectReason })),
+  ...ctx.store.list('concept', workspaceId).filter((c) => c.workspaceId === workspaceId).map((c) => ({ id: c.id, title: c.data.title, topic: c.data.topic, hook: c.data.hook, angle: c.data.angle, status: c.data.status, reason: c.data.rejectReason, ...(c.data.campaignId ? { campaignId: c.data.campaignId } : {}) })),
   ...ctx.store.list('project', workspaceId).filter((p) => p.workspaceId === workspaceId && !p.data.conceptId).map((p) => ({ id: p.id, title: p.data.title, topic: '', hook: '', angle: '', status: p.data.stage as string, reason: '' })),
 ];
 
@@ -75,6 +75,46 @@ function checkShape(asked: Partial<Idea>) {
 
 const projectFor = (w: Writer, workspaceId: string, conceptId: string) => w.list('project', workspaceId).find((p) => p.data.conceptId === conceptId);
 
+/** Saves a new idea or revises one, with every check an agent's idea must pass. `also` runs in the same write. */
+export function saveIdea(ctx: OpContext, input: { workspaceId?: string; id?: string; idea: Partial<Idea> }, extra: Partial<Idea> = {}, also?: (w: Writer, doc: Doc<'concept'>) => void) {
+  const agent = ctx.actor.type !== 'user';
+  const asked = { ...input.idea, ...extra } as Partial<Idea>;
+  if (agent) checkShape(asked);
+  const from = ctx.threadId ? { threadId: ctx.threadId, threadAt: now() } : {};
+  if (input.id) {
+    const current = ctx.store.get('concept', input.id);
+    const next = concept.parse({ ...current.data, ...asked, ...from });
+    checkSources(ctx, current.workspaceId!, next, current.data);
+    checkTrend(ctx, current.workspaceId!, asked.trendId);
+    next.strength = strengthOf(ctx, next, asked.strength);
+    // The person may word their own idea however they like.
+    if (agent) next.nearIds = checkRepeat(ctx, current.workspaceId!, next, asked.distinctFrom ?? '', { id: current.id, before: current.data });
+    return ctx.store.write(ctx.actor, 'Revised an idea', (w) => {
+      const doc = w.update('concept', current.id, next);
+      const project = projectFor(w, current.workspaceId!, current.id);
+      if (project) w.update('project', project.id, { title: next.title, platform: next.platform, format: next.format });
+      also?.(w, doc);
+      return { id: doc.id, ...doc.data };
+    });
+  }
+  const workspaceId = workspaceOf(ctx, input.workspaceId);
+  const parsed = concept.safeParse({ ...asked, ...from });
+  if (!parsed.success) throw new StoreError('invalid', parsed.error.issues.slice(0, 6).map((i) => `idea.${i.path.join('.')}: ${i.message}`).join('; '));
+  const idea = parsed.data;
+  if (idea.title.trim().length < 3 || idea.hook.trim().length < 3) throw new StoreError('invalid', 'An idea needs a title and a hook.');
+  if (agent && idea.topic.trim().length < 3) throw new StoreError('invalid', 'Say in `topic` what the idea is about, in a few words. It is how repeats are caught.');
+  checkSources(ctx, workspaceId, idea);
+  checkTrend(ctx, workspaceId, idea.trendId);
+  idea.runId = runningRun(ctx, workspaceId)?.id ?? null;
+  idea.strength = strengthOf(ctx, idea, asked.strength);
+  idea.nearIds = checkRepeat(ctx, workspaceId, idea, idea.distinctFrom);
+  return ctx.store.write(ctx.actor, `Pitched “${idea.title}”`, (w) => {
+    const doc = w.create('concept', idea, { workspaceId });
+    also?.(w, doc);
+    return { id: doc.id, ...doc.data };
+  });
+}
+
 export const ideaOps: Op[] = [
   defineOp({
     name: 'concepts_list', title: 'Read every idea', readOnly: true,
@@ -86,42 +126,7 @@ export const ideaOps: Op[] = [
     name: 'concept_save', title: 'Save an idea',
     description: 'Put an idea on the backlog, or revise one (pass id; only what you pass changes). It needs a specific title, `topic` (the subject or claim in a few words), the angle (two or three sentences), the strategy `pillar` it serves, the hook (under 160 characters) in the words or picture that open it, two or three other ways to open it in `altHooks`, and a sketch of how it unfolds, ending on the payoff, each line about ten words (detail belongs in the angle). `inspiredBy` cites sources you read with capture_url (videos need a saved breakdown) and what exactly you borrow from each; `recipeId` names the learned format it is made in. Say in `originality` what makes it theirs. `whyNow` and `risks` are short and honest. Anything only the person can answer goes in `questions`, at most three. If it resembles something already pitched, say in `distinctFrom` how it differs, or pitch something else.',
     input: z.object({ ...maybeWorkspace, id: id.optional(), idea: fields }),
-    run: (ctx, input) => {
-      const agent = ctx.actor.type !== 'user';
-      const asked = input.idea as Partial<Idea>;
-      if (agent) checkShape(asked);
-      const from = ctx.threadId ? { threadId: ctx.threadId, threadAt: now() } : {};
-      if (input.id) {
-        const current = ctx.store.get('concept', input.id);
-        const next = concept.parse({ ...current.data, ...asked, ...from });
-        checkSources(ctx, current.workspaceId!, next, current.data);
-        checkTrend(ctx, current.workspaceId!, asked.trendId);
-        next.strength = strengthOf(ctx, next, asked.strength);
-        // The person may word their own idea however they like.
-        if (agent) next.nearIds = checkRepeat(ctx, current.workspaceId!, next, asked.distinctFrom ?? '', { id: current.id, before: current.data });
-        return ctx.store.write(ctx.actor, 'Revised an idea', (w) => {
-          const doc = w.update('concept', current.id, next);
-          const project = projectFor(w, current.workspaceId!, current.id);
-          if (project) w.update('project', project.id, { title: next.title, platform: next.platform, format: next.format });
-          return { id: doc.id, ...doc.data };
-        });
-      }
-      const workspaceId = workspaceOf(ctx, input.workspaceId);
-      const parsed = concept.safeParse({ ...asked, ...from });
-      if (!parsed.success) throw new StoreError('invalid', parsed.error.issues.slice(0, 6).map((i) => `idea.${i.path.join('.')}: ${i.message}`).join('; '));
-      const idea = parsed.data;
-      if (idea.title.trim().length < 3 || idea.hook.trim().length < 3) throw new StoreError('invalid', 'An idea needs a title and a hook.');
-      if (agent && idea.topic.trim().length < 3) throw new StoreError('invalid', 'Say in `topic` what the idea is about, in a few words. It is how repeats are caught.');
-      checkSources(ctx, workspaceId, idea);
-      checkTrend(ctx, workspaceId, idea.trendId);
-      idea.runId = runningRun(ctx, workspaceId)?.id ?? null;
-      idea.strength = strengthOf(ctx, idea, asked.strength);
-      idea.nearIds = checkRepeat(ctx, workspaceId, idea, idea.distinctFrom);
-      return ctx.store.write(ctx.actor, `Pitched “${idea.title}”`, (w) => {
-        const doc = w.create('concept', idea, { workspaceId });
-        return { id: doc.id, ...doc.data };
-      });
-    },
+    run: (ctx, input) => saveIdea(ctx, input),
   }),
   defineOp({
     name: 'concept_decide', title: 'Keep or turn down an idea', guarded: true,
@@ -134,8 +139,8 @@ export const ideaOps: Op[] = [
       const doc = w.update('concept', current.id, { status, rejectReason: status === 'rejected' ? (input.reason?.trim() ?? current.data.rejectReason) : '', decidedAt: status === 'new' ? null : now() });
       const project = projectFor(w, workspaceId, current.id);
       if (status === 'accepted' && !project) {
-        const { title, accountId, platform, format } = current.data;
-        w.create('project', { conceptId: current.id, title, accountId, platform, format }, { workspaceId });
+        const { title, accountId, platform, format, campaignId } = current.data;
+        w.create('project', { conceptId: current.id, title, accountId, platform, format, campaignId }, { workspaceId });
       }
       // A piece nobody has started on goes with the idea; one already being made stays.
       if (status !== 'accepted' && project?.data.stage === 'todo') w.remove(project.id);

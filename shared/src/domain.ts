@@ -239,7 +239,48 @@ export const concept = z.object({
   /** Earlier ideas this stands close to; `distinctFrom` says how it differs. */
   nearIds: z.array(id).max(4).default([]),
   distinctFrom: text(600).default(''),
+  /** The campaign it was planned for. Until it is kept, it is decided on the campaign, not in the deck. */
+  campaignId: id.nullable().default(null),
   /** The request that pitched or last revised it, so the result shows where it was asked. */
+  threadId: id.nullable().default(null),
+  threadAt: iso.default(''),
+});
+
+/** A day, written YYYY-MM-DD, in the workspace's own time zone. */
+export const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a day as YYYY-MM-DD');
+
+/**
+ * A run of pieces that work together toward one end, for a while. The person says what they know;
+ * an agent plans the thread and the pieces from research. Each piece is an ordinary idea, kept or turned down.
+ */
+export const campaign = z.object({
+  name: text(120),
+  /** What it is for: the launch, the offer, the change it should bring about. */
+  goal: text(600),
+  /** Who it is for. */
+  audience: text(600).default(''),
+  from: day,
+  to: day,
+  platforms: z.array(platform).max(8).default([]),
+  accountIds: z.array(id).max(12).default([]),
+  /** Anything else the person knows: dates, offer, stock, what must or must not happen. */
+  known: text(2000).default(''),
+  /** The one idea a viewer recognises in every piece. */
+  thread: text(400).default(''),
+  /** Why the plan is shaped this way, from what was read. */
+  why: text(1200).default(''),
+  captureIds: z.array(id).max(20).default([]),
+  /** The plan, in order. Each piece is an idea (concept) with this campaign's id. */
+  pieces: z.array(z.object({
+    conceptId: id,
+    day,
+    /** Its part in the campaign, in two or three words: Tease, Launch, Proof, Last call. */
+    role: text(40).default(''),
+    why: text(400).default(''),
+    /** A turned-down piece this one was planned to replace. */
+    replaces: id.nullable().default(null),
+  })).max(40).default([]),
+  status: z.enum(['active', 'archived']).default('active'),
   threadId: id.nullable().default(null),
   threadAt: iso.default(''),
 });
@@ -702,7 +743,7 @@ export const message = z.object({
 });
 
 export const KINDS = {
-  workspace, account, strategy, proposal, peer, capture, recipe, run, trend, concept, project,
+  workspace, account, strategy, proposal, peer, capture, recipe, run, trend, concept, campaign, project,
   boardItem, connector, draft, version, comment, estimate, charge, job, libraryItem, note, suggestion, playbook, slot, checkin,
   plan, record, review, thread, message,
 } as const;
