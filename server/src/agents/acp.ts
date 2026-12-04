@@ -148,7 +148,9 @@ class AcpSession implements AgentSession {
     const within = paths.length > 0 && paths.every((p) => path.resolve(p) === path.resolve(this.#spec.cwd) || inside(this.#spec.cwd, p));
     let allow: boolean;
     const mcp = /^mcp__(.+?)__(.+)$/.exec(name);
-    if (mcp?.[1] === 'studio') allow = true;
+    // A bare session is here to answer, and reaches for nothing: not the web, not a file.
+    if (this.#spec.bare) allow = false;
+    else if (mcp?.[1] === 'studio') allow = true;
     else if (mcp) {
       if (!this.#spec.connectors.includes(mcp[1]!)) allow = false;
       else {

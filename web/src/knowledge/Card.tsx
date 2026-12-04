@@ -5,12 +5,12 @@ import { failed } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 import { provenance, topicName, useScope, useTitleAgent, type Note } from './about.ts';
 import { useDecision } from './decide.ts';
-import { Menu, type Item } from './Menu.tsx';
+import { Menu, type Item } from '../ui/Menu.tsx';
 
 export function Title({ note }: { note: Note }) {
   if (note.data.title) return <>{note.data.title}</>;
   if (note.data.titling === 'writing') return <span className="ncard-none">Writing title <span className="dots" aria-hidden="true"><i /><i /><i /></span></span>;
-  return <span className="ncard-none">Untitled note</span>;
+  return <span className="ncard-none">{note.data.titling === 'queued' ? 'Title queued' : 'Untitled note'}</span>;
 }
 
 export function Card({ note, workspace, on, onOpen, onEdit, onDelete }: {
@@ -20,10 +20,10 @@ export function Card({ note, workspace, on, onOpen, onEdit, onDelete }: {
   const scope = useScope()(note);
   const agent = useTitleAgent();
   const from = provenance(note);
-  const { stale, sending, decide, keepWords } = useDecision(note, workspace.id);
+  const { stale, changed, sending, decide, keepWords } = useDecision(note, workspace.id);
   const everyone = note.data.scope === 'everyone';
   // What would replace something, or doesn't fit on the card, is read in full before it is kept.
-  const review = Boolean(note.data.replaces) || note.data.text.length > 160;
+  const review = Boolean(note.data.replaces) || note.data.text.length > 160 || changed;
   const name = note.data.title || 'untitled note';
   const items: Item[] = [
     { label: 'Edit note', icon: IC.pencil, run: () => onEdit() },
@@ -41,7 +41,7 @@ export function Card({ note, workspace, on, onOpen, onEdit, onDelete }: {
       <h3><button type="button" onClick={onOpen}><Title note={note} /></button></h3>
       <p>{note.data.text}</p>
       <div className={`ncard-f${note.data.proposed ? ' two' : ''}`}>
-        <small>{from && <><Icon svg={from.icon === 'link' ? IC.link : IC.person} /><span>{from.words}</span></>}</small>
+        <small>{note.data.proposed && changed ? <span>Changed just now. Read it again.</span> : from && <><Icon svg={from.icon === 'link' ? IC.link : IC.person} /><span>{from.words}</span></>}</small>
         {note.data.proposed ? (
           <span className="ncard-a">
             {!review && <button type="button" className="btn sm" onClick={onOpen}>Open</button>}

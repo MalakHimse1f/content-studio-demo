@@ -1,9 +1,7 @@
-// Home. Research and the ideas waiting at the top, then what was kept and what was turned down.
-import { useState } from 'react';
-
+// Home. Research and the ideas waiting at the top, then every idea in a table.
 import type { Doc } from '@studio/shared/domain';
-import { FORMAT_LABEL, PLATFORM_LABEL, RECORD_LABEL, STAGE_LABEL } from '@studio/shared/labels';
 import { draftStrategy } from '@studio/shared/strategy';
+import { Ideas } from '../backlog/Ideas.tsx';
 import { ResearchCard } from '../backlog/ResearchCard.tsx';
 import { FirstAsk } from '../idea/FirstAsk.tsx';
 import { useTask } from '../lib/ask.ts';
@@ -11,10 +9,6 @@ import { useResearch } from '../lib/research.ts';
 import { go } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { readSite } from '../lib/tasks.ts';
-import { formatIcon, IC, Icon } from '../ui/icons.tsx';
-
-const made = (c: Doc<'concept'>) => `${PLATFORM_LABEL[c.data.platform]} · ${FORMAT_LABEL[c.data.format]}`;
-const open = (id: string, selected: string) => go('backlog', id === selected ? '' : id);
 
 export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'workspace'>; selected: string; onLearning: () => void }) {
   const name = workspace.data.name;
@@ -23,14 +17,10 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
   const concepts = useDocs('concept', workspace.id);
   const projects = useDocs('project', workspace.id);
   const task = useTask(workspace.id, 'backlog');
-  const [turned, setTurned] = useState(false);
   const unlocked = draftStrategy(useDocs('strategy', workspace.id).filter((s) => s.workspaceId === workspace.id));
 
   const research = useResearch(workspace.id);
   const site = readSite(workspace);
-  const newest = (a: Doc<'concept'>, b: Doc<'concept'>) => b.createdAt.localeCompare(a.createdAt);
-  const kept = concepts.filter((c) => c.data.status === 'accepted').sort(newest);
-  const refused = concepts.filter((c) => c.data.status === 'rejected').sort(newest);
   const empty = concepts.length === 0;
 
   // With a website and nothing written yet, reading it is worth offering beside the questions.
@@ -62,36 +52,7 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
         <FirstAsk workspace={workspace} ready={research.ready} find={find} read={readFirst ? { label: readFirst.label, run: () => void task.run(readFirst.label, readFirst.text) } : null} />
       )}
       {!beginning && <ResearchCard workspace={workspace} ideas={concepts} />}
-      {kept.length > 0 && (
-        <section className="bl-g">
-          <h2 className="bl-gh"><b>Kept</b>{kept.length}</h2>
-          {kept.map((c) => {
-            const piece = projects.find((p) => p.data.conceptId === c.id);
-            return (
-              <div className="irow-w" key={c.id}>
-                <button type="button" className={`irow${selected === c.id ? ' sel' : ''}`} onClick={() => open(c.id, selected)} onDoubleClick={() => piece && go('project', piece.id)}>
-                  <span className="fi"><Icon svg={formatIcon(c.data.format)} /></span>
-                  <span><b>{c.data.title}</b><small>{made(c)}</small></span>
-                  {piece && piece.data.record !== 'not_sent' && <i className="tag f">{RECORD_LABEL[piece.data.record]}</i>}
-                  <i className="tag">{piece ? STAGE_LABEL[piece.data.stage] : 'Kept'}</i>
-                </button>
-                {piece && <button type="button" className="btn sm" onClick={() => go('project', piece.id)} aria-label={`Open ${c.data.title} in the studio`}>Open</button>}
-              </div>
-            );
-          })}
-        </section>
-      )}
-      {refused.length > 0 && (
-        <section className="bl-g">
-          <h2 className="bl-gh"><b>Turned down</b>{refused.length}<button type="button" onClick={() => setTurned(!turned)} aria-expanded={turned}>{turned ? 'Hide' : 'Show'}</button></h2>
-          {turned && refused.map((c) => (
-            <button type="button" key={c.id} className={`irow quiet${selected === c.id ? ' sel' : ''}`} onClick={() => open(c.id, selected)}>
-              <span className="fi"><Icon svg={formatIcon(c.data.format)} /></span>
-              <span><b>{c.data.title}</b><small>{c.data.rejectReason || 'No reason given'}</small></span>
-            </button>
-          ))}
-        </section>
-      )}
+      {(!empty || projects.length > 0) && <Ideas key={workspace.id} workspace={workspace} selected={selected} />}
       {empty && known.length > 0 && (
         <section className="sec">
           <h2>Read before every idea</h2>

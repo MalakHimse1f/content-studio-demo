@@ -288,7 +288,8 @@
 .pick-f .lk{font-size:11.5px;color:#000}
 
 /* ---------- ideas ---------- */
-.doc-in.bl{max-width:860px}
+.doc-in.bl{max-width:1120px}
+.bl>.nextup,.bl>.sec,.bl>.pg-h{max-width:860px}
 .bl-g{gap:2px}
 .bl-gh{padding-top:0}
 h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
@@ -1267,6 +1268,58 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .watch-f .lk{font-size:12.5px;color:var(--t2)}
 .borrowed .thumb.vid,.proof .thumb.vid{position:relative}
 .borrowed .thumb.vid::after,.proof .thumb.vid::after{content:"";position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px;border-radius:50%;background:rgba(255,255,255,.94) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5.5 3.8v8.4L12.5 8z'/%3E%3C/svg%3E") center/11px no-repeat}
+
+/* ---------- the backlog table ---------- */
+.bt-wrap{container:bt / inline-size;min-width:0}
+.bt-sort{display:none}
+.kn-find .bt-sort.nin{display:none}
+.bt{display:block;width:100%;text-align:left}
+.bt thead,.bt tbody{display:block}
+/* Lines are grids, so a column that is put away leaves no ghost of itself behind. */
+.bt tr{display:grid;grid-template-columns:minmax(0,1fr) 124px 128px 104px 86px 164px;align-items:center;border-bottom:1px solid var(--hair)}
+.bt tr.bt-p{display:block}
+.bt th,.bt td{display:block;min-width:0}
+.bt th{padding:0 8px 6px;text-align:left;white-space:nowrap}
+.bt th button{display:inline-flex;align-items:center;gap:4px;height:28px;font:500 11px var(--mono);color:var(--t3)}
+.bt th button:hover,.bt th[aria-sort] button{color:#000}
+.bt th button span{display:inline-block;width:9px}
+.bt td{padding:11px 8px;font-size:12.5px;color:var(--t2);overflow-wrap:anywhere}
+.bt td small{display:block;font-size:11.5px;color:var(--t3);margin-top:3px}
+.bt-r{cursor:pointer;transition:background .15s}
+.bt-r:hover{background:var(--f1)}
+.bt-r.sel,.bt-r.open{background:var(--f2)}
+.bt-t{display:flex;align-items:center;gap:10px;min-width:0}
+.bt-t>div{min-width:0}
+.bt-t button{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-align:left;font-size:13px;line-height:17px;font-weight:500;color:#000}
+.bt-r.away .bt-t button{color:var(--t2)}
+.bt-t small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bt td small.bt-kind{display:none}
+.bt-a{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.bt-a .kmenu,.bt-a .kmenu-b{margin:0}
+.bt-a .btn{white-space:nowrap}
+.bt-p td{background:var(--f2);padding:12px 10px 14px}
+.bt-p .why-not,.bt-p .rec-f{max-width:560px;margin-left:auto}
+.bt-p .nin{background:#fff}
+.bt-p .settime{justify-content:flex-end}
+.bt-time{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px 10px;font-size:13px}
+.bt-time>span{margin-right:auto;color:#000}
+.bt-time .btn:not(.pri){background:#fff}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@container bt (max-width:860px){.kn-find .bt-sort.nin{display:block}.bt tr{grid-template-columns:minmax(0,1fr) 124px 128px 104px 164px}.bt .c-up{display:none}}
+@container bt (max-width:700px){.bt tr{grid-template-columns:minmax(0,1fr) 128px 104px 164px}.bt .c-fmt{display:none}.bt td small.bt-kind{display:block}}
+/* Too narrow for columns: each line reads as a block, and sorting moves to a menu. */
+@container bt (max-width:560px){
+  .bt thead{display:none}
+  .bt tr.bt-r{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"idea idea" "stage do" "when do";column-gap:10px;padding:12px 8px}
+  .bt .bt-r td{padding:0}
+  .bt .bt-r td.c-idea{grid-area:idea;margin-bottom:8px}
+  .bt .bt-r td.c-stage{grid-area:stage;align-self:center}
+  .bt .bt-r td.c-when{grid-area:when;display:flex;gap:6px;margin-top:5px}
+  .bt .bt-r td.c-when:empty{display:none}
+  .bt .bt-r td.c-when small{margin:0;font-size:12.5px}
+  .bt .bt-r td.c-do{grid-area:do;align-self:end}
+  .bt .bt-r td.c-fmt,.bt .bt-r td.c-up{display:none}
+}
 
 /* ---------- what agents know ---------- */
 .doc .kn,.kn{max-width:none;display:block;padding:32px 40px 80px}

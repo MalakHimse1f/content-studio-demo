@@ -444,3 +444,17 @@ Review of the idea cards (Opus, read only) and what changed:
 - A note opens beside the grid (over it in a narrow window).
 - Simpler than the design in one place: a title run's progress is kept on the note itself.
 - Not checked: titles written by a real agent. Only stand-ins were used.
+
+## Review of the Final step and "What agents know" (Opus, read only), and what changed
+
+- A title run now refuses every tool on all three agents, and one that tries one is cut off with nothing kept.
+- Notes still waiting for an OK are never named alongside saved ones.
+- Keep and Discard answer only the words the person has seen; a suggestion that changes while open says so.
+- An editor whose note is removed meanwhile keeps what was typed and offers to save it as a new note.
+- Restoring an old note brings back no half-finished title run, and an agent can't undo a title the person gave.
+- Not locked down by us: Antigravity's and Codex's own built-in reading, if they do any without asking.
+
+## Feedback B3, backlog as a table (first pass; being redesigned)
+
+- Every idea and piece is one line, to search, filter, sort and move along. The owner found this pass poor;
+  the review and schedule screens are going to Opus on High for a redesign.

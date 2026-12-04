@@ -11,6 +11,7 @@ import { go, swap } from '../lib/route.ts';
 import { useStudio } from '../lib/store.ts';
 import { chooseWorkspace } from '../lib/workspace.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
+import { holdFocus } from '../ui/focus.ts';
 import { IC, Icon } from '../ui/icons.tsx';
 
 function DeleteNote({ note, workspaceId, onClose }: { note: Note; workspaceId: string; onClose: (deleted: boolean) => void }) {
@@ -37,7 +38,7 @@ function DeleteNote({ note, workspaceId, onClose }: { note: Note; workspaceId: s
   };
   return createPortal(
     <div className="modal" onPointerDown={(e) => e.target === e.currentTarget && onClose(false)}>
-      <div className="modal-c kdel" role="alertdialog" aria-modal="true" aria-labelledby="kdel-t">
+      <div className="modal-c kdel" role="alertdialog" aria-modal="true" aria-labelledby="kdel-t" onKeyDown={holdFocus}>
         <h2 id="kdel-t">Delete this note?</h2>
         <p><b>{note.data.title || 'Untitled note'}</b></p>
         <p>Agents will stop using it.</p>
@@ -61,7 +62,8 @@ export function Knowledge({ workspace, selected }: { workspace: Doc<'workspace'>
   const [topic, setTopic] = useState<Topic | ''>('');
   const [scope, setScope] = useState<'' | 'everyone' | 'workspace'>('');
   const [adding, setAdding] = useState<Topic | null>(null);
-  const [editing, setEditing] = useState<{ id: string; scope?: 'everyone' | 'workspace' } | null>(null);
+  /** The card being rewritten, with the note as it was, in case it goes from under the form. */
+  const [editing, setEditing] = useState<{ id: string; scope?: 'everyone' | 'workspace'; was: Note } | null>(null);
   /** The note being asked about, and where its card sat. */
   const [deleting, setDeleting] = useState<{ id: string; at: number } | null>(null);
   const clear = () => { setQuery(''); setTopic(''); setScope(''); };
@@ -83,7 +85,10 @@ export function Knowledge({ workspace, selected }: { workspace: Doc<'workspace'>
   const here = view === 'saved' ? saved : waiting;
   const found = here.filter((n) => (!topic || n.data.topic === topic) && (!scope || n.data.scope === scope) && matches(n, query, scopeName(n)));
   const narrowed = Boolean(query || topic || scope);
-  const untitled = [...saved, ...waiting].filter((n) => !n.data.title && (n.data.titling === '' || n.data.titling === 'failed'));
+  // What is being rewritten stays on screen, whatever an agent does to it or the filters meanwhile.
+  const now = editing && [...saved, ...waiting].find((n) => n.id === editing.id);
+  const cards = editing && !found.some((n) => n.id === editing.id) ? [now ?? editing.was, ...found] : found;
+  const untitled = saved.filter((n) => !n.data.title && (n.data.titling === '' || n.data.titling === 'failed'));
   const open = (n: Note) => (selected ? swap('knowledge', n.id) : go('knowledge', n.id));
   const doomed = [...saved, ...waiting].find((n) => n.id === deleting?.id);
   /** After a delete the focus goes to the card that took its place. */
@@ -92,6 +97,13 @@ export function Knowledge({ workspace, selected }: { workspace: Doc<'workspace'>
     (menus[Math.min(at, menus.length - 1)] ?? document.querySelector<HTMLElement>('.kn .btn.pri'))?.focus({ preventScroll: true });
   }, 60);
   const add = () => { setAdding(topic || 'other'); setView('saved'); };
+  // Asked about a note that has meanwhile gone: say so rather than just closing.
+  useEffect(() => {
+    if (!deleting || doomed || settled.has(deleting.id)) return;
+    toast('That note was already removed.');
+    setDeleting(null);
+    settle(deleting.at);
+  }, [deleting, Boolean(doomed)]);
 
   return (
     <div className="doc-in kn">
@@ -119,11 +131,11 @@ export function Knowledge({ workspace, selected }: { workspace: Doc<'workspace'>
           </div>
         )}
         {adding !== null && view === 'saved' && <AddNote key={adding} workspace={workspace} topic={adding} onDone={(done) => { setAdding(null); if (done) clear(); }} />}
-        {found.length ? (
+        {cards.length ? (
           <div className="kn-grid">
-            {found.map((n) => (editing?.id === n.id
-              ? <EditNote key={n.id} note={n} workspace={workspace} scope={editing.scope} onDone={() => setEditing(null)} />
-              : <Card key={n.id} note={n} workspace={workspace} on={n.id === selected} onOpen={() => open(n)} onEdit={(to) => setEditing({ id: n.id, scope: to })} onDelete={() => setDeleting({ id: n.id, at: found.indexOf(n) })} />))}
+            {cards.map((n) => (editing?.id === n.id
+              ? <EditNote key={n.id} note={n} workspace={workspace} scope={editing.scope} removed={!now} onDone={() => setEditing(null)} />
+              : <Card key={n.id} note={n} workspace={workspace} on={n.id === selected} onOpen={() => open(n)} onEdit={(to) => setEditing({ id: n.id, scope: to, was: n })} onDelete={() => setDeleting({ id: n.id, at: found.indexOf(n) })} />))}
           </div>
         ) : here.length && narrowed ? (
           <div className="kn-none"><h3>No matching notes</h3><button type="button" className="btn sm" onClick={clear}>Clear filters</button></div>

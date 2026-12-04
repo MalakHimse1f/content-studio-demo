@@ -55,7 +55,8 @@ export class Titles {
   /** Starts naming those of these notes that need it. Says how many. */
   write(ids: string[]): number {
     const notes = [...new Set(ids)].flatMap((id) => this.#store.find('note', id) ?? [])
-      .filter((n) => !n.data.title && (n.data.titling === '' || n.data.titling === 'failed')).slice(0, MOST);
+      // A note still waiting for an OK may be a stranger’s words: it is never read alongside the saved ones.
+      .filter((n) => !n.data.proposed && !n.data.title && (n.data.titling === '' || n.data.titling === 'failed')).slice(0, MOST);
     if (!notes.length) return 0;
     const writer = this.#pick();
     if (!writer) throw new StoreError('invalid', 'No agent is ready. Open Agents to connect one.');
@@ -105,12 +106,18 @@ export class Titles {
       this.#open.add(session);
       const late = setTimeout(() => void session!.interrupt().catch(() => {}), LIMIT_MS);
       late.unref();
+      let reached = false;
       const result = await session.turn({ text: prompt(seen), attachments: [] }, (event) => {
+        // Naming takes no tools. One that is tried ends the run, and nothing from it is kept.
+        if (event.type === 'tool' && !reached) {
+          reached = true;
+          void session!.interrupt().catch(() => {});
+        }
         if (event.type === 'text') blocks.set(event.block, (blocks.get(event.block) ?? '') + event.delta);
         else if (event.type === 'text-end') blocks.set(event.block, event.text);
       });
       clearTimeout(late);
-      finished = result.reason === 'done';
+      finished = result.reason === 'done' && !reached;
     } finally {
       if (session) {
         this.#open.delete(session);
@@ -131,7 +138,8 @@ export class Titles {
         const same = note.data.text === was.text && note.data.scope === was.scope;
         // Only for the words it was given, and never over a name that arrived meanwhile.
         if (title && same && !note.data.title) w.update('note', note.id, { title, titleOrigin: 'agent', titling: '', contentRev: noteRev(note) });
-        else if (note.data.titling) w.update('note', note.id, { titling: note.data.title ? '' : 'failed', contentRev: noteRev(note) });
+        // Words that changed meanwhile were never tried, so nothing has failed for them.
+        else if (note.data.titling) w.update('note', note.id, { titling: note.data.title || !same ? '' : 'failed', contentRev: noteRev(note) });
       }
     });
   }

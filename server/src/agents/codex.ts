@@ -162,12 +162,13 @@ class CodexSession implements AgentSession {
 
     const request = (method: string, handler: (payload: any) => Promise<unknown>) =>
       run(client.handleServerRequest(method as never, ((p: unknown) => Effect.promise(() => handler(p))) as never));
-    const decision = async (title: string, detail: string) => ({ decision: (await this.#spec.ask({ title, detail })) ? 'accept' : 'decline' });
+    const decision = async (title: string, detail: string) => ({ decision: !this.#spec.bare && (await this.#spec.ask({ title, detail })) ? 'accept' : 'decline' });
     await request('item/commandExecution/requestApproval', (p) => decision('Run a command on this computer', String(p.command ?? p.reason ?? '')));
     await request('item/fileChange/requestApproval', (p) => decision('Change files outside its working folder', String(p.grantRoot ?? p.reason ?? '')));
     await request('item/permissions/requestApproval', async () => ({ permissions: {}, scope: 'turn' }));
     await request('item/tool/requestUserInput', async () => ({ answers: {} }));
     await request('mcpServer/elicitation/request', async (p) => {
+      if (this.#spec.bare) return { action: 'decline' };
       if (p.serverName === 'studio') return { action: 'accept', content: {} };
       if (p.mode === 'url') return { action: 'cancel' };
       // Codex doesn't say which call it is asking about. Only a lone call in flight can be priced by name.

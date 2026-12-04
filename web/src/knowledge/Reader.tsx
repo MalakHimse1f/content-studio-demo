@@ -17,7 +17,7 @@ export function Reader({ note, workspace }: { note: Note; workspace: Doc<'worksp
   const scope = useScope()(note);
   const idea = useStudio((s) => (note.data.conceptId ? s.docs.get(note.data.conceptId) : undefined)) as Doc<'concept'> | undefined;
   const thread = useStudio((s) => (note.data.threadId ? s.docs.get(note.data.threadId) : undefined)) as Doc<'thread'> | undefined;
-  const { old, stale, sending, decide, keepWords } = useDecision(note, workspace.id);
+  const { old, stale, changed, reread, sending, decide, keepWords } = useDecision(note, workspace.id);
   const box = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const close = () => {
@@ -62,6 +62,7 @@ export function Reader({ note, workspace }: { note: Note; workspace: Doc<'worksp
             </>
           ) : <p className="kr-t">{note.data.text}</p>}
           {note.data.proposed && <p className="kr-say">{stale ? 'The saved note changed. Discard this suggestion to continue.' : 'Suggested after reading the web, so check it.'}</p>}
+          {note.data.proposed && changed && <div className="kf-moved" role="alert"><p>This suggestion changed while it was open. These are the new words.</p><div className="kf-a"><button type="button" className="btn sm" onClick={reread}>I’ve read them</button></div></div>}
           {note.data.original && note.data.original.trim() !== note.data.text.trim() && <><h5>In the original words</h5><p className="kr-was">{note.data.original}</p></>}
           {note.data.voiceKind && <><h5>Voice</h5><p>{VOICE_NAME[note.data.voiceKind]}</p></>}
           {note.data.source && <><h5>Source</h5><p>{url ? <a className="lk" href={url.href} target="_blank" rel="noopener noreferrer">{note.data.source}</a> : note.data.source}</p></>}
@@ -72,8 +73,8 @@ export function Reader({ note, workspace }: { note: Note; workspace: Doc<'worksp
           {thread && <button type="button" className="lk" onClick={() => goToPlace(thread.data.place)}>Go to where it was saved</button>}
           {note.data.proposed ? (
             <>
-              <button type="button" className="btn sm" disabled={sending} onClick={() => answered(false)}>Discard</button>
-              <button type="button" className="btn sm pri" disabled={sending || stale} onClick={() => answered(true)}>{keepWords}</button>
+              <button type="button" className="btn sm" disabled={sending || changed} onClick={() => answered(false)}>Discard</button>
+              <button type="button" className="btn sm pri" disabled={sending || stale || changed} onClick={() => answered(true)}>{keepWords}</button>
             </>
           ) : <button type="button" className="btn sm" onClick={() => void copy(note.data.text, 'Copied the note')}><Icon svg={IC.copy} />Copy note</button>}
         </div>

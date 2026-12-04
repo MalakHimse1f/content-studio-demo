@@ -8,21 +8,23 @@ import { useDocs } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { REASONS } from './reasons.ts';
 
-export function Decide({ idea }: { idea: Doc<'concept'> }) {
-  const [saying, setSaying] = useState(false);
+/** With `asking`, only the reason for a no is asked for, and `asking` puts the question away. */
+export function Decide({ idea, asking }: { idea: Doc<'concept'>; asking?: () => void }) {
+  const [saying, setSaying] = useState(Boolean(asking));
   const [reason, setReason] = useState('');
   const [sending, setSending] = useState(false);
   const piece = useDocs('project', idea.workspaceId).find((p) => p.data.conceptId === idea.id);
   const decide = (decision: 'keep' | 'reject' | 'reopen', why?: string) => {
     setSending(true);
     op('concept_decide', { id: idea.id, decision, reason: why }, idea.workspaceId)
-      .then(() => { setSaying(false); setReason(''); })
+      .then(() => { setSaying(false); setReason(''); asking?.(); })
       .catch(failed)
       .finally(() => setSending(false));
   };
   const { status, rejectReason } = idea.data;
+  const back = asking ?? (() => setSaying(false));
 
-  if (status !== 'new') {
+  if (status !== 'new' && !asking) {
     return (
       <div className="decided">
         <span>{status === 'accepted' ? 'Kept' : rejectReason ? `Turned down: ${rejectReason}` : 'Turned down'}</span>
@@ -44,7 +46,7 @@ export function Decide({ idea }: { idea: Doc<'concept'> }) {
     decide('reject', reason);
   };
   return (
-    <form className="why-not" onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && setSaying(false)}>
+    <form className="why-not" onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && back()}>
       <div className="chips">
         {REASONS.map((r) => (
           <button type="button" key={r} className={`chip${reason.startsWith(r) ? ' on' : ''}`} onClick={() => setReason(r)}>{r}</button>
@@ -52,7 +54,7 @@ export function Decide({ idea }: { idea: Doc<'concept'> }) {
       </div>
       <input className="nin" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={600} placeholder="Why? Agents read this before pitching" aria-label="Why it isn’t for us" autoFocus />
       <div className="decide">
-        <button type="button" className="lk" onClick={() => setSaying(false)}>Cancel</button>
+        <button type="button" className="lk" onClick={back}>Cancel</button>
         <button className="btn sm pri" disabled={sending}>{reason.trim() ? 'Turn down' : 'Turn down without a reason'}</button>
       </div>
     </form>

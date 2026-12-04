@@ -5,7 +5,7 @@ import path from 'node:path';
 import { z } from 'zod';
 
 import { TOOL_NAMES } from '@studio/shared/labels';
-import { account, id, KINDS, note, noteRev, record, VOICE_KINDS, workspace, type Kind, type Doc } from '@studio/shared/domain';
+import { account, id, KINDS, note, noteRev, record, VOICE_KINDS, workspace, type Data, type Kind, type Doc } from '@studio/shared/domain';
 import { draftStrategy, lockedStrategy, openProposal } from '@studio/shared/strategy';
 import { ownWords } from '@studio/shared/similar';
 import { StoreError, now } from '../store/store.ts';
@@ -271,6 +271,12 @@ export const coreOps: Op[] = [
       const home = scope === 'everyone' ? { workspaceId: null } : scope === 'workspace' && !current.workspaceId ? { workspaceId: workspaceOf(ctx) } : {};
       // Some things only the person can say, so an agent going back in time doesn't take them back.
       const keep = (now: unknown) => {
+        if (current.kind === 'note') {
+          const [then, is] = [past.data as Data<'note'>, now as Data<'note'>];
+          // No run is naming an old version, and a name the person gave isn’t an agent’s to take back.
+          const name = byAgent && is.titleOrigin === 'person' ? { title: is.title, titleOrigin: is.titleOrigin } : {};
+          return { ...then, ...name, titling: '', contentRev: null };
+        }
         if (!byAgent) return past.data;
         if (current.kind === 'workspace') return { ...(past.data as object), budget: (now as { budget: unknown }).budget };
         if (current.kind !== 'libraryItem') return past.data;

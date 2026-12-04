@@ -180,8 +180,9 @@ export const scheduleOps: Op[] = [
     input: z.object({ id, at: z.string().max(40).optional(), url: z.string().max(1000).optional(), undo: z.boolean().optional() }),
     run: (ctx, input) => {
       const piece = ctx.store.any(input.id)?.kind === 'project' ? ctx.store.get('project', input.id) : null;
-      if (piece && !piece.data.finalVersionId) throw new StoreError('invalid', 'A piece is marked posted once its final is approved.');
       const found = piece ? ctx.store.list('slot', piece.workspaceId!).find((s) => s.data.projectId === piece.id && s.data.status !== 'skipped') : ctx.store.get('slot', input.id);
+      // A piece reopened after it went out keeps its post, which can still be corrected.
+      if (piece && !found && !piece.data.finalVersionId) throw new StoreError('invalid', 'A piece is marked posted once its final is approved.');
       const by = ctx.actor.type === 'user' ? 'user' as const : 'agent' as const;
       // Posted without ever having had a time: it gets one, the time it went out.
       const current = found ?? { id: '', workspaceId: piece!.workspaceId, data: slot.parse({ projectId: piece!.id, versionId: piece!.data.finalVersionId, accountId: piece!.data.accountId, platform: piece!.data.platform, at: input.at ? moment(input.at) : new Date().toISOString(), status: 'scheduled', by, after: withIds(STARTING, []) }) };

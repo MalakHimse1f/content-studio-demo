@@ -1,7 +1,7 @@
-// The "..." on a card.
+// The "..." on a card or a row.
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 
-import { IC, Icon } from '../ui/icons.tsx';
+import { IC, Icon } from './icons.tsx';
 
 export type Item = { label: string; icon: string; run: () => void; apart?: boolean };
 

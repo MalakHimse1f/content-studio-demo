@@ -54,7 +54,7 @@ export function AddNote({ workspace, topic, onDone }: { workspace: Doc<'workspac
   );
 }
 
-export function EditNote({ note, workspace, scope, onDone }: { note: Note; workspace: Doc<'workspace'>; scope?: Fields['scope']; onDone: () => void }) {
+export function EditNote({ note, workspace, scope, removed, onDone }: { note: Note; workspace: Doc<'workspace'>; scope?: Fields['scope']; removed: boolean; onDone: () => void }) {
   const start = () => ({ rev: noteRev(note), text: note.data.text, title: note.data.title, topic: note.data.topic });
   const [from, setFrom] = useState(start);
   const [fields, setFields] = useState<Fields>({ text: note.data.text, title: note.data.title, topic: note.data.topic, scope: scope ?? note.data.scope });
@@ -66,8 +66,14 @@ export function EditNote({ note, workspace, scope, onDone }: { note: Note; works
   const shown = { ...fields, title: titled ? fields.title : note.data.title };
   const save = (e: FormEvent) => {
     e.preventDefault();
-    if (fields.text.trim().length < 3 || saving || moved) return;
+    if (fields.text.trim().length < 3 || saving || (moved && !removed)) return;
     setSaving(true);
+    // Gone from under the form: what was typed can still be kept, as a new note.
+    if (removed) {
+      op('note_save', { text: fields.text.trim(), title: shown.title.trim() || undefined, topic: fields.topic, scope: fields.scope, workspaceId: workspace.id }, workspace.id)
+        .then(() => { onDone(); toast('Saved as a new note'); }).catch((error) => { setSaving(false); failed(error); });
+      return;
+    }
     const changed = fields.scope !== note.data.scope;
     op('note_save', {
       id: note.id, ifRev: from.rev, text: fields.text.trim(), topic: fields.topic,
@@ -79,7 +85,8 @@ export function EditNote({ note, workspace, scope, onDone }: { note: Note; works
     <form className="kform" onSubmit={save} aria-label="Edit note">
       <Inputs fields={shown} set={(change) => { if (change.title !== undefined) setTitled(true); setFields((f) => ({ ...f, ...change })); }}
         client={workspace.data.name} fixed={Boolean(note.data.accountId)} voice={Boolean(note.data.voiceKind)} focusTitle={Boolean(note.data.title)} />
-      {moved && (
+      {removed && <div className="kf-moved" role="alert"><p>This note was removed while you were editing.</p></div>}
+      {moved && !removed && (
         <div className="kf-moved" role="alert">
           <p>This note changed while you were editing.{kept ? ` It now reads: “${note.data.text}”` : ''}</p>
           <div className="kf-a">
@@ -91,7 +98,7 @@ export function EditNote({ note, workspace, scope, onDone }: { note: Note; works
       )}
       <div className="kf-a">
         <button type="button" className="btn sm" onClick={onDone}>Cancel</button>
-        <button className="btn sm pri" disabled={fields.text.trim().length < 3 || saving || moved}>Save changes</button>
+        <button className="btn sm pri" disabled={fields.text.trim().length < 3 || saving || (moved && !removed)}>{removed ? 'Save as new note' : 'Save changes'}</button>
       </div>
     </form>
   );
