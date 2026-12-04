@@ -622,6 +622,8 @@ export const versionOps: Op[] = [
     run: (ctx, input) => {
       const { version, project, draft } = versionFor(ctx, input.versionId);
       if (isFinal(project, version.id)) throw new StoreError('conflict', `${version.data.label} is picked as final. Reopen the piece to change what goes out.`);
+      // The player still shows the old cut, so there is nothing yet to answer for.
+      if (draft.data.video && cutState(draft.data, version.data) === 'behind') throw new StoreError('conflict', 'Join the video again first, so you answer for what goes out.');
       const question = disclosureTell(draft.data, version.data);
       if (!question || (input.key && input.key !== question.key)) throw new StoreError('conflict', 'The media changed. Check what goes out and answer again.');
       if (input.nobody && presenterOf(ctx, project, draft.data, version.data)) {

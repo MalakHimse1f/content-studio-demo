@@ -170,6 +170,11 @@ export function showsAiPerson(item: PersonSource, photos: Array<Doc<'startPhoto'
       && sheets.some((sheet) => sheet.data.kind === 'character' && sheet.data.isAi && item.refIds.includes(sheet.id)));
 }
 
+/** Pictures on the sheet of a character made with AI show that person, wherever they are used. */
+export function aiSheetPictures(sheets: Array<Doc<'libraryItem'>>): Set<string> {
+  return new Set(sheets.filter((sheet) => sheet.data.kind === 'character' && sheet.data.isAi).flatMap((sheet) => sheet.data.media.map((m) => m.media)));
+}
+
 /** The first place with a known AI person, including people in reused files. */
 export function aiPerson(draft: MediaDraft, version: MediaVersion, photos: Array<Doc<'startPhoto'>>, sheets: Array<Doc<'libraryItem'>>, known: (media: string) => boolean = () => false): { place: string; label: string } | null {
   const cut = slotOf(version, CUT)?.media;

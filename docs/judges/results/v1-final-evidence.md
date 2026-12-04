@@ -49,7 +49,7 @@ the owner has not supplied; the playbook and the shot's first step now ask for o
 
 ## Checked by tests
 
-171 tests pass. The tests cover blanks, unanswered AI questions, changed media, changed words,
+172 tests pass. The tests cover blanks, unanswered AI questions, changed media, changed words,
 and a video or screen overlay that is behind. They also cover reuse of studio files, a whole video
 with unused storyboard shots, and inspiration shared by posted and unposted work. Earlier checks
 cover approved words staying put and a recording whose size does not fit its device.

@@ -316,6 +316,7 @@ test('a joined clip asks again after trimming or replacing footage and keeps the
   await must('version_final', { projectId: project, versionId: null }, ws);
 
   await must('video_edit', { versionId: first, shot: { id: shot, from: 0.5 } }, ws);
+  assert.match((await op('version_disclose', { versionId: first, line }, ws)).error!, /Join the video again first/);
   await finished((await must('video_join', { versionId: first }, ws)).jobId);
   assert.notEqual(asked(first).key, oldKey);
   assert.equal(version(first).data.aiLine, line);

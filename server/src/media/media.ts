@@ -6,7 +6,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 
 import { cutInputs, cutState, CUT, mediaSources, slotOf } from '@studio/shared/media';
-import { showsAiPerson } from '@studio/shared/tells';
+import { aiSheetPictures, showsAiPerson } from '@studio/shared/tells';
 import type { MediaInfo } from '@studio/shared/domain';
 import type { Store } from '../store/store.ts';
 import { now, StoreError } from '../store/store.ts';
@@ -128,7 +128,8 @@ export class Media {
   }
 
   showsAiPerson(id: string): boolean {
-    for (const file of this.sources(id)) if (this.store.setting('aiPerson:' + file)) return true;
+    const drawn = aiSheetPictures(this.store.list('libraryItem'));
+    for (const file of this.sources(id)) if (drawn.has(file) || this.store.setting('aiPerson:' + file)) return true;
     return false;
   }
 

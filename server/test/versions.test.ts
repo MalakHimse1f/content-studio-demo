@@ -132,6 +132,16 @@ after(async () => {
   fs.rmSync(home, { recursive: true, force: true });
 });
 
+test('a picture from the sheet of an AI character is a known AI person wherever it goes', async () => {
+  const p = await piece('From the sheet', 'image_post', { frames: [{ headline: 'Meet Bea' }] });
+  const bea = await must('library_save', { workspaceId: p.ws, item: { kind: 'character', name: 'Bea', isAi: true } }, p.ws);
+  const portrait = await upload(picture(), 'portrait.png');
+  studio.store.write({ type: 'system' }, 'On the sheet', (w) => w.update('libraryItem', bea.id, { media: [{ media: portrait, view: 'Front' }] }));
+  const v = (await must('version_start', { draftId: p.draft }, p.ws)).id as string;
+  await must('version_put', { versionId: v, place: p.frames[0], media: portrait }, p.ws);
+  assert.match((await op('version_disclose', { versionId: v, nobody: true }, p.ws)).error!, /shows a person made with AI/);
+});
+
 test('a post with an AI person needs the person’s own line saying so, and blanks are filled, before it is approved', async () => {
   const p = await piece('Said so', 'image_post', { frames: [{ headline: 'Meet Bea' }], caption: 'Bake week with [the day you started].' });
   const bea = await must('library_save', { workspaceId: p.ws, item: { kind: 'character', name: 'Bea', isAi: true } }, p.ws);

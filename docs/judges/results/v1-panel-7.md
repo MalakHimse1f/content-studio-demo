@@ -66,3 +66,13 @@ A download or a screenshot of a source website starts with that website. The cap
 address. A preview made just to show an agent is cached under the original file ID. The studio
 rebuilds older links when saved edits identify the files. Older outputs with missing inputs may
 still need the person to say who is in them.
+
+## Fourth recheck
+
+On d1d3cd6 a fresh GPT-6.2 Sol passed it with two fixes. While a video had changes that were not
+joined yet, the Final step still showed the old cut and took an AI answer for it. A portrait from an
+AI character's sheet, drawn into a graphic, did not count as that person. The question now waits for
+the video to be joined, and sheet pictures count wherever they are used, with tests.
+
+It left one thing that can wait: a joined cut that was already out of date before this upgrade does
+not get its sources back.

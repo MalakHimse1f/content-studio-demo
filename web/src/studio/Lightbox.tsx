@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import type { Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { overlayBehind } from '@studio/shared/screen';
-import { aiPerson, disclosureTell } from '@studio/shared/tells';
+import { aiPerson, aiSheetPictures, disclosureTell } from '@studio/shared/tells';
 import { aspectOf, behindWords, CUT, cutState, drawnForPhoto, goingOut, madeWithWords, mediaSources, PIXELS, placesOf, postedGaps, slotOf, stillMissing, stillShots, stillWords } from '@studio/shared/media';
 import { useChoice } from '../lib/ask.ts';
 import { useFinal } from '../schedule/tasks.ts';
@@ -272,7 +272,8 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
   const photos = useDocs('startPhoto', workspace.id);
   const cast = useDocs('libraryItem', workspace.id);
   const sources = (id: string) => mediaSources([id], (file) => media.get(file)?.sources ?? []);
-  const presenter = aiPerson(draft.data, version.data, photos, cast, (id) => [...sources(id)].some((file) => media.get(file)?.aiPerson));
+  const drawnPeople = aiSheetPictures(cast);
+  const presenter = aiPerson(draft.data, version.data, photos, cast, (id) => [...sources(id)].some((file) => drawnPeople.has(file) || media.get(file)?.aiPerson));
   const setups = useDocs('screenDemo', workspace.id).filter((d) => d.data.draftId === draft.id && overlayBehind(d.data));
   /** The first outgoing shot still showing a screen overlay from before a change. */
   const oldOverlay = done || cut === 'whole' ? 0 : 1 + (draft.data.video?.shots ?? []).findIndex((shot) => {
@@ -357,7 +358,7 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
           </div>
         ), true)}
         {version.data.disclosure && <p className="lb-warn" role="note"><b>Before you post</b>{version.data.disclosure}</p>}
-        {question && !missing.length && state !== 'making' && <AiLine key={version.id + question.key} question={question.key} answer={answer} version={version} workspaceId={workspace.id} noun={draft.data.video ? 'video' : 'post'} locked={done} required={Boolean(presenter)} />}
+        {question && !missing.length && !stale && state !== 'making' && <AiLine key={version.id + question.key} question={question.key} answer={answer} version={version} workspaceId={workspace.id} noun={draft.data.video ? 'video' : 'post'} locked={done} required={Boolean(presenter)} />}
         {behind.length > 0 && (
           <div className="lb-warn" role="note"><b>Old words in the picture</b>{numbered(behind)} {behind.length === 1 ? 'was' : 'were'} drawn before the words changed.
             <button type="button" className="btn sm" disabled={!choice.provider || state === 'making'} onClick={() => remake(behind, 'The words changed. Make these again with the draft’s words and change nothing else.')}>Make {behind.length === 1 ? `slide ${behind[0]!.number}` : 'them'} again</button>
