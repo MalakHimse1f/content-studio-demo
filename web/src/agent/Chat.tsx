@@ -86,7 +86,11 @@ export function Chat({ workspace, route, place, placeholder, decision, onDecisio
   // The field takes the keyboard once the popover is on its way in.
   useEffect(() => {
     if (!open) return;
-    const frame = requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('.composer textarea')?.focus({ preventScroll: true }));
+    // Unless something in it already has it, such as a decision brought up from Waiting for you.
+    const frame = requestAnimationFrame(() => {
+      if (box.current?.contains(document.activeElement)) return;
+      box.current?.querySelector<HTMLElement>('.composer textarea')?.focus({ preventScroll: true });
+    });
     return () => cancelAnimationFrame(frame);
   }, [open]);
   // Something waiting for the person, picked from Waiting for you, is answered here.
