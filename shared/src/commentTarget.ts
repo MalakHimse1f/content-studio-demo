@@ -1,4 +1,6 @@
 import { fromMarkdown } from 'mdast-util-from-markdown';
+import { gfmFromMarkdown } from 'mdast-util-gfm';
+import { gfm } from 'micromark-extension-gfm';
 import { articleImages, articleMarkdown, articleOf } from './article.ts';
 import type { Doc } from './domain.ts';
 import { CUT, slotOf } from './media.ts';
@@ -53,7 +55,10 @@ export function commentTarget(sources: Sources, anchor: Anchor) {
           const image = articleImages(articleOf(data, version?.data)).find((img) => 'figure:' + img.id === field);
           if (image?.media) { file = image.media; value = ''; }
         }
-        if (field === 'article') value = fromMarkdown(articleMarkdown(articleOf(data, version?.data), () => '/media/image')).children.map(markdownWords).join('\n\n');
+        if (field === 'article') {
+          const markdown = articleMarkdown(articleOf(data, version?.data), () => '/media/image');
+          value = fromMarkdown(markdown, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }).children.map(markdownWords).join('\n\n');
+        }
       } else {
         if (frame && (field === 'headline' || field === 'sub')) value = frame[field];
         if (shot && (field === 'sees' || field === 'camera' || field === 'onScreen')) value = shot[field];

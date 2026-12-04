@@ -57,13 +57,14 @@ export function Editable({ value, onSave, fresh = false, onEmpty, lines = true, 
     }
   };
   if (comment?.active && !editing) return (
-    <div className={'edit ' + className} data-placeholder={placeholder} data-owner={comment.owner}
+    <div key="comment" className={'edit ' + className} data-placeholder={placeholder} data-owner={comment.owner}
       {...commentMark(true, comment.label, comment.field)}>
       {comment.paragraphs ? <CommentText active value={value} field={comment.field} label={comment.label} /> : value}
     </div>
   );
   return (
     <div
+      key="editable"
       ref={box}
       className={`edit ${className}`}
       contentEditable={editing}

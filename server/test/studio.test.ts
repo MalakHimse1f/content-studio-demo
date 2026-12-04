@@ -389,3 +389,21 @@ test('a scoped comment follows its field and becomes saved when the quote is amb
   assert.match(asked, /original target is unavailable/);
   assert.equal(studio.store.get('comment', commentId).data.anchor.targetId, id);
 });
+
+test('article comments use the words rendered by GitHub-flavored Markdown', async () => {
+  const ws = (await op('workspace_create', { name: 'Article comments' }, null)).result.id as string;
+  const project = studio.store.write({ type: 'user' }, 'Create article', (w) =>
+    w.create('project', { title: 'Updating a caption', format: 'blog_post', platform: 'blog' }, { workspaceId: ws }));
+  const saved = await op('draft_save', { projectId: project.id, draft: { body: 'Keep ~~the old caption~~ for comparison.' } }, ws);
+  assert.equal(saved.ok, true, saved.error);
+  const quote = 'Keep the old caption for comparison.';
+  const comment = await op('comment_ask', {
+    projectId: project.id,
+    anchor: { kind: 'text', targetId: saved.result.id, stage: 'drafts', field: 'article', quote },
+    text: 'Explain what changed.',
+  }, ws);
+  assert.equal(comment.ok, true, comment.error);
+  assert.equal(studio.store.get('comment', comment.result.id).data.anchor.quote, quote);
+  const thread = studio.store.list('thread', ws).find((t) => t.data.place === 'project:' + project.id)!;
+  await studio.agents.settled(thread.id);
+});
