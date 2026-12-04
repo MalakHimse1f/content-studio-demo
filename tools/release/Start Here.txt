@@ -1,0 +1,39 @@
+CONTENT STUDIO
+
+1. Extract the whole ZIP into a folder you can keep. On Windows, double-click
+   Open Content Studio.cmd. On Mac, double-click Open Content Studio.command.
+   Keep the launcher window open while you work. It prints the local address
+   if you need to open the page in your browser yourself.
+
+2. On Your agents, look for Ready. If you use ChatGPT and need to set up
+   Codex, install the Codex CLI on the same computer, then run codex login
+   in a terminal and finish sign-in in your browser. Return to Studio and
+   choose Check again. Restart the launcher if a newly installed agent
+   still doesn't appear. A signed-in Claude Code or Antigravity also works.
+
+   Claude Code: https://code.claude.com/docs/en/setup
+   Codex: https://learn.chatgpt.com/docs/codex/cli
+   Antigravity: https://antigravity.google/docs/getting-started?tab=cli
+
+3. Continue, name your brand or client, and choose Open the studio. For
+   this walkthrough, you can leave the optional fields blank. On Backlog,
+   say what you sell and who buys it. Under What kinds of posts?, select
+   Text and clear other formats for a first draft you can make without media.
+   Choose Save and find ideas. Open the sources behind an idea and choose
+   one that fits your customers. Keep it, open the piece, then choose
+   Make drafts after its board is ready. Open Drafts to read the result.
+
+4. To quit, go to the launcher window and press Enter once. Closing the
+   browser tab leaves the Studio running. Double-click the launcher again
+   to reopen the Studio or start it next time.
+
+Your work stays in the .content-studio folder inside your user home. Keep
+that folder when replacing this release. Its exact path is printed in the
+launcher. The Studio can use a free local port when its usual port is busy.
+
+When you move on to video, install FFmpeg and FFprobe. Research shows the
+extra tools available for collecting and transcribing video. Text drafting
+works with the app and a signed-in agent.
+
+Open Content Formats.md for the playbooks and optional skills that help
+with text, images, articles, video and campaigns.

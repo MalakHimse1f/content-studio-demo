@@ -4,7 +4,22 @@ A local web app where you and your AI agents research, plan and make content tog
 Claude, Codex (ChatGPT) and Antigravity (Gemini) run on your own subscriptions; the studio
 never sees your passwords. Everything is kept in one folder on your computer.
 
-## Run it
+## Run a local release
+
+Pick the ZIP for your computer, extract the whole folder, and double-click
+`Open Content Studio.cmd` on Windows or `Open Content Studio.command` on Mac.
+The download includes Node and the built app. Sign in to your own installed
+Claude Code, Codex or Antigravity, then use **Check again** in the Studio.
+`Start Here.txt` walks through the first draft. The [format guide](docs/FORMAT-SKILLS.md)
+shows which built-in playbooks and optional skills help with each kind of content.
+Press Enter in the launcher window to stop the Studio.
+
+The launcher prints its local address and data folder. Work stays in
+`~/.content-studio` across releases. A second launch with the same data folder
+opens the running Studio. If another app occupies the usual port, the Studio
+picks a free local port.
+
+## Run from source
 
 Needs Node 26 and pnpm, and at least one of Claude Code, Codex or Antigravity installed and signed in.
 
@@ -324,6 +339,12 @@ pnpm dev        # rebuilds the web app and restarts the server on change
 pnpm test
 pnpm typecheck
 ```
+
+To build a downloadable ZIP, use the official Node distribution pinned in
+`.node-version` with its `LICENSE` beside the install, on the OS and architecture
+you plan to distribute. Run `pnpm install --frozen-lockfile` and then `pnpm release`.
+Use `pnpm release --offline` if the dependencies are already cached. The ZIP is
+written to `dist/Content-Studio-<os>-<arch>.zip`.
 
 - `shared/` the product model and the words used for it
 - `server/` storage, actions (one definition each, used by the app and by agents), agent drivers

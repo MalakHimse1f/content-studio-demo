@@ -31,8 +31,12 @@ function secret(home: string, name: string): string {
   return value;
 }
 
+export function studioHome(override?: string): string {
+  return path.resolve(override ?? process.env.STUDIO_HOME ?? path.join(os.homedir(), '.content-studio'));
+}
+
 export function loadConfig(overrides: { home?: string; port?: number } = {}): Config {
-  const home = path.resolve(overrides.home ?? process.env.STUDIO_HOME ?? path.join(os.homedir(), '.content-studio'));
+  const home = studioHome(overrides.home);
   const mediaDir = path.join(home, 'media');
   const workDir = path.join(home, 'work');
   for (const dir of [home, mediaDir, workDir]) fs.mkdirSync(dir, { recursive: true });
