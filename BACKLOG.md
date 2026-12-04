@@ -55,7 +55,8 @@ All open work for Content Studio: the local web app that researches, plans and m
 
 | ID | Title | Type | Status |
 |---|---|---|---|
-| [CS-017](work/CS-017/) | Research comes back with ideas, judged by what did well in the niche, in plain words | Bug | In progress |
+| [CS-018](work/CS-018/) | The brand page's AI research works on its own, every time | Enhancement | In progress |
+| [CS-017](work/CS-017/) | Research comes back with ideas, judged by what did well in the niche, in plain words | Bug | Queued |
 | [CS-010](work/CS-010/) | Read a person's own LinkedIn posts while signed in | Enhancement | Queued |
 | [CS-011](work/CS-011/) | Read X posts | Enhancement | Queued |
 | [CS-012](work/CS-012/) | First comment field for LinkedIn posts with links | Enhancement | Queued |
