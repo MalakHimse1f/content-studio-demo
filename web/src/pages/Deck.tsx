@@ -19,7 +19,7 @@ import { watching } from '../research/watching.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { formatIcon, IC, Icon } from '../ui/icons.tsx';
 
-type Gone = { id: string; kept: boolean };
+type Gone = { id: string; kept: boolean; firstIdea?: boolean };
 type Idea = Doc<'concept'>;
 
 const side = (kept: boolean, x = 0) => ({ '--x': `${x}px`, '--to': kept ? '640px' : '-640px', '--r': kept ? '8deg' : '-8deg' }) as CSSProperties;
@@ -73,7 +73,7 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
   const research = useResearch(workspace.id);
   const projects = useDocs('project', workspace.id);
   const [history, setHistory] = useState<Gone[]>([]);
-  const [firstKept, setFirstKept] = useState('');
+  const [confirmed, setConfirmed] = useState('');
   const [undoing, setUndoing] = useState(false);
   const openStudio = useRef<HTMLButtonElement>(null);
   const [leaving, setLeaving] = useState<(Gone & { idea: Idea; x: number }) | null>(null);
@@ -98,17 +98,20 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
   const refused = concepts.filter((c) => c.data.status === 'rejected');
   const asked = why ? concepts.find((c) => c.id === why) : undefined;
 
+  const empty = !front && !research.running;
+  const firstKept = history.findLast((decision) => decision.kept && decision.firstIdea)?.id;
+  const firstHandoff = Boolean(firstKept && (firstKept === confirmed || (empty && !why)));
+  const firstProject = firstKept ? projects.find((project) => project.data.conceptId === firstKept) : undefined;
+
   // The pane beside the deck follows the card in front.
   useEffect(() => {
+    if (firstHandoff) return;
     // A card brought back by Undo is on its way into the list; don't move off it before it lands.
     if (came?.id === selected && !open.some((c) => c.id === came.id)) return;
     if (front && front.id !== selected) swap('deck', front.id);
-  }, [front?.id, selected]);
+  }, [front?.id, selected, firstHandoff]);
 
   // After the last one, back to the backlog, once any question about it is answered.
-  const empty = !front && !research.running;
-  const firstHandoff = Boolean(empty && firstKept && history.at(-1)?.id === firstKept);
-  const firstProject = firstKept ? projects.find((project) => project.data.conceptId === firstKept) : undefined;
   useEffect(() => {
     if (!empty || why || firstHandoff) return;
     // Nothing to decide on arrival: swap, so Back doesn't land here again.
@@ -116,8 +119,10 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
     return () => clearTimeout(wait);
   }, [empty, why, firstHandoff, history.length]);
   useEffect(() => {
-    if (firstHandoff && firstProject && !leaving && !asking) openStudio.current?.focus();
-  }, [firstHandoff, firstProject?.id, leaving, asking]);
+    if (!firstHandoff || !firstKept || !firstProject || leaving) return;
+    setConfirmed(firstKept);
+    if (!asking) openStudio.current?.focus();
+  }, [firstHandoff, firstKept, firstProject?.id, leaving, asking]);
 
   useEffect(() => {
     if (!leaving) return;
@@ -126,37 +131,34 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
   }, [leaving]);
 
   const decide = (kept: boolean, x = 0) => {
-    if (!front) return;
+    if (!front || firstHandoff) return;
     const idea = front;
     setDrag(null);
     setCame(null);
     setLeaving({ id: idea.id, kept, idea, x });
-    if (kept && research.runs.some((run) => run.id === idea.data.runId && run.data.firstIdea)
-      && !concepts.some((item) => item.id !== idea.id && item.data.status === 'new')) {
-      setFirstKept(idea.id);
-    }
-    setHistory((h) => [...h, { id: idea.id, kept }]);
+    const firstIdea = research.runs.some((run) => run.id === idea.data.runId && run.data.firstIdea);
+    setHistory((h) => [...h, { id: idea.id, kept, firstIdea }]);
     setWhy(kept ? '' : idea.id);
     op('concept_decide', { id: idea.id, decision: kept ? 'keep' : 'reject' }, workspace.id)
       .catch((error) => {
         setHistory((h) => h.filter((g) => g.id !== idea.id));
-        setFirstKept((id) => id === idea.id ? '' : id);
         setWhy('');
         failed(error);
       });
   };
   const undo = () => {
-    const last = history.at(-1);
+    const last = firstHandoff ? history.find((entry) => entry.id === firstKept) : history.at(-1);
     if (!last || undoing || (last.id === firstKept && !firstProject)) return;
+    const route = location.hash;
     setUndoing(true);
     op('concept_decide', { id: last.id, decision: 'reopen' }, workspace.id)
       .then(() => {
         setHistory((h) => h.filter((g) => g.id !== last.id));
-        setFirstKept((id) => id === last.id ? '' : id);
+        setConfirmed((id) => id === last.id ? '' : id);
         setWhy('');
         setLeaving(null);
         setCame(last);
-        swap('deck', last.id);
+        if (location.hash === route) swap('deck', last.id);
       })
       .catch(failed).finally(() => setUndoing(false));
   };
@@ -224,22 +226,22 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
         <div className="dk-h">
           <div>
             <h2>{run && !run.data.prompt ? 'Today’s ideas' : 'Ideas to decide'}</h2>
-            <p>{front ? <><b>{history.length + 1} of {total}</b>{run ? ` · researched ${ago(run.data.startedAt)}` : ''}</> : `${history.length} decided`}</p>
+            <p>{front && !firstHandoff ? <><b>{history.length + 1} of {total}</b>{run ? ` · researched ${ago(run.data.startedAt)}` : ''}</> : `${history.length} decided`}</p>
           </div>
-          {!asking && <button type="button" className="btn sm" disabled={!research.ready || research.busy} onClick={() => { everything(); setAsking(true); }}>Ask for ideas</button>}
+          {!asking && !firstHandoff && <button type="button" className="btn sm" disabled={!research.ready || research.busy} onClick={() => { everything(); setAsking(true); }}>Ask for ideas</button>}
         </div>
         <div className="dk-x">
           {asking && <AskIdeas workspaceId={workspace.id} onDone={() => setAsking(false)} />}
-          {research.running && <div className="ask-run" role="status"><i />Researching. New ideas land at the back. <button type="button" className="lk" onClick={() => go('backlog')}>Watch</button></div>}
+          {research.running && !firstHandoff && <div className="ask-run" role="status"><i />Researching. New ideas land at the back. <button type="button" className="lk" onClick={() => go('backlog')}>Watch</button></div>}
           {narrowed && <span className="fchip">{narrowed.data.name}<button type="button" aria-label="Show every idea" onClick={everything}><Icon svg={IC.x} /></button></span>}
         </div>
         <div className="ticks" aria-hidden="true">
           {history.map((h) => <i key={h.id} className={h.kept ? 'acc' : 'rej'} />)}
-          {stack.length > 0 && open.map((c) => <i key={c.id} className={c.id === front!.id ? 'cur' : ''} />)}
+          {!firstHandoff && stack.length > 0 && open.map((c) => <i key={c.id} className={c.id === front!.id ? 'cur' : ''} />)}
         </div>
-        {front || leaving ? (
+        {(!firstHandoff && front) || leaving ? (
           <div className="stack">
-            {stack.map((idea, at) => {
+            {!firstHandoff && stack.map((idea, at) => {
               const x = at === 0 ? drag : null;
               const back = at === 0 && came?.id === idea.id;
               return (
@@ -259,7 +261,7 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
             })}
             {leaving && <article key={`gone-${leaving.id}`} className="ccard gone" aria-hidden="true" style={side(leaving.kept, leaving.x)}><Face idea={leaving.idea} flags={[]} /></article>}
           </div>
-        ) : research.running ? (
+        ) : research.running && !firstHandoff ? (
           <div className="dk-end" role="status"><h3>More on the way</h3><i className="bar-load" /><p>Ideas appear here as they are saved.</p></div>
         ) : firstHandoff ? (
           <div className="dk-end dk-first">
