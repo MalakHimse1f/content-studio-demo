@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent as Click, type PointerEvent as Press } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
-import { atTime, excerptIssues, missingRecordings } from '@studio/shared/production';
+import { atTime, missingRecordings } from '@studio/shared/production';
 import { PLATFORM_LABEL } from '@studio/shared/labels';
 import { cutSettings, cutState, PIXELS, postedGaps, screenWords, shotMedia, slotOf, stillShots, stillWords, unfilledShots } from '@studio/shared/media';
 import { useChoice } from '../lib/ask.ts';
@@ -15,6 +15,7 @@ import { bring, changeEdit, clockWords, DRAG, headOf, join, putMedia, setHead, u
 import { Lightbox } from './Lightbox.tsx';
 import { Arriving } from './Place.tsx';
 import { lengthOf, Preview, useShotTimes } from './Preview.tsx';
+import { useExcerptIssues } from './Production.tsx';
 import { download, makeMedia, shownFiles, stateOf, useDrawing, usePreview, useWaiting } from './versions.ts';
 
 type Version = Doc<'version'>;
@@ -130,7 +131,7 @@ function Timeline({ project, draft, version, locked, film, making, commenting, o
   const state = cutState(draft.data, version.data);
   const joining = useJoin(version);
   const empty = unfilledShots(draft.data, version.data);
-  const sourceIssue = excerptIssues(draft.data, version.data, (id) => media.get(id)?.durationSec)[0];
+  const sourceIssue = useExcerptIssues(draft, version)[0];
   const { edit } = version.data;
   const scrubbing = useRef(false);
   const [trim, setTrim] = useState<Trim | null>(null);

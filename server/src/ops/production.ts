@@ -188,7 +188,7 @@ export const productionOps: Op[] = [
 ];
 
 export function validateProduction(ctx: Pick<OpContext, 'store' | 'media'>, draft: Doc<'draft'>, version: Doc<'version'>) {
-  const issue = excerptIssues(draft.data, version.data, (media) => ctx.media.get(media).durationSec)[0];
+  const issue = excerptIssues(draft.data, version.data, (takeId) => ctx.store.find('recordingTake', takeId)?.data.seconds)[0];
   if (issue) throw new StoreError('invalid', issue.message);
   const edit = version.data.edit;
   const sounds = ctx.store.list('soundAsset', draft.workspaceId);

@@ -116,6 +116,8 @@ with the source and the reaction laid out together.
 Built 2026-12-04. A shot can use one credited source excerpt full-frame or stacked above a
 recorded take, with independent timing and a choice of which clip is heard. The local export tests
 checked both pictures, timing, audio, and approval of a silent meme with captions.
+Chrome also verified the preselected research clip, camera upload, visible stacked portrait
+preview before joining, and the source credit in Final.
 
 ## R6. Final step with the timeline and comments
 

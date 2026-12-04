@@ -25,7 +25,7 @@ export function activeExcerpts(draft: Draft, version?: Version) {
   }));
 }
 
-export function excerptIssues(draft: Draft, version: Version | undefined, seconds: (media: string) => number | null | undefined) {
+export function excerptIssues(draft: Draft, version: Version | undefined, takeSeconds: (takeId: string) => number | undefined) {
   return (draft.video?.shots ?? []).flatMap((shot, i) => {
     const excerpt = version?.edit.excerpts?.[shot.id];
     const name = shot.part || `Shot ${i + 1}`;
@@ -37,7 +37,7 @@ export function excerptIssues(draft: Draft, version: Version | undefined, second
     const host = version!.edit.takes[shot.id];
     if (host?.kind !== 'camera' || slotOf(version!, shot.id)?.media !== host.media) return issue('Choose the host camera take in Recordings.');
     if (excerpt.audio === 'host' && !host.hasSound) return issue('Choose a host take with microphone audio or change the audio choice.');
-    const duration = seconds(host.media);
+    const duration = takeSeconds(host.takeId);
     if (duration && duration - cutSettings(draft, version, shot.id).from + 0.001 < excerptLength(excerpt)) {
       return issue('Shorten the source range, start the host earlier or choose a longer host take.');
     }

@@ -208,14 +208,22 @@ function ExcerptCredit({ excerpt }: { excerpt: Excerpt }) {
 
 function ExcerptForm({ draft, shot, current, ensureVersion, close }: { draft: Draft; shot: Shot; current?: Excerpt; ensureVersion: () => Promise<string>; close: () => void }) {
   const media = useStudio((s) => s.media);
+  const concept = useStudio((s) => {
+    const project = s.docs.get(draft.data.projectId) as Doc<'project'> | undefined;
+    return project?.data.conceptId ? s.docs.get(project.data.conceptId) as Doc<'concept'> | undefined : undefined;
+  });
   const captures = useDocs('capture', draft.workspaceId).filter((c) => media.get(c.data.video ?? c.data.file ?? '')?.mime.startsWith('video/'));
+  const cited = captures.filter((capture) => concept?.data.inspiredBy.some((source) => source.captureId === capture.id));
+  const suggested = !current && cited.length === 1 ? cited[0] : undefined;
   const wanted = Math.round(Math.max(0.3, Math.min(120, shot.to - shot.from)) * 1000) / 1000;
   const layout = shot.excerpt ?? (shot.recording?.kind === 'camera' ? 'stacked' : 'source');
   const [settings, set] = useState<ExcerptSettings>(current ?? {
-    creator: '', reference: '', layout, audio: layout === 'stacked' ? 'host' : 'silent',
+    creator: suggested?.data.account.slice(0, 200) ?? '',
+    reference: (suggested?.data.url || suggested?.data.title || '').slice(0, 1000),
+    layout, audio: layout === 'stacked' ? 'host' : 'silent',
     from: 0, to: wanted, rights: 'unreviewed', permission: '',
   });
-  const [captureId, setCapture] = useState('');
+  const [captureId, setCapture] = useState(suggested?.id ?? '');
   const [local, setLocal] = useState<File | null>(null);
   const [localUrl, setLocalUrl] = useState('');
   const uploadInput = useRef<HTMLInputElement>(null);
@@ -294,12 +302,17 @@ function ExcerptForm({ draft, shot, current, ensureVersion, close }: { draft: Dr
   </form>;
 }
 
+export function useExcerptIssues(draft: Draft, version?: Version) {
+  const takes = useDocs('recordingTake', draft.workspaceId);
+  return excerptIssues(draft.data, version?.data, (id) => takes.find((take) => take.id === id)?.data.seconds);
+}
+
 function ExcerptCard({ draft, shot, title, version, ensureVersion }: { draft: Draft; shot: Shot; title: string; version?: Version; ensureVersion: () => Promise<string> }) {
   const current = version?.data.edit.excerpts[shot.id];
   const [editing, setEditing] = useState(!current);
   const [request, setRequest] = useState(false);
   const media = useStudio((s) => s.media);
-  const issue = excerptIssues(draft.data, version?.data, (id) => media.get(id)?.durationSec).find((item) => item.shotId === shot.id);
+  const issue = useExcerptIssues(draft, version).find((item) => item.shotId === shot.id);
   const action = useAction();
   const stacked = (current?.layout ?? shot.excerpt) === 'stacked';
   return <>

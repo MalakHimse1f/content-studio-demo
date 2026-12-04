@@ -1,7 +1,7 @@
 // Beside the edit: the shot picked on the time line, or the video as a whole.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
-import { excerptIssues, missingRecordings } from '@studio/shared/production';
+import { missingRecordings } from '@studio/shared/production';
 import type { Doc } from '@studio/shared/domain';
 import { FRAMINGS, WORD_PLACES } from '@studio/shared/domain';
 import { cutSettings, cutState, gapsIn, shotMedia, slotOf, unfilledShots } from '@studio/shared/media';
@@ -15,7 +15,7 @@ import { Said } from './CommentPop.tsx';
 import { Arriving } from './Place.tsx';
 import { PersonStart, ScreenSteps } from './Screen.tsx';
 import { useShotTimes } from './Preview.tsx';
-import { ShotSource } from './Production.tsx';
+import { ShotSource, useExcerptIssues } from './Production.tsx';
 import { makeMedia, preview, stateOf, useDrawing, useWaiting } from './versions.ts';
 import { track } from './send.ts';
 
@@ -230,7 +230,7 @@ function WholeDetail({ draft, version, locked, busy, project }: Props & { locked
   const state = cutState(draft.data, version.data);
   const joining = useJoin(version);
   const empty = unfilledShots(draft.data, version.data);
-  const sourceIssues = excerptIssues(draft.data, version.data, (id) => media.get(id)?.durationSec);
+  const sourceIssues = useExcerptIssues(draft, version);
   const { edit } = version.data;
   const cut = slotOf(version.data, 'cut');
   const remarks = useRemarks(version).filter((c) => !c.data.resolved);

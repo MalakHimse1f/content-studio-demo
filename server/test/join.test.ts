@@ -577,6 +577,21 @@ test('a reaction exports the original source range with a separately timed host 
   assert.equal(restored.edit.joined?.excerpts?.[answer]?.audio, 'host');
   assert.equal(restored.edit.joined?.excerpts?.[answer]?.rights, 'cleared');
   assert.equal(cutState(draftOf(draft.id).data, restored), 'behind', 'restoring the old export keeps its source history and its stale status');
+
+  const fit = await make('reaction-host-exact.mp4', [
+    '-f', 'lavfi', '-i', 'color=c=blue:size=180x320:rate=30:d=3', '-f', 'lavfi', '-i', 'sine=frequency=360:duration=1.8',
+    '-frames:v', '70', '-c:v', 'libx264', '-threads', '2', '-c:a', 'aac',
+  ]);
+  const fitTake = await must('recording_add', { draftId: draft.id, shotId: answer, media: fit }, ws);
+  assert.equal(studio.media.get(fitTake.data.playable).durationSec, 2.33);
+  await must('recording_use', { versionId: later, takeId: fitTake.id }, ws);
+  await must('video_edit', { versionId: later, shot: { id: answer, from: 0 } }, ws);
+  await must('video_excerpt', { versionId: later, shotId: answer, excerpt: {
+    ...restored.edit.excerpts[answer], from: 0, to: 2.333,
+  } }, ws);
+  const exact = await must('video_join', { versionId: later }, ws);
+  assert.equal((await finished(exact.jobId)).data.status, 'done');
+  assert.equal(version(later).data.edit.joined?.shotLengths?.[1], 70 / 30);
 });
 
 test('a captioned silent meme joins and can be approved without any recordings', { timeout: 60_000 }, async () => {
