@@ -304,6 +304,22 @@ test('a phone-style clip that may show an AI person waits for an answer, asked a
   assert.ok((await approve(second)).ok);
 });
 
+test('a finished video an agent brought whole is asked about AI people like any footage', { timeout: 120_000 }, async () => {
+  const ws = (await must('workspace_create', { name: 'Whole' }, null)).id as string;
+  const idea = await must('concept_save', { idea: { platform: 'instagram', format: 'short_video', title: 'In one', topic: 'brew', hook: 'Meet us.', angle: 'One take.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'Hello' }] } } }, ws);
+  await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
+  const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
+  const draft = await must('draft_save', { projectId: project, draft: { video: { durationSec: 2, style: 'brand', continuity: {}, shots: [{ part: 'Hello', from: 0, to: 2, sees: 'A presenter' }] } } }, ws);
+  const whole = await make('whole.mp4', ['-f', 'lavfi', '-i', 'color=c=olive:size=360x640:rate=30:duration=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p']);
+  const v = (await must('version_start', { draftId: draft.id }, ws)).id as string;
+  await must('version_put', { versionId: v, place: 'cut', media: whole }, ws);
+  const approve = () => op('version_final', { projectId: project, versionId: v }, ws);
+  studio.store.write({ type: 'system' }, 'An agent brought it', (w) => w.update('version', v, { items: version(v).data.items.map((i) => (i.frameId === 'cut' ? { ...i, own: false } : i)) }));
+  assert.match((await approve()).error!, /whether anyone here is made with AI/);
+  await must('version_disclose', { versionId: v, line: 'The presenter in this video was made with AI.' }, ws);
+  assert.ok((await approve()).ok);
+});
+
 test('words over a shot are escaped, and drawn on nothing', () => {
   const draft = { video: { aspect: '9:16' as const, style: 'ugc' as const, durationSec: 3, music: '', continuity: { characters: '', products: '', places: '', light: '', wardrobe: '', voice: '' }, shots: [] } };
   const page = wordsHtml(draft, 'Fish & <chips>', 'top', 1080, 1920);

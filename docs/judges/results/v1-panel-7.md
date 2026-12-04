@@ -22,3 +22,8 @@ On commit 8d67434, read only, same brief as the sixth.
 - The old carousel sample claims a real test over drawn pictures, and one posted sample reads as unfinished in Records.
 - Choosing the kinds of posts is the person's alone.
 - A stored research reply is dense, and the editor's video strip is hard to read.
+
+## Recheck on a10d3e7
+
+A fresh GPT-6.2 Sol passed it with one fix: a finished video an agent attached whole skipped both AI
+checks. It is checked like any footage now, with a test.

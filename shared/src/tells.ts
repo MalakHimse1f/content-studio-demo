@@ -157,13 +157,18 @@ export function ownPictures(version: Pick<Version, 'items'> | null | undefined, 
   return pictures.length > 0 && pictures.every((i) => i.own);
 }
 
+/** The places whose footage goes out: every picture and shot, and a finished video that arrived whole.
+ * One the studio joined from the shots is made of footage already counted. */
+const goingOut = (draft: Pick<Draft, 'frames' | 'video'>, version: Pick<Version, 'items'> & Partial<Pick<Version, 'edit'>>) =>
+  placesOf(draft).filter((p) => p.id !== CUT || slotOf(version, CUT)?.media !== version.edit?.joined?.media);
+
 /** The first place in a version that surely shows a person made or put there with AI: one swapped into
  * a real photo, or made from an AI character's sheet. A finished video they brought is their own. */
-export function aiPerson(draft: Pick<Draft, 'frames' | 'video'>, version: Pick<Version, 'items'>, photos: Array<Doc<'startPhoto'>>, sheets: Array<Doc<'libraryItem'>>): { place: string; label: string } | null {
+export function aiPerson(draft: Pick<Draft, 'frames' | 'video'>, version: Pick<Version, 'items'> & Partial<Pick<Version, 'edit'>>, photos: Array<Doc<'startPhoto'>>, sheets: Array<Doc<'libraryItem'>>): { place: string; label: string } | null {
   if (version.items.some((i) => i.frameId === CUT && i.media && i.own)) return null;
   const people = new Set(sheets.filter((s) => s.data.kind === 'character' && s.data.isAi).map((s) => s.id));
-  for (const p of placesOf(draft)) {
-    const item = p.id === CUT ? undefined : slotOf(version, p.id);
+  for (const p of goingOut(draft, version)) {
+    const item = slotOf(version, p.id);
     if (!item?.media) continue;
     const swapped = Boolean(item.start && photos.find((x) => x.id === item.start)?.data.use === 'person');
     const fromSheet = !item.own && madeWithWords([item.tool])[0] !== 'Drawn in code' && item.refIds.some((id) => people.has(id));
@@ -184,8 +189,7 @@ export function pictureTells(draft: Draft, version: Version | null | undefined, 
   let swapped = null as Owed;
   let likely = null as Owed;
   const maybes: string[] = [];
-  for (const p of placesOf(draft)) {
-    if (p.id === CUT) continue;
+  for (const p of goingOut(draft, version)) {
     const item = slotOf(version, p.id);
     if (!item?.media) continue;
     const photo = item.start ? photos.find((x) => x.id === item.start) : undefined;
@@ -204,7 +208,7 @@ export function pictureTells(draft: Draft, version: Version | null | undefined, 
     }
     // A shot that carries on from the one before starts where that one did.
     const carried = started && Boolean(draft.video?.shots.find((s) => s.id === p.id)?.chain);
-    if (phoneClip && made && !item.start && !carried) {
+    if (phoneClip && made && p.id !== CUT && !item.start && !carried) {
       out.push({ id: `start:${p.id}@${p.id}`, key: `start:${p.id}`, place: p.id, label: p.label, quote: p.label, why: 'This should pass as a real phone clip, but it didn’t start from a real photo. Start it from one, or leave it if nobody is in it.' });
     }
     if (item.start) started = true;
