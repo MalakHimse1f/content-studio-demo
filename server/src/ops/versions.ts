@@ -383,7 +383,7 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>) 
       ...(trimmed ? { edit: { ...was, shots: { ...was.shots, [place]: { ...was.shots[place], from: trimBefore } } } } : {}),
     });
   });
-  if (next.media && showsAiPerson(next, ctx.store.list('startPhoto', project.workspaceId), ctx.store.list('libraryItem', project.workspaceId))) {
+  if (next.media && (ctx.media.showsAiPerson(next.media) || showsAiPerson(next, ctx.store.list('startPhoto', project.workspaceId), ctx.store.list('libraryItem', project.workspaceId)))) {
     ctx.media.markAiPerson(next.media);
   }
   // Words on screen in a shot are the draft's, wherever they are changed.

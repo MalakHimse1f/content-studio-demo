@@ -140,6 +140,11 @@ test('a picture from the sheet of an AI character is a known AI person wherever 
   const v = (await must('version_start', { draftId: p.draft }, p.ws)).id as string;
   await must('version_put', { versionId: v, place: p.frames[0], media: portrait }, p.ws);
   assert.match((await op('version_disclose', { versionId: v, nobody: true }, p.ws)).error!, /shows a person made with AI/);
+  // Artwork drawn from the portrait, and the portrait already in use, still show them once the sheet moves on.
+  const artwork = (await studio.media.add(picture(), 'artwork.png', [portrait])).id;
+  await must('library_picture', { id: bea.id, media: portrait, remove: true }, p.ws);
+  assert.ok(studio.media.showsAiPerson(artwork));
+  assert.match((await op('version_disclose', { versionId: v, nobody: true }, p.ws)).error!, /shows a person made with AI/);
 });
 
 test('a post with an AI person needs the person’s own line saying so, and blanks are filled, before it is approved', async () => {

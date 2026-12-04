@@ -76,3 +76,9 @@ the video to be joined, and sheet pictures count wherever they are used, with te
 
 It left one thing that can wait: a joined cut that was already out of date before this upgrade does
 not get its sources back.
+
+## Fifth recheck
+
+On 8137ce8 a fresh GPT-6.2 Sol passed it with one fix: artwork drawn from an AI character's portrait
+lost the person once the portrait was replaced on the sheet. Files made from such a picture now keep
+the mark, as does a version that already uses it.

@@ -140,6 +140,13 @@ export class Media {
     for (const listener of this.#listeners) listener(found);
   }
 
+  /** What is made from an AI person keeps saying so, even after the sheet that named them changes. */
+  #carry(id: string, sources: string[]): boolean {
+    if (this.store.setting('aiPerson:' + id) || !sources.some((source) => source !== id && this.showsAiPerson(source))) return false;
+    this.store.setSetting('aiPerson:' + id, '1');
+    return true;
+  }
+
   #remember(id: string, sources: Iterable<string>): boolean {
     const key = 'cutFrom:' + id;
     const before = idsIn(this.store.setting(key));
@@ -178,6 +185,7 @@ export class Media {
       const derived = [...capture.frames.map((frame) => frame.media), capture.sheet, capture.thumb, capture.motion?.trails, capture.sound?.picture];
       for (const id of derived) if (id) this.#remember(id, [source]);
     }
+    for (const file of this.list()) if (file.sources) this.#carry(file.id, file.sources);
   }
 
   async add(bytes: Buffer, name: string, sources: Iterable<string> = []): Promise<MediaInfo> {
@@ -205,7 +213,10 @@ export class Media {
       this.store.db.prepare('INSERT OR IGNORE INTO media(id, mime, bytes, name, width, height, duration, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)')
         .run(id, mime, bytes.length, path.basename(name).slice(0, 200), meta.width, meta.height, meta.durationSec, now());
     }
-    const changed = this.#remember(id, sources);
+    const from = [...sources];
+    const learned = this.#remember(id, from);
+    const carried = this.#carry(id, from);
+    const changed = learned || carried;
     const added = this.get(id);
     if (!existing || changed) for (const listener of this.#listeners) listener(added);
     return added;
