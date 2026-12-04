@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { cutShot, videoEdit, type Data, type Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
-import { aspectOf, CUT, cutSettings, cutState, madeWithWords, PIXELS, placesOf, placesToMake, postedGaps, slotOf, stillMissing, unfilledShots, type Place } from '@studio/shared/media';
+import { aspectOf, CUT, cutSettings, cutState, madeWithWords, PIXELS, placesOf, gapsIn, placesToMake, postedGaps, slotOf, stillMissing, unfilledShots, type Place } from '@studio/shared/media';
 import { aiPerson } from '@studio/shared/tells';
 import { MOST_SECONDS } from '../media/making.ts';
 import { KNOWN_FONTS } from '../media/render.ts';
@@ -111,7 +111,7 @@ export function createVersion(ctx: OpContext, project: Doc<'project'>, draft: Do
   const label = nextLabel(ctx, project, draft);
   return ctx.store.write(ctx.actor, `Started version ${label} of “${project.data.title}”`, (w) => {
     const doc = w.create('version', {
-      projectId: project.id, draftId: draft.id, label, items, ...(from?.data.typeface ? { typeface: from.data.typeface } : {}), ...(edit ? { edit } : {}), caption: draft.data.caption, hashtags: draft.data.hashtags, making, threadId, messageId,
+      projectId: project.id, draftId: draft.id, label, items, ...(from?.data.typeface ? { typeface: from.data.typeface } : {}), ...(from?.data.aiLine ? { aiLine: from.data.aiLine } : {}), ...(edit ? { edit } : {}), caption: draft.data.caption, hashtags: draft.data.hashtags, making, threadId, messageId,
     }, { workspaceId: project.workspaceId });
     w.update('draft', draft.id, { showing: doc.id });
     if (project.data.stage !== 'done') w.update('project', project.id, { stage: 'media' });
@@ -181,7 +181,7 @@ The places to fill:
 ${describe(version, places)}${instruction ? `\nWhat they asked for: ${instruction}` : ''}
 Read project_get (the draft, their stickies and comments), the team notes, library_list and the playbooks that apply (playbook_get: ${video ? 'video, multi-shot, motion, ugc, real-photo, screen-in-hand as they fit' : 'images, real-photo, carousels, motion as they fit'}).
 ${MAKING_RULES}
-When everything is in, call version_finish, with a disclosure line if anything made by AI could pass as real. Finish with two sentences in plain words: what you made, and what they should check.`;
+When everything is in, call version_finish. If anything made by AI could pass as real, say so in its \`disclosure\`: that is a note to the person, who writes the line that goes out with the post. Finish with two sentences in plain words: what you made, and what they should check.`;
 }
 
 const placeNames = (places: Place[], draft: Data<'draft'>) => (places.length === 1 ? places[0]!.label.toLowerCase() : draft.video ? 'the video' : 'the pictures');
@@ -269,10 +269,13 @@ const putInput = z.object({
 });
 
 /** What a clip cut or joined from footage this place has held takes over: how that footage was made, and from what. */
-function cutFromHere(ctx: OpContext, current: Slot, media: string): Partial<Pick<Slot, 'prompt' | 'tool' | 'refIds' | 'start'>> {
+function cutFromHere(ctx: OpContext, current: Slot, media: string): Partial<Pick<Slot, 'prompt' | 'tool' | 'refIds' | 'start' | 'own'>> {
   const parts = JSON.parse(ctx.store.setting(`cutFrom:${media}`) ?? '[]') as string[];
-  const source = current.media && parts.includes(current.media) ? current : parts.map((p) => current.kept?.[p]).find(Boolean);
-  return source ? { prompt: source.prompt, tool: source.tool, refIds: source.refIds, start: source.start } : {};
+  const records = parts.flatMap((p) => (p === current.media ? [current] : current.kept?.[p] ? [current.kept[p]] : []));
+  // Whose footage it is stays too: a clip with any made stretch in it isn't the person's own, and keeps everyone shown in it.
+  const made = records.filter((r) => !r.own);
+  const source = made.find((r) => r === current) ?? made[0] ?? records[0];
+  return source ? { prompt: source.prompt, tool: source.tool, refIds: [...new Set(records.flatMap((r) => r.refIds ?? []))], start: source.start ?? records.find((r) => r.start)?.start ?? null, own: !made.length } : {};
 }
 
 /** What would go out as a bracket. */
@@ -280,9 +283,9 @@ function noBlanks(gaps: string[]) {
   if (gaps.length) throw new StoreError('invalid', `Fill in ${gaps.slice(0, 4).join(', ')}${gaps.length > 4 ? ` and ${gaps.length - 4} more` : ''} first. ${gaps.length === 1 ? 'It' : 'They'} would be posted as written.`);
 }
 
-/** The place showing an AI person in a version that has no disclosure line yet. */
+/** The place showing an AI person in a version that has no line saying so yet. */
 const undisclosed = (ctx: OpContext, workspaceId: string, draft: Data<'draft'>, version: Data<'version'>) =>
-  version.disclosure.trim() ? null : aiPerson(draft, version, ctx.store.list('startPhoto', workspaceId), ctx.store.list('libraryItem', workspaceId));
+  version.aiLine.trim() ? null : aiPerson(draft, version, ctx.store.list('startPhoto', workspaceId), ctx.store.list('libraryItem', workspaceId));
 
 /** Puts something in a place of a version, keeping what was there before. */
 export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>) {
@@ -508,15 +511,13 @@ export const versionOps: Op[] = [
   }),
   defineOp({
     name: 'version_finish', title: 'Finish a version', agentOnly: true,
-    description: 'Say you are done with a version. `note` is one short sentence in plain words on what this version is or what changed; no sizes, formats or code. `madeWith` names tools and models as a person would. `disclosure` is the line the person needs before posting, for example when a picture made by AI passes as a photograph.',
+    description: 'Say you are done with a version. `note` is one short sentence in plain words on what this version is or what changed; no sizes, formats or code. `madeWith` names tools and models as a person would. `disclosure` is a note to the person about what to check before posting, for example that a picture made by AI passes as a photograph. The line viewers read is theirs to write on the Final step.',
     input: z.object({ versionId: id, note: z.string().max(240).optional(), disclosure: z.string().max(300).optional(), madeWith: z.array(z.string().max(200)).max(20).optional(), cost: z.number().min(0).optional() }),
     run: (ctx, input) => {
       const { version, project, draft } = versionFor(ctx, input.versionId);
       const { versionId, ...said } = input;
       if (said.note && SHOPTALK.test(said.note)) throw new StoreError('invalid', 'The note is for the person: one plain sentence, with no sizes, formats, code or tool names.');
       humanized(ctx, project.workspaceId!, [said.note, said.disclosure], [version.data.note, version.data.disclosure]);
-      // A line an approved post needs stays on it.
-      if (said.disclosure !== undefined && !said.disclosure.trim() && isFinal(project, versionId)) delete said.disclosure;
       if (said.madeWith) said.madeWith = madeWithWords(said.madeWith);
       const missing = stillMissing(draft.data, version.data);
       ctx.store.write(ctx.actor, `Finished ${version.data.label}`, (w) => {
@@ -566,9 +567,15 @@ export const versionOps: Op[] = [
       const missing = stillMissing(draft.data, version.data);
       if (missing.length) throw new StoreError('invalid', `${version.data.label} isn’t complete: ${missing.map((p) => p.label.toLowerCase()).join(', ')} ${missing.length === 1 ? 'is' : 'are'} still empty.`);
       if (version.data.making || drawing(ctx, version)) throw new StoreError('conflict', `${version.data.label} is still being made.`);
+      // A video made of shots goes out as one file, and it has to be the one these shots make.
+      if (draft.data.video && draft.data.video.style !== 'motion') {
+        const cut = cutState(draft.data, version.data);
+        if (cut === 'none') throw new StoreError('invalid', `Join the shots of ${version.data.label} into one video first.`);
+        if (cut === 'behind') throw new StoreError('invalid', `The video of ${version.data.label} is missing the latest changes. Join it again, then approve it.`);
+      }
       noBlanks(postedGaps(draft.data, version.data).all);
       const presenter = undisclosed(ctx, project.workspaceId!, draft.data, version.data);
-      if (presenter) throw new StoreError('invalid', `This shows a person made or put there with AI (${presenter.label}). Write the disclosure line first, and turn on the platform’s AI label.`);
+      if (presenter) throw new StoreError('invalid', `This shows a person made or put there with AI (${presenter.label}). Write the line that says so on the Final step first, and turn on the platform’s AI label.`);
       // What gets posted has its words on it.
       await ctx.making.letter(version.id).catch(() => {});
       const picked = version;
@@ -579,13 +586,14 @@ export const versionOps: Op[] = [
     },
   }),
   defineOp({
-    name: 'version_disclose', title: 'Write the disclosure line', personOnly: true,
-    description: 'The line the person puts with a post, for example that a person in it was made with AI.',
-    input: z.object({ versionId: id, disclosure: z.string().trim().max(300) }),
+    name: 'version_disclose', title: 'Write the AI line', personOnly: true,
+    description: 'The line that goes out with a post saying a person in it was made with AI. Empty takes it off.',
+    input: z.object({ versionId: id, line: z.string().trim().max(300) }),
     run: (ctx, input) => {
-      const { version, project, draft } = versionFor(ctx, input.versionId);
-      if (!input.disclosure && isFinal(project, version.id) && undisclosed(ctx, project.workspaceId!, draft.data, { ...version.data, disclosure: '' })) throw new StoreError('invalid', 'This post needs its disclosure line. Reopen the piece to change what is in it.');
-      return ctx.store.write(ctx.actor, `Wrote the disclosure line for ${version.data.label}`, (w) => brief(w.update('version', version.id, { disclosure: input.disclosure })));
+      const { version, project } = versionFor(ctx, input.versionId);
+      if (isFinal(project, version.id)) throw new StoreError('conflict', `${version.data.label} is picked as final. Reopen the piece to change what goes out.`);
+      noBlanks(gapsIn(input.line));
+      return ctx.store.write(ctx.actor, input.line ? `Wrote the AI line for ${version.data.label}` : `Took the AI line off ${version.data.label}`, (w) => brief(w.update('version', version.id, { aiLine: input.line })));
     },
   }),
   defineOp({

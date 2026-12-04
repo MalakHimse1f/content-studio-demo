@@ -150,7 +150,7 @@ When a picture or clip has a person in it and should look like real life rather 
 - For a clip, this picture is its first frame.
 
 ## Honesty
-- A person made or changed with AI stays disclosed: give version_finish a disclosure line, and turn on the platform's AI label.
+- A person made or changed with AI stays disclosed. The person writes the line that goes out with the post; use version_finish \`disclosure\` to remind them of it and of the platform's AI label.
 - Never swap a real, recognisable person into something they didn't do.`,
   },
   {

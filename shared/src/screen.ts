@@ -45,7 +45,7 @@ export function leadIn(report: Report | null): number | null {
 }
 
 /** What a lay was made from, so a change to any of it shows as not laid yet. */
-export const inputsOf = (d: Data<'screenDemo'>) => `${d.plate}|${d.recording}|${JSON.stringify(d.settings)}`.slice(0, 200);
+export const inputsOf = (d: Data<'screenDemo'>) => `${d.plate}|${d.recording}|${d.device === 'phone' ? '' : `${d.device}|`}${JSON.stringify(d.settings)}`.slice(0, 200);
 
 /** The step a screen-recording shot is at: the first thing it still needs. */
 export function screenStep(d: Data<'screenDemo'>, extra: { job: Data<'job'> | null }): ScreenStep {

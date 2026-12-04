@@ -9,7 +9,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 
 import { slotOf } from '@studio/shared/media';
-import { leadIn, recordingWarning, screenNext, screenStep } from '@studio/shared/screen';
+import { inputsOf, leadIn, recordingWarning, screenNext, screenStep } from '@studio/shared/screen';
 import type { AgentDriver } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
 import { lay } from '../src/media/screen-run.ts';
@@ -68,6 +68,12 @@ after(async () => {
   await studio.close();
   fs.rmSync(home, { recursive: true, force: true });
   fs.rmSync(files, { recursive: true, force: true });
+});
+
+test('another device counts as a change, so the old overlay isn’t taken for the new one', () => {
+  const phone = { plate: 'm_plate', recording: 'm_rec', device: 'phone', settings: {} } as never;
+  const laptop = { plate: 'm_plate', recording: 'm_rec', device: 'laptop', settings: {} } as never;
+  assert.notEqual(inputsOf(phone), inputsOf(laptop));
 });
 
 test('a recording of the wrong shape for the device is pointed out', () => {

@@ -125,6 +125,7 @@ test('shots are joined with their words and one soundtrack, and a later change s
   await must('video_edit', { versionId: v, shot: { id: b, framing: 'whole', sound: voice, seconds: 1 } }, ws);
   assert.deepEqual(cutSettings(draftOf(draft.id).data, version(v).data, a), { from: 0.5, seconds: 2, framing: 'close', words: 'bottom', push: true, keepSound: true, sound: null });
   assert.equal(cutState(draftOf(draft.id).data, version(v).data), 'behind');
+  assert.match((await op('version_final', { projectId: project, versionId: v }, ws)).error!, /missing the latest changes/);
   const again = await finished((await must('video_join', { versionId: v }, ws)).jobId);
   assert.deepEqual(again.data.issues, []);
   const second = slotOf(version(v).data, 'cut')!;
@@ -220,7 +221,7 @@ test('the good part of a clip is kept and only the rest replaced', { timeout: 18
   await must('version_put', { versionId: next.id, place: shot, prompt: 'One pour, window light.', tool: 'Camera' }, ws);
   const mended = (await must('clip_splice', { parts: [{ media: red, to: 2.4 }, { media: blue }] }, ws)).media as string;
   const swapped = await must('version_put', { versionId: next.id, place: shot, media: mended }, ws);
-  assert.deepEqual([swapped.prompt, swapped.tool], ['One pour, window light.', 'Camera']);
+  assert.deepEqual([swapped.prompt, swapped.tool, swapped.own], ['One pour, window light.', 'Camera', false], 'cutting a made clip doesn’t make it theirs');
   assert.equal((await must('version_put', { versionId: next.id, place: shot, media: blue }, ws)).prompt, '');
   await must('version_put', { versionId: next.id, place: shot, media: red }, ws);
 

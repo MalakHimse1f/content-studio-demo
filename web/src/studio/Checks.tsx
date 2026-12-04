@@ -25,7 +25,7 @@ export type Flag = { id: string; key: string; place: string; label: string; said
 const SHOWN = 3;
 
 /** Everything flagged and not waved through, with the latest fresh look at the same thing. */
-/** `boxed`: the screen asks for the disclosure line itself, so that flag isn't listed again. */
+/** `boxed`: the screen asks for the AI line itself, so that flag isn't listed again. */
 export function useChecks(project: Project, draft: Draft | undefined, version: Version | null, boxed = false) {
   const ws = project.workspaceId!;
   const workspace = useStudio((s) => s.docs.get(ws) as Doc<'workspace'> | undefined);

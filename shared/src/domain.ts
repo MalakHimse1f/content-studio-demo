@@ -538,7 +538,10 @@ export const version = z.object({
   madeWith: z.array(text(200)).default([]),
   playbooks: z.array(z.object({ key: text(80), rev: z.number() })).default([]),
   cost: z.number().min(0).nullable().default(null),
+  /** A note to the person about what to check before posting. */
   disclosure: text(300).default(''),
+  /** The line that goes out with the post saying it shows someone made with AI. The person writes it. */
+  aiLine: text(300).default(''),
   record: z.enum(RECORD_STATUSES).default('not_sent'),
   note: text(600).default(''),
   /** An agent is working on this one now; places still empty are on their way. */

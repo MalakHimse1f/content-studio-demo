@@ -124,7 +124,7 @@ after(async () => {
   fs.rmSync(home, { recursive: true, force: true });
 });
 
-test('a post with an AI person needs its disclosure line, and blanks are filled, before it is approved', async () => {
+test('a post with an AI person needs the person’s own line saying so, and blanks are filled, before it is approved', async () => {
   const p = await piece('Said so', 'image_post', { frames: [{ headline: 'Meet Bea' }], caption: 'Bake week with [the day you started].' });
   const bea = await must('library_save', { workspaceId: p.ws, item: { kind: 'character', name: 'Bea', isAi: true } }, p.ws);
   const v = (await must('version_start', { draftId: p.draft }, p.ws)).id as string;
@@ -135,10 +135,15 @@ test('a post with an AI person needs its disclosure line, and blanks are filled,
   assert.match((await approve()).error!, /Fill in \[the day you started\] first/);
   await must('draft_save', { id: p.draft, draft: { caption: 'Bake week, since Monday.' } }, p.ws);
   studio.store.write({ type: 'system' }, 'Caption', (w) => w.update('version', v, { caption: 'Bake week, since Monday.' }));
-  assert.match((await approve()).error!, /Write the disclosure line first/);
-  await must('version_disclose', { versionId: v, disclosure: 'The person in this post was made with AI.' }, p.ws);
+  assert.match((await approve()).error!, /Write the line that says so/);
+  // A note an agent left for the person is not the line viewers read.
+  studio.store.write({ type: 'system' }, 'A note', (w) => w.update('version', v, { disclosure: 'Bea is made with AI; turn on the label.' }));
+  assert.match((await approve()).error!, /Write the line that says so/);
+  assert.match((await op('version_disclose', { versionId: v, line: 'Made with AI by [name].' }, p.ws)).error!, /Fill in \[name\] first/);
+  await must('version_disclose', { versionId: v, line: 'The person in this post was made with AI.' }, p.ws);
   assert.ok((await approve()).ok);
-  assert.match((await op('version_disclose', { versionId: v, disclosure: '' }, p.ws)).error!, /needs its disclosure line/);
+  assert.equal(version(v).data.aiLine, 'The person in this post was made with AI.');
+  assert.match((await op('version_disclose', { versionId: v, line: '' }, p.ws)).error!, /is picked as final/);
 });
 
 test('a run of pictures becomes a version, lettered by the studio, and the person picks it', async () => {
@@ -315,8 +320,10 @@ test('words alone can be marked final; an incomplete or foreign thing cannot', a
   assert.match((await op('media_make', { draftId: p.draft }, p.ws)).error!, /words only/);
   const done = await must('version_final', { projectId: p.project, draftId: p.draft }, p.ws);
   assert.equal(done.stage, 'done');
+  assert.match((await op('draft_save', { id: p.draft, draft: { caption: 'Changed after the yes.' } }, p.ws)).error!, /words are approved/);
   await must('version_final', { projectId: p.project, versionId: null }, p.ws);
   assert.equal(project(p.project).data.finalVersionId, null);
+  await must('draft_save', { id: p.draft, draft: { caption: 'Changed after reopening.' } }, p.ws);
   const other = await piece('Other');
   assert.equal((await op('version_final', { projectId: other.project, versionId: done.finalVersionId }, other.ws)).ok, false);
 });

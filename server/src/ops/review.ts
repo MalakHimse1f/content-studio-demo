@@ -58,6 +58,7 @@ function asPosted(ctx: OpContext, draft: Draft, version: Version | null): string
   const from = version?.data ?? draft.data;
   if (draft.data.body) lines.push(`The text (body):\n${draft.data.body}`);
   if (from.caption) lines.push(`Caption (caption):\n${from.caption}`);
+  if (version?.data.aiLine) lines.push(`The person’s line saying someone was made with AI, which goes out after the caption: ${version.data.aiLine}`);
   if (from.hashtags.length) lines.push(`Hashtags: ${from.hashtags.join(' ')}`);
   const spoken = draft.data.video?.shots.filter((s) => s.voice).map((s) => `${s.id}: ${s.voice}`) ?? [];
   if (spoken.length) lines.push(`Written to be said (check whether it is in the video):\n${spoken.join('\n')}`);

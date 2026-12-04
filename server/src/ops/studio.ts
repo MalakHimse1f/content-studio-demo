@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { boardItem, comment, draft, id, type Data, type Doc } from '@studio/shared/domain';
 import { placeInDraft } from '@studio/shared/draftLayout';
 import { FORMAT_LABEL, isVideoFormat, PLATFORM_LABEL } from '@studio/shared/labels';
-import { stylingIn } from '@studio/shared/media';
+import { placesOf, stylingIn } from '@studio/shared/media';
 import { rulesOf } from '@studio/shared/posts';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { flagged } from './review.ts';
@@ -414,6 +414,12 @@ export const studioOps: Op[] = [
       if (!parsed.success) throw new StoreError('invalid', parsed.error.issues.slice(0, 6).map((i) => `draft.${i.path.join('.')}: ${i.message}`).join('; '));
       const next = parsed.data;
       checkDraft(ctx, project, next);
+      // Words that are read from the draft when posting stay as approved.
+      const approved = current && project.data.finalVersionId ? ctx.store.find('version', project.data.finalVersionId) : null;
+      if (current && approved?.data.draftId === current.id) {
+        const words = !placesOf(current.data).length && (next.caption !== current.data.caption || next.hashtags.join() !== current.data.hashtags.join());
+        if (words || next.body !== current.data.body) throw new StoreError('conflict', 'These words are approved. Reopen the piece to change them.');
+      }
       if (isAgent(ctx) && (given.frames || given.video)) tooMuch(next, current?.data);
       humanized(ctx, project.workspaceId!, draftWords(next), current ? draftWords(current.data) : undefined);
       let relettered: string | null = null;

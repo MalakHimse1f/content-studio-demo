@@ -687,3 +687,13 @@ Findings and what changed are in `results/v1-panel-3.md`. Calls made without ask
 - "Known" means a person swapped into a real photo, or a made picture that used an AI character's
   sheet. A phone-style clip with neither is still only flagged.
 - A recording of the wrong size for its device is warned about, never refused.
+
+## After the fourth v1 panel (2026-12-03)
+
+Findings and what changed are in `results/v1-panel-4.md`. Calls made without asking:
+
+- The line saying a person was made with AI is the person's own, kept apart from any note an agent
+  leaves. It is suggested in plain words and goes out only once they add it.
+- It goes after the caption and before the hashtags.
+- An approved piece keeps its words. Reopening it is the way to change them.
+- A video is approved only when the joined file matches the latest edit.
