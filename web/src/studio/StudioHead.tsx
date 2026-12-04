@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
+import { hasLegacyArticleFrames } from '@studio/shared/article';
 import { placesOf } from '@studio/shared/media';
 import { missingRecordings } from '@studio/shared/production';
 import { op } from '../lib/api.ts';
@@ -65,12 +66,13 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
   const recordingsLeft = target && hasEdit(target) ? missingRecordings(target.data, shown?.data).length : 0;
   const sourcesLeft = target && hasEdit(target) ? target.data.video!.shots.filter((shot) => shot.excerpt && !shown?.data.edit.excerpts[shot.id]).length : 0;
   const recordingNext = viewing === 1 && !final && (recordingsLeft > 0 || sourcesLeft > 0);
-  const pictured = target ? placesOf(target.data).length > 0 : false;
+  const pictured = target ? article ? hasLegacyArticleFrames(target.data) : placesOf(target.data).length > 0 : false;
   const moving = Boolean(target?.data.video);
   const underway = versions.some((v) => v.data.draftId === target?.id && (v.data.making || drawing.has(v.id)));
   const makeLabel = underway ? 'Being made' : shown ? (edited ? 'New version' : 'Make again') : moving ? 'Make the video' : 'Make pictures';
-  const finish = () => jump(finalWs(final?.id ?? shown?.id ?? target!.id));
-  const finishable = Boolean(final || shown || (target && !pictured));
+  const archive = article ? versions.findLast((v) => v.data.article) : undefined;
+  const finish = () => jump(finalWs(final?.id ?? (article ? target?.id ?? archive!.id : shown?.id ?? target!.id)));
+  const finishable = Boolean(final || shown || (target && (article || !pictured)) || archive);
   // What pressing Make will do, said before it is pressed.
   const nextLabel = target ? `${target.data.label}${Math.max(0, ...versions.filter((v) => v.data.draftId === target.id).map((v) => Number(v.data.label.slice(target.data.label.length)) || 0)) + 1}` : '';
   const all = target?.data.video ? 'the video' : target && target.data.frames.length > 1 ? `all ${target.data.frames.length} slides` : 'the picture';
@@ -165,7 +167,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
             {here === 'board' ? <Next to="Drafts" onClick={() => jump(target!.id)} />
               : final ? <Next to="Final" onClick={finish} />
               : edited ? shown && <Next to="Final" onClick={finish} />
-              : !pictured ? <Next to="Final" onClick={finish} />
+              : article || !pictured ? <Next to="Final" onClick={finish} />
               : shown && !recordingNext && (hasEdit(target) ? <Next to="Edit" onClick={() => jump(editOf(target!.id))} why="Shots, time line and sound" /> : <Next to="Final" onClick={finish} />)}
           </>)}
       </div>

@@ -201,14 +201,16 @@ const PICTURED = ['image_post', 'carousel', 'meme', 'story', 'ad'];
 const WRITTEN = ['blog_post', 'newsletter'];
 
 /** What a draft of this kind of piece needs before it is one. */
-function checkDraft(ctx: OpContext, project: Doc<'project'>, next: Data<'draft'>) {
+function checkDraft(ctx: OpContext, project: Doc<'project'>, next: Data<'draft'>, previous?: Data<'draft'>) {
   const { format } = project.data;
   if (format === 'carousel' && next.frames.length < 2) throw new StoreError('invalid', 'A carousel draft needs a frame for each slide.');
   if (PICTURED.includes(format) && !next.frames.length) throw new StoreError('invalid', 'This draft needs at least one frame saying what the picture is.');
   if (isVideoFormat(format) && !next.video) throw new StoreError('invalid', 'A video draft needs `video`: its length, what stays the same throughout (continuity), and the shots.');
   if (WRITTEN.includes(format) && !next.body.trim() && (format !== 'blog_post' || isAgent(ctx))) throw new StoreError('invalid', 'Write the piece itself in `body`.');
   if (format === 'blog_post') {
-    if (next.frames.length || next.video) throw new StoreError('invalid', 'Articles use body and article fields. Leave out frames and video.');
+    const changedFrames = next.frames.length && JSON.stringify(next.frames) !== JSON.stringify(previous?.frames);
+    const changedVideo = next.video && JSON.stringify(next.video) !== JSON.stringify(previous?.video);
+    if (changedFrames || changedVideo) throw new StoreError('invalid', 'Articles use body and article fields. Leave out frames and video.');
     const figures = [...(next.article?.hero ? [next.article.hero] : []), ...(next.article?.inline ?? [])];
     if (new Set(figures.map((figure) => figure.id)).size !== figures.length) throw new StoreError('invalid', 'Give each article image its own id.');
     if (figures.some(({ media }) => media && !ctx.media.find(media)?.mime.startsWith('image/'))) throw new StoreError('invalid', 'Choose an image file for each article figure.');
@@ -435,7 +437,7 @@ export const studioOps: Op[] = [
       const parsed = draft.safeParse(merged);
       if (!parsed.success) throw new StoreError('invalid', parsed.error.issues.slice(0, 6).map((i) => `draft.${i.path.join('.')}: ${i.message}`).join('; '));
       const next = parsed.data;
-      checkDraft(ctx, project, next);
+      checkDraft(ctx, project, next, current?.data);
       for (const shot of next.video?.shots ?? []) {
         if (shot.excerpt && (shot.screen || next.video?.style === 'motion')) throw new StoreError('invalid', 'Use an ordinary video shot for a source excerpt.');
         if (shot.recording && (next.video?.style === 'motion' || (shot.screen && shot.recording.kind === 'camera'))) {
@@ -482,7 +484,10 @@ export const studioOps: Op[] = [
       const made = versionsOf(ctx, project).filter((v) => v.data.draftId === current.id);
       if (made.some((v) => v.id === project.data.finalVersionId)) throw new StoreError('conflict', 'The final version was made from this draft. Reopen the piece first.');
       return ctx.store.write(ctx.actor, `Removed draft ${current.data.label}`, (w) => {
-        for (const v of made) w.remove(v.id);
+        for (const v of made) {
+          if (v.data.article) w.update('version', v.id, { draftId: null });
+          else w.remove(v.id);
+        }
         dropEnds(w, project, new Set([current.id, ...current.data.frames.map((f) => f.id), ...(current.data.video?.shots.map((s) => s.id) ?? [])]));
         // What stood on the draft: the person's own moves to the board, the agent's goes with it.
         const stood = w.list('boardItem', project.workspaceId).filter((i) => i.data.projectId === project.id && i.data.space === current.id);

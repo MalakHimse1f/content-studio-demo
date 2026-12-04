@@ -11,7 +11,7 @@ import { ArticleDraft, ArticleFinal } from './Article.tsx';
 import { Canvas } from './Canvas.tsx';
 import { editedDraft } from './edit.ts';
 import { EditView } from './EditView.tsx';
-import { FinalStep, finalOf, finalWs, isFinalStep, useFinalVersion } from './Final.tsx';
+import { FinalStep, finalWs, isFinalStep, useFinalVersion } from './Final.tsx';
 import { arrived, usePiece, useView } from './piece.ts';
 import { buildBoard } from './send.ts';
 import { Writing } from './TextPost.tsx';
@@ -39,8 +39,11 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
   const starting = useRef(false);
   // A finished piece opens where it stands: approved, or posted.
   const { final, posted } = useFinalVersion(project, versions);
-  const articleFinalDraft = project?.data.format === 'blog_post' && isFinalStep(at)
-    ? drafts.find((d) => d.id === final?.data.draftId) ?? finalOf(at, project, drafts, versions).draft
+  const articleFinal = project?.data.format === 'blog_post' && isFinalStep(at);
+  const requested = articleFinal ? at.slice('final:'.length) : '';
+  const snapshot = articleFinal ? versions.find((v) => v.id === requested && v.data.article) ?? final : undefined;
+  const articleFinalDraft = articleFinal
+    ? drafts.find((d) => d.id === (snapshot?.data.draftId ?? requested)) ?? (snapshot ? undefined : drafts[0])
     : undefined;
   useEffect(() => {
     if (!at && final) arrived(projectId, finalWs(final.id));
@@ -64,8 +67,8 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
   }
   return (
     <div className="studio-page">
-      {articleFinalDraft
-        ? <ArticleFinal key={final?.id ?? articleFinalDraft.id + ':' + articleFinalDraft.rev} workspace={workspace} project={project} draft={articleFinalDraft} final={final} posted={posted} />
+      {articleFinal && (snapshot || articleFinalDraft)
+        ? <ArticleFinal key={snapshot?.id ?? articleFinalDraft!.id + ':' + articleFinalDraft!.rev} workspace={workspace} project={project} draft={articleFinalDraft} snapshot={snapshot} active={Boolean(final && snapshot?.id === final.id)} posted={posted} />
         : isFinalStep(at) && drafts.length > 0
         ? <FinalStep workspace={workspace} project={project} drafts={drafts} versions={versions} />
         : writing

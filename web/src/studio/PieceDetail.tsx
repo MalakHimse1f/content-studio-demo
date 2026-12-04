@@ -88,10 +88,19 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
     <div className="idea-d">
       <PieceSlot project={project} />
       {project.data.stage === 'done' && <RecordSection project={project} />}
-      {!beside && article && latest?.id === project.data.finalVersionId && (
+      {article && versions.some((version) => version.data.article || version.id === project.data.finalVersionId) && (
         <section className="in-sec">
-          <h4>Approved article</h4>
-          <button type="button" className="btn sm" onClick={() => goTo(project.id, finalWs(latest!.id))}>Open in Final</button>
+          <h4>Article approvals</h4>
+          <ul className="parts">
+            {[...versions].reverse().filter((version) => version.data.article || version.id === project.data.finalVersionId).map((version) => (
+              <li key={version.id}>
+                <button type="button" aria-current={view === finalWs(version.id) ? 'true' : undefined} onClick={() => goTo(project.id, finalWs(version.id))}>
+                  <b>{version.data.label} · {version.id === project.data.finalVersionId ? 'Current approval' : 'Previous approval'}</b>
+                  <small>{version.data.article?.headline || project.data.title}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
       {!beside && !article && versions.length > 0 && (

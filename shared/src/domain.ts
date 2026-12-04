@@ -508,7 +508,7 @@ const articleImage = z.object({
   id,
   media: id.nullable().default(null),
   alt: text(300).default(''),
-  caption: text(500).default(''),
+  caption: text(801).default(''),
 });
 
 export const articleLayout = z.object({
@@ -518,7 +518,7 @@ export const articleLayout = z.object({
   inline: z.array(articleImage.extend({
     /** A section heading and occurrence, or null to place it at the end. */
     after: text(40010).nullable().default(null),
-  })).max(20).default([]),
+  })).max(30).default([]),
 });
 const articleSnapshot = articleLayout.omit({ imageBrief: true }).extend({ body: text(40000) });
 

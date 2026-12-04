@@ -47,9 +47,11 @@ test('an illustrated article keeps its reviewed words, figure files and placemen
   await assert.rejects(approve(draft.id, draft.rev), /Write the article body/);
   const incomplete = await op('draft_save', { id: draft.id, draft: { body: 'A draft with a hero placeholder.', article: { hero: { id: 'hero' } } } });
   await assert.rejects(approve(draft.id, incomplete.rev), /Choose a hero image/);
+  const undescribed = await op('draft_save', { id: draft.id, draft: { article: { hero: { id: 'hero', media: hero.id } } } });
+  await assert.rejects(approve(draft.id, undescribed.rev), /Describe the hero image/);
   const body = '## The gauge\n\nRead the [field log][log].\n\n### A closer look\n\nCheck the line.\n\n## The records\n\nWe measured rain for a year [1].\n\n[log]: https://example.com/log';
   const first = articleSections(body)[0]!.key;
-  const updated = await op('draft_save', { id: draft.id, rev: incomplete.rev, draft: { body, article: {
+  const updated = await op('draft_save', { id: draft.id, rev: undescribed.rev, draft: { body, article: {
     hero: { id: 'hero', media: hero.id, alt: 'Rain falling', caption: 'Photo by the owner' },
     inline: [{ id: 'inline', media: inline.id, alt: 'Markings on the gauge', caption: 'Field team', after: first }],
     imageBrief: 'Find a photograph of rain.',
@@ -80,4 +82,59 @@ test('an illustrated article keeps its reviewed words, figure files and placemen
   assert.equal(rescheduled.data.versionId, replacement.finalVersionId);
   await op('slot_posted', { id: rescheduled.id });
   await assert.rejects(op('version_final', { projectId: project.id, versionId: null }), /has gone out/);
+});
+
+test('a removed working draft leaves its previous approval readable and protected', async (t) => {
+  const { studio, project, op, approve, schedule } = await prepare(t);
+  const old = await op('draft_save', { projectId: project.id, draft: { body: 'The first approved copy.' } });
+  const { finalVersionId: previous } = await approve(old.id, old.rev);
+  await op('version_final', { projectId: project.id, versionId: null });
+  await op('draft_remove', { id: old.id });
+  const archived = studio.store.get('version', previous);
+  assert.equal(archived.data.draftId, null);
+  assert.equal(archived.data.article?.body, 'The first approved copy.');
+  await assert.rejects(op('version_remove', { id: previous }), /stay in the article history/);
+  const next = await op('draft_save', { projectId: project.id, draft: { body: 'The next approved copy.' } });
+  const { finalVersionId: active } = await approve(next.id, next.rev);
+  assert.notEqual(studio.store.get('version', active).data.label, archived.data.label);
+  assert.equal((await schedule()).data.versionId, active);
+  assert.deepEqual(studio.store.get('version', previous), archived);
+});
+
+test('a legacy framed draft carries composed images and wording through approval and reopening', async (t) => {
+  const { studio, project, op, schedule } = await prepare(t);
+  const original = await studio.media.add(Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'), 'old.gif');
+  const composed = await studio.media.add(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9WlVbVcAAAAASUVORK5CYII=', 'base64'), 'lettered.png');
+  const actor = { type: 'user' } as const;
+  const { draftId, versionId } = studio.store.write(actor, 'Saved a legacy illustrated draft', (w) => {
+    const draft = w.create('draft', { projectId: project.id, label: 'A', body: 'An article link [1].', caption: 'The original caption.',
+      frames: [{ id: 'frame-one', headline: 'Lettered in the image' }, { id: 'frame-two', headline: 'Gauge detail' }] }, { workspaceId: project.workspaceId });
+    const version = w.create('version', { projectId: project.id, draftId: draft.id, label: 'A1', caption: 'The original caption.',
+      items: [{ frameId: 'frame-one', media: original.id, composed: composed.id }, { frameId: 'frame-two', media: original.id, headline: 'Gauge detail' }] }, { workspaceId: project.workspaceId });
+    w.update('draft', draft.id, { showing: version.id });
+    w.update('project', project.id, { finalVersionId: version.id, stage: 'done' });
+    return { draftId: draft.id, versionId: version.id };
+  });
+  assert.equal((await schedule()).data.versionId, versionId);
+  await op('version_final', { projectId: project.id, versionId: null });
+  const previous = studio.store.get('version', versionId).data.article!;
+  assert.deepEqual(previous.inline.map((image) => image.media), [composed.id, original.id]);
+  const change = await op('draft_save', { id: draftId, draft: { note: 'Keep the illustrated draft.' } });
+  const input = { projectId: project.id, draftId, draftRev: change.rev, versionRev: 0 };
+  await assert.rejects(op('version_final', input), /images changed/);
+  const { finalVersionId } = await op<{ finalVersionId: string }>('version_final', { ...input, versionRev: studio.store.get('version', versionId).rev });
+  const slot = await schedule();
+  assert.equal(slot.data.versionId, finalVersionId);
+  const snapshot = studio.store.get('version', finalVersionId).data.article!;
+  assert.deepEqual(snapshot.inline.map((image) => [image.media, image.caption]), [[composed.id, ''], [original.id, 'Gauge detail']]);
+  assert.ok(snapshot.body.includes('The original caption.'));
+  await op('version_final', { projectId: project.id, versionId: null });
+  assert.equal(studio.store.get('draft', draftId).data.showing, versionId);
+  const native = await op('draft_save', { id: draftId, draft: { body: snapshot.body, article: {
+    headline: 'The owner’s updated headline',
+    inline: snapshot.inline.map((image) => ({ ...image, alt: 'The gauge' })),
+  } } });
+  await op('version_final', { projectId: project.id, draftId, draftRev: native.rev });
+  assert.deepEqual(studio.store.get('version', finalVersionId).data.article, snapshot);
+  assert.deepEqual(studio.store.get('version', versionId).data.article, previous);
 });

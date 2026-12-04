@@ -1,14 +1,15 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
-import { articleImages, articleMarkdown, articleOf, articleProblems, articleSections, emptyArticle, type Article, type ArticleImage, type ArticleLayout, type InlineImage } from '@studio/shared/article';
+import { articleImages, articleMarkdown, articleOf, articlePlacement, articleProblems, articleSections, hasLegacyArticleFrames, type Article, type ArticleImage, type InlineImage } from '@studio/shared/article';
 import type { Doc, MediaInfo } from '@studio/shared/domain';
 import { Markdown } from '../agent/Markdown.tsx';
 import { op, upload } from '../lib/api.ts';
-import { useDocs, useStudio } from '../lib/store.ts';
+import { useDoc, useDocs, useStudio } from '../lib/store.ts';
 import { useFinal } from '../schedule/tasks.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 import { articleExport, downloadArticle, mediaUrl } from './articleExport.ts';
+import { hasArticleEdits, mergeArticleEdit, setArticleEdit, updateArticleEdit, useArticleEdit, type ArticleFields, type ArticleSession } from './articleSession.ts';
 import { useChecks } from './Checks.tsx';
 import { Approved, finalWs } from './Final.tsx';
 import { goTo, type Piece } from './piece.ts';
@@ -17,6 +18,7 @@ import { copy } from './versions.ts';
 
 type Draft = Doc<'draft'>;
 type Project = Doc<'project'>;
+type Version = Doc<'version'>;
 
 export function ArticleDocument({ article }: { article: Article }) {
   const text = useMemo(() => articleMarkdown(article, mediaUrl), [article]);
@@ -47,8 +49,8 @@ export function ArticleHandoff({ article, title }: { article: Article; title: st
 
 const newFigure = (): ArticleImage => ({ id: crypto.randomUUID(), media: null, alt: '', caption: '' });
 
-function ImageFields({ image, files, onChange, onUpload }: {
-  image: ArticleImage; files: MediaInfo[]; onChange: (patch: Partial<ArticleImage>) => void; onUpload: (file: File) => void;
+function ImageFields({ image, files, onChange, onSelect, onUpload }: {
+  image: ArticleImage; files: MediaInfo[]; onChange: (patch: Partial<ArticleImage>) => void; onSelect: (media: string | null) => void; onUpload: (file: File) => void;
 }) {
   const picker = useRef<HTMLInputElement>(null);
   return (
@@ -63,7 +65,7 @@ function ImageFields({ image, files, onChange, onUpload }: {
         }} />
         {files.length > 0 && (
           <label>Reuse an image
-            <select className="nin" value={image.media ?? ''} onChange={(e) => onChange({ media: e.target.value || null })}>
+            <select className="nin" value={image.media ?? ''} onChange={(e) => onSelect(e.target.value || null)}>
               <option value="">Choose an existing image</option>
               {files.map((file) => <option value={file.id} key={file.id}>{file.name}</option>)}
             </select>
@@ -71,17 +73,18 @@ function ImageFields({ image, files, onChange, onUpload }: {
         )}
       </div>
       <label>Alt text<input className="nin" value={image.alt} maxLength={300} onChange={(e) => onChange({ alt: e.target.value })} /></label>
-      <label>Caption or credit<input className="nin" value={image.caption} maxLength={500} onChange={(e) => onChange({ caption: e.target.value })} /></label>
+      <label>Caption or credit<input className="nin" value={image.caption} maxLength={801} onChange={(e) => onChange({ caption: e.target.value })} /></label>
     </>
   );
 }
 
-function ArticleEditor({ project, draft, board, onClose }: { project: Project; draft: Draft; board: Piece['board']; onClose: () => void }) {
-  const [rev] = useState(draft.rev);
-  const [body, setBody] = useState(draft.data.body);
-  const [layout, setLayout] = useState<ArticleLayout>(draft.data.article ?? emptyArticle);
-  const [busy, setBusy] = useState('');
-  const [uploaded, setUploaded] = useState<MediaInfo[]>([]);
+function ArticleEditor({ project, draft, board, latest, session, onClose }: {
+  project: Project; draft: Draft; board: Piece['board']; latest: ArticleFields; session: ArticleSession; onClose: () => void;
+}) {
+  const { value, conflicts } = mergeArticleEdit(session, latest);
+  const { body, ...layout } = value;
+  const busy = session.savedRev ? 'Saved. Waiting for the latest draft…' : session.busy;
+  const { uploaded } = session;
   const media = useStudio((s) => s.media);
   const library = useDocs('libraryItem', project.workspaceId);
   const versions = useDocs('version', project.workspaceId);
@@ -91,27 +94,33 @@ function ArticleEditor({ project, draft, board, onClose }: { project: Project; d
     const ids = new Set([
       ...board.map(({ data }) => data.media),
       ...library.flatMap(({ data }) => data.media.map((item) => item.media)),
-      ...drafts.flatMap(({ data }) => articleImages(articleOf(data)).map(({ media }) => media)),
+      ...drafts.flatMap(({ data }) => data.article ? articleImages(articleOf(data)).map(({ media }) => media) : []),
       ...versions.flatMap(({ data }) => [...data.items.map((item) => item.media), ...(data.article ? articleImages(data.article).map(({ media }) => media) : [])]),
     ]);
     const found = [...ids].flatMap((id) => id ? media.get(id) ?? [] : []).filter((file) => file.mime.startsWith('image/'));
     return [...new Map([...found, ...uploaded].map((file) => [file.id, file])).values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [board, library, drafts, versions, media, uploaded]);
-  const patch = (change: Partial<ArticleLayout>) => setLayout((old) => ({ ...old, ...change }));
-  const figure = (id: string, change: Partial<InlineImage>) => setLayout((old) => old.hero?.id === id
-    ? { ...old, hero: { ...old.hero, ...change } }
-    : { ...old, inline: old.inline.map((image) => image.id === id ? { ...image, ...change } : image) });
+  const update = (change: (edit: ArticleSession) => ArticleSession) => updateArticleEdit(draft.id, change, session);
+  const patch = (change: Partial<ArticleFields>) => update((edit) => ({ ...edit, value: { ...edit.value, ...change } }));
+  const figure = (id: string, change: (image: ArticleImage) => Partial<InlineImage>) => {
+    if (layout.hero?.id === id) patch({ hero: { ...layout.hero, ...change(layout.hero) } });
+    else patch({ inline: layout.inline.map((image) => image.id === id ? { ...image, ...change(image) } : image) });
+  };
+  const replace = (image: ArticleImage, media: string | null) => media === image.media ? {} : { media, alt: '', caption: '' };
   const attach = async (id: string, file: File) => {
-    setBusy('Uploading image…');
+    update((edit) => ({ ...edit, busy: 'Uploading image…' }));
     try {
       const added = await upload(file);
       if (!added.mime.startsWith('image/')) throw new Error('Choose an image file.');
-      setUploaded((old) => [...old, added]);
-      figure(id, { media: added.id });
+      updateArticleEdit(draft.id, (edit) => ({
+        ...edit, uploaded: [...edit.uploaded, added], value: layout.hero?.id === id
+          ? { ...edit.value, hero: { ...layout.hero, ...replace(layout.hero, added.id) } }
+          : { ...edit.value, inline: layout.inline.map((image) => image.id === id ? { ...image, ...replace(image, added.id) } : image) },
+      }));
     } catch (error) {
       failed(error);
     } finally {
-      setBusy('');
+      updateArticleEdit(draft.id, (edit) => ({ ...edit, busy: null }));
     }
   };
   const move = (index: number, to: number) => {
@@ -119,29 +128,35 @@ function ArticleEditor({ project, draft, board, onClose }: { project: Project; d
     [next[index], next[to]] = [next[to]!, next[index]!];
     patch({ inline: next });
   };
-  const fields = (image: ArticleImage) => <ImageFields image={image} files={files} onChange={(change) => figure(image.id, change)} onUpload={(file) => void attach(image.id, file)} />;
+  const fields = (image: ArticleImage) => <ImageFields image={image} files={files} onChange={(change) => figure(image.id, () => change)}
+    onSelect={(file) => figure(image.id, (current) => replace(current, file))} onUpload={(file) => void attach(image.id, file)} />;
+  const resolve = (preferSaved: boolean) => update((edit) => ({
+    ...edit, base: latest, value: mergeArticleEdit(edit, latest, preferSaved).value,
+  }));
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    setBusy('Saving draft…');
+    if (busy || conflicts.length) return;
+    update((edit) => ({ ...edit, busy: 'Saving draft…' }));
     try {
-      await track(op('draft_save', { id: draft.id, rev, draft: { body, article: layout } }, project.workspaceId));
-      onClose();
+      const inline = layout.inline.map((image) => ({ ...image, after: articlePlacement(image.after, sections) }));
+      const saved = await track(op<{ rev: number }>('draft_save', { id: draft.id, rev: draft.rev, draft: { body, article: { ...layout, inline } } }, project.workspaceId));
+      updateArticleEdit(draft.id, (edit) => ({ ...edit, savedRev: saved.rev }));
     } catch (error) {
       failed(error);
     } finally {
-      setBusy('');
+      updateArticleEdit(draft.id, (edit) => ({ ...edit, busy: null }));
     }
   };
   return (
     <form className="article-editor" onSubmit={(e) => void save(e)}>
       <fieldset disabled={Boolean(busy)}>
         <label>Headline<input className="nin" value={layout.headline} maxLength={300} onChange={(e) => patch({ headline: e.target.value })} /></label>
-        <label>Body<textarea className="nin article-body" rows={16} maxLength={40000} value={body} onChange={(e) => setBody(e.target.value)} aria-describedby="article-body-help" /></label>
+        <label>Body<textarea className="nin article-body" rows={16} maxLength={40000} value={body} onChange={(e) => patch({ body: e.target.value })} aria-describedby="article-body-help" /></label>
         <p id="article-body-help">Use Markdown. Start a line with ## to add a section heading.</p>
         <label>Image brief (optional)<textarea className="nin" rows={2} maxLength={1000} value={layout.imageBrief} onChange={(e) => patch({ imageBrief: e.target.value })} /></label>
         <div className="article-actions">
           {!layout.hero && <button type="button" className="btn sm" onClick={() => patch({ hero: newFigure() })}>Add hero image</button>}
-          <button type="button" className="btn sm" disabled={layout.inline.length >= 20} onClick={() => patch({ inline: [...layout.inline, { ...newFigure(), after: null }] })}>Add inline image</button>
+          <button type="button" className="btn sm" disabled={layout.inline.length >= 30} onClick={() => patch({ inline: [...layout.inline, { ...newFigure(), after: null }] })}>Add inline image</button>
         </div>
         {layout.hero && (
           <fieldset className="article-figure">
@@ -151,17 +166,18 @@ function ArticleEditor({ project, draft, board, onClose }: { project: Project; d
           </fieldset>
         )}
         {layout.inline.map((image, index) => {
-          const previous = layout.inline.findLastIndex((other, i) => i < index && other.after === image.after);
-          const following = layout.inline.findIndex((other, i) => i > index && other.after === image.after);
+          const placement = articlePlacement(image.after, sections);
+          const previous = layout.inline.findLastIndex((other, i) => i < index && articlePlacement(other.after, sections) === placement);
+          const following = layout.inline.findIndex((other, i) => i > index && articlePlacement(other.after, sections) === placement);
           return (
             <fieldset className="article-figure" key={image.id}>
               <legend>Inline image {index + 1}</legend>
               {fields(image)}
               <label>Placement
-                <select className="nin" value={image.after ?? ''} onChange={(e) => figure(image.id, { after: e.target.value || null })}>
+                <select className="nin" value={placement ?? ''} onChange={(e) => figure(image.id, () => ({ after: e.target.value || null }))}>
                   <option value="">End of article</option>
                   {image.after !== null && !sections.some(({ key }) => key === image.after) && <option value={image.after} disabled>Choose a new section</option>}
-                  {sections.map(({ key, label }, i) => <option key={key} value={key}>After section {i + 1} · {label}</option>)}
+                  {sections.slice(0, -1).map(({ key, label }, i) => <option key={key} value={key}>After section {i + 1} · {label}</option>)}
                 </select>
               </label>
               <div className="article-actions">
@@ -173,20 +189,42 @@ function ArticleEditor({ project, draft, board, onClose }: { project: Project; d
           );
         })}
       </fieldset>
+      {conflicts.length > 0 && !session.savedRev && (
+        <div className="article-conflict">
+          <p role="alert">The saved draft also changed the {conflicts.join(', ')}. Choose which edits to keep before saving.</p>
+          <div className="article-actions">
+            <button type="button" className="btn sm" disabled={Boolean(busy)} onClick={() => resolve(true)}>Use saved changes</button>
+            <button type="button" className="btn sm" disabled={Boolean(busy)} onClick={() => resolve(false)}>Keep my edits</button>
+          </div>
+        </div>
+      )}
       <div className="article-actions">
         {busy && <span role="status">{busy}</span>}
         <button type="button" className="btn sm" disabled={Boolean(busy)} onClick={onClose}>Cancel</button>
-        <button className="btn sm pri" disabled={Boolean(busy)}>Save draft</button>
+        <button className="btn sm pri" disabled={Boolean(busy) || conflicts.length > 0}>Save draft</button>
       </div>
     </form>
   );
 }
 
 export function ArticleDraft({ project, draft, piece }: { project: Project; draft: Draft; piece: Piece }) {
-  const [editing, setEditing] = useState(!draft.data.body);
-  const final = useStudio((s) => s.docs.get(project.data.finalVersionId ?? '') as Doc<'version'> | undefined);
+  const [dismissed, setDismissed] = useState(false);
+  const final = useDoc('version', project.data.finalVersionId);
+  const shown = useDoc('version', draft.data.showing);
   const locked = final?.data.draftId === draft.id;
-  const article = useMemo(() => articleOf(draft.data), [draft.data]);
+  const article = useMemo(() => articleOf(draft.data, shown?.data), [draft.data, shown]);
+  const latest = { ...article, imageBrief: draft.data.article?.imageBrief ?? '' };
+  const session = useArticleEdit(draft.id);
+  const saved = session?.savedRev !== undefined && draft.rev >= session.savedRev;
+  const initial: ArticleSession = { base: latest, value: latest, busy: null, uploaded: [] };
+  const close = () => {
+    setDismissed(true);
+    setArticleEdit(draft.id, undefined);
+  };
+  useEffect(() => {
+    if (saved) close();
+  }, [saved, draft.id]);
+  const editing = !saved && (session || (!draft.data.body && !dismissed));
   return (
     <div className="tp-page article-page">
       {piece.drafts.length > 1 && (
@@ -196,12 +234,12 @@ export function ArticleDraft({ project, draft, piece }: { project: Project; draf
       )}
       <div className="tp-main">
         <header className="tp-main-h"><h2>Draft {draft.data.label}</h2>{draft.data.note && <p>{draft.data.note}</p>}</header>
-        {editing && !locked ? <ArticleEditor project={project} draft={draft} board={piece.board} onClose={() => setEditing(false)} /> : (
+        {editing && !locked ? <ArticleEditor project={project} draft={draft} board={piece.board} latest={latest} session={session ?? initial} onClose={close} /> : (
           <>
             <ArticleDocument article={article} />
             {draft.data.article?.imageBrief && <p className="article-brief"><b>Image brief</b> {draft.data.article.imageBrief}</p>}
             <div className="article-actions">
-              {!locked && <button type="button" className="btn sm" onClick={() => setEditing(true)}><Icon svg={IC.pencil} />Edit article</button>}
+              {!locked && <button type="button" className="btn sm" onClick={() => setArticleEdit(draft.id, initial)}><Icon svg={IC.pencil} />Edit article</button>}
               <button type="button" className="btn sm pri" onClick={() => goTo(project.id, finalWs(final?.id ?? draft.id))}>{final ? 'See approved article' : 'Review article'}</button>
             </div>
           </>
@@ -211,45 +249,54 @@ export function ArticleDraft({ project, draft, piece }: { project: Project; draf
   );
 }
 
-export function ArticleFinal({ workspace, project, draft, final, posted }: {
-  workspace: Doc<'workspace'>; project: Project; draft: Draft; final?: Doc<'version'>; posted?: boolean;
+export function ArticleFinal({ workspace, project, draft, snapshot, active, posted }: {
+  workspace: Doc<'workspace'>; project: Project; draft?: Draft; snapshot?: Version; active: boolean; posted?: boolean;
 }) {
   const finish = useFinal(workspace.id, project.id);
   const { open } = useChecks(project, draft, null);
   const media = useStudio((s) => s.media);
-  const article = useMemo(() => final?.data.article ?? articleOf(draft.data), [final, draft.data]);
-  const problems = useMemo(() => final ? [] : articleProblems(article, (id) => Boolean(media.get(id)?.mime.startsWith('image/'))), [article, final, media]);
+  const legacy = draft && hasLegacyArticleFrames(draft.data);
+  const shown = useDoc('version', legacy ? draft.data.showing : null);
+  const session = useArticleEdit(draft?.id);
+  const syncing = Boolean(session?.savedRev && draft && draft.rev < session.savedRev);
+  const unsaved = syncing || Boolean(session && session.savedRev === undefined && (session.busy || hasArticleEdits(session)));
+  const article = useMemo(() => snapshot?.data.article ?? (draft && articleOf(draft.data, (snapshot ?? shown)?.data)), [snapshot, draft, shown]);
+  const problems = useMemo(() => snapshot || !article ? [] : articleProblems(article, (id) => Boolean(media.get(id)?.mime.startsWith('image/')), !legacy), [article, snapshot, media, legacy]);
   const [confirm, setConfirm] = useState(false);
   const [saving, setSaving] = useState(false);
   const approve = () => {
+    if (!draft || unsaved) return;
     if (open && !confirm) return setConfirm(true);
     setSaving(true);
-    void finish({ draftId: draft.id, draftRev: draft.rev }).finally(() => setSaving(false));
+    void finish({ draftId: draft.id, draftRev: draft.rev, ...(shown ? { versionRev: shown.rev } : {}) }).finally(() => setSaving(false));
   };
   const reopen = async () => {
     try {
       await op('version_final', { projectId: project.id, versionId: null }, workspace.id);
-      goTo(project.id, draft.id);
+      goTo(project.id, draft?.id ?? 'board');
     } catch (error) {
       failed(error);
     }
   };
+  if (!article) return null;
   return (
     <div className="final-words article-page">
+      {snapshot && !active && <p className="fw-act">Previous approval · {snapshot.data.label} · {new Date(snapshot.createdAt).toLocaleDateString()}</p>}
       <ArticleDocument article={article} />
       <div className="fw-act">
-        {final ? (
+        {snapshot ? (
           <>
             <ArticleHandoff article={article} title={project.data.title} />
-            <Approved project={project} workspace={workspace} onReopen={posted ? undefined : () => void reopen()} />
+            {active && <Approved project={project} workspace={workspace} onReopen={posted ? undefined : () => void reopen()} />}
           </>
         ) : (
           <>
             {problems.length > 0 && <ul className="article-problems" role="alert">{problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>}
+            {unsaved && <p role="alert">{syncing ? 'Waiting for the saved draft to sync.' : 'Save your edits in Drafts before approving this article.'}</p>}
             {confirm && open > 0 && <p role="alert">This draft has {open} open {open === 1 ? 'flag' : 'flags'}. Press again to approve it anyway.</p>}
             <div className="article-actions">
-              <button type="button" className="btn sm" onClick={() => goTo(project.id, draft.id)}>Back to draft</button>
-              <button type="button" className="btn sm pri" disabled={saving || problems.length > 0} onClick={approve}><Icon svg={IC.ok} />{confirm && open ? 'Approve anyway' : 'Approve article'}</button>
+              {draft && <button type="button" className="btn sm" onClick={() => goTo(project.id, draft.id)}>Back to draft</button>}
+              <button type="button" className="btn sm pri" disabled={saving || unsaved || problems.length > 0} onClick={approve}><Icon svg={IC.ok} />{confirm && open ? 'Approve anyway' : 'Approve article'}</button>
             </div>
           </>
         )}

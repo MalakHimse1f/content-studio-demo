@@ -2,7 +2,7 @@
 // and nothing that costs money is made without the person's OK.
 import { z } from 'zod';
 
-import { articleOf, articleProblems } from '@studio/shared/article';
+import { articleOf, articleProblems, hasLegacyArticleFrames } from '@studio/shared/article';
 import { cutShot, videoEdit, type Data, type Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { aspectOf, CUT, cutSettings, cutState, madeWithWords, PIXELS, placesOf, gapsIn, placesToMake, postedGaps, slotOf, stillMissing, unfilledShots, type Place } from '@studio/shared/media';
@@ -50,7 +50,9 @@ function versionFor(ctx: OpContext, versionId: string) {
 const isFinal = (project: Doc<'project'>, versionId: string) => project.data.finalVersionId === versionId;
 
 function nextLabel(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>) {
-  const taken = versionsOf(ctx, project).filter((v) => v.data.draftId === draft.id).map((v) => Number(v.data.label.slice(draft.data.label.length)) || 0);
+  const taken = versionsOf(ctx, project)
+    .filter((v) => v.data.draftId === draft.id || (v.data.article && v.data.label.startsWith(draft.data.label)))
+    .map((v) => Number(v.data.label.slice(draft.data.label.length)) || 0);
   return `${draft.data.label}${Math.max(0, ...taken) + 1}`;
 }
 
@@ -342,19 +344,24 @@ function checkFinal(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>
 }
 
 /** Pick the exact document in one write. The schedule points to this version. */
-function pickArticle(ctx: OpContext, project: Doc<'project'>, input: { draftId?: string; versionId?: string | null; draftRev?: number }) {
+function pickArticle(ctx: OpContext, project: Doc<'project'>, input: { draftId?: string; versionId?: string | null; draftRev?: number; versionRev?: number }) {
   if (project.data.finalVersionId) throw new StoreError('conflict', 'This article already has an approved version. Reopen it to approve a change.');
   const from = input.versionId ? ctx.store.get('version', input.versionId) : null;
+  if (from?.data.article) throw new StoreError('conflict', 'This approval is already in the article history. Choose a working draft to approve a new version.');
   const draft = ctx.store.get('draft', input.draftId ?? from?.data.draftId ?? '');
   if (draft.data.projectId !== project.id || (from && from.data.draftId !== draft.id)) throw new StoreError('invalid', 'Choose a draft from this article.');
   if (input.draftRev !== undefined && draft.rev !== input.draftRev) throw new StoreError('conflict', 'The draft changed. Read the updated article before approving.');
-  const article = articleOf(draft.data);
-  const problem = articleProblems(article, (file) => Boolean(ctx.media.find(file)?.mime.startsWith('image/')))[0];
+  const legacy = hasLegacyArticleFrames(draft.data);
+  const shown = legacy && draft.data.showing ? ctx.store.find('version', draft.data.showing) : null;
+  const source = from ?? shown;
+  if (input.versionRev !== undefined && source?.rev !== input.versionRev) throw new StoreError('conflict', 'The images changed. Read the updated article before approving.');
+  const article = articleOf(draft.data, source?.data);
+  const problem = articleProblems(article, (file) => Boolean(ctx.media.find(file)?.mime.startsWith('image/')), !legacy)[0];
   if (problem) throw new StoreError('invalid', problem);
   const label = nextLabel(ctx, project, draft);
   return ctx.store.write(ctx.actor, `Picked ${label} as final for “${project.data.title}”`, (w) => {
     const picked = w.create('version', { projectId: project.id, draftId: draft.id, label, article }, { workspaceId: project.workspaceId });
-    w.update('draft', draft.id, { showing: picked.id });
+    if (!legacy) w.update('draft', draft.id, { showing: picked.id });
     return brief(w.update('project', project.id, { finalVersionId: picked.id, stage: 'done' }));
   });
 }
@@ -661,7 +668,7 @@ export const versionOps: Op[] = [
   defineOp({
     name: 'version_final', title: 'Pick the final version', personOnly: true,
     description: 'The person picks the version to post (or the words of a written draft), which finishes the piece. Pass versionId null to reopen it.',
-    input: z.object({ projectId: id, versionId: id.nullable().optional(), draftId: id.optional(), draftRev: z.number().int().optional(), timingReviewed: id.optional() }),
+    input: z.object({ projectId: id, versionId: id.nullable().optional(), draftId: id.optional(), draftRev: z.number().int().optional(), versionRev: z.number().int().optional(), timingReviewed: id.optional() }),
     run: async (ctx, input) => {
       const project = ctx.store.get('project', input.projectId);
       if (project.data.format === 'blog_post') {
@@ -672,7 +679,7 @@ export const versionOps: Op[] = [
         const version = project.data.finalVersionId ? ctx.store.find('version', project.data.finalVersionId) : null;
         const draft = version?.data.draftId ? ctx.store.find('draft', version.data.draftId) : null;
         return ctx.store.write(ctx.actor, `Reopened “${project.data.title}”`, (w) => {
-          if (version && !version.data.article && draft) w.update('version', version.id, { article: articleOf(draft.data) });
+          if (version && !version.data.article && draft) w.update('version', version.id, { article: articleOf(draft.data, version.data) });
           unschedule(w, project);
           return brief(w.update('project', project.id, { finalVersionId: null, stage: 'draft' }));
         });
@@ -730,6 +737,7 @@ export const versionOps: Op[] = [
     name: 'version_remove', title: 'Remove a version', guarded: true, description: 'Deletes a version that is no longer wanted. Its files stay in the studio.',
     input: z.object({ id }),
     run: (ctx, input) => {
+      if (ctx.store.get('version', input.id).data.article) throw new StoreError('conflict', 'Approved article versions stay in the article history.');
       const { version, project, draft } = versionFor(ctx, input.id);
       if (isFinal(project, version.id)) throw new StoreError('conflict', `${version.data.label} is picked as final. Reopen the piece first.`);
       return ctx.store.write(ctx.actor, `Removed ${version.data.label}`, (w) => {

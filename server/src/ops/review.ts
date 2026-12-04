@@ -45,7 +45,7 @@ export function endReview(w: Writer, workspaceId: string | null, messageId: stri
 
 /** The pictures, clips and words exactly as a reader would get them. */
 function asPosted(ctx: OpContext, project: Project, draft: Draft, version: Version | null): string {
-  if (project.data.format === 'blog_post') return articleMarkdown(version?.data.article ?? articleOf(draft.data), (media) => media);
+  if (project.data.format === 'blog_post') return articleMarkdown(version?.data.article ?? articleOf(draft.data, version?.data), (media) => media);
   const lines: string[] = [];
   if (version && draft.data.video) {
     const cut = slotOf(version.data, CUT)?.media;

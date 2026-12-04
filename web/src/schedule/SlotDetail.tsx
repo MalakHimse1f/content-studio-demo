@@ -44,7 +44,7 @@ export function SlotDetail({ slot }: { slot: Slot }) {
   const posted = d.status === 'posted';
   const passed = !posted && Date.parse(d.at) < Date.now();
   const isArticle = project.data.format === 'blog_post';
-  const article = isArticle && version ? version.data.article ?? (draft && articleOf(draft.data)) : undefined;
+  const article = isArticle && version ? version.data.article ?? (draft && articleOf(draft.data, version.data)) : undefined;
   const files = !isArticle && version && draft ? shownFiles(version, draft) : [];
   const text = !isArticle && version && draft ? textToPost(version, draft) : '';
   const name = `${project.data.title.slice(0, 60).replace(/[^\w -]+/g, '')} ${version?.data.label ?? ''}`.trim();

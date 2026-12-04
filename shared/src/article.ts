@@ -8,8 +8,24 @@ export type InlineImage = Article['inline'][number];
 
 export const emptyArticle = (): ArticleLayout => ({ headline: '', imageBrief: '', hero: null, inline: [] });
 
-/** Older articles have only a body. Keep it verbatim, including its own headings and citations. */
-export function articleOf(draft: Pick<Data<'draft'>, 'body' | 'article'>): Article {
+type LegacyMedia = Pick<Data<'version'>, 'items' | 'caption' | 'hashtags' | 'aiLine'>;
+export const hasLegacyArticleFrames = (draft: Data<'draft'>) => !draft.article && draft.frames.length > 0;
+
+/** Keep body-only drafts verbatim. Older illustrated drafts placed their saved pictures in frame order. */
+export function articleOf(draft: Data<'draft'>, version?: LegacyMedia): Article {
+  if (hasLegacyArticleFrames(draft)) {
+    const from = version ?? draft;
+    const tags = from.hashtags.map((tag) => tag.startsWith('#') ? tag : '#' + tag).join(' ');
+    const body = [draft.body, from.caption, version?.aiLine, tags].filter(Boolean).join('\n\n');
+    const inline = draft.frames.map((frame) => {
+      const item = version?.items.find(({ frameId }) => frameId === frame.id);
+      return {
+        id: frame.id, media: item?.composed ?? item?.media ?? null, after: null, alt: '',
+        caption: item?.composed ? '' : [item?.headline ?? frame.headline, item?.sub ?? frame.sub].filter(Boolean).join(' '),
+      };
+    });
+    return { headline: '', body, hero: null, inline };
+  }
   const { headline, hero, inline } = draft.article ?? emptyArticle();
   return { headline, body: draft.body, hero, inline };
 }
@@ -34,13 +50,19 @@ export function articleGaps(article: Article) {
 
 export const articleImages = ({ hero, inline }: Article): ArticleImage[] => hero ? [hero, ...inline] : inline;
 
-export function articleProblems(article: Article, hasImage: (id: string) => boolean) {
+/** The final section and the end of the document share the same insertion point. */
+export const articlePlacement = (after: string | null, sections: ReturnType<typeof articleSections>) =>
+  after === sections.at(-1)?.key ? null : after;
+
+export function articleProblems(article: Article, hasImage: (id: string) => boolean, requireAlt = true) {
   const problems: string[] = [];
   if (!article.body.trim()) problems.push('Write the article body.');
   if (article.hero && (!article.hero.media || !hasImage(article.hero.media))) problems.push('Choose a hero image or remove its placeholder.');
+  else if (requireAlt && article.hero && !article.hero.alt.trim()) problems.push('Describe the hero image in its alt text.');
   const sections = new Set(articleSections(article.body).map((s) => s.key));
   article.inline.forEach((image, index) => {
     if (!image.media || !hasImage(image.media)) problems.push('Choose a file for inline image ' + (index + 1) + ' or remove it.');
+    else if (requireAlt && !image.alt.trim()) problems.push('Describe inline image ' + (index + 1) + ' in its alt text.');
     if (image.after !== null && !sections.has(image.after)) problems.push('Choose a new placement for inline image ' + (index + 1) + '.');
   });
   for (const gap of articleGaps(article)) problems.push('Fill in ' + gap.slice(2, -1).trim() + '.');
