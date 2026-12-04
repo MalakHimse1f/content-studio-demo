@@ -632,3 +632,27 @@ Review of the idea cards (Opus, read only) and what changed:
   openers ("I'm excited to share", "thrilled to announce", "humbled and honored", "agree?").
 - Not done: reading a person's own LinkedIn posts without the person pasting them (needs sign-in), X
   post pages, a first-comment field for links.
+
+## Paid tests and live runs (2026-12-03)
+
+1,860 Artlist credits of the 6,000 approved.
+
+| Test | Credits | Result |
+|---|---|---|
+| R1 screen-in-hand, Kling image-to-video | 500 | Held up after the keyer fixes; 0.6 s lead-in trimmed |
+| R2 two stills, Nano Banana 2, sheets as references | 260 | Character, loaf and room held |
+| R2 two 4 s clips, Kling 3.0 Pro | 800 | One clean; one with a bad middle |
+| R2 repair of only the middle 3 s | 300 | Good on the first try |
+
+Text posts ran end to end on a live Claude agent at no media cost; see ROADMAP R3.
+
+The app's own agent passed the faulty hook clip. A frame-by-frame look caught it and "put it right
+from here" repaired it. A person still has to watch the clips.
+
+## Words over photographs (2026-12-03)
+
+The first real photograph run set words over the food in a face that did not match the brand, and
+left one slide drawn. Versions now carry a `typeface`; the making rules ask for calm space under the
+words and a look at the lettered result; drawn slides recorded under the tool's code name are offered
+for a photograph again.
+

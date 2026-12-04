@@ -22,11 +22,11 @@ matching brightness, blur and reflections; what to do when the model fails to ke
 Built: Edit → the shot → four steps (recording, photo, green-screen clip, overlay). The overlay is
 `server/src/media/screen.ts` (pure) run by `screen-run.ts` in its own process. Proven on made-up and
 real-photo clips with real screen recordings of the app; frames in `docs/judges/screens/r1-r2/`.
-First real clip (Kling, 2026-12-03): the screen stayed green except a 0.6 s lead-in, where the model
-kept the photo's own screen. The studio now carries the screen through such stretches, offers the
-lead-in trim, and the playbook greens the still first when the model keeps its first frame. A dark
-fringe around the thumb was halved (before/after crops `fringe-*-before-after` in the same folder);
-a faint edge remains on some frames.
+First real clip (Kling, 2026-12-03, 500 credits): the screen stayed green except a 0.6 s lead-in,
+where the model kept the photo's own screen. The studio now carries the screen through such
+stretches, offers the lead-in trim, and the playbook greens the still first when the model keeps its
+first frame. The dark fringe around the thumb was removed (crops `fringe-*-before-after` in the same
+folder). All 121 frames of the relaid clip were reviewed.
 Not yet proven: a clip from a paid video model made with the green still.
 
 ## R2. Real-photo start frames for organic-looking people
@@ -39,8 +39,13 @@ Done when: images and clips made this way, next to ones generated from nothing, 
 photo of our character; no trace of the original person; the character matches the sheet.
 
 Built: the real-photo playbook (default), `startPhoto` with source and licence, `start` on every
-place, shown beside the result; checks for licence and disclosure. Not yet proven: a real swap with a
-paid image model, judged against the character sheet.
+place, shown beside the result; checks for licence and disclosure.
+
+Tested with paid models (2026-12-03): two free-licence start photos, the character and product sheets
+swapped in with Nano Banana 2 (260 credits), animated with Kling 3.0 Pro (800). The hook clip went
+soft and lunged at the lens in the middle; the studio kept both good ends and remade only 3 s (300).
+All 138 frames of the repaired shot were reviewed. Not done: a side-by-side with the same shots
+generated from nothing.
 
 ## R3. Text-only posts (built 2026-12-03)
 
@@ -53,8 +58,13 @@ agents. LinkedIn post pages read through their structured data (words, author, r
 Text breakdowns and text formats. Own posts pasted on the account for the voice. A Writing view in
 place of the canvas: three drafts in a feed frame with the fold and the limit, editing in place,
 asking about selected words, gaps answered inline, copy, final.
-Not yet proven: a real agent run end to end (research → ideas → drafts) on text posts, and how often
-LinkedIn lets a company page through without signing in.
+
+Run end to end with a live agent (Claude Opus, medium) for a made-up executive with four pasted
+posts: the voice was learned and held for approval, research gave four text ideas from real LinkedIn
+posts and their reactions, saved no format because it could not confirm an outlier, and three
+distinct drafts came out in that voice with the unknown facts left as blanks.
+Limits: LinkedIn shows single posts without signing in, not a person's post list or views; company
+pages come through unreliably.
 Next: signed-in LinkedIn reading of a person's own posts; X post pages (X shows little without
 signing in); a "first comment" field for links, since LinkedIn shows posts with links to fewer people.
 
