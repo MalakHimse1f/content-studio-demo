@@ -19,7 +19,8 @@ happened to each finding, is in `v1-panel-2.md` and `v1-panel-3.md`.
 | R2, the same scene generated from nothing: one still, one take | 530 | `real-vs-nothing-stills.png`, `from-nothing-take.mp4` |
 
 `real-photo.mp4` runs 6.0 s over two shots, and all 181 frames were looked at after the last join.
-Where the drift was cut out, at about 1.8 s, the head shows a small jump.
+Where the drift was cut out, at about 1.8 s, the head shows a small jump. `studio-real-photo-video-final-no-line-yet.png`
+shows the Final step of that piece with its disclosure line taken out for the picture, then put back.
 
 The side by side is one take each, which is too small a sample to rank the two. Both stills pass as
 phone photos. The one from a real photo looks more accidental; the one from nothing is more centred
@@ -41,6 +42,11 @@ the owner has not supplied; the playbook and the shot's first step now ask for o
 | Text-only posts: a made-up executive's voice learned from four pasted posts, ideas and drafts with blanks for what only the person knows | `exec-*.png`, `studio-text-post-*.png` |
 | Sample writing rewritten by a live agent under the writing check, which refused several saves until they were fixed | board, brand and backlog screens |
 | 13 old notes named by a live Claude run after two Windows faults were fixed | `knowledge.png` |
+
+## Checked by tests
+
+161 tests pass. New since the third panel: the approval refusals, a screen overlay staying with its
+version, a spliced clip keeping its record, and the recording size warning.
 
 ## Not proven
 

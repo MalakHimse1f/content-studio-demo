@@ -137,7 +137,7 @@ function Post({ workspace, project, draft, version, slide, setSlide, seek, onTim
 type Inline = { pick: (versionId: string) => void };
 
 /** The line an AI person owes whoever watches, written before the post can be approved. */
-function Disclose({ versionId, workspaceId, noun, where }: { versionId: string; workspaceId: string; noun: string; where: string }) {
+function Disclose({ versionId, workspaceId, noun }: { versionId: string; workspaceId: string; noun: string }) {
   const [line, setLine] = useState(`The person in this ${noun} was made with AI.`);
   const add = (e: FormEvent) => {
     e.preventDefault();
@@ -145,8 +145,8 @@ function Disclose({ versionId, workspaceId, noun, where }: { versionId: string; 
   };
   return (
     <form className="lb-warn lb-disc" onSubmit={add}>
-      <b>A person made with AI</b>{where} shows one, so the post has to say so. Turn on the platform’s AI label too.
-      <input className="nin" value={line} onChange={(e) => setLine(e.target.value)} maxLength={300} aria-label="Disclosure line" />
+      <b>A person made with AI</b>The post has to say so. Turn on the platform’s AI label too.
+      <textarea className="nin" rows={2} value={line} onChange={(e) => setLine(e.target.value)} maxLength={300} aria-label="Disclosure line" />
       <button className="btn sm" disabled={!line.trim()}>Add the line</button>
     </form>
   );
@@ -234,10 +234,10 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
   const behind = done ? [] : behindWords(draft.data, version.data);
   const drawn = drawnForPhoto(draft.data, version.data);
   const blanks = done ? [] : postedGaps(draft.data, version.data).all;
-  const checks = useChecks(project, draft, version);
   const photos = useDocs('startPhoto', workspace.id);
   const cast = useDocs('libraryItem', workspace.id);
   const presenter = done || version.data.disclosure.trim() ? null : aiPerson(draft.data, version.data, photos, cast);
+  const checks = useChecks(project, draft, version, Boolean(presenter));
   /** What the server will not let through. */
   const owed = blanks.length ? 'It can be approved once the blanks are filled in.' : presenter ? 'It can be approved once the disclosure line is written.' : '';
   const numbered = (of: Array<{ number: number }>) => (of.length === 1 ? `Slide ${of[0]!.number}` : of.length === slides ? 'Every slide' : `Slides ${of.map((s) => s.number).join(', ')}`);
@@ -307,7 +307,7 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
           </div>
         ), true)}
         {version.data.disclosure && <p className="lb-warn" role="note"><b>Before you post</b>{version.data.disclosure}</p>}
-        {presenter && !missing.length && state !== 'making' && <Disclose key={version.id} versionId={version.id} workspaceId={workspace.id} noun={draft.data.video ? 'video' : 'post'} where={presenter.label} />}
+        {presenter && !missing.length && state !== 'making' && <Disclose key={`say-${version.id}`} versionId={version.id} workspaceId={workspace.id} noun={draft.data.video ? 'video' : 'post'} />}
         {behind.length > 0 && (
           <div className="lb-warn" role="note"><b>Old words in the picture</b>{numbered(behind)} {behind.length === 1 ? 'was' : 'were'} drawn before the words changed.
             <button type="button" className="btn sm" disabled={!choice.provider || state === 'making'} onClick={() => remake(behind, 'The words changed. Make these again with the draft’s words and change nothing else.')}>Make {behind.length === 1 ? `slide ${behind[0]!.number}` : 'them'} again</button>
@@ -334,7 +334,7 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
           </div>
         )}
         {!missing.length && state !== 'making' && (
-          <Checks key={version.id} project={project} draft={draft} version={version} lookable={!unjoined} notYet="Join the shots into one video first." onSent={close} settled={done} out={posted} onPick={turnTo} />
+          <Checks key={version.id} boxed={Boolean(presenter)} project={project} draft={draft} version={version} lookable={!unjoined} notYet="Join the shots into one video first." onSent={close} settled={done} out={posted} onPick={turnTo} />
         )}
         {(sheets.length > 0 || tools.length > 0) && section('Made with', (
           <ul className="lb-made">{sheets.map((s) => <li key={s}>{s}</li>)}{tools.map((t) => <li key={t}>{t}</li>)}</ul>

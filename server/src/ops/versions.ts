@@ -568,7 +568,7 @@ export const versionOps: Op[] = [
       if (version.data.making || drawing(ctx, version)) throw new StoreError('conflict', `${version.data.label} is still being made.`);
       noBlanks(postedGaps(draft.data, version.data).all);
       const presenter = undisclosed(ctx, project.workspaceId!, draft.data, version.data);
-      if (presenter) throw new StoreError('invalid', `A person in ${presenter.label.toLowerCase()} was made or put there with AI. Write the disclosure line first, and turn on the platform’s AI label.`);
+      if (presenter) throw new StoreError('invalid', `This shows a person made or put there with AI (${presenter.label}). Write the disclosure line first, and turn on the platform’s AI label.`);
       // What gets posted has its words on it.
       await ctx.making.letter(version.id).catch(() => {});
       const picked = version;

@@ -25,7 +25,8 @@ export type Flag = { id: string; key: string; place: string; label: string; said
 const SHOWN = 3;
 
 /** Everything flagged and not waved through, with the latest fresh look at the same thing. */
-export function useChecks(project: Project, draft: Draft | undefined, version: Version | null) {
+/** `boxed`: the screen asks for the disclosure line itself, so that flag isn't listed again. */
+export function useChecks(project: Project, draft: Draft | undefined, version: Version | null, boxed = false) {
   const ws = project.workspaceId!;
   const workspace = useStudio((s) => s.docs.get(ws) as Doc<'workspace'> | undefined);
   const playbooks = useDocs('playbook', ws);
@@ -43,14 +44,14 @@ export function useChecks(project: Project, draft: Draft | undefined, version: V
   return useMemo(() => {
     const waved = new Set(project.data.waved.map((w) => w.key));
     const placeLabel = (place: string) => (place === 'caption' ? 'Caption' : place === 'body' ? 'The text' : draft ? placesOf(draft.data).find((p) => p.id === place)?.label ?? 'The whole piece' : 'The whole piece');
-    const tells: Flag[] = rules && draft ? [...tellsIn(postedWords(draft.data, version?.data), rules, version?.data), ...pictureTells(draft.data, version?.data, photos, sheets)].filter((t) => !waved.has(t.key))
+    const tells: Flag[] = rules && draft ? [...tellsIn(postedWords(draft.data, version?.data), rules, version?.data), ...pictureTells(draft.data, version?.data, photos, sheets).filter((t) => !(boxed && t.key.startsWith('disclose:')))].filter((t) => !waved.has(t.key))
       .map((t) => ({ id: t.id, key: t.key, place: t.place, label: t.label, said: t.why, fix: '', quote: t.quote, serious: false })) : [];
     const look = draft ? reviews.filter((r) => r.data.draftId === draft.id && r.data.versionId === (version?.id ?? null)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null : null;
     const stale = Boolean(look && draft && look.data.status === 'done' && look.data.mark !== lookMark(draft.data, version?.data));
     const seen: Flag[] = look?.data.status === 'done' ? look.data.findings.filter((f) => !waved.has(`look:${f.id}`))
       .map((f) => ({ id: f.id, key: `look:${f.id}`, place: f.place, label: placeLabel(f.place), said: f.seen, fix: f.fix, quote: f.seen, serious: f.serious })) : [];
     return { tells, seen, look, stale, open: tells.length + (stale ? 0 : seen.filter((f) => f.serious).length), noCutList: Boolean(rules && !rules.phrases.length) };
-  }, [rules, draft, version, reviews, project, photos, sheets]);
+  }, [rules, draft, version, reviews, project, photos, sheets, boxed]);
 }
 
 const fixText = (draft: Draft, version: Version | null, flags: Flag[]) => `A check of ${version ? `version ${version.data.label} (${version.id})` : `draft ${draft.data.label}`} of draft ${draft.id} flagged:
@@ -129,15 +130,16 @@ type Props = {
   onShow?: (place: string) => void;
   /** A look running on something other than what is on screen. */
   elsewhere?: { label: string; show: () => void } | null;
+  boxed?: boolean;
 };
 
-export function Checks({ project, draft, version, lookable, notYet, onSent, settled, out, onPick, onShow, elsewhere }: Props) {
+export function Checks({ project, draft, version, lookable, notYet, onSent, settled, out, onPick, onShow, elsewhere, boxed }: Props) {
   const ws = project.workspaceId!;
   const place = `project:${project.id}`;
   const [choice] = useChoice(ws, place);
   const [reader, setReader] = useReader(ws, place);
   const who = useStudio((s) => s.providers.find((p) => p.id === reader.provider)?.label);
-  const { tells, seen, look, stale, noCutList } = useChecks(project, draft, version);
+  const { tells, seen, look, stale, noCutList } = useChecks(project, draft, version, boxed);
   const [picked, setPicked] = useState('');
   const [all, setAll] = useState(false);
   const [back, setBack] = useState(false);
