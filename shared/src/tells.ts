@@ -72,7 +72,30 @@ const PEOPLE = 'customers?|people|clients?|users?|buyers?|members?|orders?|revie
 /** Figures a reader takes as fact: money, shares, multiples, crowds and anything large. */
 const NUMBER = new RegExp(`(?<![\\p{L}\\p{N}.])(?:[$€£]\\s?\\d+(?:,\\d{3})*(?:\\.\\d+)?|\\d+(?:\\.\\d+)?\\s?(?:%|percent\\b)|\\d+ out of \\d+|\\d+(?:\\.\\d+)?(?:[x×](?![\\p{L}\\p{N}])| times (?:more|faster|better|longer|as)\\b)|\\d[\\d,]*\\+? (?:${PEOPLE})\\b|\\d{1,3}(?:,\\d{3})+|\\d{4,})`, 'giu');
 const BULLET = /^\s*\p{Extended_Pictographic}/u;
-const DASH = /—|\s–\s|\s--\s/g;
+const DASH = /—|–|\s--\s/;
+/** The tells of blader/humanizer that a rule can be sure of: chatbot residue (§22) and a staged run-up (§4). */
+const RESIDUE = /\b(?:i hope this helps|great question\b|as an ai\b|let me know if you(?:['’]d)? (?:like|want) me to)/i;
+const RUNUP = /\b(?:let['’]s dive in|let['’]s break (?:this|it) down|here['’]s the thing|without further ado|let that sink in|here['’]s what you need to know)\b/i;
+/** "Not just X, but Y" (§1). A real correction can look like this, so it is flagged and never refused. */
+const CONTRAST = /\bnot (?:just|only|merely)\b[^.!?\n]{1,90}?\bbut\b|\b(?:it|this|that)(?:['’]s| is) not (?:just |only |about )?[^.!?\n]{1,60}[.,;]\s+(?:it|this|that)(?:['’]s| is)\b/i;
+
+/** What makes a line certain to read as AI-written, with the words that show it. `dashes`: the person's own writing uses them. */
+export function surelyAi(text: string, { dashes = false }: { dashes?: boolean } = {}): Array<{ quote: string; why: string }> {
+  const out: Array<{ quote: string; why: string }> = [];
+  const around = (at: RegExpExecArray) => text.slice(Math.max(0, at.index - 24), at.index + at[0].length + 24).replace(/\s+/g, ' ').trim();
+  const dash = dashes ? null : DASH.exec(text);
+  if (dash) out.push({ quote: around(dash), why: 'a long dash (use a comma, period, colon or brackets)' });
+  const residue = RESIDUE.exec(text);
+  if (residue) out.push({ quote: around(residue), why: 'chatbot residue' });
+  const runup = RUNUP.exec(text);
+  if (runup) out.push({ quote: around(runup), why: 'a staged run-up before the point' });
+  return out;
+}
+
+/** Whether the person's own writing here uses long dashes, so theirs are left alone. */
+export const writesWithDashes = (captures: Doc<'capture'>[], notes: Doc<'note'>[]) =>
+  captures.some((c) => c.data.ownBy && DASH.test(`${c.data.text}\n${c.data.caption}`))
+  || notes.some((n) => n.data.active && !n.data.proposed && n.data.voiceKind === 'good_example' && DASH.test(n.data.text));
 const MONEY: Record<string, string> = { $: 'dollars?|usd', '€': 'euros?|eur', '£': 'pounds?|gbp' };
 
 /** Thousands commas and empty cents don't make a number a different one. */
@@ -107,6 +130,8 @@ export type TellRules = {
   never: string[];
   /** Everything read or told, for checking numbers against. */
   evidence: string;
+  /** Their own writing uses long dashes. */
+  dashes?: boolean;
 };
 
 /** Whether anything in a version is the person's own file: a photo or clip they took. */
@@ -144,7 +169,9 @@ export function tellsIn(words: Words[], rules: TellRules, version?: Pick<Version
     }
     // These are about how a text is written, so waving one covers that text and not the next.
     if (at.text.split('\n').filter((line) => BULLET.test(line)).length >= 2) add(`bullets:${at.place}:${short(at.text)}`, at, at.label, 'Emoji used as bullet points reads as machine-written.');
-    if ((at.text.match(DASH)?.length ?? 0) >= 2) add(`dashes:${at.place}:${short(at.text)}`, at, at.label, 'Long dashes, two or more in one piece of text, are a common machine tell.');
+    for (const sure of surelyAi(at.text, { dashes: rules.dashes })) add(`ai:${sure.why.slice(0, 12)}:${at.place}:${short(at.text)}`, at, sure.quote, `It reads as AI-written: ${sure.why}.`);
+    const contrast = CONTRAST.exec(at.text);
+    if (contrast) add(`contrast:${at.place}:${short(at.text)}`, at, contrast[0], 'Setting up a “not this” to knock down is the most common AI habit. Say the point directly.');
   }
   return [...found.values()];
 }
@@ -188,6 +215,7 @@ export function rulesFor(project: Doc<'project'>, docs: TellDocs): TellRules {
   };
   walk(said);
   return {
+    dashes: writesWithDashes(here(docs.captures), notes),
     phrases: cutPhrases(writing?.body ?? ''),
     never: notes.filter((n) => n.data.voiceKind === 'avoid').flatMap((n) => {
       // The words they quoted, or the note itself when it is just the words.

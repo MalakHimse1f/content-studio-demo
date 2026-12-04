@@ -10,6 +10,7 @@ import { KNOWN_FONTS } from '../media/render.ts';
 import { StoreError, type Writer } from '../store/store.ts';
 import { flagged } from './review.ts';
 import { unschedule } from './schedule.ts';
+import { humanized } from './humanized.ts';
 import { defineOp, type Op, type OpContext } from './registry.ts';
 
 const id = z.string().min(1).max(80);
@@ -287,6 +288,7 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>) 
     if (photo.workspaceId !== project.workspaceId) throw new StoreError('invalid', 'That photo belongs to another client.');
   }
   const current = slotOf(version.data, input.place) ?? empty(draft.data, input.place);
+  humanized(ctx, project.workspaceId!, [input.headline, input.sub], [current.headline, current.sub, wordsFor(draft.data, input.place)]);
   const swapping = input.media !== undefined && input.media !== current.media;
   if (swapping && isAgent(ctx) && current.own && current.media) throw new StoreError('conflict', `${known.label} holds their own file. Leave it, or ask them to take it out.`);
   const { versionId: _, place, media, typeface, ...said } = input;
@@ -493,6 +495,7 @@ export const versionOps: Op[] = [
       const { version, project, draft } = versionFor(ctx, input.versionId);
       const { versionId, ...said } = input;
       if (said.note && SHOPTALK.test(said.note)) throw new StoreError('invalid', 'The note is for the person: one plain sentence, with no sizes, formats, code or tool names.');
+      humanized(ctx, project.workspaceId!, [said.note, said.disclosure], [version.data.note, version.data.disclosure]);
       if (said.madeWith) said.madeWith = madeWithWords(said.madeWith);
       const missing = stillMissing(draft.data, version.data);
       ctx.store.write(ctx.actor, `Finished ${version.data.label}`, (w) => {

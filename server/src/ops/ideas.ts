@@ -7,6 +7,7 @@ import { formatGap } from '@studio/shared/research';
 import { sameIdea, stems, tooClose } from '@studio/shared/similar';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { capped, citable, strongestFor, type Strength } from './evidence.ts';
+import { humanized, ideaWords } from './humanized.ts';
 import { defineOp, patchOf, workspaceOf, type Op, type OpContext } from './registry.ts';
 import { runningRun } from './runs.ts';
 
@@ -81,6 +82,8 @@ export function saveIdea(ctx: OpContext, input: { workspaceId?: string; id?: str
   const agent = ctx.actor.type !== 'user';
   const asked = { ...input.idea, ...extra } as Partial<Idea>;
   if (agent) checkShape(asked);
+  const held = input.id ? ctx.store.get('concept', input.id) : null;
+  humanized(ctx, held?.workspaceId ?? workspaceOf(ctx, input.workspaceId), ideaWords(asked), held ? ideaWords(held.data) : undefined);
   const from = ctx.threadId ? { threadId: ctx.threadId, threadAt: now() } : {};
   if (input.id) {
     const current = ctx.store.get('concept', input.id);

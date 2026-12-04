@@ -678,10 +678,10 @@ export const playbook = z.object({
   scope: z.enum(['everyone', 'workspace']),
   title: text(160),
   purpose: text(400),
-  body: text(30000),
+  body: text(60000),
   changeNote: text(600).default(''),
   /** What it replaced, so the change can be shown. */
-  before: text(30000).default(''),
+  before: text(60000).default(''),
   /** Dropped: no longer in force, but its versions stay and can be gone back to. */
   off: z.boolean().default(false),
   threadId: id.nullable().default(null),

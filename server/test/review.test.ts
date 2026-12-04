@@ -102,7 +102,7 @@ test('the writing playbook’s cut list is what gets flagged, whole words only',
   assert.deepEqual(at('1,284 saw it, 12% split, in 2026.'), []);
   assert.deepEqual(at('1,300 saw it and 21% split.'), ['number:1300', 'number:21%']);
   assert.match(at('🍞 one\n🥖 two')[0]!, /^bullets:caption:/);
-  assert.equal(at('Diving in, elevating it — twice — over.').length, 3, 'verb endings and two long dashes');
+  assert.equal(at('Diving in, elevating it — twice — over.').length, 3, 'verb endings and a long dash');
 });
 
 test('a figure is backed only by the same kind of figure', () => {

@@ -196,6 +196,15 @@ Before you call something finished, the studio shows what would give it away.
 
 It is a check, not a score, and it can miss things or be wrong.
 
+## Writing that doesn't read as AI
+
+Every agent, inside the app or connected from your terminal, writes under the **humanizer** playbook:
+[blader/humanizer](https://github.com/blader/humanizer) 4.0.0 (MIT), carried whole in
+`third_party/humanizer`. Drafts, ideas, campaign plans and slide words that an agent saves with a
+long dash, chatbot residue or a staged run-up are sent back to be rewritten, unless your own posts
+use long dashes. "Not just X, but Y" is flagged on the piece for you to judge. Your own wording is
+never refused.
+
 ## Schedule and records
 
 **Schedule** holds when finished pieces go out. The studio posts nowhere: you copy the text, download

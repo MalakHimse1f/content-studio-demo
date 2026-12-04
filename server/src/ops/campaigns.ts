@@ -7,6 +7,7 @@ import { campaign, day, format, id, platform, type Doc } from '@studio/shared/do
 import { FORMAT_LABEL } from '@studio/shared/labels';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { citable } from './evidence.ts';
+import { humanized } from './humanized.ts';
 import { fields, saveIdea } from './ideas.ts';
 import { defineOp, workspaceOf, type Op, type OpContext } from './registry.ts';
 
@@ -145,6 +146,7 @@ export const campaignOps: Op[] = [
     run: (ctx, input) => {
       const current = ctx.store.get('campaign', input.id);
       for (const c of input.captureIds ?? []) citable(ctx, current.workspaceId!, c);
+      humanized(ctx, current.workspaceId!, [input.thread, input.why], [current.data.thread, current.data.why]);
       const from = ctx.threadId ? { threadId: ctx.threadId, threadAt: now() } : {};
       const patch = { ...(input.thread === undefined ? {} : { thread: input.thread }), ...(input.why === undefined ? {} : { why: input.why }), ...(input.captureIds ? { captureIds: [...new Set(input.captureIds)] } : {}) };
       ctx.store.write(ctx.actor, 'Set the campaign’s thread', (w) => w.update('campaign', current.id, { ...patch, ...from }));
@@ -159,6 +161,8 @@ export const campaignOps: Op[] = [
       const c = ctx.store.get('campaign', input.campaignId);
       const ws = c.workspaceId!;
       const idea = (input.idea ?? {}) as Record<string, unknown>;
+      const planned = c.data.pieces.find((p) => p.conceptId === input.conceptId);
+      humanized(ctx, ws, [input.role, input.why], [planned?.role, planned?.why]);
       if (input.replaces) {
         const old = c.data.pieces.find((p) => p.conceptId === input.replaces);
         if (!old) throw new StoreError('invalid', `${input.replaces} isn’t a piece of this campaign.`);

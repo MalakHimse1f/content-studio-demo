@@ -52,7 +52,7 @@ export const playbookOps: Op[] = [
     name: 'playbook_save', title: 'Change a playbook',
     description: 'Change how something gets made, when the person asks for that ("make our videos get this light"). Read it with playbook_get, then pass `edits` (exact text to find, and its replacement; an empty find adds to the end) or a whole new `body`. Keep what still holds; write the rule so another agent could follow it without the picture or post that prompted it. `changeNote` says what changed and why, in the person’s terms. The change is for this client only; pass `scope` "everyone" only when the person says it is for all of them. Pass the `version` you read. A new key makes a new playbook and needs title and purpose.',
     input: z.object({
-      workspaceId: id.optional(), key, scope: scope.optional(), body: z.string().min(40).max(30000).optional(),
+      workspaceId: id.optional(), key, scope: scope.optional(), body: z.string().min(40).max(60000).optional(),
       edits: z.array(z.object({ find: z.string().max(8000), replace: z.string().max(8000) })).min(1).max(20).optional(),
       title: z.string().min(3).max(160).optional(), purpose: z.string().max(400).optional(),
       changeNote: z.string().min(3).max(600), version: z.string().max(80).optional().describe('The version from playbook_get that you changed, so a newer one is never overwritten.'),

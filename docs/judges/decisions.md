@@ -649,6 +649,16 @@ Text posts ran end to end on a live Claude agent at no media cost; see ROADMAP R
 The app's own agent passed the faulty hook clip. A frame-by-frame look caught it and "put it right
 from here" repaired it. A person still has to watch the clips.
 
+## Humanizer on everything written (2026-12-03)
+
+The owner: "It is extremely important to use the blader humanizer skill in ALL content we generate."
+
+- The skill is a built-in playbook, whole, and every agent's instructions require it before writing.
+- The checks refuse only what a rule can be sure of: long dashes, chatbot residue, staged run-ups.
+  Contrast setups are flagged, since a real correction can look the same.
+- Playbooks may now be 60,000 characters, so a changed copy of the skill still saves.
+- Sample content made before this was not rewritten.
+
 ## Words over photographs (2026-12-03)
 
 The first real photograph run set words over the food in a face that did not match the brand, and

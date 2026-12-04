@@ -1,6 +1,7 @@
 // How things get made. Each playbook is plain writing that every agent reads before it makes that kind
 // of thing. The studio ships a version; the person changes it by asking, for one workspace or for all.
 import type { Data, Doc } from './domain.ts';
+import { HUMANIZER_PLAYBOOK } from './humanizer.ts';
 
 export type Builtin = { key: string; title: string; purpose: string; body: string };
 
@@ -219,10 +220,17 @@ Use it when the format the piece learned from shows someone using an app ("why d
 - Lay all slides side by side. Anything that looks made by a different hand gets redone.`,
   },
   {
+    key: 'humanizer',
+    title: 'Writing that doesn’t read as AI',
+    purpose: 'Run on every word the studio makes, from ideas to captions and replies.',
+    body: HUMANIZER_PLAYBOOK,
+  },
+  {
     key: 'writing',
     title: 'Hooks, captions and copy',
     purpose: 'Every word that gets published.',
     body: `## Sound like a person who knows the subject
+- Run every line through the humanizer playbook before you save it.
 - Concrete nouns, real numbers, names of actual things. If any competitor could post it, rewrite it.
 - Short sentences next to longer ones. Say the thing; skip the warm-up.
 - Follow the account's voice and the team notes over everything here.
@@ -231,6 +239,7 @@ Use it when the format the piece learned from shows someone using an app ("why d
 Every phrase quoted here is flagged in anything about to be posted.
 - "Unlock", "elevate", "game-changer", "dive in", "in today's world", "here's the thing".
 - "I'm excited to share", "thrilled to announce", "humbled and honored", "agree?".
+- "Delve", "testament", "tapestry", "pivotal", "showcase", "real talk", "let's be honest".
 - Rule-of-three lists by reflex, a question followed by its own answer, emoji as bullet points.
 - A closing line that only repeats the post, or begs for comments: "follow for more", "comment below", "let me know in the comments", "let that sink in".
 
@@ -277,6 +286,7 @@ Every phrase quoted here is flagged in anything about to be posted.
 - A creator-style video that looks too produced is as wrong as a brand film that looks cheap.
 
 ## Words
+- Read every line against the humanizer playbook and name each tell you find.
 - Could any competitor post this? Is there one thing in it only this business would know?
 - A hook that promises what the rest doesn't give.
 - Claims, numbers and experiences that nothing in the studio backs.
