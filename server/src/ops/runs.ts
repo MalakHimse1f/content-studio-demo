@@ -6,6 +6,7 @@ import { format, id, trend, type Doc } from '@studio/shared/domain';
 import { TEXT_STUDY, typesAsk, typesFor, wantsText } from '@studio/shared/posts';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { citable } from './evidence.ts';
+import { humanized } from './humanized.ts';
 import { defineOp, workspaceOf, type Op, type OpContext } from './registry.ts';
 
 const provider = z.enum(['claude', 'codex', 'antigravity']);
@@ -85,6 +86,7 @@ export const runOps: Op[] = [
       const captureIds = [...new Set(input.captureIds)];
       if (captureIds.length < 2) throw new StoreError('invalid', 'A pattern needs at least two different posts.');
       for (const used of captureIds) citable(ctx, workspaceId, used);
+      humanized(ctx, workspaceId, [input.name, input.note]);
       const runId = runningRun(ctx, workspaceId)?.id ?? null;
       const data = { runId, name: input.name.trim(), direction: input.direction, note: input.note, captureIds };
       const twin = ctx.store.list('trend', workspaceId).find((t) => t.workspaceId === workspaceId && t.data.runId === runId && t.data.name.toLowerCase() === data.name.toLowerCase());

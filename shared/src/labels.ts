@@ -38,3 +38,6 @@ export const KIND_LABEL: Partial<Record<Kind, string>> = {
   concept: 'idea', campaign: 'campaign', project: 'piece', draft: 'draft', version: 'version', boardItem: 'board', connector: 'board', comment: 'comment',
   note: 'note', playbook: 'playbook', libraryItem: 'library', slot: 'schedule', capture: 'research', estimate: 'estimate', charge: 'paid request',
 };
+
+/** A connected service as people know it: "mcp__claude_ai_Paid_Art" reads as "Paid Art". */
+export const serviceName = (raw: string) => raw.replace(/^mcp__/, '').replace(/__.*$/, '').replace(/^(claude_ai|claude\.ai|plugin)[_ ]/i, '').replace(/[_-]+/g, ' ').trim() || raw;

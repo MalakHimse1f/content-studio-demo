@@ -9,6 +9,7 @@ import { account, id, KINDS, note, noteRev, record, VOICE_KINDS, workspace, type
 import { draftStrategy, lockedStrategy, openProposal } from '@studio/shared/strategy';
 import { ownWords } from '@studio/shared/similar';
 import { StoreError, now } from '../store/store.ts';
+import { humanized } from './humanized.ts';
 import { bare, defineOp, patchOf, workspaceOf, type Op } from './registry.ts';
 import { suggest } from './suggest.ts';
 import { inside } from '../util/paths.ts';
@@ -131,6 +132,7 @@ export const coreOps: Op[] = [
       if (read && before && !before.data.proposed && given.active === false) return suggest(ctx, { name: 'note_save', title: 'Turn off a note' }, input);
       // Their own words, handed back, need no second look.
       const theirs = ctx.threadId !== null && given.text !== undefined && ownWords(given.text, ctx.agents.lastSaid(ctx.threadId));
+      if (!theirs) humanized(ctx, before?.workspaceId ?? workspaceId ?? ctx.workspaceId ?? '', [given.text, title], [before?.data.text, before?.data.title]);
       return ctx.store.write(ctx.actor, noteId ? 'Updated a note' : 'Saved a note', (w) => {
       // Where an agent saved it from shows a receipt, new or changed.
       const from = ctx.threadId ? { threadId: ctx.threadId, threadAt: now() } : {};

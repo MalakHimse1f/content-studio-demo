@@ -382,6 +382,8 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .thumb img{display:block;width:100%;height:100%;object-fit:cover}
 .thumb.none{display:grid;place-items:center;border:1px solid var(--hair);background:var(--f1)}
 .thumb b{font:500 11px var(--mono);color:var(--t3)}
+.thumb.words{display:block;container-type:inline-size;background:#fff;border:1px solid var(--hair)}
+.thumb.words q{display:block;position:absolute;inset:9cqw 9cqw 0;overflow:hidden;font-size:clamp(4.5px,7.6cqw,13px);line-height:1.42;color:var(--t2);text-align:left;quotes:none;white-space:pre-line;-webkit-mask-image:linear-gradient(#000 70%,transparent 96%);mask-image:linear-gradient(#000 70%,transparent 96%)}
 .thumb.loading{background:linear-gradient(100deg,var(--f2) 30%,#fafafa 50%,var(--f2) 70%);background-size:240% 100%;animation:shimmer 1.3s linear infinite}
 .scard>.thumb{width:100%;aspect-ratio:4/5;transition:transform .45s var(--spring),box-shadow .3s}
 .scard:hover>.thumb{transform:translateY(-3px);box-shadow:0 20px 32px -24px rgba(0,0,0,.55)}

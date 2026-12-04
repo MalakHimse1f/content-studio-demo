@@ -5,6 +5,7 @@ import { id, recipe } from '@studio/shared/domain';
 import { formatGap, timesUsual } from '@studio/shared/research';
 import { now, StoreError } from '../store/store.ts';
 import { citable, PROOF } from './evidence.ts';
+import { humanized } from './humanized.ts';
 import { defineOp, patchOf, workspaceOf, type Op } from './registry.ts';
 
 const fields = patchOf(recipe.omit({ threadId: true, threadAt: true }));
@@ -35,6 +36,8 @@ export const formatOps: Op[] = [
         if (gap) throw new StoreError('invalid', `Not a format yet: it ${gap}.`);
       }
       if (next.name.trim().length < 3 || next.contrast.trim().length < 20) throw new StoreError('invalid', 'A format needs a name, and `contrast` saying concretely what ordinary posts do differently.');
+      const told = (f?: typeof next) => [f?.name, f?.summary, f?.skeleton.map((s) => s.what), f?.fixed, f?.variable, f?.rules, f?.whyItWorks, f?.contrast, f?.avoid, f?.needs];
+      humanized(ctx, workspaceId, told(next), told(current?.data));
       return ctx.store.write(ctx.actor, current ? 'Revised a format' : `Learned the format “${next.name}”`, (w) => {
         const doc = current ? w.update('recipe', current.id, next) : w.create('recipe', next, { workspaceId });
         return { id: doc.id, ...doc.data };

@@ -2,6 +2,7 @@
 import { useState } from 'react';
 
 import type { Data } from '@studio/shared/domain';
+import { serviceName } from '@studio/shared/labels';
 import { callsAllowed } from '@studio/shared/spending';
 import { op } from '../lib/api.ts';
 import { go } from '../lib/route.ts';
@@ -32,10 +33,11 @@ export function stepText(tool: Tool): { label: string; detail: string } {
   if (tool.name === 'WebFetch') return phrase('Reading a page', 'Read a page', t);
   if (tool.name === 'Read' || tool.name === 'Glob' || tool.name === 'Grep') return phrase('Reading files', 'Read files', base(t));
   if (tool.name === 'Edit' || tool.name === 'Write') return phrase('Writing a file', 'Wrote a file', base(t));
-  if (tool.name === 'Bash') return phrase('Running a command', 'Ran a command', t);
+  // The command itself is the computer's talk, not the person's.
+  if (tool.name === 'Bash') return phrase('Running a command', 'Ran a command');
   if (/image/i.test(tool.name)) return phrase('Making an image', 'Made an image');
   const mcp = /^mcp__(.+?)__(.+)$/.exec(tool.name);
-  if (mcp) return { label: mcp[1]!.replace(/^claude_ai_/, '').replace(/_/g, ' '), detail: mcp[2]!.replace(/_/g, ' ') };
+  if (mcp) return phrase(`Using ${serviceName(mcp[1]!)}`, `Used ${serviceName(mcp[1]!)}`, mcp[2]!.replace(/_/g, ' '));
   return { label: t || tool.name, detail: '' };
 }
 
@@ -98,7 +100,7 @@ export function Estimate({ id }: { id: string }) {
   };
   return (
     <div className="spend">
-      <div className="spend-h"><b>{e.title}</b>{e.tool && <span>{e.tool}</span>}</div>
+      <div className="spend-h"><b>{e.title}</b>{e.tool && <span>{serviceName(e.tool)}</span>}</div>
       <ul>
         {e.items.map((item, i) => <li key={i}><span>{item.count} × {item.label}</span><em>{amount(item.unitCost === null ? null : item.unitCost * item.count)}</em></li>)}
         {e.retries > 0 && <li className="sub"><span>Up to {e.retries} {e.retries === 1 ? 'retry' : 'retries'}</span><em>in the total</em></li>}

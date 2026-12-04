@@ -295,6 +295,8 @@ export const studioOps: Op[] = [
       const project = ctx.store.get('project', input.projectId);
       const workspaceId = project.workspaceId!;
       for (const item of input.items) checkItem(ctx, workspaceId, item);
+      // A link or reference carries the page's own title; the rest of a card is the agent's writing.
+      humanized(ctx, workspaceId, input.items.map((i) => (['brief', 'format', 'sticky', 'note'].includes(i.kind) ? [i.title, i.text] : i.kind === 'inspiration' ? i.text : null)));
       const known = ends(ctx, project);
       const stray = input.items.find((i) => i.about && !known.has(i.about));
       if (stray) throw new StoreError('invalid', `There is nothing with id ${stray.about} in this piece.`);
@@ -343,6 +345,7 @@ export const studioOps: Op[] = [
       if (reworded && isAgent(ctx) && current.data.author === 'user') throw new StoreError('invalid', 'The user wrote that. Answer it with a sticky of your own (board_add with about).');
       if (reworded && isAgent(ctx) && theirs(current)) throw new StoreError('invalid', HELD);
       if (reworded && isAgent(ctx)) tooLong(current.data.kind, patch.text ?? '');
+      if (reworded) humanized(ctx, current.workspaceId!, [patch.title, patch.text], [current.data.title, current.data.text]);
       // Longer words make a taller card; the studio keeps its size true so new things land clear of it.
       const size = reworded && patch.h === undefined ? { h: sizeOf(current.data.kind, patch.title ?? current.data.title, patch.text ?? current.data.text).h } : {};
       return ctx.store.write(ctx.actor, reworded ? 'Edited the board' : 'Moved something on the board', (w) =>
@@ -494,6 +497,7 @@ export const studioOps: Op[] = [
     input: z.object({ commentId: id, text: z.string().min(1).max(1000), resolved: z.boolean().optional() }),
     run: (ctx, input) => {
       const current = ctx.store.get('comment', input.commentId);
+      humanized(ctx, current.workspaceId!, input.text);
       return ctx.store.write(ctx.actor, 'Answered a comment', (w) => brief(w.update('comment', current.id, { messages: [...current.data.messages, { by: 'agent', at: now(), text: input.text }], ...(input.resolved === undefined ? {} : { resolved: input.resolved }) })));
     },
   }),

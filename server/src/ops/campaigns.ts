@@ -126,6 +126,7 @@ export const campaignOps: Op[] = [
         const current = ctx.store.get('campaign', given);
         const next = { ...current.data, ...patch };
         span(next.from, next.to);
+        humanized(ctx, current.workspaceId!, [patch.name, patch.goal, patch.audience], [current.data.name, current.data.goal, current.data.audience]);
         for (const a of patch.accountIds ?? []) if (ctx.store.get('account', a).workspaceId !== current.workspaceId) throw new StoreError('invalid', 'That account belongs to another workspace.');
         const pieces = next.from !== current.data.from || next.to !== current.data.to ? { pieces: moved(ctx, current, next.from, next.to) } : {};
         ctx.store.write(ctx.actor, `Changed the campaign “${next.name}”`, (w) => w.update('campaign', current.id, { ...patch, ...pieces, ...from }));
@@ -135,6 +136,7 @@ export const campaignOps: Op[] = [
       if (!patch.name?.trim() || !patch.goal?.trim() || !patch.from || !patch.to) throw new StoreError('invalid', 'A new campaign needs a name, what it is for (goal), and the days it runs (from, to).');
       span(patch.from, patch.to);
       for (const a of patch.accountIds ?? []) if (ctx.store.get('account', a).workspaceId !== ws) throw new StoreError('invalid', 'That account belongs to another workspace.');
+      humanized(ctx, ws, [patch.name, patch.goal, patch.audience]);
       const made = ctx.store.write(ctx.actor, `Started the campaign “${patch.name}”`, (w) => w.create('campaign', { ...patch, ...from }, { workspaceId: ws }));
       return overview(ctx, ctx.store.get('campaign', made.id));
     },

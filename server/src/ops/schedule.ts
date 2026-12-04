@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { checkin, id, plan, platform, slot, type Data, type Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { StoreError, type Writer } from '../store/store.ts';
+import { humanized } from './humanized.ts';
 import { defineOp, workspaceOf, type Op, type OpContext } from './registry.ts';
 
 const brief = (doc: Doc) => ({ id: doc.id, rev: doc.rev, ...(doc.data as object) });
@@ -144,6 +145,8 @@ export const scheduleOps: Op[] = [
           && Math.abs(Date.parse(s.data.at) - Date.parse(at)) < apart * HOUR);
         if (near) throw new StoreError('conflict', `“${titleOf(ctx, near.data.projectId)}” goes out under the same name on ${PLATFORM_LABEL[project.data.platform]} at ${local(near.data.at, zoneOf(ctx, ws))}. Keep them ${apart} hours apart.`);
       }
+      const said = (steps?: Array<{ action: string; reason?: string }>) => (steps ?? []).map((a) => [a.action, a.reason]);
+      humanized(ctx, ws, [input.reason, said(input.after)], [current?.data.reason, said(current?.data.after)]);
       const asks = ctx.store.get('workspace', ws).data.scheduling === 'ask';
       // A time the person set is theirs: an agent moving it only puts the new one to them.
       const theirs = current?.data.by === 'user' || current?.data.previous?.by === 'user';

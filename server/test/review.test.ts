@@ -235,3 +235,24 @@ test('a look waits for a version with nothing missing', async () => {
   const version = await must('version_start', { draftId: draft.id }, ws);
   assert.match((await op('review_start', { draftId: draft.id, versionId: version.id }, ws)).error!, /nothing is empty/);
 });
+
+test('everything an agent saves for people to read goes through the writing check, and the person’s own words don’t', async () => {
+  const { ws, project } = await piece('Halyard', 'A mend, start to finish.');
+  const refused: string[] = [];
+  const dashed = 'Post early — people read before work.';
+  await turn(ws, 'brand', async (use) => {
+    for (const [name, input] of [
+      ['note_save', { workspaceId: ws, text: dashed }],
+      ['board_add', { projectId: project, items: [{ kind: 'sticky', text: dashed }] }],
+      ['campaign_save', { workspaceId: ws, name: 'Autumn', goal: dashed, from: '2027-03-01', to: '2027-03-14' }],
+      ['library_save', { workspaceId: ws, item: { kind: 'product', name: 'Mallet', description: dashed } }],
+    ] as const) {
+      const reply = await use(name, input);
+      if (!reply.ok && /Not saved/.test(reply.text)) refused.push(name);
+      else refused.push(`${name}: ${reply.text.slice(0, 120)}`);
+    }
+    assert.ok((await use('note_save', { workspaceId: ws, text: 'Post early, people read before work.' })).ok);
+  });
+  assert.deepEqual(refused, ['note_save', 'board_add', 'campaign_save', 'library_save']);
+  await must('note_save', { workspaceId: ws, text: dashed }, ws);
+});

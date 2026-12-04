@@ -8,6 +8,7 @@ import { wasRead } from '@studio/shared/research';
 import { draftStrategy, lockedStrategy, openProposal, planProblem, planText, type Plan } from '@studio/shared/strategy';
 import { now, StoreError } from '../store/store.ts';
 import { citable } from './evidence.ts';
+import { humanized } from './humanized.ts';
 import { bare, defineOp, patchOf, workspaceOf, type Op, type OpContext } from './registry.ts';
 import { suggest } from './suggest.ts';
 
@@ -95,6 +96,7 @@ export const brandOps: Op[] = [
       const next = whole(input);
       check(ctx, ws, next);
       const draft = draftStrategy(all);
+      humanized(ctx, ws, next, draft?.data);
       const data = { ...next, version: 1, locked: false, fromWeb: Boolean(draft?.data.fromWeb) || readWeb(ctx), ...from(ctx) };
       return ctx.store.write(ctx.actor, draft ? 'Rewrote the draft strategy' : 'Drafted a strategy', (w) =>
         brief(draft ? w.update('strategy', draft.id, data) : w.create('strategy', data, { workspaceId: ws })));
@@ -139,6 +141,7 @@ export const brandOps: Op[] = [
       const names = namesIn(ctx, ws);
       if (planText(next, names) === planText(current.data, names)) throw new StoreError('invalid', 'That reads the same as the locked strategy. Say what would be different in `next`.');
       for (const change of input.changes) for (const used of change.captureIds ?? []) citable(ctx, ws, used);
+      humanized(ctx, ws, [input.summary, input.changes.map((c) => [c.what, c.reason, c.effect]), next], current.data);
       const proposals = inWorkspace(ctx, 'proposal', ws);
       const open = openProposal(proposals);
       // A change is asked for on the Brand page. One that turns up while doing something else is the agent's own idea, whatever it says.
@@ -203,6 +206,8 @@ export const brandOps: Op[] = [
       if (!parsed.success) throw new StoreError('invalid', parsed.error.issues.slice(0, 6).map((i) => `peer.${i.path.join('.')}: ${i.message}`).join('; '));
       const next = parsed.data;
       if (next.inUse && next.kind !== 'creator') throw new StoreError('invalid', 'Only a creator can be used as inspiration.');
+      const told = (p?: Partial<Data<'peer'>>) => [p?.summary, p?.worksForThem, p?.style, p?.fit];
+      humanized(ctx, ws, told(next), told(current?.data));
       if (agent && TOOL_NAMES.test(`${given.audienceFrom ?? ''} ${given.basis ?? ''}`)) throw new StoreError('invalid', 'Say where a number comes from in words the person knows, such as "their YouTube page, Dec 3", not a tool name.');
       for (const [value, why, name] of [['audience', 'audienceFrom', 'follower count'], ['perWeek', 'basis', 'posting rate']] as const) {
         if (next[value] === null || next[value] === current?.data[value]) continue;

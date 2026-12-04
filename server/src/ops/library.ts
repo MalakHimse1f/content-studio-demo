@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { id, libraryItem, type Data, type Doc } from '@studio/shared/domain';
 import { missingViews, SHEETS, sheetOf } from '@studio/shared/sheets';
 import { now, StoreError } from '../store/store.ts';
+import { humanized } from './humanized.ts';
 import { defineOp, patchOf, workspaceOf, type Op, type OpContext } from './registry.ts';
 import { suggest } from './suggest.ts';
 
@@ -59,6 +60,8 @@ export const libraryOps: Op[] = [
       if (readWeb(ctx) && changed.length) next.check = true;
       if (changed.length) Object.assign(next, unapproved(ctx));
       const workspaceId = current?.workspaceId ?? workspaceOf(ctx, input.workspaceId);
+      // Names and what is printed on a label are the thing's own; the description is the studio's writing.
+      humanized(ctx, workspaceId, next.description, current?.data.description);
       return ctx.store.write(ctx.actor, current ? `Changed the ${next.name} sheet` : `Added a ${sheetOf(next.kind).one} sheet`, (w) =>
         view(ctx, current ? w.update('libraryItem', current.id, next) : w.create('libraryItem', next, { workspaceId })));
     },
