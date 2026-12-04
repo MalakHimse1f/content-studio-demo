@@ -184,6 +184,7 @@ export function pictureTells(draft: Draft, version: Version | null | undefined, 
   type Owed = { place: string; label: string; key: string } | null;
   let swapped = null as Owed;
   let likely = null as Owed;
+  const maybes: string[] = [];
   for (const p of placesOf(draft)) {
     if (p.id === CUT) continue;
     const item = slotOf(version, p.id);
@@ -197,7 +198,10 @@ export function pictureTells(draft: Draft, version: Version | null | undefined, 
         : 'It starts from a photo whose licence doesn’t clearly allow reuse and changes. Check it, or use your own photo or one that allows it.' });
     }
     if (photo?.data.use === 'person') swapped ??= { place: p.id, label: p.label, key: `disclose:${photo.id}` };
-    else if (made && (phoneClip || item.refIds.some((id) => people.has(id)))) likely ??= { place: p.id, label: p.label, key: 'disclose:ai' };
+    else if (made && (phoneClip || item.refIds.some((id) => people.has(id)))) {
+      likely ??= { place: p.id, label: p.label, key: 'disclose:ai' };
+      maybes.push(item.media);
+    }
     // A shot that carries on from the one before starts where that one did.
     const carried = started && Boolean(draft.video?.shots.find((s) => s.id === p.id)?.chain);
     if (phoneClip && made && !item.start && !carried) {
@@ -205,7 +209,8 @@ export function pictureTells(draft: Draft, version: Version | null | undefined, 
     }
     if (item.start) started = true;
   }
-  const owed = swapped ?? likely;
+  // "Nobody here is" answers for the footage it was said of: other footage is asked about again.
+  const owed = swapped ?? (likely && { ...likely, key: `${likely.key}:${short(maybes.sort().join(' '))}` });
   // Only the line that goes out settles it: a note the maker left is read by nobody but the person.
   if (owed && !version.aiLine?.trim()) {
     out.push({ id: `${owed.key}@${owed.place}`, key: owed.key, place: owed.place, label: owed.label, quote: owed.label, why: 'If a person in it was made or put there with AI, the post has to say so. The line is written on the Final step; turn on the platform’s AI label too.' });

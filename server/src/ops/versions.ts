@@ -6,7 +6,7 @@ import { cutShot, videoEdit, type Data, type Doc } from '@studio/shared/domain';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { aspectOf, CUT, cutSettings, cutState, madeWithWords, PIXELS, placesOf, gapsIn, placesToMake, postedGaps, slotOf, stillMissing, unfilledShots, type Place } from '@studio/shared/media';
 import { overlayBehind } from '@studio/shared/screen';
-import { aiPerson } from '@studio/shared/tells';
+import { aiPerson, pictureTells } from '@studio/shared/tells';
 import { MOST_SECONDS } from '../media/making.ts';
 import { KNOWN_FONTS } from '../media/render.ts';
 import { StoreError, type Writer } from '../store/store.ts';
@@ -598,6 +598,10 @@ export const versionOps: Op[] = [
       noBlanks(postedGaps(draft.data, version.data).all);
       const presenter = undisclosed(ctx, project.workspaceId!, draft.data, version.data);
       if (presenter) throw new StoreError('invalid', `This shows a person made or put there with AI (${presenter.label}). Write the line that says so on the Final step first, and turn on the platform’s AI label.`);
+      // Where one only may be, the person says which it is before it goes out.
+      const unanswered = pictureTells(draft.data, version.data, ctx.store.list('startPhoto', project.workspaceId!), ctx.store.list('libraryItem', project.workspaceId!))
+        .find((t) => t.key.startsWith('disclose:') && !project.data.waved.some((w) => w.key === t.key));
+      if (unanswered) throw new StoreError('invalid', `Say first whether anyone here is made with AI (${unanswered.label}): add the line on the Final step, or answer that nobody is.`);
       // What gets posted has its words on it.
       await ctx.making.letter(version.id).catch(() => {});
       const picked = version;

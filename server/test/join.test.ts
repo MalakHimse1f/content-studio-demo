@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 
+import { pictureTells } from '@studio/shared/tells';
 import { cutMark, cutSettings, cutState, gapsIn, postedGaps, screenWords, shotTimes, slotOf, stillShots, wordsHtml } from '@studio/shared/media';
 import type { AgentDriver } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
@@ -270,6 +271,37 @@ test('footage made for one shot stays made, with who it shows, wherever it is cu
   assert.equal((await must('version_put', { versionId: fresh, place: b, media: theirs }, ws)).own, false);
   const other = (await must('version_start', { draftId: draft.id }, ws)).id as string;
   assert.deepEqual([(await must('version_put', { versionId: other, place: b, media: mine }, ws)).own], [true]);
+});
+
+test('a phone-style clip that may show an AI person waits for an answer, asked again of new footage', { timeout: 180_000 }, async () => {
+  const ws = (await must('workspace_create', { name: 'Answers' }, null)).id as string;
+  const clip = (colour: string) => make(`${colour}.mp4`, ['-f', 'lavfi', '-i', `color=c=${colour}:size=360x640:rate=30:duration=2`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p']);
+  const idea = await must('concept_save', { idea: { platform: 'tiktok', format: 'short_video', title: 'One shot', topic: 'brew', hook: 'Look.', angle: 'One shot.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'Pour' }] } } }, ws);
+  await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
+  const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
+  const draft = await must('draft_save', { projectId: project, draft: { video: { durationSec: 2, style: 'ugc', continuity: {}, shots: [{ part: 'Pour', from: 0, to: 2, sees: 'A pour' }] } } }, ws);
+  const shot = draft.video.shots[0].id as string;
+  const made = async (media: string) => {
+    const v = (await must('version_start', { draftId: draft.id }, ws)).id as string;
+    await must('version_put', { versionId: v, place: shot, media }, ws);
+    // The last shot in joins the video by itself.
+    await finished(joins().at(-1)!.id);
+    studio.store.write({ type: 'system' }, 'An agent made it', (w) => w.update('version', v, { items: version(v).data.items.map((i) => (i.frameId === shot ? { ...i, own: false, tool: 'Kling' } : i)) }));
+    return v;
+  };
+  const asked = (v: string) => pictureTells(draftOf(draft.id).data, version(v).data, [], []).find((t) => t.key.startsWith('disclose:'))!;
+  const first = await made(await clip('navy'));
+  const approve = (v: string) => op('version_final', { projectId: project, versionId: v }, ws);
+  assert.match((await approve(first)).error!, /whether anyone here is made with AI/);
+  await must('flag_wave', { projectId: project, key: asked(first).key, quote: asked(first).quote }, ws);
+  const done = await approve(first);
+  assert.ok(done.ok, done.error);
+  await must('version_final', { projectId: project, versionId: null }, ws);
+  const second = await made(await clip('maroon'));
+  assert.notEqual(asked(second).key, asked(first).key);
+  assert.match((await approve(second)).error!, /whether anyone here is made with AI/);
+  await must('version_disclose', { versionId: second, line: 'The person in this video was made with AI.' }, ws);
+  assert.ok((await approve(second)).ok);
 });
 
 test('words over a shot are escaped, and drawn on nothing', () => {

@@ -707,3 +707,11 @@ Findings and what changed are in `results/v1-panel-5.md`. Calls made without ask
 - Where a person only may be made with AI, the line is offered and never required.
 - A shot whose screen overlay is behind its set-up blocks approval. Changing only the start photo,
   with no new clip yet, does not.
+
+## After the sixth v1 panel (2026-12-03)
+
+Findings and what changed are in `results/v1-panel-6.md`. Calls made without asking:
+
+- Replaces the fifth panel's "offered and never required": a possible AI person has to be answered
+  before approval, with the line or with "No, nobody is".
+- That answer covers the footage it was given for. New footage asks again.

@@ -146,7 +146,7 @@ function Post({ workspace, project, draft, version, slide, setSlide, seek, onTim
 type Inline = { pick: (versionId: string) => void };
 
 /** The line an AI person owes whoever watches. It goes out with the post. Where one is surely shown it is
- * written before approval; where one only may be (`maybe`), the person can say nobody here is. */
+ * written before approval; where one only may be (`maybe`), the person writes it or says nobody here is. */
 function AiLine({ version, workspaceId, noun, locked, required, maybe }: { version: Version; workspaceId: string; noun: string; locked: boolean; required: boolean; maybe: { key: string; quote: string } | undefined }) {
   const usual = `The person in this ${noun} was made with AI.`;
   const [line, setLine] = useState(version.data.aiLine || usual);
@@ -271,7 +271,7 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
   const maybe = done || presenter || version.data.aiLine ? undefined : pictureTells(draft.data, version.data, photos, cast).find((t) => t.key.startsWith('disclose:') && !project.data.waved.some((w) => w.key === t.key));
   const checks = useChecks(project, draft, version, unsaid || Boolean(maybe));
   /** What the server will not let through. */
-  const owed = oldOverlay ? `It can be approved once the screen recording on shot ${oldOverlay} is laid again.` : stale ? 'It can be approved once the video is joined again.' : blanks.length ? 'It can be approved once the blanks are filled in.' : unsaid ? 'It can be approved once the AI line is written.' : '';
+  const owed = oldOverlay ? `It can be approved once the screen recording on shot ${oldOverlay} is laid again.` : stale ? 'It can be approved once the video is joined again.' : blanks.length ? 'It can be approved once the blanks are filled in.' : unsaid ? 'It can be approved once the AI line is written.' : maybe ? 'It can be approved once you say whether anyone here is made with AI.' : '';
   const numbered = (of: Array<{ number: number }>) => (of.length === 1 ? `Slide ${of[0]!.number}` : of.length === slides ? 'Every slide' : `Slides ${of.map((s) => s.number).join(', ')}`);
   /** What is worth a second press before this is made the final. */
   const doubt = behind.length ? { why: `${numbered(behind)} still ${behind.length === 1 ? 'shows' : 'show'} the old words.`, pick: 'with the old words' }

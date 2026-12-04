@@ -4,7 +4,7 @@ Screens: `../screens/v1-final` (not in git), taken from a copy of the studio the
 Clips and numbered frame sheets: `../screens/v1-final/clips`. All studios and brands in them are
 made up. Pieces used to test one thing (the app video, the real-photo video, the motion piece) were
 started without a board, so their boards are empty. What each later panel found, and what happened
-to each finding, is in `v1-panel-2.md` to `v1-panel-5.md`.
+to each finding, is in `v1-panel-2.md` to `v1-panel-6.md`.
 
 ## Paid video
 
@@ -24,7 +24,7 @@ shows the Final step of that piece before the line saying its person was made wi
 `studio-real-photo-video-final.png` shows it with the line added, not yet approved, and
 `studio-real-photo-video-final-caption-open.png` shows the caption opened in the preview with the
 "Made with" list beside it. `studio-app-screen-video-final.png` shows the question asked of a clip
-where a person only may be made with AI.
+where a person only may be made with AI, with approval waiting for the answer.
 
 The side by side is one take each, which is too small a sample to rank the two. Both stills pass as
 phone photos. The one from a real photo looks more accidental; the one from nothing is more centred
@@ -49,8 +49,8 @@ the owner has not supplied; the playbook and the shot's first step now ask for o
 
 ## Checked by tests
 
-163 tests pass. New since the third panel: the approval refusals (blanks, the missing AI line, a
-joined video or screen overlay that is behind), approved words staying put, a screen overlay staying
+164 tests pass. New since the third panel: the approval refusals (blanks, the missing AI line or
+answer, a joined video or screen overlay that is behind), approved words staying put, a screen overlay staying
 with its version and counting the device as a change, footage keeping its record wherever it is cut
 or moved, and the recording size warning.
 

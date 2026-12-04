@@ -142,7 +142,7 @@ test('saying you did something yourselves is flagged unless a picture in it is y
 test('a phone-style video is flagged where it skipped the real photo, and AI people are owed a disclosure', () => {
   const draft = { frames: [], video: { style: 'ugc', shots: [{ id: 'a', part: 'Hook', chain: false }, { id: 'b', part: 'Proof', chain: true }] } };
   const slot = (frameId: string, more: object = {}) => ({ frameId, media: `m_${frameId}`, own: false, tool: 'Kling', start: null, refIds: [], ...more });
-  const keys = (items: object[], aiLine = '', style = 'ugc') => pictureTells({ ...draft, video: { ...draft.video, style } } as never, { items, aiLine, disclosure: 'Made with AI; check it.' } as never, [], [{ id: 'lib_bea', data: { kind: 'character', isAi: true } }] as never).map((t) => t.key);
+  const keys = (items: object[], aiLine = '', style = 'ugc') => pictureTells({ ...draft, video: { ...draft.video, style } } as never, { items, aiLine, disclosure: 'Made with AI; check it.' } as never, [], [{ id: 'lib_bea', data: { kind: 'character', isAi: true } }] as never).map((t) => t.key.replace(/^(disclose:ai):.+/, '$1'));
   assert.deepEqual(keys([slot('a'), slot('b')]), ['start:a', 'start:b', 'disclose:ai']);
   assert.deepEqual(keys([slot('a', { start: 'startp_1' }), slot('b')], 'Made with AI.'), [], 'a shot that carries on shares the start');
   assert.deepEqual(keys([slot('a', { own: true }), slot('b', { tool: 'Drawn in code' })]), [], 'their own clip and drawn cards owe nothing');
