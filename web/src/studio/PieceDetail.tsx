@@ -140,7 +140,7 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
       {missing.length > 0 && (
         <section className="in-sec">
           <h4>To fill in<span>{missing.length}</span></h4>
-          <p>The agent left these blank rather than make them up. Tell it the answers below.</p>
+          <p>{project.data.format === 'text_post' ? 'Left blank rather than made up. Each is asked under its draft.' : 'The agent left these blank rather than make them up. Tell it the answers below.'}</p>
           <ul className="parts gaps">
             {missing.map(([gap, inside]) => (
               <li key={gap}><button type="button" onClick={() => goTo(project.id, inside[0]!.id)}><b>{gap.slice(1, -1)}</b><small>Draft {inside.map((d) => d.data.label).join(', ')}</small></button></li>
