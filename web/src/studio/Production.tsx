@@ -206,10 +206,10 @@ function ExcerptCredit({ excerpt }: { excerpt: Excerpt }) {
   </>;
 }
 
-function ExcerptForm({ draft, shot, current, ensureVersion, close, revision, reuseOnly = false }: {
-  draft: Draft; shot: Shot; current?: Excerpt; ensureVersion: () => Promise<string>; close: () => void; revision?: number; reuseOnly?: boolean;
+function ExcerptForm({ draft, shot, current, ensureVersion, close, version, reuseOnly = false }: {
+  draft: Draft; shot: Shot; current?: Excerpt; ensureVersion: () => Promise<string>; close: () => void; version?: Pick<Version, 'id' | 'rev'>; reuseOnly?: boolean;
 }) {
-  const [observedRev] = useState(revision);
+  const [observed] = useState(() => version && { id: version.id, rev: version.rev });
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     form.current?.querySelector<HTMLElement>(reuseOnly ? '[name="reuseDecision"]' : 'select,input')?.focus();
@@ -250,8 +250,9 @@ function ExcerptForm({ draft, shot, current, ensureVersion, close, revision, reu
   const save = () => void action.run(reuseOnly ? 'Saving the reuse decision…' : 'Preparing the source excerpt…', async () => {
     if (local && uploaded.current?.file !== local) uploaded.current = { file: local, id: (await upload(local)).id };
     const source = local ? { media: uploaded.current!.id } : captureId ? { captureId } : undefined;
-    const versionId = await ensureVersion();
-    await op('video_excerpt', { versionId, shotId: shot.id, source, excerpt: settings, rev: observedRev }, draft.workspaceId);
+    if (observed && version?.id !== observed.id) throw new Error('The selected version changed. Reopen the source to review this version.');
+    const versionId = observed?.id ?? await ensureVersion();
+    await op('video_excerpt', { versionId, shotId: shot.id, source, excerpt: settings, rev: observed?.rev }, draft.workspaceId);
     close();
   });
   return <form ref={form} className="prod-card prod-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
@@ -325,7 +326,7 @@ function ExcerptCard({ draft, shot, title, version, ensureVersion }: { draft: Dr
   const action = useAction();
   const stacked = (current?.layout ?? shot.excerpt) === 'stacked';
   return <>
-    {editing ? <ExcerptForm draft={draft} shot={shot} current={current} revision={version?.rev} ensureVersion={ensureVersion} close={() => setEditing(false)} />
+    {editing ? <ExcerptForm draft={draft} shot={shot} current={current} version={version} ensureVersion={ensureVersion} close={() => setEditing(false)} />
       : <section className="prod-card">
         <h4>{current ? media.get(current.original)?.name ?? 'Source excerpt' : 'Source excerpt'}</h4>
         {current && <ExcerptCredit excerpt={current} />}
@@ -662,7 +663,7 @@ export function ExcerptReview({ draft, version, onEdit, onPause }: { draft: Draf
     })}
     {onEdit && review?.versionId === version.id && <Dialog title={`Review reuse for ${review.title}`} close={() => setReview(null)}>
       <ExcerptForm draft={draft} shot={review.shot} current={review.excerpt} ensureVersion={() => Promise.resolve(version.id)}
-        reuseOnly revision={review.rev} close={() => setReview(null)} />
+        reuseOnly version={{ id: review.versionId, rev: review.rev }} close={() => setReview(null)} />
     </Dialog>}
   </section>;
 }

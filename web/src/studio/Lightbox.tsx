@@ -60,9 +60,18 @@ function Player({ version, draft, seek, onTime }: { version: Version; draft: Dra
   const length = filmed ?? lengthOf(times);
   const [playing, setPlaying] = useState(true);
   const [clock, setClock] = useState(0);
+  const player = useRef<HTMLButtonElement>(null);
   useEffect(() => { setClock(0); setPlaying(true); }, [version.id]);
   useEffect(() => {
-    if (seek.pause) { setPlaying(false); return; }
+    if (seek.pause) {
+      const film = cut && player.current?.querySelector('video');
+      if (film) {
+        film.pause();
+        setClock(film.currentTime);
+      }
+      setPlaying(false);
+      return;
+    }
     const wanted = times.find((s) => s.id === seek.place);
     if (wanted) { setPlaying(false); setClock(wanted.start + 0.05); }
   }, [seek]);
@@ -71,7 +80,7 @@ function Player({ version, draft, seek, onTime }: { version: Version; draft: Dra
   useEffect(() => onTime(Math.round(clock * 10) / 10, cut ? CUT : shot?.id ?? CUT), [Math.round(clock * 2), shot?.id, cut]);
 
   return (
-    <button type="button" className="lb-play" onClick={() => setPlaying((p) => !p)} aria-label={playing ? 'Pause' : 'Play'}>
+    <button type="button" className="lb-play" ref={player} onClick={() => setPlaying((p) => !p)} aria-label={playing ? 'Pause' : 'Play'}>
       <Preview draft={draft} version={version} t={clock} playing={playing} film={cut} />
       {!playing && <span className="lb-pause"><Icon svg={IC.play} /></span>}
       <i className="lb-bar" style={{ width: `${Math.min(100, (clock / Math.max(length, 0.1)) * 100)}%` }} />
