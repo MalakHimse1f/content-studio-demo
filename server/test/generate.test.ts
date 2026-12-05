@@ -9,7 +9,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 import { cannotRead, POST_TYPES, typeOf, typesFor } from '@studio/shared/posts';
-import { deckOrder, gist, progressInWords, progressOf, reportSections, sameAddress, unreadLinks } from '@studio/shared/research';
+import { deckOrder, gist, plainWords, progressInWords, progressOf, reportSections, sameAddress, unreadLinks } from '@studio/shared/research';
 import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
 import { research } from '../src/ops/runs.ts';
 import { createStudio, type Studio } from '../src/app.ts';
@@ -17,6 +17,8 @@ import { createStudio, type Studio } from '../src/app.ts';
 type Use = (name: string, args: Record<string, unknown>) => Promise<{ ok: boolean; text: string; result: any }>;
 let during: ((use: Use) => Promise<'done' | 'failed'>) | null = null;
 let last: { text: string; attachments: number } = { text: '', attachments: 0 };
+/** What the pretend agent ends its next turn with, when a test cares. */
+let said: string | null = null;
 
 const connect = async (key: string) => {
   const client = new Client({ name: 'agent', version: '1' });
@@ -43,7 +45,8 @@ const agent: AgentDriver = {
         const { client, use } = await connect(spec.mcp.key);
         try {
           if (await work(use) === 'failed') return { reason: 'failed', error: 'The model went away.', kind: 'other' };
-          emit({ type: 'text', block: 'end', delta: 'Saved two text posts. Carousels came back empty: no carousel in the niche did better than usual.' });
+          emit({ type: 'text', block: 'end', delta: said ?? 'Saved two text posts. Carousels came back empty: no carousel in the niche did better than usual.' });
+          said = null;
           return { reason: 'done' };
         } finally {
           await client.close();
@@ -112,6 +115,21 @@ test('the agent report is laid out in sections and said in one plain line on the
   assert.equal(gist('word '.repeat(60), 30).length <= 30, true);
 });
 
+test('a finished run’s report shows the person no tool names, field names or ids', async () => {
+  const ws = await workspace('Plainword');
+  said = 'concept_save accepted 1 image idea, from cap_1a2b3c4d5e6f.\n\n## What the ideas come from\n- A reel I read with `capture_url`, cited in `inspiredBy` (account_scan: 4x usual)\n\n## Sources\n- Added Pale Roast with peer_save\n- https://www.tiktok.com/@pale_roast/video/1';
+  during = async () => 'done';
+  const run = await must('research_start', { workspaceId: ws }, ws);
+  const done = await settle(run);
+  assert.equal(done.status, 'done');
+  // The card's line, Show more, and the chat all show it through these.
+  const shown = [gist(done.summary), ...reportSections(done.summary).flatMap((s) => [s.title, s.body]), plainWords(done.summary)].join('\n');
+  assert.doesNotMatch(shown, /\b[a-z]+_[a-z]+\b(?!\/)|inspiredBy|cap_1a2b/);
+  assert.equal(gist(done.summary), 'Accepted 1 image idea.');
+  assert.match(shown, /- Added Pale Roast\n/);
+  assert.match(shown, /@pale_roast\/video/, 'links are left as they are');
+});
+
 test('progress counts ideas per type against what was asked, and unread links are named', () => {
   const run = { asks: [{ type: 'text_post', note: '', count: 2 }, { type: 'short_video', note: '', count: 1 }], formats: [] } as never;
   assert.deepEqual(progressOf(run, [{ data: { format: 'ugc_video' } }, { data: { format: 'text_post' } }] as never), [{ type: 'text_post', count: 2, made: 1 }, { type: 'short_video', count: 1, made: 1 }]);
@@ -136,8 +154,9 @@ test('types, numbers and notes are kept per brand; steering goes to the agent fo
   assert.match(last.text, /never a copy/);
   assert.match(last.text, /seenFormat/);
   assert.match(last.text, /playbooks_list/);
-  assert.match(last.text, /Never save an idea of a type you found no real example for/);
-  assert.match(last.text, /if any type came back short or empty, why/);
+  assert.match(last.text, /Never invent an example/);
+  assert.match(last.text, /Come back with every type asked for, in the number asked for/);
+  assert.match(last.text, /if any type came back short, why/);
   assert.equal(last.attachments, 1);
   const brand = studio.store.get('workspace', ws).data;
   assert.deepEqual(brand.postTypes, ['text_post', 'carousel']);
@@ -228,7 +247,10 @@ test('research finds its own sources for every type, and the list is a start, no
   assert.match(short, /They removed Loud Beans: never read, cite or add them again/);
   const full = research('Kiln', text, { prompt: '', links: [], images: 0 }, { listed: [...listed, { kind: 'creator', name: 'A' }, { kind: 'creator', name: 'B' }], dropped: [] });
   assert.match(full, /Also look beyond the list/);
-  assert.match(full, /## What I found and why it wasn’t enough/);
+  assert.match(full, /## Why some came back short/);
+  assert.doesNotMatch(full, /far (above|better)/);
+  assert.match(full, /no fixed multiple to beat/);
+  assert.match(full, /never name a tool, a field or an id/);
 });
 
 test('sources research found say why; one the person removed is never added or cited again', async () => {

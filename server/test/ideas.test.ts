@@ -65,7 +65,7 @@ after(async () => {
   fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
-test('the same idea is not pitched twice, and strong needs real evidence', async () => {
+test('the same idea is not pitched twice, and strong is lowered to what the evidence carries', async () => {
   const first = await op('concept_save', { idea: idea('Why our cedar boards rest a whole summer', 'These boards have not been touched since May.') });
   assert.ok(first.ok, first.error);
   const again = await op('concept_save', { idea: idea('Why cedar boards rest all summer', 'Nobody has touched these boards since May.') });
@@ -73,8 +73,8 @@ test('the same idea is not pitched twice, and strong needs real evidence', async
   assert.match(again.error!, /too close/);
   assert.ok((await op('concept_save', { idea: idea('Why cedar boards rest all summer', 'Nobody has touched these boards since May.', { distinctFrom: 'Filmed as a time-lapse of one board.' }) })).ok);
   const boast = await op('concept_save', { idea: idea('A loud claim about paddles', 'This paddle weighs less than a loaf.', { strength: 'strong' }) });
-  assert.equal(boast.ok, false);
-  assert.match(boast.error!, /two real sources/);
+  assert.ok(boast.ok, boast.error);
+  assert.equal(boast.result.strength, 'thin');
   assert.equal((await op('concept_save', { idea: idea('Borrowing from nowhere', 'We copied a thing that is not there.', { inspiredBy: [{ captureId: 'nothing', borrow: 'x' }] }) })).ok, false);
 });
 
@@ -98,12 +98,12 @@ test('an idea is only as strong as what was read and broken down', async () => {
   assert.equal(guess.strength, 'thin');
 
   const [a, b, c] = [studied('ana'), studied('ana'), studied('ben')];
+  // Claiming more than the sources carry is lowered, never refused: an idea isn't lost over its label.
   const sameMaker = await call('concept_save', { workspaceId: ws, idea: idea('Repacking a throw bag fast', 'Twelve seconds, and it never knots.', { strength: 'strong', inspiredBy: [...cite(a), ...cite(b)] }) });
-  assert.equal(sameMaker.ok, false);
+  assert.equal(sameMaker.result.strength, 'promising');
   const flat = await call('concept_save', { workspaceId: ws, idea: idea('Coiling a bow line one handed', 'One hand, no tangle.', { strength: 'strong', inspiredBy: [...cite(studied('gil', null)), ...cite(studied('hal', 900))] }) });
-  assert.equal(flat.ok, false);
-  assert.match(flat.text, /twice what is usual/);
-  const proven = (await call('concept_save', { workspaceId: ws, idea: idea('Repacking a throw bag fast', 'Twelve seconds, and it never knots.', { strength: 'strong', inspiredBy: [...cite(a), ...cite(c)] }) })).result;
+  assert.equal(flat.result.strength, 'promising');
+  const proven = (await call('concept_save', { id: sameMaker.result.id, idea: { strength: 'strong', inspiredBy: [...cite(a), ...cite(c)] } })).result;
   assert.equal(proven.strength, 'strong');
 
   await op('capture_remove', { id: c });
@@ -134,7 +134,8 @@ test('a format needs several posts that worked and an ordinary one to compare', 
   assert.match((await format([a, b, studied('cora')])).text, /second account/);
   assert.equal((await format([a, b, c], { contrast: 'n/a' })).ok, false);
   assert.match((await format([a, b, c], { contrastIds: [] })).text, /ordinary post/);
-  assert.match((await format([a, b, usual], { contrastIds: [c] })).text, /worse than usual/);
+  assert.match((await format([a, b, studied('cora', 300)])).text, /well under half/);
+  assert.ok((await format([a, b, studied('dev', 800)], { name: 'Near the usual still counts' })).ok, 'a post a little under its usual can still be an example');
   assert.match((await format([a, b, c], { contrastIds: [studied('dev', 9000)] })).text, /isn't an ordinary post/);
   const saved = await format([a, b, c]);
   assert.ok(saved.ok, saved.text);

@@ -93,7 +93,7 @@ export const plainWords = (text: string) => text.split(/(```[\s\S]*?```)/).map((
   .replace(TOOLISH, '\0')
   // A line or sentence that began with a tool name begins with the next word instead.
   .replace(/(^[ \t]*(?:[-*+]|\d+[.)])?[ \t]*|[.!?][ \t]+)\0[ \t]*([a-z])/gm, (_, lead: string, c: string) => lead + c.toUpperCase())
-  .replace(/[ \t]*\0/g, '').replace(/\(\s*\)/g, '').replace(/(\S)[ \t]{2,}/g, '$1 ').replace(/(\S)[ \t]+([.,;:)])/g, '$1$2'))).join('');
+  .replace(/[ \t]*\0/g, '').replace(/\(\s*\)/g, '').replace(/(\S)[ \t]{2,}/g, '$1 ').replace(/(\S)[ \t]+([.,;:)])/g, '$1$2').replace(/,([.;:])/g, '$1'))).join('');
 
 /** The agent's closing report, split at its "## " headings; anything before the first one is "What happened". */
 export function reportSections(text: string): Array<{ title: string; body: string }> {
