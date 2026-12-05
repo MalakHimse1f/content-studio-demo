@@ -227,10 +227,9 @@ test('keeping an idea starts a piece, turning it down removes it, and the reason
 
 test('a note an agent changes in place keeps its identity', async () => {
   const mine = (await op('note_save', { text: 'Keep captions short.' })).result;
-  const widened = (await call('note_save', { id: mine.id, scope: 'everyone', workspaceId: ws })).result;
-  assert.equal(widened.id, mine.id);
-  assert.equal(studio.store.get('note', mine.id).workspaceId, null);
-  await call('note_save', { id: mine.id, scope: 'workspace', workspaceId: ws });
+  const changed = (await call('note_save', { id: mine.id, text: 'Keep captions very short.', scope: 'everyone', workspaceId: ws })).result;
+  assert.equal(changed.id, mine.id);
+  // A note stays with its brand, whatever scope is asked for.
   assert.equal(studio.store.get('note', mine.id).workspaceId, ws);
 });
 

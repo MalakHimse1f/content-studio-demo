@@ -6,6 +6,8 @@ Enhancement
 
 Lane's words: "'What agents know' should be called 'Knowledge' and it must be different per project. 'How things get made' should also be in the bottom of the sidebar. 'How things get made' should be a bit more flexible so that the user can produce different styles of content. We ship with a library of items, but the user should be able to craft their own with their agent's help. I want to keep all the entries we have, but refactor the UI into the same style as the 'knowledge' page. Instead of being a definitive 'This is how a Demo to Camera' is made, that becomes a particular entry which the agent can use. Users and their agents should be able to craft multiple styles of the same type. It's essentially a library of instructions for agents. When agents are crafting, they may want to ask the user which of the styles they should use."
 
+Lane, later the same day: "I'd like to have an explicit way for a user to paste any link, image or video to ask the agent to study it and craft a style from it."
+
 Lane's answers (2026-12-04):
 - Notes that applied to every brand are dropped. Knowledge is only the brand's own notes.
 - Styles are shared across brands, and a brand can also have styles only it uses.
@@ -34,6 +36,12 @@ Scenario: More than one style of a type
   When the person asks their agent to craft a new style of it, or writes one with the agent's help
   Then the new style sits beside the shipped one, and either can be used
   And a style can be for every brand or for this brand only
+
+Scenario: A style made from an example
+  Given a link, a picture or a video of something the person likes
+  When they paste or attach it on How things get made, and pick a type or let the agent pick
+  Then the agent studies it and saves a new style of that type that lets an agent make something like it
+  And it says what it captured
 
 Scenario: The agent picks, and asks when unsure
   Given a type with several styles

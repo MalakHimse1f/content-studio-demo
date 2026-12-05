@@ -31,11 +31,10 @@ export function cardWords(note: Note): { title: string; body: string; whole: boo
   return { title: first.replace(/[.!]$/, ''), body: flat.slice(first.length).trim(), whole: false };
 }
 
-/** "Everyone", the client, or the client and the one account it is about. */
+/** The brand, or the brand and the one account it is about. */
 export function useScope() {
   const docs = useStudio((s) => s.docs);
   return (note: Note) => {
-    if (note.data.scope === 'everyone') return 'Everyone';
     const client = (note.workspaceId && (docs.get(note.workspaceId) as Doc<'workspace'> | undefined)?.data.name) || 'This client';
     if (!note.data.accountId) return client;
     return `${client} · ${(docs.get(note.data.accountId) as Doc<'account'> | undefined)?.data.name ?? 'a removed account'}`;
@@ -79,9 +78,9 @@ export function useTitleAgent() {
   return providers.find((p) => p.id === chosen && p.state === 'ready') ?? providers.find((p) => p.state === 'ready') ?? null;
 }
 
-/** The notes this client's agents are told, and those waiting to be, with everyone's. */
+/** The notes this brand's agents are told, and those waiting to be. */
 export function useNotes(workspaceId: string) {
-  const all = useDocs('note', workspaceId);
+  const all = useDocs('note', workspaceId).filter((n) => n.workspaceId === workspaceId);
   return {
     saved: all.filter((n) => n.data.active && !n.data.proposed).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)),
     waiting: all.filter((n) => n.data.proposed).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)),

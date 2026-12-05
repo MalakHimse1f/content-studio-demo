@@ -20,20 +20,18 @@ export function Title({ note }: { note: Note }) {
 
 export function Card({ note, workspace, on, onOpen, onEdit, onDelete }: {
   note: Note; workspace: Doc<'workspace'>; on: boolean;
-  onOpen: () => void; onEdit: (scope?: 'everyone' | 'workspace') => void; onDelete: () => void;
+  onOpen: () => void; onEdit: () => void; onDelete: () => void;
 }) {
   const scope = useScope()(note);
   const agent = useTitleAgent();
   const from = provenance(note);
   const { stale, changed, sending, decide, keepWords } = useDecision(note, workspace.id);
-  const everyone = note.data.scope === 'everyone';
   // What would replace something, or doesn't fit on the card, is read in full before it is kept.
   const review = Boolean(note.data.replaces) || note.data.text.length > 160 || changed;
   const name = titleOf(note);
   const words = cardWords(note);
   const items: Item[] = [
     { label: 'Edit note', icon: IC.pencil, run: () => onEdit() },
-    ...(note.data.accountId ? [] : [{ label: everyone ? `Only ${workspace.data.name}` : 'Apply to all', icon: IC.people, run: () => onEdit(everyone ? 'workspace' : 'everyone') }]),
     ...(!note.data.title && agent && (note.data.titling === '' || note.data.titling === 'failed') ? [{ label: 'Write title', icon: IC.spark, run: () => void op('notes_title_start', { ids: [note.id] }, workspace.id).catch(failed) }] : []),
     { label: 'Delete note…', icon: IC.trash, run: onDelete, apart: true },
   ];
@@ -41,7 +39,7 @@ export function Card({ note, workspace, on, onOpen, onEdit, onDelete }: {
     <article className={`ncard${on ? ' on' : ''}${note.data.proposed ? ' offered' : ''}`} data-note={note.id} data-rev={noteRev(note)} aria-label={name}>
       <div className="ncard-h">
         <span className="ncard-t">{topicName(note.data.topic)}</span>
-        <span className="ncard-s"><Icon svg={everyone ? IC.people : IC.brand} />{scope}</span>
+        <span className="ncard-s"><Icon svg={IC.brand} />{scope}</span>
         {!note.data.proposed && <Menu about={name} items={items} />}
       </div>
       <h3 className={words.whole ? 'whole' : undefined}><button type="button" onClick={onOpen}><Title note={note} /></button></h3>

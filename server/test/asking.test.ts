@@ -254,10 +254,10 @@ test('what is on screen goes with the message, named from the store and only fro
   const { threadId, messageId } = await send('Make this shorter', { place: 'seeing', seeing: { page: 'knowledge', step: 'board', open: [note.id], selected: [theirs.id, 'no-such-thing'] } });
   await studio.agents.settled(threadId);
   const prompt = prompts.at(-1)!;
-  assert.match(prompt, /On screen when they wrote this: the What agents know page, Board step, brand “Fernway” \(workspace /);
+  assert.match(prompt, /On screen when they wrote this: the Knowledge page, Board step, brand “Fernway” \(workspace /);
   assert.match(prompt, new RegExp(`Open: note “[^”]+” \\(id ${note.id}\\)\\. “This”, “it” and “here” mean what is open`));
   assert.doesNotMatch(prompt, /secret|no-such-thing|Selected:/);
-  assert.match(studio.store.get('message', messageId).data.looking, /What agents know page/, 'kept with the message');
+  assert.match(studio.store.get('message', messageId).data.looking, /Knowledge page/, 'kept with the message');
 
   // Without it, nothing is claimed about the screen.
   await send('And again', { place: 'seeing' });

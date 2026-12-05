@@ -39,8 +39,9 @@ function describe(op: string, title: string, input: Input, target: Input | undef
     case 'library_save': return say(`Change the sheet ${it}`);
     case 'library_remove': return say(`Remove the sheet ${it}`);
     case 'library_picture': return say(input.remove ? `Take a picture off ${it}` : input.view ? `Change the ${String(input.view).toLowerCase()} picture on ${it}` : `Rearrange the pictures on ${it}`);
-    case 'playbook_save': return say(`Change the playbook \u201c${input.title ?? input.key}\u201d${input.scope === 'everyone' ? ' for every client' : ' for this client'}`, input.changeNote);
-    case 'playbook_reset': return say(`Drop the changes to the playbook ${it}`);
+    case 'playbook_save': return say(`${input.version === 'none' ? 'Add the style' : 'Change the style'} \u201c${input.title ?? input.key}\u201d${input.scope === 'everyone' ? ' for every brand' : ' for this brand'}`, input.changeNote);
+    case 'playbook_reset': return say(`Drop the changes to the style ${it}`);
+    case 'playbook_remove': return say(`Remove the style \u201c${input.key}\u201d`);
     default: return say(target ? `${title}: ${it}` : title);
   }
 }

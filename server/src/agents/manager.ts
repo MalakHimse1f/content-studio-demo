@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { noteRev, type Data, type Doc } from '@studio/shared/domain';
-import { playbooksFor, versionOf } from '@studio/shared/playbooks';
+import { playbooksFor, stylesByType, versionOf } from '@studio/shared/playbooks';
 import type { Activity, Actor, AgentPrefs, ProviderInfo } from '@studio/shared/protocol';
 import type { Config } from '../config.ts';
 import type { Hub } from '../http/hub.ts';
@@ -492,6 +492,14 @@ export class AgentManager {
     this.#live.get(threadId)?.reply?.upsert(key, part);
   }
 
+  /** Changes a part of a reply still being written. False when that reply is finished and saved. */
+  amend(threadId: string, messageId: string, key: string, part: Part): boolean {
+    const reply = this.#live.get(threadId)?.reply;
+    if (!reply || reply.id !== messageId || !reply.part(key)) return false;
+    reply.upsert(key, part);
+    return true;
+  }
+
   /** Messages still being written, so a window that connects mid-reply misses nothing. */
   overlay(docs: Doc[]): Doc[] {
     const writing = new Map<string, Part[]>();
@@ -614,7 +622,9 @@ export class AgentManager {
     live.reply = null;
     store.write(SYSTEM, 'Finished', (w) => {
       if (result.reason === 'stopped') w.create('message', { threadId, role: 'event', turn: reply.turn, parts: [{ type: 'text', text: 'You stopped this.' }] }, { workspaceId: thread.workspaceId });
-      w.update('thread', threadId, { status: result.reason === 'failed' ? 'error' : 'idle', error: result.reason === 'failed' ? result.error.slice(0, 1500) : '' });
+      // A question about which style to use waits for the person, like any other ask.
+      const asking = result.reason === 'done' && reply.parts.some((p) => p.type === 'choice' && !p.picked);
+      w.update('thread', threadId, { status: result.reason === 'failed' ? 'error' : asking ? 'waiting' : 'idle', error: result.reason === 'failed' ? result.error.slice(0, 1500) : '' });
       const last = reply.parts.findLast((p) => p.type === 'text');
       endRun(w, thread.workspaceId, messageId, result.reason === 'failed' ? 'failed' : result.reason === 'stopped' ? 'stopped' : 'done', result.reason === 'failed' ? result.error : last?.type === 'text' ? last.text : '');
       endMaking(w, thread.workspaceId, messageId);
@@ -814,7 +824,8 @@ export class AgentManager {
   }
 
   #notes(workspaceId: string | null): Doc<'note'>[] {
-    return this.#deps.store.list('note', workspaceId).filter((n) => n.data.active && !n.data.proposed);
+    // Knowledge is the brand's own: nothing is shared by every brand.
+    return workspaceId ? this.#deps.store.list('note', workspaceId).filter((n) => n.workspaceId === workspaceId && n.data.active && !n.data.proposed) : [];
   }
 
   #turnedDown(workspaceId: string | null): Doc<'concept'>[] {
@@ -832,7 +843,7 @@ export class AgentManager {
       workspace ? `Workspace: ${workspace.data.name} (id ${workspace.id}, ${workspace.data.kind}).${workspace.data.about ? ` ${workspace.data.about}` : ''}` : 'No workspace is open.',
       `Your working folder is ${cwd}. To show the user a file you made, bring it into the studio with media_import.`,
       `## Team notes (follow these; this list replaces any you saw before)\n${notes.length ? notes.map((n) => `- ${this.#told(n).line}`).join('\n') : 'None.'}`,
-      `## Playbooks (read the one that covers what you are about to make, with playbook_get)\n${this.#playbooks(thread.workspaceId).map((p) => `- ${p.key}: ${p.title}. ${p.purpose}${p.from === 'studio' ? '' : ' (changed here)'}`).join('\n')}`,
+      `## How things get made: styles by type (read the style you use with playbook_get; where a type has several, use the one that clearly fits and say which, and when more than one fits, ask with playbook_ask)\n${stylesByType(this.#playbooks(thread.workspaceId)).map((t) => t.styles.map((p) => `- ${p.key}${t.styles.length > 1 ? ` (${t.name})` : ''}: ${p.title}. ${p.purpose}${p.from === 'studio' ? '' : ' (changed here)'}${p.brandOnly ? ' (this brand only)' : ''}`).join('\n')).join('\n')}`,
       ...(this.#turnedDown(thread.workspaceId).length ? [`## Ideas the user turned down (don't pitch these or anything like them; learn from why)\n${this.#turnedDown(thread.workspaceId).slice(-30).map(refusal).join('\n')}`] : []),
     ].join('\n\n');
   }
@@ -856,8 +867,11 @@ export class AgentManager {
     if (refused.length) context.push(`Ideas turned down since you last looked:\n${refused.map(refusal).join('\n')}`);
     for (const c of refused) live.turnedDown.add(c.id);
     const changed = this.#playbooks(thread.workspaceId).filter((p) => live.playbooks.get(p.key) !== versionOf(p));
-    if (changed.length) context.push(`Playbooks changed since you last looked. Read them again before making anything they cover: ${changed.map((p) => p.key).join(', ')}`);
+    if (changed.length) context.push(`Styles added or changed since you last looked. Read them again before making anything they cover: ${changed.map((p) => `${p.key} (${p.type})`).join(', ')}`);
     for (const p of changed) live.playbooks.set(p.key, versionOf(p));
+    const removed = [...live.playbooks.keys()].filter((key) => !this.#playbooks(thread.workspaceId).some((p) => p.key === key));
+    if (removed.length) context.push(`Styles removed since you last looked. Don't use them: ${removed.join(', ')}`);
+    for (const key of removed) live.playbooks.delete(key);
     if (needsHistory) {
       const history = this.#history(thread.id, message.id);
       if (history) context.push(`Earlier requests about this (some may have been answered by a different agent):\n${history}`);
@@ -882,9 +896,12 @@ export class AgentManager {
 
   #where(thread: Doc<'thread'>): string {
     const [kind, id] = thread.data.place.split(':');
-    if (id?.startsWith('how-')) {
-      const book = this.#playbooks(thread.workspaceId).find((p) => p.key === id.slice(4));
-      if (book) return `The user has the playbook "${book.title}" open (key ${book.key}). What they ask here usually means changing it: playbook_get, then playbook_save.`;
+    // Styles were read under the Library before they had a page of their own.
+    const style = kind === 'how' || kind === 'style' ? id : kind === 'library' && id?.startsWith('how-') ? id.slice(4) : null;
+    if (style !== null) {
+      const book = style ? this.#playbooks(thread.workspaceId).find((p) => p.key === style) : undefined;
+      if (book) return `The user has the style "${book.title}" open (key ${book.key}, a style of ${book.type}). What they ask here usually means changing it: playbook_get, then playbook_save. To craft a new style from it, save one with a new key and the same type.`;
+      return 'The user is on How things get made, the library of styles. What they ask here usually means crafting a new style: from what they describe, show or link, read the type\'s existing styles (playbooks_list, playbook_get), then save one with playbook_save and a new key. Say how it differs from the others.';
     }
     if (id) {
       const doc = this.#deps.store.any(id);

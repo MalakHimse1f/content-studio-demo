@@ -309,7 +309,7 @@ export type TellDocs = {
 export function rulesFor(project: Doc<'project'>, docs: TellDocs): TellRules {
   const ws = project.workspaceId;
   const here = <T extends Doc>(list: T[]) => list.filter((d) => d.workspaceId === ws);
-  const notes = docs.notes.filter((n) => (n.workspaceId === ws || n.data.scope === 'everyone') && n.data.active && !n.data.proposed && n.data.source !== WAVED);
+  const notes = docs.notes.filter((n) => n.workspaceId === ws && n.data.active && !n.data.proposed && n.data.source !== WAVED);
   const writing = playbooksFor(docs.playbooks, ws).find((p) => p.key === 'writing');
   const strategy = here(docs.strategies).filter((s) => s.data.locked).sort((a, b) => b.data.version - a.data.version)[0];
   const said: unknown[] = [

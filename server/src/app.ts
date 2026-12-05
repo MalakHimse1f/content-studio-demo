@@ -59,6 +59,10 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
   const backup = new Backup(store, media, config.home, () => agents.busy() || research.busy() || making.busy());
   const services: Services = { config, store, media, agents, research, making, backup };
 
+  // Knowledge belongs to one brand. Notes once shared by every brand are dropped, through the usual remove so their history stays.
+  const shared = store.list('note').filter((n) => n.workspaceId === null);
+  if (shared.length) store.write({ type: 'system' }, 'Dropped notes shared by every brand', (w) => { for (const n of shared) w.remove(n.id); });
+
   store.onCommit(({ seq, actor, changes, summary }) => hub.publish({ type: 'changes', seq, actor, changes, summary }));
   media.onAdd((info) => hub.publish({ type: 'media', media: info }));
   // Notes the person types have a tick box for their title. Those an agent writes, or the studio writes

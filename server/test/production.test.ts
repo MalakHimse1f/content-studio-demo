@@ -196,7 +196,7 @@ test('custom video presets are reusable in one workspace and pin their Library r
     const elsewhere = await makeDraft(b);
     const key = 'question-from-the-shop';
     const body = 'Start from a question customers actually asked. Film the answer over one real demonstration.';
-    const saved = await op('playbook_save', { key, title: 'Question from the shop', purpose: 'A repeatable quick product demo', body, changeNote: 'Saved this format' }, a);
+    const saved = await op('playbook_save', { key, title: 'Question from the shop', purpose: 'A repeatable quick product demo', body, changeNote: 'Saved this format', scope: 'workspace' }, a);
     const pin = async (draft: string, workspace: string) => {
       await op('video_preset', { draftId: draft, key }, workspace);
       return studio.store.get('draft', draft).data.preset;
@@ -207,7 +207,8 @@ test('custom video presets are reusable in one workspace and pin their Library r
     await op('playbook_save', { key, body: revised, changeNote: 'Added the closing beat' }, a);
     assert.equal(studio.store.get('draft', first.id).data.preset?.body, body);
     assert.equal((await pin(next.id, a))?.body, revised);
-    await op('playbook_reset', { id: saved.id }, a);
+    await assert.rejects(op('playbook_reset', { id: saved.id }, a), /playbook_remove/);
+    await op('playbook_remove', { key }, a);
     await assert.rejects(pin(first.id, a), /unavailable in this workspace/);
     assert.equal(studio.store.get('draft', first.id).data.preset?.body, body);
     await op('video_preset', { draftId: first.id, key: null }, a);

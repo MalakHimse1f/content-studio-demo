@@ -110,3 +110,17 @@ export const tryPlaybook = (workspace: Doc<'workspace'>, book: Playbook) => ({
   label: 'Preview a sample prompt',
   text: `Read the playbook "${book.key}" (playbook_get) and look in the Library. Write the exact prompt, or the exact words for a writing playbook, that you would use for one sample piece for ${workspace.data.name}. Put it in your reply, then name in one line the two rules that shaped it most. Generate nothing and save nothing.`,
 });
+
+/** Has an agent study an example (links, pictures, video) and craft a style of a type from it. CS-021 tunes the wording. */
+export const styleFromExample = (workspace: Doc<'workspace'>, ask: { links: string[]; files: number; type: string; typeName: string; note: string; brandOnly: boolean }) => ({
+  label: `Make a style from ${ask.links.length + ask.files === 1 ? 'an example' : 'these examples'}${ask.type ? `: ${ask.typeName}` : ''}`,
+  text: [
+    `Study ${[...ask.links, ask.files ? `the ${ask.files === 1 ? 'file' : `${ask.files} files`} attached` : ''].filter(Boolean).join(' and ')} and craft a new style from it, so another agent could make something like it for ${workspace.data.name}.`,
+    'Read a link with capture_url and look at it with capture_frames (movement and sound for a video). Look at an attached picture or video with media_view.',
+    ask.type ? `It is a style of ${ask.type} (${ask.typeName}).` : 'Pick the type from playbooks_list that it fits best, or name a new one if none does.',
+    'Read the styles of that type first (playbook_get), then save one with playbook_save: a new key, the type, a title that says how it differs, what it covers, and a body that covers the shape beat by beat, pacing, framing, light, sound and words.',
+    ask.brandOnly ? `It is for ${workspace.data.name} only (scope "workspace").` : 'It is for every brand.',
+    ask.note ? `What they want from it: ${ask.note}` : '',
+    'Then say in two sentences what it captured and what you could not read.',
+  ].filter(Boolean).join(' '),
+});

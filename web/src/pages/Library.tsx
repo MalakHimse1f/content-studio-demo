@@ -1,11 +1,10 @@
-// Everything agents reuse: the sheets that keep things the same, and the playbooks for making them.
+// The sheets that keep things the same. How things get made has its own page, linked from here.
 import { useState, type DragEvent, type FormEvent } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
 import { playbooksFor } from '@studio/shared/playbooks';
 import { missingViews, pictureFor, SHEETS, sheetOf } from '@studio/shared/sheets';
 import { op, upload } from '../lib/api.ts';
-import { ago } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
 import { useDocs } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
@@ -94,17 +93,17 @@ function Add({ workspace, group }: { workspace: Doc<'workspace'>; group: Group }
 
 export function Library({ workspace }: { workspace: Doc<'workspace'> }) {
   const items = useDocs('libraryItem', workspace.id).filter((i) => i.workspaceId === workspace.id);
-  const docs = useDocs('playbook', workspace.id);
-  const books = playbooksFor(docs, workspace.id);
-  // Playbooks of their own that were deleted: nothing lies underneath, so this is the way back.
-  const gone = docs.filter((d) => d.data.off && (d.data.scope === 'everyone' || d.workspaceId === workspace.id) && !books.some((b) => b.key === d.data.key));
-  const bring = (d: Doc<'playbook'>) => op('playbook_save', { key: d.data.key, workspaceId: workspace.id, scope: d.data.scope, title: d.data.title, purpose: d.data.purpose, body: d.data.body, changeNote: 'Brought back' }, workspace.id).catch(failed);
+  const styles = playbooksFor(useDocs('playbook', workspace.id), workspace.id).length;
   return (
     <div className="doc-in library">
       <div className="pg-h">
-        <div><h1>Library</h1><p className="doc-l">What keeps faces, products and places the same, and how things get made.</p></div>
-        <button type="button" className="btn sm" onClick={() => document.getElementById('how-made')?.scrollIntoView({ behavior: 'smooth' })}>How things get made</button>
+        <div><h1>Library</h1><p className="doc-l">What keeps faces, products and places the same from picture to picture.</p></div>
       </div>
+      <button type="button" className="irow lib-how" onClick={() => go('how')}>
+        <span className="fi"><Icon svg={IC.how} /></span>
+        <span><b>How things get made</b><small>The library of {styles} styles agents follow, and where you make new ones from an example. It has its own page now.</small></span>
+        <Icon svg={IC.chev} />
+      </button>
       {SHEETS.map((group) => (
         <section className="sec" key={group.kind}>
           <h2>{group.many}</h2>
@@ -114,26 +113,6 @@ export function Library({ workspace }: { workspace: Doc<'workspace'> }) {
           </div>
         </section>
       ))}
-      <section className="sec" id="how-made">
-        <h2>How things get made</h2>
-        <p>Every agent reads these before making anything. To change one, open it and say what you want.</p>
-        <div className="books">
-          {books.map((b) => (
-            <button type="button" key={b.key} className="irow" onClick={() => go('library', `how-${b.key}`)}>
-              <span className="fi"><Icon svg={IC.learn} /></span>
-              <span><b>{b.title}</b><small>{b.purpose}</small></span>
-              {b.doc && <i className="tag">Changed {ago(b.doc.updatedAt)}</i>}
-            </button>
-          ))}
-          {gone.map((d) => (
-            <div key={d.id} className="irow">
-              <span className="fi"><Icon svg={IC.learn} /></span>
-              <span><b>{d.data.title}</b><small>Deleted {ago(d.updatedAt)}</small></span>
-              <button type="button" className="lk" onClick={() => void bring(d)}>Bring back</button>
-            </div>
-          ))}
-        </div>
-      </section>
     </div>
   );
 }

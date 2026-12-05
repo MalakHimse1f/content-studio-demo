@@ -1,4 +1,4 @@
-// A quiet receipt when an agent remembers something, with the ways to take it back or widen it.
+// A quiet receipt when an agent remembers something, with the way to take it back.
 import { useState } from 'react';
 
 import { noteRev, type Doc } from '@studio/shared/domain';
@@ -7,7 +7,7 @@ import { go } from '../lib/route.ts';
 import { useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
 
-/** Something an agent read on the web and wants every agent to follow. Nothing happens until the person says. */
+/** Something an agent read on the web and wants agents on this brand to follow. Nothing happens until the person says. */
 export function Offered({ note, workspace }: { note: Doc<'note'>; workspace: Doc<'workspace'> }) {
   const old = useStudio((s) => (note.data.replaces ? s.docs.get(note.data.replaces) : undefined)) as Doc<'note'> | undefined;
   const [sending, setSending] = useState(false);
@@ -17,7 +17,7 @@ export function Offered({ note, workspace }: { note: Doc<'note'>; workspace: Doc
   };
   return (
     <div className="saved offered">
-      <b>Remember this {note.data.scope === 'everyone' ? 'for everyone' : `for ${workspace.data.name}`}?</b>
+      <b>Remember this for {workspace.data.name}?</b>
       <p>{note.data.text}</p>
       {old && <span>Instead of: {old.data.text}</span>}
       <span>Suggested after reading the web, so check it.</span>
@@ -35,8 +35,7 @@ export function SavedNote({ note, workspace }: { note: Doc<'note'>; workspace: D
 }
 
 function Receipt({ note, workspace }: { note: Doc<'note'>; workspace: Doc<'workspace'> }) {
-  const { receipt, text, scope } = note.data;
-  const everyone = scope === 'everyone';
+  const { receipt, text } = note.data;
   const before = receipt?.before ?? null;
   // Undo takes back only what the agent did here; once anyone has changed the words since, it is not offered.
   const untouched = receipt !== null && text === receipt.text;
@@ -44,13 +43,12 @@ function Receipt({ note, workspace }: { note: Doc<'note'>; workspace: Doc<'works
   const undo = () => (before ? op('note_save', { id: note.id, text: before.text, topic: before.topic, active: before.active, workspaceId: workspace.id }, workspace.id) : op('note_remove', { id: note.id }, workspace.id)).catch(failed);
   return (
     <div className="saved">
-      <b>{undone ? 'Put back in' : before ? 'Updated' : 'Saved to'} {everyone ? 'notes for everyone' : `${workspace.data.name} notes`}</b>
+      <b>{undone ? 'Put back in' : before ? 'Updated' : 'Saved to'} {workspace.data.name} notes</b>
       <p>{text}</p>
       <div className="acts">
         <button className="lk" onClick={() => go('knowledge', note.id)}>View note</button>
         {untouched && <button className="lk" onClick={undo}>Undo</button>}
         {!untouched && !undone && receipt && <span>Edited since</span>}
-        <button className="lk" onClick={() => op('note_save', { id: note.id, scope: everyone ? 'workspace' : 'everyone', workspaceId: workspace.id }, workspace.id).catch(failed)}>{everyone ? `Only ${workspace.data.name}` : 'Apply to all'}</button>
       </div>
     </div>
   );

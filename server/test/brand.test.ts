@@ -178,14 +178,15 @@ test('every tool can be read by every agent’s model', async () => {
   assert.deepEqual(tools.filter((tool) => blank(tool.inputSchema)).map((tool) => tool.name), []);
 });
 
-test('voice rules are notes every agent is told, for everyone or for one person', async () => {
+test('voice rules are notes every agent on the brand is told, for the brand or for one person', async () => {
   const ws = await workspace('Loaf');
   const theo = (await op('account_save', { account: { type: 'person', name: 'Theo' } }, ws)).result.id;
   const rule = (await op('note_save', { text: 'hack, insane', original: 'hack, insane', voiceKind: 'avoid', workspaceId: ws }, ws)).result;
   assert.deepEqual([rule.topic, rule.voiceKind], ['voice', 'avoid']);
   const own = (await op('note_save', { text: 'First person, one number a paragraph', voiceKind: 'rule', accountId: theo, workspaceId: ws }, ws)).result;
   assert.equal(own.scope, 'workspace');
-  assert.match((await op('note_save', { id: own.id, scope: 'everyone', accountId: theo }, ws)).error!, /stays in that account/);
+  // There is no sharing a note with every brand any more: a scope asked for is not taken.
+  assert.equal((await op('note_save', { id: own.id, scope: 'everyone', accountId: theo }, ws)).result.scope, 'workspace');
   await inside(ws, 'brand');
   const told = opened.at(-1)!.instructions;
   assert.match(told, /\[voice\] never: hack, insane/);

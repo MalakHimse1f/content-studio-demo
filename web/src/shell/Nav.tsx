@@ -143,7 +143,8 @@ export function Nav({ workspace, route, folded, onFold, onWaiting }: { workspace
         {waiting.length > 0 && <Item folded={folded} icon={IC.wait} label="Waiting for you" count={mine} expanded={Boolean(list)} onClick={(el) => setList(list ? null : el)} />}
         {list && <WaitingList waiting={waiting} current={workspace} anchor={list} onClose={() => setList(null)} onOpen={onWaiting} />}
         <Item folded={folded} icon={IC.paste} label="Records" on={route.page === 'records'} busy={working('records')} onClick={() => go('records')} />
-        <Item folded={folded} icon={IC.learn} label="What agents know" on={route.page === 'knowledge'} count={notes.filter((n) => n.data.proposed).length} quiet onClick={() => go('knowledge')} />
+        <Item folded={folded} icon={IC.learn} label="Knowledge" on={route.page === 'knowledge'} count={notes.filter((n) => n.data.proposed && n.workspaceId === workspace.id).length} quiet onClick={() => go('knowledge')} />
+        <Item folded={folded} icon={IC.how} label="How things get made" on={route.page === 'how' || route.page === 'style'} busy={working('how') || working('style')} onClick={() => go('how')} />
         <Item folded={folded} icon={IC.backup} label="Backup" on={route.page === 'backup'} onClick={() => go('backup')} />
         <Item folded={folded} icon={IC.agents} label="Agents" on={route.page === 'agents'} count={trouble ? 1 : 0} onClick={() => go('agents')} />
         <Appearance folded={folded} place={place} />
