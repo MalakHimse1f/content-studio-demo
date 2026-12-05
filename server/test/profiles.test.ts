@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { activity, instagramPreview, profileAddress, shownNumber, tiktokProfile, youtubeFeed } from '../src/research/profiles.ts';
+import { activity, instagramPreview, profileAddress, shownNumber, tiktokProfile, youtubeFeed, youtubeSubscribers } from '../src/research/profiles.ts';
 
 test('a shown count keeps whether it was rounded', () => {
   assert.deepEqual(shownNumber('2,608'), { value: 2608, exact: true });
@@ -26,7 +26,10 @@ test('Instagram: the link preview gives rounded counts and the real handle', () 
   assert.equal(instagramPreview('<meta property="og:description" content="Create an account or log in to Instagram" />'), null);
 });
 
-test('YouTube: the feed, newest first, with dates and views', () => {
+test('YouTube: the About page count, and the feed newest first with dates and views', () => {
+  assert.deepEqual(youtubeSubscribers('"subscriberCountText":"225K subscribers","viewCountText":"1M views"'), { shown: '225K', value: 225_000, exact: false });
+  // A featured channel's count on the home page is an object, not the About page's plain words.
+  assert.equal(youtubeSubscribers('"subscriberCountText":{"simpleText":"343K subscribers"}'), null);
   const entry = (id: string, at: string, views: number) => `<entry><title>Clip ${id}</title><link rel="alternate" href="https://www.youtube.com/shorts/${id}"/><published>${at}</published><media:statistics views="${views}"/></entry>`;
   const feed = youtubeFeed(`<feed><published>2018-01-01T00:00:00+00:00</published>${entry('aaaaaaaaaaa', '2026-10-01T10:00:00+00:00', 40)}${entry('bbbbbbbbbbb', '2026-12-03T07:10:42+00:00', 39)}</feed>`);
   assert.deepEqual(feed.map((p) => [p.url.slice(-11), p.postedAt, p.views]), [['bbbbbbbbbbb', '2026-12-03T07:10:42.000Z', 39], ['aaaaaaaaaaa', '2026-10-01T10:00:00.000Z', 40]]);

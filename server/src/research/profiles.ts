@@ -53,6 +53,13 @@ export function instagramPreview(html: string) {
   return { followersShown: m[1]!, followers: shownNumber(m[1]!), posts: shownNumber(m[2]!)?.value ?? null, name: m[3]!.trim(), handle: m[4]!.replace(/^@/, '') };
 }
 
+/** The count on a channel's About page, which names no other channel's. */
+export function youtubeSubscribers(html: string) {
+  const shown = /"subscriberCountText":"([\d.,]+[KMB]?) subscribers"/.exec(html)?.[1];
+  const count = shown ? shownNumber(shown) : null;
+  return count && { shown: shown!, ...count };
+}
+
 /** The channel's latest uploads, long and short, newest first, from its public feed. */
 export function youtubeFeed(xml: string): Recent[] {
   return [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].map(([, e]) => ({
@@ -103,10 +110,14 @@ const videoId = (address: string) => /(?:shorts\/|[?&]v=|youtu\.be\/)([\w-]{11})
 /** What a video site's list leaves out: YouTube upload dates from the channel's feed, a TikTok follower count from its page. */
 export async function fillIn<T extends { audience: number | null; channelId: string; posts: Listed[] }>(url: URL, found: T, signal: AbortSignal): Promise<T> {
   const platform = platformOf(url);
-  if (platform === 'youtube' && found.channelId && found.posts.some((p) => !p.postedAt)) {
-    const feed = youtubeFeed(await page(`https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(found.channelId)}`, BROWSER, signal).catch(() => ''));
-    const when = new Map(feed.map((p) => [videoId(p.url), p.postedAt]));
-    return { ...found, posts: found.posts.map((p) => (p.postedAt ? p : { ...p, postedAt: when.get(videoId(p.url)) ?? null })) };
+  if (platform === 'youtube' && found.channelId) {
+    const id = encodeURIComponent(found.channelId);
+    const [xml, about] = await Promise.all([
+      page(`https://www.youtube.com/feeds/videos.xml?channel_id=${id}`, BROWSER, signal).catch(() => ''),
+      found.audience === null ? page(`https://www.youtube.com/channel/${id}/about`, BROWSER, signal).catch(() => '') : '',
+    ]);
+    const when = new Map(youtubeFeed(xml).map((p) => [videoId(p.url), p.postedAt]));
+    return { ...found, audience: found.audience ?? youtubeSubscribers(about)?.value ?? null, posts: found.posts.map((p) => (p.postedAt ? p : { ...p, postedAt: when.get(videoId(p.url)) ?? null })) };
   }
   const handle = url.pathname.split('/')[1]?.replace(/^@/, '') ?? '';
   if (platform === 'tiktok' && found.audience === null && handle) {
@@ -144,28 +155,24 @@ export async function readProfile(url: URL, list: Lister, signal: AbortSignal, t
   };
 
   if (platform === 'tiktok') {
-    const html = await page(`https://www.tiktok.com/@${encodeURIComponent(handle)}`, BROWSER, signal);
+    const [html, posts] = await Promise.all([page(`https://www.tiktok.com/@${encodeURIComponent(handle)}`, BROWSER, signal), listed(new URL(`https://www.tiktok.com/@${handle}`))]);
     const read = tiktokProfile(html, handle);
     // TikTok answers every handle; one that doesn't exist says so in the page's data.
     if (!read && (!html || /"webapp\.user-detail":\{"statusCode":[1-9]/.test(html))) notFound();
     if (!read) shell.missing.push('TikTok showed a page without the account’s details.');
-    const posts = await listed(new URL(`https://www.tiktok.com/@${handle}`));
     const recent = posts.recent.sort((a, b) => (b.postedAt ?? '').localeCompare(a.postedAt ?? ''));
     return done({ ...shell, name: read?.name || posts.account, followers: read?.followers ?? null, followersShown: read?.followers?.toLocaleString('en-US') ?? '', exact: Boolean(read?.exact), posts: read?.posts ?? null, recent: recent.slice(0, 6), ...activity(recent, where, today) });
   }
   if (platform === 'youtube') {
-    // The video reader reads the channel's own header; its page lists other channels' counts too.
     const posts = await listed(new URL(`https://www.youtube.com/${handle.includes('/') ? handle : `@${handle}`}`));
     if (!posts.channelId) notFound();
-    // YouTube serves more than one page layout, and the reader finds the count in only some of them.
-    for (const tab of ['videos', 'shorts']) {
-      if (posts.audience !== null) break;
-      posts.audience = (await listed(new URL(`https://www.youtube.com/channel/${posts.channelId}/${tab}`))).audience;
-    }
-    const feed = youtubeFeed(await page(`https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(posts.channelId)}`, BROWSER, signal));
+    const channel = `https://www.youtube.com/channel/${encodeURIComponent(posts.channelId)}`;
+    const [about, xml] = await Promise.all([page(`${channel}/about`, BROWSER, signal), page(`https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(posts.channelId)}`, BROWSER, signal)]);
+    const feed = youtubeFeed(xml);
     if (!feed.length) shell.missing.push('Post dates: the channel’s public feed listed no uploads.');
-    const shown = posts.audience === null ? '' : new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 3 }).format(posts.audience);
-    return done({ ...shell, name: posts.account, followers: posts.audience, followersShown: shown, exact: false, recent: feed.slice(0, 6), ...activity(feed, 'YouTube feed (latest 15 uploads)', today) });
+    const count = youtubeSubscribers(about);
+    const shown = count?.shown ?? (posts.audience === null ? '' : new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 3 }).format(posts.audience));
+    return done({ ...shell, name: posts.account, followers: count?.value ?? posts.audience, followersShown: shown, exact: Boolean(count?.exact), recent: feed.slice(0, 6), ...activity(feed, 'YouTube feed (latest 15 uploads)', today) });
   }
   if (platform === 'instagram') {
     const html = await page(`https://www.instagram.com/${encodeURIComponent(handle)}/`, PREVIEW, signal);
