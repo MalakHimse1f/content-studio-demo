@@ -2237,3 +2237,6 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
   .bt .bt-r td:first-child,.bt .bt-r td:last-child{padding-inline:0}
   .bt tr.bt-grp th{padding-left:12px}
 }
+/* The studio header carries up to six actions beside the steps: they stay compact so nothing runs under the pane. */
+.chead .btn.sm{padding-inline:9px}
+.chead .hact{gap:6px}
