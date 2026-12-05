@@ -11,6 +11,7 @@ import { go, swap } from '../lib/route.ts';
 import { useStudio } from '../lib/store.ts';
 import { chooseWorkspace } from '../lib/workspace.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
+import { Combobox } from '../ui/Combobox.tsx';
 import { holdFocus } from '../ui/focus.ts';
 import { IC, Icon } from '../ui/icons.tsx';
 
@@ -114,8 +115,8 @@ export function Knowledge({ workspace, selected }: { workspace: Doc<'workspace'>
         </div>
         <div className="kn-find">
           <label className="kn-q"><Icon svg={IC.research} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search notes" aria-label="Search notes" />{query && <button type="button" onClick={() => setQuery('')} aria-label="Clear search"><Icon svg={IC.x} /></button>}</label>
-          <select className="nin" value={topic} onChange={(e) => setTopic(e.target.value as Topic | '')} aria-label="Topic"><option value="">All topics</option>{TOPICS.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select>
-          <select className="nin" value={scope} onChange={(e) => setScope(e.target.value as typeof scope)} aria-label="Applies to"><option value="">All scopes</option><option value="workspace">{workspace.data.name}</option><option value="everyone">Everyone</option></select>
+          <Combobox label="Topic" value={topic} onChange={(v) => setTopic(v as Topic | '')} choices={[{ value: '', label: 'All topics' }, ...TOPICS.map(([key, name]) => ({ value: key, label: name }))]} />
+          <Combobox label="Applies to" value={scope} onChange={(v) => setScope(v as typeof scope)} choices={[{ value: '', label: 'All scopes' }, { value: 'workspace', label: workspace.data.name }, { value: 'everyone', label: 'Everyone' }]} />
         </div>
         <div className="kn-tabs">
           <button type="button" aria-pressed={view === 'saved'} onClick={() => setView('saved')}>Saved</button>

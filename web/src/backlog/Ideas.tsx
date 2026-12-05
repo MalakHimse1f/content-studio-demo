@@ -18,6 +18,7 @@ import { dateIn, timeIn, weekdayIn, zoneOf } from '../schedule/when.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { finalWs } from '../studio/Final.tsx';
 import { goTo } from '../studio/piece.ts';
+import { Combobox } from '../ui/Combobox.tsx';
 import { holdFocus, useKeptPlace } from '../ui/focus.ts';
 import { formatIcon, IC, Icon } from '../ui/icons.tsx';
 import { Menu, type Item } from '../ui/Menu.tsx';
@@ -105,12 +106,13 @@ export function Ideas({ workspace, selected }: { workspace: Doc<'workspace'>; se
       <div className="bt-bar">
         <label className="kn-q"><Icon svg={IC.research} /><input value={view.query} onChange={(e) => change({ query: e.target.value })} placeholder="Search ideas" aria-label="Search ideas" />{view.query && <button type="button" onClick={() => change({ query: '' })} aria-label="Clear search"><Icon svg={IC.x} /></button>}</label>
         <div className="bt-sel">
-          {(formats.length > 1 || view.format) && <select className="nin" value={view.format} onChange={(e) => change({ format: e.target.value })} aria-label="Format"><option value="">All formats</option>{formats.map((f) => <option key={f} value={f}>{FORMAT_LABEL[f]}</option>)}</select>}
-          {(platforms.length > 1 || view.platform) && <select className="nin" value={view.platform} onChange={(e) => change({ platform: e.target.value })} aria-label="Platform"><option value="">All platforms</option>{platforms.map((p) => <option key={p} value={p}>{PLATFORM_LABEL[p]}</option>)}</select>}
-          <select className="nin" value={`${view.sort.by}:${view.sort.down}`} onChange={(e) => change({ sort: SORTS.find(([, s]) => `${s.by}:${s.down}` === e.target.value)?.[1] ?? view.sort })} aria-label="Sort by">
-            {!SORTS.some(([, s]) => s.by === view.sort.by && s.down === view.sort.down) && <option value={`${view.sort.by}:${view.sort.down}`}>Sorted by column</option>}
-            {SORTS.map(([name, s]) => <option key={name} value={`${s.by}:${s.down}`}>{name}</option>)}
-          </select>
+          {(formats.length > 1 || view.format) && <Combobox label="Format" value={view.format} onChange={(format) => change({ format })} choices={[{ value: '', label: 'All formats' }, ...formats.map((f) => ({ value: f, label: FORMAT_LABEL[f] }))]} />}
+          {(platforms.length > 1 || view.platform) && <Combobox label="Platform" value={view.platform} onChange={(platform) => change({ platform })} choices={[{ value: '', label: 'All platforms' }, ...platforms.map((p) => ({ value: p, label: PLATFORM_LABEL[p] }))]} />}
+          <Combobox label="Sort by" value={`${view.sort.by}:${view.sort.down}`} onChange={(v) => change({ sort: SORTS.find(([, s]) => `${s.by}:${s.down}` === v)?.[1] ?? view.sort })}
+            choices={[
+              ...(!SORTS.some(([, s]) => s.by === view.sort.by && s.down === view.sort.down) ? [{ value: `${view.sort.by}:${view.sort.down}`, label: 'Sorted by column' }] : []),
+              ...SORTS.map(([name, s]) => ({ value: `${s.by}:${s.down}`, label: name })),
+            ]} />
         </div>
       </div>
       <div className="bt-tabs" role="group" aria-label="Show">

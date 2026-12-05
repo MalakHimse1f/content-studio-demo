@@ -49,6 +49,51 @@
 .field-row{display:flex;gap:12px;flex-wrap:wrap}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 
+/* ---------- controls: the combobox on list filters, and the native ones dressed to match ---------- */
+.cbx{position:relative;display:inline-grid;align-items:center;min-width:0;max-width:100%}
+.cbx>.cbx-size,.cbx>input{grid-area:1/1}
+.cbx-size{height:0;overflow:hidden;visibility:hidden;white-space:pre;padding:0 32px 0 12px;font:500 12.5px var(--sans)}
+.cbx>input{width:100%;min-width:0;height:var(--cbx-h,34px);padding:0 32px 0 12px;border:1px solid var(--bd);border-radius:9px;background:var(--paper);color:var(--ink);font:500 12.5px var(--sans);text-overflow:ellipsis;cursor:pointer;outline:0;transition:border-color .15s,box-shadow .2s,background .15s}
+.cbx>input:hover{border-color:var(--t3)}
+.cbx>input:focus-visible,.cbx.on>input{border-color:var(--ink);box-shadow:0 0 0 3px var(--f2)}
+.cbx.on>input{cursor:text}
+.cbx>input::placeholder{color:var(--t2);opacity:1}
+.cbx.on>input::placeholder{color:var(--t3)}
+.cbx>.icn>svg{grid-area:1/1;justify-self:end;width:12px;height:12px;margin-right:11px;color:var(--t2);pointer-events:none;transition:transform .35s var(--spring),color .15s}
+.cbx.on>.icn>svg{transform:rotate(180deg);color:var(--ink)}
+.cbx-l{position:absolute;z-index:30;left:0;top:calc(100% + 5px);min-width:100%;max-width:min(340px,90vw);max-height:288px;overflow:auto;overscroll-behavior:contain;list-style:none;padding:5px;background:var(--raised);border:1px solid var(--bd);border-radius:11px;box-shadow:0 20px 40px -24px rgba(0,0,0,.45);transform-origin:50% 0;animation:cbxin .22s var(--glide) both}
+.cbx-l.up{top:auto;bottom:calc(100% + 5px);transform-origin:50% 100%}
+.cbx-l.end{left:auto;right:0}
+@keyframes cbxin{from{opacity:0;transform:translateY(-3px) scale(.97)}}
+.cbx-l li{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px;padding:0 9px 0 10px;border-radius:7px;font-size:13px;white-space:nowrap;cursor:pointer;transition:background .12s}
+.cbx-l li.act{background:var(--f2)}
+.cbx-l li[aria-selected="true"]{font-weight:500}
+.cbx-l li span{overflow:hidden;text-overflow:ellipsis}
+.cbx-l li svg{width:12px;height:12px;flex:none}
+.cbx-l mark{background:none;color:inherit;font-weight:600;text-decoration:underline;text-decoration-color:var(--t3);text-underline-offset:2px}
+.cbx-l .cbx-none{cursor:default;color:var(--t3);font-size:12.5px}
+@media (pointer:coarse){.cbx-l li{min-height:44px}}
+
+/* Native pickers keep their behaviour and lose the raw look: a drawn chevron with room around it. */
+select.nin,.prod-form select{appearance:none;-webkit-appearance:none;padding-right:30px;cursor:pointer;text-overflow:ellipsis;
+  background-image:linear-gradient(45deg,transparent 50%,var(--t2) 50%),linear-gradient(135deg,var(--t2) 50%,transparent 50%);
+  background-position:calc(100% - 15px) 52%,calc(100% - 11px) 52%;background-size:4px 4px,4px 4px;background-repeat:no-repeat;transition:border-color .15s,box-shadow .2s}
+select.nin:hover,.prod-form select:hover{border-color:var(--t3)}
+select.nin:focus-visible,.prod-form select:focus-visible{border-color:var(--ink);box-shadow:0 0 0 3px var(--f2);outline:0}
+select.nin:disabled,.prod-form select:disabled{opacity:.55;cursor:default}
+.nin:focus-visible{box-shadow:0 0 0 3px var(--f2)}
+.nin[type=number]{font-variant-numeric:tabular-nums}
+.nin::-webkit-calendar-picker-indicator{opacity:.55;cursor:pointer;border-radius:4px;transition:opacity .15s}
+.nin::-webkit-calendar-picker-indicator:hover{opacity:1}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:16px;height:16px;margin:1px 0 0;border:1.5px solid var(--bd);border-radius:5px;background:var(--paper) center/10px no-repeat;cursor:pointer;vertical-align:-3px;transition:background-color .15s,border-color .15s,transform .35s var(--spring)}
+input[type=checkbox]:hover{border-color:var(--ink)}
+input[type=checkbox]:active{transform:scale(.88)}
+input[type=checkbox]:checked{border-color:var(--ink);background-color:var(--ink);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.4l2.3 2.3 4.7-5.2'/%3E%3C/svg%3E");animation:tick .4s var(--spring)}
+:root[data-theme="dark"] input[type=checkbox]:checked{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23181818' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.4l2.3 2.3 4.7-5.2'/%3E%3C/svg%3E")}
+input[type=checkbox]:disabled{opacity:.45;cursor:default;transform:none}
+@keyframes tick{0%{transform:scale(.7)}}
+input[type=range]{accent-color:var(--ink);cursor:pointer}
+
 .pg-h{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .sec{border-top:1px solid var(--hair);padding-top:20px}
 .sec h2{font-size:15px;font-weight:600;letter-spacing:-.01em}
@@ -1343,7 +1388,7 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .kn-q button{width:26px;height:26px;border-radius:6px;display:grid;place-items:center}
 .kn-q button:hover{background:var(--f2)}
 .kn-q button svg{width:10px;height:10px}
-.kn-find select.nin{flex:none;width:auto;height:36px;min-width:130px}
+.kn-find .cbx{flex:none;--cbx-h:36px;min-width:130px}
 .kn-tabs{display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding-bottom:12px;border-bottom:1px solid var(--hair);margin-bottom:14px}
 .kn-tabs button{display:flex;align-items:center;gap:7px;height:32px;padding:0 11px;border-radius:8px;font-size:13px;font-weight:500;color:var(--t2)}
 .kn-tabs button:hover{color:var(--ink)}
@@ -1436,7 +1481,7 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
   .doc .kn,.kn{padding:20px 16px 48px}
   .shell.live.reading{grid-template:minmax(0,1fr)/56px minmax(0,1fr)}
   .kn-q{flex-basis:100%;max-width:none;height:44px}
-  .kn-find select.nin{flex:1;min-width:0;height:44px}
+  .kn-find .cbx{flex:1;min-width:0;--cbx-h:44px}
 }
 
 /* ---------- backlog and schedule ---------- */
@@ -1510,7 +1555,7 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .bt-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .bt-bar .kn-q{flex:1 1 220px;max-width:none;height:34px}
 .bt-sel{display:flex;flex-wrap:wrap;gap:8px}
-.bt-sel .nin{width:auto;height:34px;font-size:12.5px;border-radius:8px;padding:0 8px}
+.bt-sel .cbx{--cbx-h:34px}
 .bt-tabs{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin-top:12px;padding-bottom:10px;border-bottom:1px solid var(--hair)}
 .bt-tabs button{display:flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:8px;font-size:13px;font-weight:500;color:var(--t2);transition:background .15s,color .15s}
 .bt-tabs button:hover{color:var(--ink)}
@@ -1566,19 +1611,19 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
   .bt .bt-r td.c-do{grid-area:do;align-self:end}
   .bt .bt-r td.c-up{display:none}
   .bt tr.bt-grp th{padding-left:6px}
-  .bt-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:-16px;padding-right:16px}
+  .bt-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:-16px;padding-right:16px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent)}
   .bt-tabs button{flex:none}
   .bt-tabs button:not(.away)+.away{margin-left:0}
   .bt-bar .kn-q{flex-basis:100%;height:40px}
   .bt-sel{width:100%}
-  .bt-sel .nin{flex:1;min-width:0;height:40px}
+  .bt-sel .cbx{flex:1;min-width:0;--cbx-h:40px}
 }
 @media (pointer:coarse){.bt-a .btn.sm{height:36px;padding:0 12px}}
 
 /* The schedule: what waits on you, the weeks ahead day by day, what went out, how often. */
 .sc{gap:28px}
 .sc .pg-h{align-items:flex-end}
-.sc-acct.nin{width:auto;height:34px;min-width:170px;font-size:12.5px;border-radius:8px}
+.sc-acct.cbx{--cbx-h:34px;min-width:170px}
 .sc-sec{display:flex;flex-direction:column;gap:8px;min-width:0;container:sc / inline-size}
 .sc-sec>h2{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;padding-bottom:9px;border-bottom:1px solid var(--hair);font-size:15px;font-weight:600;letter-spacing:-.01em}
 .sc-sec>h2>span{font:400 11.5px var(--mono);color:var(--t3)}
@@ -1667,7 +1712,7 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .fly.low .seg button{height:34px;padding:0 14px;font-size:13px}
 .fly.low .pl .stp{height:36px}
 .fly.low .pl .stp button{width:34px;height:34px}
-@container app (max-width:760px){.sc .pg-h{align-items:flex-start}.sc-tools{width:100%}.sc-acct.nin{flex:1;min-width:0;width:auto;height:40px}.sc-set.btn{height:40px;padding:0 14px}}
+@container app (max-width:760px){.sc .pg-h{align-items:flex-start}.sc-tools{width:100%}.sc-acct.cbx{flex:1;min-width:0;--cbx-h:40px}.sc-set.btn{height:40px;padding:0 14px}}
 
 /* Backup: where the copies go, how far along they are, and what leaves this computer. */
 .doc-in.bk{max-width:680px}
