@@ -172,3 +172,24 @@ test('a short ask carries no brief, and still names the style and the research t
   await studio.agents.settled(run.threadId);
   assert.match((await op('make_start', { style: 'text-posts', prompt: 'x' }, ws)).result?.status ?? '', /running/);
 });
+
+test('making from a style can take an idea already waiting, never one turned down', async () => {
+  const ws = await workspace('Mill');
+  const waiting = (await op('concept_save', { workspaceId: ws, idea: idea('Flour by the sack', 'Forty kilos, one week.') }, ws)).result;
+  const refused = (await op('concept_save', { workspaceId: ws, idea: idea('Rye that went wrong', 'It never rose.') }, ws)).result;
+  await op('concept_decide', { id: refused.id, decision: 'reject', reason: 'Not about failures' }, ws);
+  let fromRefused: any;
+  let adopted: any;
+  during = async (use) => {
+    fromRefused = (await use('concept_save', { id: refused.id, idea: { angle: 'Show what went wrong with the rye and what changed.' } })).result;
+    adopted = (await use('concept_save', { id: waiting.id, idea: { angle: 'Follow one sack from delivery to the last loaf.' } })).result;
+    return 'done';
+  };
+  const run = (await op('make_start', { style: 'carousels' }, ws)).result;
+  await studio.agents.settled(run.threadId);
+  assert.equal(fromRefused.status, 'rejected');
+  assert.equal(fromRefused.projectId, undefined);
+  assert.deepEqual([adopted.status, adopted.runId], ['accepted', run.id]);
+  assert.match(adopted.next, /draft_save/);
+  assert.equal(studio.store.get('project', adopted.projectId).data.conceptId, waiting.id);
+});

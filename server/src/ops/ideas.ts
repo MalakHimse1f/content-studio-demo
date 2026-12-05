@@ -113,6 +113,18 @@ function checkShape(asked: Partial<Idea>) {
 
 const projectFor = (w: Writer, workspaceId: string, conceptId: string) => w.list('project', workspaceId).find((p) => p.data.conceptId === conceptId);
 
+/** A piece made in a style is kept as it lands: the person asked for it to be made. */
+const kept = (idea: Idea, run: Doc<'run'>) => ({ status: 'accepted' as const, decidedAt: now(), seenFormat: idea.seenFormat.trim() || run.data.style!.title });
+
+/** Its piece on the backlog, and the draft it needs next, told the way drafts_make tells it. */
+function made(w: Writer, doc: Doc<'concept'>, run: Doc<'run'>) {
+  const style = run.data.style!;
+  const { title, accountId, platform, format } = doc.data;
+  const project = projectFor(w, doc.workspaceId!, doc.id) ?? w.create('project', { conceptId: doc.id, title, accountId, platform, format }, { workspaceId: doc.workspaceId! });
+  const next = `${draftTask(project, 1, run.data.prompt)} Follow the style “${style.title}” (playbook_get ${style.key}) wherever it says more than the general playbooks${isVideoFormat(format) ? `, and pin it to the draft with video_preset ${style.key} if it takes it` : ''}, and say in the draft's note that it follows that style.`;
+  return { projectId: project.id, next };
+}
+
 /** Saves a new idea or revises one, with every check an agent's idea must pass. `also` runs in the same write. */
 export function saveIdea(ctx: OpContext, input: { workspaceId?: string; id?: string; idea: Partial<Idea> }, extra: Partial<Idea> = {}, also?: (w: Writer, doc: Doc<'concept'>) => void) {
   const agent = ctx.actor.type !== 'user';
@@ -129,12 +141,18 @@ export function saveIdea(ctx: OpContext, input: { workspaceId?: string; id?: str
     next.strength = strengthOf(ctx, next, asked.strength);
     // The person may word their own idea however they like.
     if (agent) next.nearIds = checkRepeat(ctx, current.workspaceId!, next, asked.distinctFrom ?? '', { id: current.id, before: current.data });
+    // Asked to make one piece, the agent may choose an idea already waiting to be decided: that one is made.
+    // Never one the person turned down, one planned for a campaign, or a second piece for the same request.
+    const making = agent ? runningRun(ctx, current.workspaceId!) : null;
+    const adopt = making?.data.style && current.data.status === 'new' && !current.data.campaignId
+      && !ctx.store.list('concept', current.workspaceId!).some((c) => c.data.runId === making.id && c.id !== current.id) ? making : null;
+    if (adopt) Object.assign(next, { runId: adopt.id, ...kept(next, adopt) });
     return ctx.store.write(ctx.actor, 'Revised an idea', (w) => {
       const doc = w.update('concept', current.id, next);
       const project = projectFor(w, current.workspaceId!, current.id);
       if (project) w.update('project', project.id, { title: next.title, platform: next.platform, format: next.format });
       also?.(w, doc);
-      return { id: doc.id, ...doc.data };
+      return adopt ? { id: doc.id, ...doc.data, ...made(w, doc, adopt) } : { id: doc.id, ...doc.data };
     });
   }
   const workspaceId = workspaceOf(ctx, input.workspaceId);
@@ -152,16 +170,11 @@ export function saveIdea(ctx: OpContext, input: { workspaceId?: string; id?: str
   idea.nearIds = checkRepeat(ctx, workspaceId, idea, idea.distinctFrom);
   // Asked to make it, so it is kept as it lands: a piece on the backlog, ready for its draft.
   const style = run?.data.style;
-  if (style) {
-    Object.assign(idea, { status: 'accepted', decidedAt: now(), seenFormat: idea.seenFormat.trim() || style.title });
-  }
+  if (style) Object.assign(idea, kept(idea, run!));
   return ctx.store.write(ctx.actor, `Pitched “${idea.title}”`, (w) => {
     const doc = w.create('concept', idea, { workspaceId });
     also?.(w, doc);
-    if (!style) return { id: doc.id, ...doc.data };
-    const project = w.create('project', { conceptId: doc.id, title: idea.title, accountId: idea.accountId, platform: idea.platform, format: idea.format }, { workspaceId });
-    const next = `${draftTask(project, 1, run!.data.prompt)} Follow the style “${style.title}” (playbook_get ${style.key}) wherever it says more than the general playbooks${isVideoFormat(idea.format) ? `, and pin it to the draft with video_preset ${style.key} if it takes it` : ''}, and say in the draft's note that it follows that style.`;
-    return { id: doc.id, ...doc.data, projectId: project.id, next };
+    return style ? { id: doc.id, ...doc.data, ...made(w, doc, run!) } : { id: doc.id, ...doc.data };
   });
 }
 

@@ -41,7 +41,8 @@ export function MakeHost({ workspace }: { workspace: Doc<'workspace'> }) {
   const asked = useShown();
   useEffect(() => { if (asked && asked.workspaceId !== workspace.id) close(); }, [workspace.id, asked]);
   if (!asked || asked.workspaceId !== workspace.id) return null;
-  const anchor = document.querySelector<HTMLElement>('[data-generate]')?.parentElement ?? null;
+  // Under the split button's arrow, so pressing Generate ideas beside it closes this one.
+  const anchor = document.querySelector<HTMLElement>('.split .split-c') ?? document.querySelector<HTMLElement>('[data-generate]');
   if (!anchor && innerWidth >= 560) return null;
   return <Make key={workspace.id} workspace={workspace} anchor={anchor} />;
 }
