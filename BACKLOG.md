@@ -57,6 +57,8 @@ All open work for Content Studio: the local web app that researches, plans and m
 |---|---|---|---|
 | [CS-018](work/CS-018/) | The brand page's AI research works on its own, every time | Enhancement | In progress |
 | [CS-020](work/CS-020/) | Knowledge per brand, and How things get made as a library of styles | Enhancement | In progress |
+| [CS-021](work/CS-021/) | Agents understand an example well enough to reproduce its format | Enhancement | In progress |
+| [CS-022](work/CS-022/) | Make content from a style, from the Backlog | Enhancement | Queued |
 | [CS-017](work/CS-017/) | Research comes back with ideas, judged by what did well in the niche, in plain words | Bug | Queued |
 | [CS-010](work/CS-010/) | Read a person's own LinkedIn posts while signed in | Enhancement | Queued |
 | [CS-011](work/CS-011/) | Read X posts | Enhancement | Queued |
