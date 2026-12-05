@@ -9,7 +9,7 @@ import { textShape } from '@studio/shared/posts';
 import { isTextPost, theirOwn, timesUsual } from '@studio/shared/research';
 import { canonical } from '../research/capture.ts';
 import { frameAt } from '../research/video.ts';
-import { activity, readProfile } from '../research/profiles.ts';
+import { activity, readProfile, siteAccounts } from '../research/profiles.ts';
 import { median, platformOf, search } from '../research/ytdlp.ts';
 import { StoreError, now } from '../store/store.ts';
 import { assertPublic } from '../util/fetch.ts';
@@ -269,6 +269,16 @@ export const researchOps: Op[] = [
         posts: found.posts.map((p) => ({ ...p, timesUsual: usual && figure(p) !== null ? Math.round((figure(p)! / usual) * 10) / 10 : null }))
           .sort((a, b) => (figure(b) ?? -1) - (figure(a) ?? -1)),
       };
+    },
+  }),
+  defineOp({
+    name: 'site_accounts', title: 'Find a site’s accounts', web: true, readOnly: true,
+    description: 'The social accounts a website links to (Instagram, TikTok, YouTube, LinkedIn, X, Facebook, Threads, Pinterest): profile addresses only, not posts or share buttons. Use it on a business’s own site to find its official accounts; try its contact or about page when the home page lists none.',
+    input: z.object({ url: z.string().min(4).max(500) }),
+    run: async (ctx, input) => {
+      const url = address(input.url);
+      await assertPublic(url);
+      return { note: FROM_THE_WEB, ...(await siteAccounts(url, (u, signal) => ctx.research.browsing.read(u, signal), AbortSignal.timeout(PATIENCE * 2))) };
     },
   }),
   defineOp({

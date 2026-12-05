@@ -2,6 +2,7 @@
 // enough to tell whether an account is real, active and how big, without signing in anywhere.
 import { StoreError } from '../store/store.ts';
 import { fetchRemote } from '../util/fetch.ts';
+import type { PageRead } from './browser.ts';
 import { platformOf, type Listed, type Platform } from './ytdlp.ts';
 
 const BROWSER = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -187,4 +188,45 @@ export async function readProfile(url: URL, list: Lister, signal: AbortSignal, t
     return done({ ...shell, name: posts.account, followers: posts.audience, followersShown: posts.audience?.toLocaleString('en-US') ?? '', exact: posts.audience !== null, recent: posts.recent.slice(0, 6), ...activity(posts.recent, where, today) });
   }
   throw new StoreError('invalid', `${where === 'page' ? 'That site' : `An ${where}`} can’t be read without signing in. Use a TikTok, YouTube, Instagram or LinkedIn page for this account.`);
+}
+
+const SOCIAL = /https?:\/\/(?:www\.|m\.)?(?:instagram\.com|tiktok\.com|youtube\.com|linkedin\.com|x\.com|twitter\.com|facebook\.com|threads\.(?:net|com)|pinterest\.com)\/[^\s"'<>\\)]+/gi;
+// Paths on those sites that are a post, a share button or a page of the site itself, never an account.
+const NOT_AN_ACCOUNT = /^\/(?:p|reel|reels|tv|stories|explore|accounts|about|legal|privacy|terms|help|share|sharer|sharer\.php|dialog|intent|home|i|hashtag|search|watch|embed|shorts|playlist|results|feed|tr|plugins|pin|login|signup|policies|business|ads|developers|legal|music|tag|discover)(?:[/?#.]|$)/i;
+
+/** The accounts a page links to, one address each: profiles only, not posts or share buttons. */
+export function socialAccounts(text: string): Array<{ platform: string; url: string }> {
+  const found = new Map<string, { platform: string; url: string }>();
+  for (const [raw] of text.replace(/\\\//g, '/').replace(/&amp;/g, '&').matchAll(SOCIAL)) {
+    let url: URL;
+    try { url = new URL(raw); } catch { continue; }
+    const host = url.hostname.replace(/^(www|m)\./, '').replace('twitter.com', 'x.com').replace('threads.com', 'threads.net');
+    const parts = url.pathname.split('/').filter(Boolean);
+    if (!parts.length || NOT_AN_ACCOUNT.test(url.pathname)) continue;
+    const keep = host === 'youtube.com' ? (parts[0]!.startsWith('@') ? 1 : ['channel', 'c', 'user'].includes(parts[0]!) && parts[1] ? 2 : 0)
+      : host === 'linkedin.com' ? (['company', 'showcase', 'school', 'in'].includes(parts[0]!) && parts[1] ? 2 : 0)
+        : host === 'tiktok.com' || host === 'threads.net' ? (parts[0]!.startsWith('@') ? 1 : 0)
+          : host === 'facebook.com' && parts[0] === 'profile.php' ? 0 : 1;
+    if (!keep) continue;
+    const path = parts.slice(0, keep).join('/');
+    const address = `https://www.${host}/${path}`;
+    const platform = host.split('.')[0]!;
+    if (!found.has(address.toLowerCase())) found.set(address.toLowerCase(), { platform, url: address });
+  }
+  return [...found.values()];
+}
+
+/** The accounts a business's own website links to: from the page as sent, else as the browser draws it. */
+export async function siteAccounts(url: URL, read: (url: URL, signal: AbortSignal) => Promise<PageRead>, signal: AbortSignal) {
+  let html = '';
+  try {
+    html = (await fetchRemote(url.href, { 'user-agent': BROWSER, accept: 'text/html' }, signal)).bytes.toString('utf8');
+  } catch {
+    // Some sites turn plain requests away; the browser is tried next.
+  }
+  const sent = socialAccounts(html);
+  if (sent.length) return { site: url.href, accounts: sent, readFrom: 'the page as the site sent it' };
+  const page = await read(url, signal);
+  if (page.problem) throw new StoreError('invalid', page.problem);
+  return { site: url.href, accounts: socialAccounts(page.links.join(' ')), readFrom: 'the page as a browser shows it' };
 }

@@ -35,6 +35,8 @@ export type PageRead = {
   comments: Array<{ author: string; text: string; likes: number | null }>;
   /** Addresses of videos linked from the page. */
   videos: string[];
+  /** Every address the page links to. */
+  links: string[];
   /** Posts the page describes in structured data: the post itself on a post's page, the recent ones on an account's. */
   posts: PagePost[];
   /** What is on screen first, and a taller look down the page. */
@@ -111,6 +113,7 @@ function extract() {
     text: post || (main.length > 600 ? main : body),
     comments,
     videos: [...new Set([...document.querySelectorAll('a[href*="/video/"]')].map((a) => (a as HTMLAnchorElement).href))].slice(0, 12),
+    links: [...new Set([...document.querySelectorAll('a[href]')].map((a) => (a as HTMLAnchorElement).href))].slice(0, 500),
     posts,
     passwordField: Boolean(document.querySelector('input[type="password"]')),
     length: body.length,
@@ -221,7 +224,7 @@ export class Browsing {
       return {
         title: seen.title.slice(0, 500), description: seen.description.slice(0, 8000), author: seen.author.slice(0, 200),
         publishedAt: Number.isFinite(posted) ? new Date(posted).toISOString() : null,
-        text: wall.problem ? '' : seen.text.slice(0, 60_000), comments: seen.comments, videos: seen.videos, first, tall, ...wall,
+        text: wall.problem ? '' : seen.text.slice(0, 60_000), comments: seen.comments, videos: seen.videos, links: seen.links, first, tall, ...wall,
         posts: wall.problem ? [] : seen.posts.map((p) => ({
           ...p, text: p.text.slice(0, 8000), author: p.author.slice(0, 200), authorUrl: p.authorUrl.slice(0, 500),
           said: p.said.map((c: { author: string; text: string; likes: number | null }) => ({ author: c.author.slice(0, 120), text: c.text.slice(0, 1500), likes: c.likes })),

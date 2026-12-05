@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { activity, instagramPreview, profileAddress, shownNumber, tiktokProfile, youtubeFeed, youtubeSubscribers } from '../src/research/profiles.ts';
+import { activity, instagramPreview, profileAddress, shownNumber, socialAccounts, tiktokProfile, youtubeFeed, youtubeSubscribers } from '../src/research/profiles.ts';
 
 test('a shown count keeps whether it was rounded', () => {
   assert.deepEqual(shownNumber('2,608'), { value: 2608, exact: true });
@@ -51,4 +51,20 @@ test('only an account’s own page can be checked', () => {
   for (const bad of ['https://www.instagram.com/p/abc/', 'https://www.youtube.com/watch?v=abc', 'https://www.linkedin.com/company/', 'https://example.com/about']) {
     assert.throws(() => profileAddress(new URL(bad)), /account’s own page/, bad);
   }
+});
+
+test('a site’s accounts are its profile links, not posts or share buttons', () => {
+  const page = `<a href="https://www.instagram.com/onyxcoffeelab/">IG</a><a href="https://instagram.com/p/abc123/">post</a>
+    <a href="https://www.tiktok.com/@onyxcoffeelab?lang=en">TT</a><a href="https://www.facebook.com/sharer/sharer.php?u=x">share</a>
+    <a href="https://twitter.com/intent/tweet?text=x">tweet</a><a href="https://twitter.com/OnyxCoffeeLab">X</a>
+    <a href="https://www.youtube.com/watch?v=abc">video</a><a href="https://youtube.com/@OnyxCoffeeLab/videos">YT</a>
+    <script type="application/ld+json">{"sameAs":["https:\\/\\/www.linkedin.com\\/company\\/onyx-coffee-lab\\/about"]}</script>
+    <a href="https://www.instagram.com/OnyxCoffeeLab">again</a>`;
+  assert.deepEqual(socialAccounts(page), [
+    { platform: 'instagram', url: 'https://www.instagram.com/onyxcoffeelab' },
+    { platform: 'tiktok', url: 'https://www.tiktok.com/@onyxcoffeelab' },
+    { platform: 'x', url: 'https://www.x.com/OnyxCoffeeLab' },
+    { platform: 'youtube', url: 'https://www.youtube.com/@OnyxCoffeeLab' },
+    { platform: 'linkedin', url: 'https://www.linkedin.com/company/onyx-coffee-lab' },
+  ]);
 });
