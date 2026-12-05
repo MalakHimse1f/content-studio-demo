@@ -16,6 +16,7 @@ import { usePastedPicture, useScreenshot } from '../schedule/screenshot.ts';
 import { TimePop } from '../schedule/TimePop.tsx';
 import { addDays, dateIn, dayIn, fullIn, myZone, timeIn, weekdayIn, weekOf, zoneOf } from '../schedule/when.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
+import { Combobox } from '../ui/Combobox.tsx';
 import { useKeptPlace } from '../ui/focus.ts';
 import { formatIcon, IC, Icon } from '../ui/icons.tsx';
 import { Pop } from '../ui/Pop.tsx';
@@ -92,10 +93,8 @@ export function Schedule({ workspace, selected, onArticleSelect }: { workspace: 
         <div><h1>Schedule</h1><p className="doc-l">You post by hand. The studio keeps the times, the files and what to do after.{zone !== myZone() ? ` Times are in ${zone}.` : ''}</p></div>
         <div className="sc-tools">
           {accounts.length > 1 && (
-            <select className="nin sc-acct" value={only} onChange={(e) => setOnly(e.target.value)} aria-label="Show one account">
-              <option value="">Every account</option>
-              {(used.length ? used : accounts).map((a) => <option key={a.id} value={a.id}>{a.data.name}</option>)}
-            </select>
+            <Combobox className="sc-acct" label="Show one account" value={only} onChange={setOnly}
+              choices={[{ value: '', label: 'Every account' }, ...(used.length ? used : accounts).map((a) => ({ value: a.id, label: a.data.name }))]} />
           )}
           <button type="button" className="btn sm sc-set" onClick={(e) => setPlanAt(planAt ? null : e.currentTarget)} aria-haspopup="dialog" aria-expanded={Boolean(planAt)}>
             <Icon svg={IC.tune} />Posting plan

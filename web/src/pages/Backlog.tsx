@@ -38,6 +38,7 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
       </div>
       {unlocked && (
         <div className="bl-note">
+          <span className="bl-mark"><Icon svg={IC.lock} /></span>
           <span><b>Your strategy is drafted.</b> Lock it and every idea is pitched inside it.</span>
           <button type="button" className="btn sm" onClick={() => go('brand', 'strategy')}>Read the strategy</button>
         </div>
