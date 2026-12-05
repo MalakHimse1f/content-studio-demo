@@ -126,6 +126,15 @@ export function linkTo(sites: string[], links: string[], bio: string): string {
   return '';
 }
 
+/** When a post was made, from its address alone: TikTok video ids and LinkedIn post ids both hold their time. */
+export function postedFromId(address: string): string | null {
+  const tiktok = /tiktok\.com\/@[^/]+\/(?:video|photo)\/(\d{15,20})/.exec(address)?.[1];
+  const linkedin = /linkedin\.com\/.*?activity[-:](\d{19})/.exec(address)?.[1];
+  const ms = tiktok ? Number(BigInt(tiktok) >> 32n) * 1000 : linkedin ? Number(BigInt(linkedin) >> 22n) : NaN;
+  // Anything outside the platforms' lifetimes is not one of their ids.
+  return ms > Date.UTC(2010, 0) && ms < Date.now() + 86_400_000 ? new Date(ms).toISOString() : null;
+}
+
 /** The channel's latest uploads, long and short, newest first, from its public feed. */
 export function youtubeFeed(xml: string): Recent[] {
   return [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].map(([, e]) => ({

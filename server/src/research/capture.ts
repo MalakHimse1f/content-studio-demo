@@ -11,7 +11,7 @@ import { now, StoreError, type Store } from '../store/store.ts';
 import { fetchRemote } from '../util/fetch.ts';
 import { redact } from '../util/redact.js';
 import { Browsing, type PagePost } from './browser.ts';
-import { fillIn } from './profiles.ts';
+import { fillIn, postedFromId } from './profiles.ts';
 import { canTranscribe, Tools } from './tools.ts';
 import { listen, parseVtt, type Line } from './transcribe.ts';
 import { readHearing, soundPicture } from './hearing.ts';
@@ -226,6 +226,8 @@ export class Research {
         fs.mkdirSync(dir, { recursive: true });
         await work(job);
         const read = this.#store.get('capture', id).data;
+        // A reader that failed part way can leave the date out; the post's own id still says when it was made.
+        if (!read.postedAt && postedFromId(read.url)) set({ postedAt: postedFromId(read.url) });
         const nothing = !read.caption && !read.text && !read.frames.length && !read.transcript.length;
         set({ status: nothing ? 'blocked' : missing.length || read.problem ? 'partial' : 'read', step: '', missing });
       } catch (error) {

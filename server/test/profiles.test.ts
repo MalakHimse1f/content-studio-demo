@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { activity, instagramPreview, linkedinPage, linkPageLinks, linkTo, profileAddress, profileBio, shownNumber, socialAccounts, tiktokProfile, youtubeFeed, youtubeSubscribers } from '../src/research/profiles.ts';
+import { activity, instagramPreview, linkedinPage, linkPageLinks, linkTo, postedFromId, profileAddress, profileBio, shownNumber, socialAccounts, tiktokProfile, youtubeFeed, youtubeSubscribers } from '../src/research/profiles.ts';
 
 test('a shown count keeps whether it was rounded', () => {
   assert.deepEqual(shownNumber('2,608'), { value: 2608, exact: true });
@@ -107,4 +107,11 @@ test('an account links to a business by its website, or by an account the websit
   assert.equal(linkTo(['https://www.instagram.com/madara_farms'], ['https://instagram.com/someone_else'], ''), '');
   assert.equal(linkTo(['https://instagram.com'], ['https://instagram.com/someone_else'], ''), '');
   assert.equal(linkTo(['https://littlebitbakery.com'], ['https://otherbakery.com'], 'we love bread'), '');
+});
+
+test('a TikTok or LinkedIn post is dated from its id when nothing else dates it', () => {
+  assert.equal(postedFromId('https://www.tiktok.com/@themorningcrumbs/video/7693602423222340878'), '2026-10-06T17:06:44.000Z');
+  assert.equal(postedFromId('https://www.linkedin.com/posts/yale-cordage_x-activity-7521251938823380992-AbCd'), '2026-10-28T16:50:00.319Z');
+  assert.equal(postedFromId('https://www.youtube.com/shorts/abcdefghijk'), null);
+  assert.equal(postedFromId('https://www.tiktok.com/@x/video/12345678901234567'), null);
 });
