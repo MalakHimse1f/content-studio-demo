@@ -3,6 +3,7 @@
 import { z } from 'zod';
 
 import { format, id, trend, type Data, type Doc } from '@studio/shared/domain';
+import { playbooksFor, typeName } from '@studio/shared/playbooks';
 import { asksFor, MOST_OF_A_TYPE, POST_TYPES, TEXT_STUDY, typeOf, typesAsk, typesFor, typesInWords, wantsText, type Ask } from '@studio/shared/posts';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { citable } from './evidence.ts';
@@ -84,6 +85,41 @@ export function research(name: string, asks: Ask[], steer: Steer, sources: Sourc
   ].filter(Boolean).join('\n');
 }
 
+/** How a run that makes one piece ends: what was made, and how far it looked and why. */
+export const MADE_REPORT = [
+  'Finish with a short report for the person, in plain words and these sections, each under its own "## " heading, with short bullet points:',
+  '## What I made: start with one sentence naming the piece and the style it follows. If nothing was saved, say why.',
+  '## How much I researched: whether their brief was detailed or short, and so what you read and what you left alone.',
+  '## Sources: the accounts and posts you read, if any.',
+  '## What only you can fill in: each [bracketed gap] left in the draft, if any.',
+].join('\n');
+
+export type Made = { key: string; title: string; type: string };
+
+/**
+ * What a run that makes one piece in a style asks of its agent. How much to research is the agent's call,
+ * from how much the person said: a full brief is followed, a short ask is researched.
+ */
+export function making(name: string, style: Made, steer: Steer, sources: Sources = { listed: [], dropped: [] }): string {
+  const said = steer.prompt
+    ? `They said: “${steer.prompt}”.`
+    : 'They gave no brief beyond the style.';
+  const pointed = [
+    steer.links.length ? `They pointed at ${steer.links.join(', ')}. Read each with capture_url first and cite in inspiredBy what you borrow.` : '',
+    steer.images ? `They attached ${steer.images === 1 ? 'an image' : `${steer.images} images`}. Look at ${steer.images === 1 ? 'it' : 'them'}.` : '',
+  ].filter(Boolean).join(' ');
+  return [
+    `Make one piece for ${name} in the style “${style.title}” (a style of ${style.type}). Read the style first with playbook_get ${style.key}, and follow it in everything you make. ${said}${pointed ? ` ${pointed}` : ''}`,
+    'Always read strategy_get and the team notes first, so the piece is on strategy and in their voice.',
+    'Then judge how much their words already decide, and research to fit:',
+    '- A detailed brief (the subject, the points, an outline, a script or the shape): follow it as written, in its order and with their points, never swapped for your own. Research only what it leaves open, such as a fact to check, the account it goes on, or one real example of the format.',
+    `- A short ask (little more than the style, a deadline or a topic in a few words): research before you choose what to make. First what ${name} should say now: concepts_list (what is waiting, what is being made, and what was turned down and why), schedule_get, and the strategy's pillars. Then what is working in this format right now: ${sourcesAsk(sources, false)} ${STUDY} Choose the one piece ${name} should post now from what you read.`,
+    '- In between: research what their words leave open, and no more.',
+    'Save it once with concept_save: the format the style makes (blog_post, text_post, carousel, image_post, short_video and so on), the platform and account it goes on, the pillar it serves, and in inspiredBy each real post you read and borrow from (cite nothing you did not read). It goes straight onto their backlog as a piece, and concept_save says what to do next: write its draft, following the style. Do that before you finish.',
+    MADE_REPORT,
+  ].join('\n');
+}
+
 /** The kinds asked for this time, or what the workspace asks for. */
 export function typesAsked(ctx: OpContext, workspaceId: string) {
   return typesFor(ctx.store.get('workspace', workspaceId), ctx.store.list('account', workspaceId), ctx.store.list('strategy', workspaceId)).types;
@@ -130,6 +166,41 @@ export const runOps: Op[] = [
       });
       return ctx.store.write(ctx.actor, 'Started research', (w) => brief(w.create('run', {
         trigger: person ? input.trigger : 'agent', prompt, formats: asks.map((a) => a.type), asks, links, images: input.images, status: 'running', threadId: sent.threadId, messageId: sent.messageId, startedAt: now(),
+      }, { workspaceId })));
+    },
+  }),
+  defineOp({
+    name: 'make_start', title: 'Make from a style',
+    description: 'Has an agent make one piece in a style from How things get made (playbooks_list), from what the person wants: as much or as little as they say. It researches what their words leave open, more when they say little, then puts the piece on the backlog with a first draft. `style` is the style key; `prompt` is their brief in their words; `links` and `images` (media ids) are examples to read.',
+    input: z.object({
+      workspaceId: id.optional(),
+      style: z.string().regex(/^[a-z0-9-]{2,60}$/),
+      prompt: z.string().max(2000).default(''),
+      links: z.array(z.string().url().max(1000)).max(5).default([]),
+      images: z.array(id).max(4).default([]),
+      provider: provider.optional(), model: z.string().max(80).optional(), effort: z.string().max(30).optional(),
+    }),
+    run: (ctx, input) => {
+      const workspaceId = workspaceOf(ctx, input.workspaceId);
+      const workspace = ctx.store.get('workspace', workspaceId);
+      const books = playbooksFor(ctx.store.list('playbook', workspaceId), workspaceId);
+      const book = books.find((b) => b.key === input.style);
+      if (!book) throw new StoreError('not_found', `There is no style called ${input.style} here. See playbooks_list.`);
+      if (ctx.store.list('run', workspaceId).some((r) => r.workspaceId === workspaceId && r.data.status === 'running')) throw new StoreError('conflict', 'Research is already running here.');
+      const prompt = input.prompt.trim();
+      const links = [...new Set(input.links)];
+      const style = { key: book.key, title: book.title };
+      const sent = ctx.agents.send({
+        workspaceId, place: 'backlog', attachments: input.images,
+        text: making(workspace.data.name, { ...style, type: typeName(book.type, books).toLowerCase() }, { prompt, links, images: input.images.length }, {
+          listed: ctx.store.list('peer', workspaceId).filter((p) => p.workspaceId === workspaceId).map((p) => ({ kind: p.data.kind, name: p.data.name })),
+          dropped: workspace.data.droppedPeers.map((d) => d.name),
+        }),
+        label: `Make in “${book.title}”${prompt ? `: ${prompt}` : ''}`.slice(0, 200),
+        provider: input.provider, model: input.model, effort: input.effort,
+      });
+      return ctx.store.write(ctx.actor, `Started making a piece in “${book.title}”`, (w) => brief(w.create('run', {
+        trigger: ctx.actor.type === 'user' ? 'button' : 'agent', prompt, links, images: input.images, style, status: 'running', threadId: sent.threadId, messageId: sent.messageId, startedAt: now(),
       }, { workspaceId })));
     },
   }),

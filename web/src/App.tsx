@@ -31,6 +31,7 @@ import { Studio } from './studio/Studio.tsx';
 import { Welcome } from './pages/Welcome.tsx';
 import { Watch } from './research/Watch.tsx';
 import { GenerateHost } from './backlog/Generate.tsx';
+import { MakeHost } from './backlog/Make.tsx';
 import { Header } from './shell/Header.tsx';
 import { Nav } from './shell/Nav.tsx';
 import { useSidebar } from './shell/sidebar.ts';
@@ -196,6 +197,7 @@ export function App() {
         decision={action} onDecision={() => setDecision(null)} />
       <Watch />
       <GenerateHost workspace={current} />
+      <MakeHost workspace={current} />
       {!connected && <div className="offline" role="status">Reconnecting to the studio…</div>}
     </div>
   );

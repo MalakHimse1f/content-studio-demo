@@ -154,9 +154,9 @@ function Generate({ workspace, anchor }: { workspace: Doc<'workspace'>; anchor: 
     const run = research.running;
     const progress = progressOf(run.data, ideas.filter((c) => c.data.runId === run.id));
     return (
-      <Pop anchor={anchor} title="Research is running" sub={`${name} · started ${ago(run.data.startedAt)}`} onClose={closeGenerate} width={400} align={align}>
+      <Pop anchor={anchor} title={run.data.style ? 'A piece is being made' : 'Research is running'} sub={`${name} · started ${ago(run.data.startedAt)}`} onClose={closeGenerate} width={400} align={align}>
         <p className="ask-run" role="status"><i />Saved so far: {progressInWords(progress)}</p>
-        <p className="fly-n">Finding {typesInWords(run.data.formats) || 'ideas'}. A new run can start when this one ends.</p>
+        <p className="fly-n">{run.data.style ? `In the style “${run.data.style.title}”.` : `Finding ${typesInWords(run.data.formats) || 'ideas'}.`} A new run can start when this one ends.</p>
         <div className="fly-a">
           <button type="button" className="btn sm" onClick={() => { void research.stop(); }}>Stop</button>
           <button type="button" className="btn sm pri" data-first onClick={() => { closeGenerate(); go('backlog'); }}>Watch</button>

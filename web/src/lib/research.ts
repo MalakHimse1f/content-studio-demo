@@ -8,6 +8,9 @@ import { failed } from '../shell/Toasts.tsx';
 /** What a run is asked for: the types and numbers (the brand's when left out) and this run's steering. */
 export type Asked = { asks?: Data<'run'>['asks']; prompt?: string; links?: string[]; images?: string[] };
 
+/** One piece made in a style: the style's key, the person's brief, and examples. */
+export type MakeAsk = { style: string; prompt?: string; links?: string[]; images?: string[] };
+
 export const isToday = (iso: string) => new Date(iso).toDateString() === new Date().toDateString();
 
 export function useResearch(workspaceId: string) {
@@ -22,11 +25,15 @@ export function useResearch(workspaceId: string) {
     busy: task.busy || running !== null,
     start: (ask: Asked = {}, trigger: 'button' | 'ask' | 'setup' = 'button') =>
       op('research_start', { workspaceId, ...ask, trigger, provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined }, workspaceId),
-    /** The same types and steering as a run that ended. */
-    again: (run: Doc<'run'>) => void op('research_start', {
+    make: (ask: MakeAsk) => op('make_start', { workspaceId, ...ask, provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined }, workspaceId),
+    /** The same types and steering as a run that ended; for a piece made in a style, the same style and brief. */
+    again: (run: Doc<'run'>) => void (run.data.style ? op('make_start', {
+      workspaceId, style: run.data.style.key, prompt: run.data.prompt, links: run.data.links, images: run.data.images,
+      provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined,
+    }, workspaceId) : op('research_start', {
       workspaceId, asks: run.data.asks.length ? run.data.asks : undefined, prompt: run.data.prompt, links: run.data.links, images: run.data.images,
       trigger: run.data.trigger === 'agent' ? 'button' : run.data.trigger, provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined,
-    }, workspaceId).catch(failed),
+    }, workspaceId)).catch(failed),
     stop: () => running?.data.threadId && op('agent_stop', { threadId: running.data.threadId }, workspaceId).catch(failed),
   };
 }

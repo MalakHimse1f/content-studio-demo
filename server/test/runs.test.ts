@@ -125,3 +125,50 @@ test('a run that fails says so, and a later request is not counted as research',
   await studio.agents.settled(threadId);
   assert.equal(studio.store.list('concept', ws).find((c) => c.workspaceId === ws)!.data.runId, null);
 });
+
+test('making from a style: the brief steers it, the piece lands kept with a draft task, and only one is made', async () => {
+  const ws = await workspace('Kiln');
+  assert.match((await op('make_start', { style: 'no-such-style' }, ws)).error ?? '', /no style called/);
+  let saved: any;
+  let second = '';
+  let drafted: any;
+  during = async (use) => {
+    // No real example is needed when the person said what they want.
+    saved = (await use('concept_save', { idea: idea('Three glazes we stopped using', 'We binned three glazes this year.', { platform: 'instagram', format: 'carousel' }) })).result;
+    second = (await use('concept_save', { idea: idea('Another carousel', 'A different opening line.') })).text;
+    drafted = (await use('draft_save', { projectId: saved.projectId, draft: { note: 'Follows Carousels and image posts.', caption: 'Three glazes, gone.', frames: [{ headline: 'We binned three glazes', picture: 'Three test tiles on a bench.' }, { headline: 'Here is why', picture: 'A crazed glaze, close up.' }] } })).result;
+    return 'done';
+  };
+  const run = (await op('make_start', { style: 'carousels', prompt: 'Slide 1: we binned three glazes. Slide 2: why. Slide 3: what replaced them.' }, ws)).result;
+  assert.deepEqual([run.status, run.style], ['running', { key: 'carousels', title: 'Carousels and image posts' }]);
+  const asked = studio.store.get('message', run.messageId).data.prompt;
+  assert.match(asked, /in the style “Carousels and image posts”/);
+  assert.match(asked, /playbook_get carousels/);
+  assert.match(asked, /Slide 1: we binned three glazes/);
+  assert.match(asked, /A detailed brief/);
+  assert.match(asked, /A short ask/);
+  await studio.agents.settled(run.threadId);
+  assert.ok(saved, 'the piece was saved');
+  assert.equal(saved.status, 'accepted');
+  assert.equal(saved.seenFormat, 'Carousels and image posts');
+  assert.match(saved.next, /draft_save/);
+  assert.match(saved.next, /playbook_get carousels/);
+  assert.match(second, /already saved/);
+  assert.ok(drafted, 'its draft was written');
+  const project = studio.store.get('project', saved.projectId);
+  assert.deepEqual([project.data.conceptId, project.data.stage], [saved.id, 'draft']);
+  assert.equal(studio.store.get('run', run.id).data.status, 'done');
+});
+
+test('a short ask carries no brief, and still names the style and the research to do', async () => {
+  const ws = await workspace('Ferry');
+  during = async () => 'done';
+  const run = (await op('make_start', { style: 'text-posts' }, ws)).result;
+  const asked = studio.store.get('message', run.messageId).data.prompt;
+  assert.match(asked, /They gave no brief beyond the style/);
+  assert.match(asked, /concepts_list/);
+  assert.match(asked, /schedule_get/);
+  assert.doesNotMatch(asked, /—/);
+  await studio.agents.settled(run.threadId);
+  assert.match((await op('make_start', { style: 'text-posts', prompt: 'x' }, ws)).result?.status ?? '', /running/);
+});

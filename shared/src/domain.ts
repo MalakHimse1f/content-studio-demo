@@ -254,6 +254,8 @@ export const run = z.object({
   finishedAt: iso.nullable().default(null),
   steps: z.array(z.object({ at: iso, text: text(300) })).default([]),
   summary: text(2000).default(''),
+  /** Set when the person asked for one piece made in this style, rather than ideas. */
+  style: z.object({ key: text(60), title: text(160) }).nullable().default(null),
 });
 
 export const trend = z.object({

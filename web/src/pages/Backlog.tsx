@@ -4,6 +4,7 @@ import { draftStrategy } from '@studio/shared/strategy';
 import { Ideas } from '../backlog/Ideas.tsx';
 import { CampaignList } from '../campaign/CampaignList.tsx';
 import { openGenerate } from '../backlog/Generate.tsx';
+import { openMake } from '../backlog/Make.tsx';
 import { ResearchCard } from '../backlog/ResearchCard.tsx';
 import { useTask } from '../lib/ask.ts';
 import { go } from '../lib/route.ts';
@@ -33,7 +34,7 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
         <div><h1>Backlog</h1><p className="doc-l">Ideas for {name}, from first spark to posted.</p></div>
         <div className="split">
           <button type="button" className="btn pri" data-generate onClick={(e) => openGenerate(workspace.id, e.currentTarget)}><Icon svg={IC.spark} />Generate ideas</button>
-          <Menu about="Generate ideas" trigger={{ className: 'btn pri split-c', icon: IC.chev, label: 'More ways to start' }} items={[{ label: 'New campaign', icon: formatIcon('campaign'), run: () => go('campaign') }]} />
+          <Menu about="Generate ideas" trigger={{ className: 'btn pri split-c', icon: IC.chev, label: 'More ways to start' }} items={[{ label: 'Make from a style', icon: IC.how, run: () => openMake(workspace.id) }, { label: 'New campaign', icon: formatIcon('campaign'), run: () => go('campaign') }]} />
         </div>
       </div>
       {unlocked && (

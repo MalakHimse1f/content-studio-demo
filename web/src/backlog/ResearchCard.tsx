@@ -52,10 +52,10 @@ function Details({ run, progress, sources, unread, anchor, onClose }: {
   const sections = failed ? [] : reportSections(run.data.summary);
   const has = (title: string) => sections.some((s) => s.title.toLowerCase() === title.toLowerCase());
   return (
-    <Pop anchor={anchor} title={failed ? 'Research didn’t finish' : 'How research went'} sub={`${ago(run.data.startedAt)} · ${progressInWords(progress)}`} onClose={onClose} width={460}>
+    <Pop anchor={anchor} title={failed ? `${run.data.style ? 'Making' : 'Research'} didn’t finish` : run.data.style ? 'How it was made' : 'How research went'} sub={run.data.style ? `${ago(run.data.startedAt)} · in “${run.data.style.title}”` : `${ago(run.data.startedAt)} · ${progressInWords(progress)}`} onClose={onClose} width={460}>
       <div className="rc-more">
         {failed && <section><h4>What happened</h4><p>{run.data.summary.trim() || 'The agent stopped on an error.'}</p></section>}
-        {failed && <section><h4>What was saved</h4><p>{progress.some((p) => p.made) ? `${progressInWords(progress)}. They stay on your backlog.` : 'No ideas were saved before it stopped.'}</p></section>}
+        {failed && !run.data.style && <section><h4>What was saved</h4><p>{progress.some((p) => p.made) ? `${progressInWords(progress)}. They stay on your backlog.` : 'No ideas were saved before it stopped.'}</p></section>}
         {sections.map((s) => <section key={s.title}><h4>{s.title}</h4><Markdown text={s.body} /></section>)}
         {!has('Sources') && (sources.who.length > 0 || sources.added.length > 0) && (
           <section><h4>Sources</h4><ul>
@@ -95,6 +95,7 @@ export function ResearchCard({ workspace, ideas, connected }: { workspace: Doc<'
   const research = useResearch(workspace.id);
   const captures = useDocs('capture', workspace.id);
   const peers = useDocs('peer', workspace.id).filter((p) => p.workspaceId === workspace.id);
+  const projects = useDocs('project', workspace.id);
   const thread = useThread(workspace.id, 'backlog');
   const activity = useStudio((s) => (thread ? s.activity.get(thread.id) : undefined));
   const [more, setMore] = useState<HTMLElement | null>(null);
@@ -127,6 +128,24 @@ export function ResearchCard({ workspace, ideas, connected }: { workspace: Doc<'
     );
   }
 
+  // A piece made in a style: one piece, not a count of ideas, so the row names it and opens it.
+  const pieceOf = (run: Doc<'run'>) => {
+    const idea = ideas.find((c) => c.data.runId === run.id);
+    return { idea, project: idea && projects.find((p) => p.data.conceptId === idea.id) };
+  };
+  if (running?.data.style) {
+    const { idea, project } = pieceOf(running);
+    const { who } = sourcesOf(running, captures, peers);
+    return (
+      <Card tone="live" title={idea ? `Writing “${idea.data.title}”` : `Making a piece in “${running.data.style.title}”`}
+        line={activity && (activity.state === 'tool' || activity.state === 'working') && activity.label ? activity.label : who.length ? `Reading ${names(who)}.` : running.data.prompt ? 'Reading your brief and the style.' : `Working out what ${workspace.data.name} should say now.`}
+        actions={<>
+          <button type="button" className="btn sm" onClick={research.stop}>Stop</button>
+          {project && <button type="button" className="btn sm pri" onClick={() => go('project', project.id)}>Open it</button>}
+        </>} />
+    );
+  }
+
   if (running) {
     const mine = ideas.filter((c) => c.data.runId === running.id);
     const fresh = mine.filter((c) => c.data.status === 'new').length;
@@ -152,6 +171,26 @@ export function ResearchCard({ workspace, ideas, connected }: { workspace: Doc<'
 
   const what = `${last.id}:${undecided.length}`;
   if (hidden === what) return null;
+  if (last.data.style) {
+    const { idea, project } = pieceOf(last);
+    const report = last.data.summary.trim();
+    const sections = reportSections(report);
+    const said = gist(sections[0]?.body ?? report);
+    const sources = sourcesOf(last, captures, peers);
+    const unread = unreadLinks(last.data.links, captures.map((c) => c.data));
+    const showMore = report && <button type="button" className="lk rc-sm" onClick={(e) => setMore(more ? null : e.currentTarget)} aria-expanded={Boolean(more)}>Show more</button>;
+    const style = last.data.style.title;
+    const again = <button type="button" className={`btn sm${project ? '' : ' pri'}`} disabled={!research.ready} onClick={() => research.again(last)}>Make again</button>;
+    const open = project && <button type="button" className="btn sm pri" onClick={() => go('project', project.id)}>Open it</button>;
+    const card = last.data.status === 'stopped'
+      ? <Card onDismiss={dismiss(what)} mark={IC.stop} title="Making stopped" line={`You stopped it.${idea ? ` “${idea.data.title}” is on your backlog.` : ' Nothing was saved.'}`} actions={<>{again}{open}</>} />
+      : last.data.status !== 'done'
+        ? <Card onDismiss={dismiss(what)} tone="warn" title="Making didn’t finish" line={`${gist(report || 'The agent stopped on an error.', 110)}${idea ? ` “${idea.data.title}” is on your backlog.` : ''}`} more={showMore} actions={<>{again}{open}</>} />
+        : idea
+          ? <Card onDismiss={dismiss(what)} tone="ready" mark={formatIcon(idea.data.format)} title={`Made “${idea.data.title}”`} line={said || `In the style “${style}”. Ready to open.`} more={showMore} actions={open || again} />
+          : <Card onDismiss={dismiss(what)} title="Nothing was made" line={said || `The agent saved no piece in “${style}”.`} more={showMore} actions={again} />;
+    return <>{card}{more && <Details run={last} progress={[]} sources={sources} unread={unread} anchor={more} onClose={() => setMore(null)} />}</>;
+  }
   const mine = ideas.filter((c) => c.data.runId === last.id);
   const progress = progressOf(last.data, mine);
   const asked = progress.reduce((n, p) => n + p.count, 0);

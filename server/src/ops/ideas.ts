@@ -2,6 +2,7 @@
 import { z } from 'zod';
 
 import { concept, id, type Data, type Doc } from '@studio/shared/domain';
+import { isVideoFormat } from '@studio/shared/labels';
 import { FORMATS_IN, typeOf, typesFor, typesInWords } from '@studio/shared/posts';
 import { droppedSource, formatGap } from '@studio/shared/research';
 import { sameIdea, stems, tooClose } from '@studio/shared/similar';
@@ -10,6 +11,7 @@ import { capped, citable, strongestFor, type Strength } from './evidence.ts';
 import { humanized, ideaWords } from './humanized.ts';
 import { defineOp, patchOf, workspaceOf, type Op, type OpContext } from './registry.ts';
 import { runningRun } from './runs.ts';
+import { draftTask } from './studio.ts';
 
 const maybeWorkspace = { workspaceId: id.optional().describe('Defaults to the workspace the person is in.') };
 
@@ -87,6 +89,11 @@ function checkType(ctx: OpContext, workspaceId: string, idea: Idea, run: Doc<'ru
     if (chosen && !types.includes(type)) throw new StoreError('invalid', `This brand wants ${typesInWords(types)} only. ${wanted(types)}`);
     return;
   }
+  // One piece in a style: the person's brief decides it, so a real example is welcome but not required.
+  if (run.data.style) {
+    if (ctx.store.list('concept', workspaceId).some((c) => c.data.runId === run.id)) throw new StoreError('invalid', 'The piece for this request is already saved. Revise it with concept_save and its id, then write its draft.');
+    return;
+  }
   const kinds = [...new Set(run.data.formats.map(typeOf))];
   if (kinds.length && !kinds.includes(type)) throw new StoreError('invalid', `They asked for ${typesInWords(kinds)} only. ${wanted(kinds)}`);
   const ask = run.data.asks.find((a) => typeOf(a.type) === type);
@@ -143,10 +150,18 @@ export function saveIdea(ctx: OpContext, input: { workspaceId?: string; id?: str
   idea.runId = run?.id ?? null;
   idea.strength = strengthOf(ctx, idea, asked.strength);
   idea.nearIds = checkRepeat(ctx, workspaceId, idea, idea.distinctFrom);
+  // Asked to make it, so it is kept as it lands: a piece on the backlog, ready for its draft.
+  const style = run?.data.style;
+  if (style) {
+    Object.assign(idea, { status: 'accepted', decidedAt: now(), seenFormat: idea.seenFormat.trim() || style.title });
+  }
   return ctx.store.write(ctx.actor, `Pitched “${idea.title}”`, (w) => {
     const doc = w.create('concept', idea, { workspaceId });
     also?.(w, doc);
-    return { id: doc.id, ...doc.data };
+    if (!style) return { id: doc.id, ...doc.data };
+    const project = w.create('project', { conceptId: doc.id, title: idea.title, accountId: idea.accountId, platform: idea.platform, format: idea.format }, { workspaceId });
+    const next = `${draftTask(project, 1, run!.data.prompt)} Follow the style “${style.title}” (playbook_get ${style.key}) wherever it says more than the general playbooks${isVideoFormat(idea.format) ? `, and pin it to the draft with video_preset ${style.key} if it takes it` : ''}, and say in the draft's note that it follows that style.`;
+    return { id: doc.id, ...doc.data, projectId: project.id, next };
   });
 }
 
