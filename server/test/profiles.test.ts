@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { activity, instagramPreview, linkedinPage, profileAddress, shownNumber, socialAccounts, tiktokProfile, youtubeFeed, youtubeSubscribers } from '../src/research/profiles.ts';
+import { activity, instagramPreview, linkedinPage, linkPageLinks, linkTo, profileAddress, profileBio, shownNumber, socialAccounts, tiktokProfile, youtubeFeed, youtubeSubscribers } from '../src/research/profiles.ts';
 
 test('a shown count keeps whether it was rounded', () => {
   assert.deepEqual(shownNumber('2,608'), { value: 2608, exact: true });
@@ -81,4 +81,30 @@ test('a site’s accounts are its profile links, not posts or share buttons', ()
     { platform: 'youtube', url: 'https://www.youtube.com/@OnyxCoffeeLab' },
     { platform: 'linkedin', url: 'https://www.linkedin.com/company/onyx-coffee-lab' },
   ]);
+});
+
+test('an account’s bio and links, from its own page on each platform', () => {
+  const tiktok = '"uniqueId":"someoneelse","signature":"not them","bioLink":{"link":"https:\\u002F\\u002Fwrong.com"}},"x":{"uniqueId":"little.bit.bakery","nickname":"Little Bit","signature":"porch bakery in frisco!\\npreorder below","bioLink":{"link":"https:\\u002F\\u002Flinktr.ee\\u002Flittlebitbakery","risk":0}';
+  assert.deepEqual(profileBio('tiktok', tiktok, 'little.bit.bakery'), { bio: 'porch bakery in frisco!\npreorder below', links: ['https://linktr.ee/littlebitbakery'] });
+  const youtube = '"channelMetadataRenderer":{"title":"Madara’s Bakehouse","description":"Sourdough, one loaf at a time."}'
+    + '"channelExternalLinkViewModel":{"title":{"content":"Instagram"},"link":{"content":"instagram.com/madara_farms"}}';
+  assert.deepEqual(profileBio('youtube', youtube), { bio: 'Sourdough, one loaf at a time.', links: ['https://instagram.com/madara_farms'] });
+  const linkedin = '<meta name="description" content="Samson Rope | 10,180 followers on LinkedIn. The Strongest Name in Rope &amp; more">{"sameAs":"http://www.samsonrope.com"}';
+  assert.deepEqual(profileBio('linkedin', linkedin), { bio: 'The Strongest Name in Rope & more', links: ['http://www.samsonrope.com'] });
+  assert.deepEqual(profileBio('instagram', '<html>'), { bio: '', links: [] });
+});
+
+test('a link-in-bio page gives the addresses it lists, not its own', () => {
+  const page = '<a href="https://linktr.ee/s/about">x</a><a href="https://littlebitbakery.com/">site</a>{"url":"https:\\u002F\\u002Fwww.instagram.com\\u002Flittlebit.bakery"}<a href="https://littlebitbakery.com/">again</a>';
+  assert.deepEqual(linkPageLinks(page, 'linktr.ee'), ['https://littlebitbakery.com/', 'https://www.instagram.com/littlebit.bakery']);
+});
+
+test('an account links to a business by its website, or by an account the website links to', () => {
+  assert.equal(linkTo(['https://littlebitbakery.com'], ['https://linktr.ee/x', 'https://shop.littlebitbakery.com/order'], ''), 'https://shop.littlebitbakery.com/order');
+  assert.equal(linkTo(['https://www.sourdoebaking.com/'], [], 'Preorders at sourdoebaking.com every week'), 'sourdoebaking.com');
+  assert.equal(linkTo(['https://madarafarms.com', 'https://www.instagram.com/Madara_Farms/'], ['https://instagram.com/madara_farms'], ''), 'https://instagram.com/madara_farms');
+  // Another account on the same platform is not theirs, and a platform is not a website.
+  assert.equal(linkTo(['https://www.instagram.com/madara_farms'], ['https://instagram.com/someone_else'], ''), '');
+  assert.equal(linkTo(['https://instagram.com'], ['https://instagram.com/someone_else'], ''), '');
+  assert.equal(linkTo(['https://littlebitbakery.com'], ['https://otherbakery.com'], 'we love bread'), '');
 });

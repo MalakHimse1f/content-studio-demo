@@ -283,9 +283,9 @@ export const researchOps: Op[] = [
   }),
   defineOp({
     name: 'profile_stats', title: 'Check an account', web: true, readOnly: true,
-    description: 'Reads one account’s own public page: whether it exists, its name, follower count as the platform shows it (exact, or rounded like "520K"), and when it last posted with how often (TikTok, YouTube, LinkedIn company pages; Instagram shows counts but not dates without signing in). Use it to check that an account is real and active before you save or cite it. `source` is ready to save as where the follower count came from; `basis` as where the posting rate came from. Pass the account page’s address, such as https://www.tiktok.com/@name or https://www.youtube.com/@name.',
-    input: z.object({ url: z.string().min(4).max(500) }),
-    run: async (ctx, input) => ({ note: FROM_THE_WEB, ...(await readProfile(address(input.url), (url, limit, signal) => ctx.research.accountPosts(url, limit, signal), AbortSignal.timeout(PATIENCE * 2))) }),
+    description: 'Reads one account’s own public page: whether it exists, its name, follower count as the platform shows it (exact, or rounded like "520K"), and when it last posted with how often (TikTok, YouTube, LinkedIn company pages; Instagram shows counts but not dates without signing in). Use it to check that an account is real and active before you save or cite it. `source` is ready to save as where the follower count came from; `basis` as where the posting rate came from. It also returns the account’s bio and the addresses it links to (through a link-in-bio page too; Instagram hides both without signing in). Pass `site` (a website, or a list of it and the accounts it links to) to learn whether the account links to any of them: `linksToSite` is the link that does, or empty. Pass the account page’s address, such as https://www.tiktok.com/@name or https://www.youtube.com/@name.',
+    input: z.object({ url: z.string().min(4).max(500), site: z.union([z.string().max(500), z.array(z.string().max(500)).max(12)]).optional().describe('A business’s website, and the accounts it links to, to learn whether this account links to any of them.') }),
+    run: async (ctx, input) => ({ note: FROM_THE_WEB, ...(await readProfile(address(input.url), (url, limit, signal) => ctx.research.accountPosts(url, limit, signal), AbortSignal.timeout(PATIENCE * 2), new Date(), [input.site ?? []].flat())) }),
   }),
   defineOp({
     name: 'research_tools', title: 'Check research tools', readOnly: true,
