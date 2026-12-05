@@ -20,6 +20,10 @@ export type Profile = {
   /** Posts a week over the dated posts read, with what was counted. */
   perWeek: number | null; basis: string;
   recent: Recent[];
+  /** What the account says about itself, and the addresses it links out to (through a link-in-bio page too). */
+  bio: string; links: string[];
+  /** The link that leads to one of the websites or accounts asked about, or '' when none does. */
+  linksToSite: string;
   /** Ready to save as where the follower count came from. */
   source: string;
   readAt: string;
@@ -59,6 +63,76 @@ export function youtubeSubscribers(html: string) {
   const shown = /"subscriberCountText":"([\d.,]+[KMB]?) subscribers"/.exec(html)?.[1];
   const count = shown ? shownNumber(shown) : null;
   return count && { shown: shown!, ...count };
+}
+
+const json = (s: string) => { try { return JSON.parse(`"${s}"`) as string; } catch { return s; } };
+
+/** What an account's own page says about it: its bio and the addresses it links out to. */
+export function profileBio(platform: Platform, html: string, handle = ''): { bio: string; links: string[] } {
+  if (platform === 'tiktok') {
+    // The page holds other people too; the account's own details follow its handle.
+    const at = html.search(new RegExp(`"uniqueId":"${handle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`, 'i'));
+    const own = at < 0 ? '' : html.slice(at, at + 6000);
+    const bio = /"signature":"((?:[^"\\]|\\.)*)"/.exec(own)?.[1];
+    const link = /"bioLink":\{"link":"((?:[^"\\]|\\.)*)"/.exec(own)?.[1];
+    return { bio: bio ? json(bio) : '', links: link ? [json(link)] : [] };
+  }
+  if (platform === 'youtube') {
+    const bio = /"channelMetadataRenderer":\{"title":"(?:[^"\\]|\\.)*","description":"((?:[^"\\]|\\.)*)"/.exec(html)?.[1];
+    const links = [...html.matchAll(/"channelExternalLinkViewModel":\{"title":\{"content":"(?:[^"\\]|\\.)*"\},"link":\{"content":"((?:[^"\\]|\\.)*)"/g)].map((m) => `https://${json(m[1]!).replace(/^https?:\/\//, '')}`);
+    return { bio: bio ? json(bio) : '', links: [...new Set(links)] };
+  }
+  if (platform === 'linkedin') {
+    const bio = /<meta name="description" content="[^"]*?followers on LinkedIn\. ([^"]*)"/.exec(html)?.[1] ?? '';
+    const site = /"sameAs":"([^"]+)"/.exec(html)?.[1] ?? decodeURIComponent(/about_website" href="[^"]*?redirect\?url=([^&"]+)/.exec(html)?.[1] ?? '');
+    return { bio: unescape(bio), links: site ? [site] : [] };
+  }
+  return { bio: '', links: [] };
+}
+
+// Pages whose whole job is listing someone's links. One hop through them finds the website behind a "link in bio".
+const LINK_PAGES = /(^|\.)(linktr\.ee|beacons\.ai|linkin\.bio|stan\.store|bio\.site|lnk\.bio|campsite\.bio|solo\.to|hoo\.be|tap\.bio|msha\.ke|taplink\.cc|linkpop\.com|allmylinks\.com|komi\.io|snipfeed\.co|carrd\.co|withkoji\.com|link\.me)$/i;
+const hostOf = (address: string) => {
+  try { return new URL(/^https?:\/\//i.test(address) ? address : `https://${address}`).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; }
+};
+
+/** The addresses a link-in-bio page lists, other than its own. */
+export function linkPageLinks(html: string, pageHost: string): string[] {
+  const found = new Set<string>();
+  for (const [, raw] of html.replace(/\\u002F/gi, '/').replace(/&amp;/g, '&').matchAll(/(?:href="|"url":")(https?:\/\/[^"\s]+)"/g)) {
+    const host = hostOf(raw!);
+    if (host && host !== pageHost && !host.endsWith(`.${pageHost}`)) found.add(raw!);
+  }
+  return [...found].slice(0, 40);
+}
+
+/**
+ * The first link (or website named in the bio) that leads to one of `sites`: a website matches by its domain,
+ * an account address by the account, so a channel that links to the business's Instagram counts too.
+ */
+export function linkTo(sites: string[], links: string[], bio: string): string {
+  const named = [...bio.matchAll(/\b(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/[^\s]*)?/gi)].map((m) => m[0]);
+  const account = (address: string) => socialAccounts(/^https?:\/\//i.test(address) ? address : `https://${address}`)[0]?.url.toLowerCase() ?? '';
+  for (const site of sites) {
+    const want = account(site);
+    const host = hostOf(site);
+    const hit = [...links, ...named].find((l) => {
+      if (want) return account(l) === want;
+      const h = hostOf(l);
+      return Boolean(host && h && !account(l) && (h === host || h.endsWith(`.${host}`) || host.endsWith(`.${h}`)));
+    });
+    if (hit) return hit;
+  }
+  return '';
+}
+
+/** When a post was made, from its address alone: TikTok video ids and LinkedIn post ids both hold their time. */
+export function postedFromId(address: string): string | null {
+  const tiktok = /tiktok\.com\/@[^/]+\/(?:video|photo)\/(\d{15,20})/.exec(address)?.[1];
+  const linkedin = /linkedin\.com\/.*?activity[-:](\d{19})/.exec(address)?.[1];
+  const ms = tiktok ? Number(BigInt(tiktok) >> 32n) * 1000 : linkedin ? Number(BigInt(linkedin) >> 22n) : NaN;
+  // Anything outside the platforms' lifetimes is not one of their ids.
+  return ms > Date.UTC(2010, 0) && ms < Date.now() + 86_400_000 ? new Date(ms).toISOString() : null;
 }
 
 /** The channel's latest uploads, long and short, newest first, from its public feed. */
@@ -152,15 +226,21 @@ export function linkedinPage(html: string, slug: string): { name: string; follow
 type Lister =(url: URL, limit: number, signal: AbortSignal) => Promise<{ account: string; audience: number | null; channelId?: string; posts: Listed[] }>;
 
 /** Reads one account's page. `list` reads its recent posts where the page alone doesn't date them. */
-export async function readProfile(url: URL, list: Lister, signal: AbortSignal, today = new Date()): Promise<Profile> {
+export async function readProfile(url: URL, list: Lister, signal: AbortSignal, today = new Date(), sites: string[] = []): Promise<Profile> {
   const { platform, handle } = profileAddress(url);
   const readAt = today.toISOString();
   const where = PLACE[platform];
-  const shell: Profile = { platform, url: url.href, handle, name: '', followers: null, followersShown: '', exact: false, posts: null, lastPostAt: null, perWeek: null, basis: '', recent: [], source: '', readAt, missing: [] };
-  const done = (p: Profile): Profile => {
+  const shell: Profile = { platform, url: url.href, handle, name: '', followers: null, followersShown: '', exact: false, posts: null, lastPostAt: null, perWeek: null, basis: '', recent: [], bio: '', links: [], linksToSite: '', source: '', readAt, missing: [] };
+  const done = async (p: Profile): Promise<Profile> => {
     if (p.followers !== null) p.source = `their ${where}, ${day(readAt)}${p.exact ? '' : `, shown as ${p.followersShown}`}`;
     else p.missing.push(`Follower count: their ${where} did not show one.`);
     if (!p.lastPostAt && !p.missing.some((m) => m.startsWith('Post dates'))) p.missing.push(`Post dates: their ${where} did not show when they last posted.`);
+    // A link-in-bio page stands between many accounts and their website: read through it once.
+    for (const link of p.links.filter((l) => LINK_PAGES.test(hostOf(l))).slice(0, 2)) {
+      const listed = linkPageLinks(await page(link, BROWSER, signal).catch(() => ''), hostOf(link));
+      p.links = [...new Set([...p.links, ...listed])];
+    }
+    if (sites.length) p.linksToSite = linkTo(sites, p.links, p.bio);
     return p;
   };
   const notFound = () => { throw new StoreError('not_found', `No ${where} answers at ${url.href}. Check the handle on the brand’s own website.`); };
@@ -183,7 +263,7 @@ export async function readProfile(url: URL, list: Lister, signal: AbortSignal, t
     if (!read && (!html || /"webapp\.user-detail":\{"statusCode":[1-9]/.test(html))) notFound();
     if (!read) shell.missing.push('TikTok showed a page without the account’s details.');
     const recent = posts.recent.sort((a, b) => (b.postedAt ?? '').localeCompare(a.postedAt ?? ''));
-    return done({ ...shell, name: read?.name || posts.account, followers: read?.followers ?? null, followersShown: read?.followers?.toLocaleString('en-US') ?? '', exact: Boolean(read?.exact), posts: read?.posts ?? null, recent: recent.slice(0, 6), ...activity(recent, where, today) });
+    return done({ ...shell, ...profileBio('tiktok', html, handle), name: read?.name || posts.account, followers: read?.followers ?? null, followersShown: read?.followers?.toLocaleString('en-US') ?? '', exact: Boolean(read?.exact), posts: read?.posts ?? null, recent: recent.slice(0, 6), ...activity(recent, where, today) });
   }
   if (platform === 'youtube') {
     const posts = await listed(new URL(`https://www.youtube.com/${handle.includes('/') ? handle : `@${handle}`}`));
@@ -194,20 +274,22 @@ export async function readProfile(url: URL, list: Lister, signal: AbortSignal, t
     if (!feed.length) shell.missing.push('Post dates: the channel’s public feed listed no uploads.');
     const count = youtubeSubscribers(about);
     const shown = count?.shown ?? (posts.audience === null ? '' : new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 3 }).format(posts.audience));
-    return done({ ...shell, name: posts.account, followers: count?.value ?? posts.audience, followersShown: shown, exact: Boolean(count?.exact), recent: feed.slice(0, 6), ...activity(feed, 'YouTube feed (latest 15 uploads)', today) });
+    return done({ ...shell, ...profileBio('youtube', about), name: posts.account, followers: count?.value ?? posts.audience, followersShown: shown, exact: Boolean(count?.exact), recent: feed.slice(0, 6), ...activity(feed, 'YouTube feed (latest 15 uploads)', today) });
   }
   if (platform === 'instagram') {
     const html = await page(`https://www.instagram.com/${encodeURIComponent(handle)}/`, PREVIEW, signal);
     const read = instagramPreview(html);
     if (!read) notFound();
     shell.missing.push('Post dates: Instagram shows them only to signed-in visitors. Read one of their recent posts with capture_url to see its date, or check how recently they post on another platform.');
+    shell.missing.push('Bio and links: Instagram shows them only to signed-in visitors.');
     return done({ ...shell, name: read!.name, handle: read!.handle || handle, followers: read!.followers?.value ?? null, followersShown: read!.followersShown, exact: Boolean(read!.followers?.exact), posts: read!.posts });
   }
   if (platform === 'linkedin') {
-    const posts = await listed(url);
+    const [posts, html] = await Promise.all([listed(url), page(`https://www.linkedin.com/${handle}`, BROWSER, signal).catch(() => '')]);
+    Object.assign(shell, profileBio('linkedin', html));
     if (!posts.recent.length) {
       // The studio's window can meet a sign-in wall where the plain public page still answers.
-      const read = linkedinPage(await page(`https://www.linkedin.com/${handle}`, BROWSER, signal).catch(() => ''), handle.split('/')[1]!);
+      const read = linkedinPage(html, handle.split('/')[1]!);
       if (read && (read.followers !== null || read.posts.length)) {
         shell.missing = shell.missing.filter((m) => !m.startsWith('Post dates'));
         return done({ ...shell, name: read.name, followers: read.followers, followersShown: read.followers?.toLocaleString('en-US') ?? '', exact: read.followers !== null, recent: read.posts.slice(0, 6), ...activity(read.posts, where, today) });

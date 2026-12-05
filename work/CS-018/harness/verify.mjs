@@ -47,7 +47,8 @@ for (const label of process.argv.slice(2)) {
       if (!p.audienceFrom && p.audience != null) flags.push('no audienceFrom');
       const bestAge = best ? Math.round((ran - Date.parse(best)) / DAY) : null;
       if (!caps.length) flags.push('NO POST READ');
-      else if (bestAge === null || bestAge > 60) flags.push(`OLD POST ${bestAge}d`);
+      else if (bestAge === null) flags.push('POST READ WITHOUT A DATE');
+      else if (bestAge > 60) flags.push(`OLD POST ${bestAge}d`);
       if (p.platform === 'linkedin' && lastAge === null && bestAge !== null && bestAge <= 30) flags.splice(flags.indexOf('last post unknown'), 1);
       out.peers.push({ name: p.name, platform: p.platform, url, audience: p.audience, flags });
       console.log(`- ${p.name} | ${p.platform} ${url} | saved ${p.audience} (${p.audienceFrom}) | read ${v.followers ?? '-'} ${v.followersShown ?? ''} | last ${v.lastPostAt?.slice(0, 10) ?? '-'} | post ${best?.slice(0, 10) ?? '-'} | pw ${p.perWeek} | ${flags.join('; ') || 'ok'}`);

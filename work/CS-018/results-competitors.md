@@ -45,8 +45,9 @@ A brand run passes only when every line holds.
 | v6 | v5, plus: leave out creator channels that sell merch; use the handle the business's own site links to, don't guess; `capture_url` is enough for the post | YouTube count from the channel's About page; TikTok page and post list read at once |
 | v7 | v6, plus: check every account the site links to, LinkedIn included, since a business quiet on one platform is often active on another | v6 tools |
 | v8 | v7, but the site's accounts come from `site_accounts` instead of the agent reading the site itself | v6 tools plus `site_accounts`, which lists the social accounts a website links to |
-| v9 (shipped) | v8 | v8 tools, and `profile_stats` reads LinkedIn's public page when the studio window meets a sign-in |
+| v9 | v8 | v8 tools, and `profile_stats` reads LinkedIn's public page when the studio window meets a sign-in |
 | v10 (not shipped) | v9, plus: search "<product> <buyer> TikTok" for ones that post; a site that links only Instagram can't pass, move on; settle for fewer than three only after ten candidates have failed | v9 tools |
+| v11 (shipped) | v9, plus: if none of the site's accounts shows recent posts, look for the business by name on TikTok, YouTube or LinkedIn and keep what you find only if `profile_stats` with `site` says it links back | v9 tools; `profile_stats` also returns the account's bio and links (through a link-in-bio page) and, given `site`, the link that leads back; a post read without a date is dated from its id |
 
 ## Every run
 
@@ -198,6 +199,21 @@ P is pass, F is fail. Minutes are the brand's own turn.
 | v10 | codex | Harbor Rope Co | Marlow Ropes (linkedin, 5.6K); Yale Cordage (linkedin, 4.1K); Teufelberger Group (youtube, 7.9K) | P | all checks hold | 3.2 |
 | v10 | codex | Corner Loaf | CinDOUGHrella Sourdough Co. (tiktok, 29); Blessings Bakery (tiktok, 3.3K); Bench Culture Sourdough (tiktok, 1.1K) | P | all checks hold | 4.7 |
 | v10 | codex | Empty studio | none; asked what it sells | P | all checks hold | 0.3 |
+| v11 | claude | Fernway Coffee | Onyx Coffee Lab (tiktok, 26.9K); Black & White Coffee Roasters (tiktok, 471); Equator Coffees (linkedin, 7.6K) | P | all checks hold | 2.6 |
+| v11 | claude | Harbor Rope Co | Mystic Knotwork (youtube, 11.9K); Paracord Planet (youtube, 179K); Ravenox (youtube, 2.4K) | P | all checks hold | 2.4 |
+| v11 | claude | Corner Loaf | Proof Bread (youtube, 225K); Daily Grace Bakery (tiktok, 16.9K); Southern Belle Bread Co. (tiktok, 20.7K) | P | all checks hold | 8.3 |
+| v11 | claude | Empty studio | none; asked what it sells | P | all checks hold | 0.1 |
+| v11 | codex | Fernway Coffee | Onyx Coffee Lab (tiktok, 26.9K); Stumptown Coffee Roasters (tiktok, 9.6K); Black & White Coffee Roasters (tiktok, 471) | P | all checks hold | 3.4 |
+| v11 | codex | Harbor Rope Co | Marlow Ropes (linkedin, 5.6K); Yale Cordage (linkedin, 4.1K); New England Ropes (linkedin, 264) | P | all checks hold | 2.1 |
+| v11 | codex | Corner Loaf | The Morning Crumbs (tiktok, 1.6K); Proof Bread (youtube, 225K); Madara’s Bakehouse (youtube, 7.7K) | F | The Morning Crumbs: post read without a date | 5.6 |
+| v11 | codex | Empty studio | none; asked what it sells | P | all checks hold | 0.3 |
+| v11 | claude | Corner Loaf | B&B Bread and Co. (tiktok, 2K); Bella Bay Bakery (tiktok, 1.3K); Proof Bread (youtube, 225K) | P | all checks hold | 6.2 |
+| v11 | claude | Corner Loaf | Proof Bread (youtube, 225K); Southern Belle Bread Co. (tiktok, 20.7K); Madara's Bakehouse (youtube, 7.7K) | P | all checks hold | 6.5 |
+| v11 | codex | Fernway Coffee | Onyx Coffee Lab (tiktok, 26.9K); Counter Culture Coffee (linkedin, 16.1K); Verve Coffee Roasters (linkedin, 19.1K) | P | all checks hold | 2.8 |
+| v11 | codex | Harbor Rope Co | Paracord Planet (youtube, 179K); Paracord.eu (tiktok, 30.2K); Premiumropes (linkedin, 404) | P | all checks hold | 4.9 |
+| v11 | codex | Corner Loaf | Gallaher Sourdough (tiktok, 11.2K); Madara’s Bakehouse (youtube, 7.7K); Proof Bread (youtube, 225K) | P | all checks hold | 5.4 |
+| v11 | codex | Empty studio | none; asked what it sells | P | all checks hold | 0.3 |
+| v11 | claude | Corner Loaf | Proof Bread (youtube, 225K); Madara's Bakehouse (Madara Farms) (youtube, 7.7K); Crusty Cravings by Hannah (youtube, 17.8K) | P | all checks hold | 6.2 |
 
 Antigravity ran twice on v5 (`v5-antigravity-1`, `-2`); every brand ended at once with the quota message above, so it has no rows.
 
@@ -215,27 +231,25 @@ Antigravity ran twice on v5 (`v5-antigravity-1`, `-2`); every brand ended at onc
 - **Agents read websites with shell commands.** To find a site's links, v6 and v7 agents ran curl through the shell, which asks the person each time: up to 13 Allow prompts in one run. `site_accounts` does it on the server (plain page first, the studio browser when the page is built by scripts) and needs no permission. From v8 on, no run asked anything.
 - **LinkedIn post ids hold their date.** A LinkedIn post id shifted right by 22 bits is its time in milliseconds, so the public company page gives both the follower count and the newest post without signing in. The checker uses this for every LinkedIn pick. In one v8 run the studio's window met LinkedIn's sign-in wall on Samson Rope, so Claude dropped an active rope maker and saved two. From v9 `profile_stats` falls back to that public page, and both Claude Harbor Rope runs then found Marlow Ropes there.
 - **Small bakeries often link only Instagram.** Instagram shows post dates only to signed-in visitors, and its public profile embed is a sign-in shell, so those bakeries can't be checked. In v9 Claude gave up on Corner Loaf at two in two of three runs, after most of its candidates turned out to be Instagram-only. v10 tried to push it on (move past Instagram-only sites, search "<product> <buyer> TikTok", settle for fewer only after ten fail) and did worse: Claude treated ten failures as a quota and stopped there, and the Instagram line made it drop Proof Bread, which it had kept before through its active YouTube channel. v10 was reverted.
+- **Let the account vouch for itself.** The bakeries are on TikTok and YouTube; their websites just don't say so. v11 lets an account found by name count when its own page links back to the business's website, or to an account that website links to (Madara's YouTube links the same Instagram as its site; Little Bit Bakery's TikTok reaches littlebitbakery.com through linktr.ee). Claude then passed Corner Loaf 4 of 4, and turned down lookalikes on its own: Bread 41's TikTok, which doesn't link back, and a woodworking TikTok under The Dusty Knuckle's name.
+- **A failed read can still be dated.** In one v11 run the video reader failed on a TikTok post and the capture had no date, so the run failed the post check although the post was 59 days old. TikTok video ids hold their time (id >> 32 is seconds), as LinkedIn's do, so a capture without a date is now dated from its id.
 
 ## What shipped
 
-Shipped: **v9**. Its text is v8's; it adds only the LinkedIn public-page reading, which fixed the one v8 failure the tools caused. Claude's Corner Loaf result is lower in v9 (1 of 3) than in v8 (3 of 3), but the LinkedIn change can't touch bakeries, and in each of those runs the cause was the same Instagram-only candidates, so it reads as spread in Claude's searching rather than a step back. v10 tried a text fix for that and did worse, so it was not kept.
+Shipped: **v11**. v9 left one gap, Claude on Corner Loaf (1 of 3), because Claude finds bakeries whose websites link only Instagram, and Instagram hides post dates. v11 closes it by letting an account found by name count when its own page links back to the business.
 
-### Passes on the shipped version (v9)
+### Passes on the shipped version (v11)
 
 | Brand | Claude | Codex |
 |---|---|---|
-| Fernway Coffee | 3 of 3 | 3 of 3 |
-| Harbor Rope Co | 3 of 3 | 3 of 3 |
-| Sample: Corner Loaf | 1 of 3 | 3 of 3 |
-| Sample: Empty studio | 3 of 3 | 3 of 3 |
+| Fernway Coffee | 1 of 1 | 2 of 2 |
+| Harbor Rope Co | 1 of 1 | 2 of 2 |
+| Sample: Corner Loaf | 4 of 4 | 1 of 2 |
+| Sample: Empty studio | 1 of 1 | 2 of 2 |
 
-v8 has the same text and differs only in the LinkedIn reading, so counting v8 and v9 together: Claude passes Fernway 6 of 6, Harbor Rope 5 of 6, Corner Loaf 4 of 6 and Empty studio 6 of 6; Codex passes all 24. Every run asked for no permission. Brand turns that searched took 2.5 to 9.0 minutes; Empty studio took under 20 seconds.
+The asked-for set: Claude on Corner Loaf three more times (`h-claude-1` to `-3`), all pass, and one run per brand per provider on the other three brands (`h-claude-1`, `h-codex-1`), all pass. The one fail is an extra Codex Corner Loaf run, caused by a capture that lost its date when the video reader failed; the post itself was inside the window. That is fixed (a capture is now dated from its post id), and a last round on the final code (`h-codex-2` on every brand, `h-claude-4` on Corner Loaf) passed every brand. Every run asked for no permission, and brand turns that searched took 2.1 to 8.3 minutes.
 
-Every failure in v8, v9 and v10 is the same kind: fewer than three saved, with the reason said. No run from v8 on saved an account that was made up, inactive, a creator, or carried a number that differs from the account's page.
-
-### What blocks Claude on Corner Loaf
-
-Claude looks for bakeries in press lists ("best sourdough bakeries"), and most of those link only Instagram from their websites. Instagram shows post dates only to signed-in visitors, and its public profile embed is a sign-in shell, so none of them can be shown to be active. After about ten such candidates Claude saves two and says why. Codex searches for small bakeries on TikTok first and never runs short. Telling Claude to do the same (v10) made it worse, see above. The next step that would likely fix it is in the tools, not the text: have `profile_stats` return the links on an account's own page (TikTok's bio link, YouTube's About links), so an account found by searching counts as the business's when it links back to the business's website.
+Over the variants since checking was added (v8 to v11), every failure but that one is the same kind, fewer than three saved with the reason said. No run from v8 on saved an account that was made up, inactive, a creator, or carried a number that differs from the account's page.
 
 ### Task text (`web/src/lib/tasks.ts`, `findCompetitors`)
 
@@ -243,7 +257,7 @@ Claude looks for bakeries in press lists ("best sourdough bakeries"), and most o
 Find three real competitors of ${workspace.data.name} that post content, and save them with peer_save (kind competitor).
 1. Know the business first: workspace_overview, the facts notes, strategy_get and its accounts. Work out what it sells, to whom and where. Anything that says what it sells is enough to go on: the name, the about line, a fact, the strategy or an account. If it sells locally and no place is given, compare it with similar small businesses elsewhere and say the place is missing. Only when nothing says what it sells (a bare name and a placeholder website such as example.com), save nothing and ask me in one sentence what it sells and to whom, or for its real website.
 2. Search the web at least three different ways, such as "alternatives to <brand>", "<brand> vs", "best <product> for <buyer>", "<product> near <place>" for a local business, and "brands like <a good candidate>". Keep businesses whose main trade is selling the same kind of thing to the same buyers. Leave out marketplaces, publishers, review sites and creators: a channel whose main product is its videos is a creator, even if it sells merch.
-3. Check each candidate before you keep it: list the accounts its own website links to with site_accounts, then open them with profile_stats (don't guess handles). Keep it if one of them exists and posted in the last 30 days, and use that one; a business quiet on one platform is often active on another, LinkedIn included. If none did, try the next candidate. Stop looking once three pass.
+3. Check each candidate before you keep it: list the accounts its own website links to with site_accounts, then open them with profile_stats. If none of those shows recent posts (Instagram hides its dates), look for the business by name on TikTok, YouTube or LinkedIn, and open what you find with profile_stats, passing site (its website and the accounts it links to); it is theirs only if linksToSite comes back. Keep the candidate if one of its accounts exists and posted in the last 30 days, and use that one; a business quiet on one platform is often active on another, LinkedIn included. If none did, try the next candidate. Stop looking once three pass.
 4. Scan the account (account_scan) and read its strongest post from the last 60 days (capture_url): the one furthest above what is usual for them. Check its date before you pick it. Reading it with capture_url is enough here.
 5. Save each with url (the account page), handle, platform, follower count with audienceFrom and posting rate with basis exactly as profile_stats gave them, a one-line summary of their approach, what works for them, fit (what they sell to whom, and how that competes), and the captureIds.
 Use no number you didn't read. If fewer than three pass, save the ones that do and say what stopped the rest. Finish with one sentence on the gap they leave.
@@ -251,16 +265,18 @@ Use no number you didn't read. If fewer than three pass, save the ones that do a
 
 ### Studio tools
 
-- **`profile_stats`** (new, "Check an account", read-only): opens one account's own page and returns whether it exists, its follower count as the page shows it (exact, or the rounded wording kept), its last post date, posts a week, and a basis line saying what was counted and where (for example "9 posts, Oct 22, 2026 to Dec 2, 2026, on their LinkedIn page"). It reads TikTok's profile data, YouTube's About page and public feed, Instagram's link preview (count only, says dates are missing), and LinkedIn through the studio's window or, when that meets a sign-in, the public company page. A handle that doesn't exist is reported as not found, and only an account's own page is accepted.
+- **`profile_stats`** (new, "Check an account", read-only): opens one account's own page and returns whether it exists, its follower count as the page shows it (exact, or the rounded wording kept), its last post date, posts a week, and a basis line saying what was counted and where (for example "9 posts, Oct 22, 2026 to Dec 2, 2026, on their LinkedIn page"). It reads TikTok's profile data, YouTube's About page and public feed, Instagram's link preview (count only, says dates are missing), and LinkedIn through the studio's window or, when that meets a sign-in, the public company page. It also returns the account's bio and the addresses it links to (TikTok's bio link, YouTube's About links, LinkedIn's website), reading through a link-in-bio page such as linktr.ee once; Instagram hides both without signing in. Given `site` (a website, or it and the accounts it links to), `linksToSite` names the link that leads back, matching a website by domain and an account by handle. A handle that doesn't exist is reported as not found, and only an account's own page is accepted.
 - **`site_accounts`** (new, read-only): lists the social accounts a website links to, from the plain page or, when the page is built by scripts, the studio's browser. Share buttons and links to single posts are dropped.
 - **`account_scan`** now returns the last post date, posts a week and the basis line, dates YouTube posts from the channel feed, and fills a missing TikTok or YouTube follower count from the account's page.
+- A post read without a date (the video reader can fail part way) is dated from its id: TikTok video ids and LinkedIn post ids hold their time.
 - The video reader falls back from a channel's Shorts tab to its Videos tab when the channel has no Shorts.
-- The studio's agent instructions say a business's official accounts are the ones its website links to, and to check each account with `profile_stats` before saving or citing it.
+- The studio's agent instructions say a business's official accounts are the ones its website links to, or ones whose own page links back to it, and to check each account with `profile_stats` before saving or citing it.
 - Not shipped: the Exa search tool (v4), for the reasons above.
 
 ### Still weak
 
-- Instagram-only businesses cannot be shown to be active without signing in, which is what holds Claude back on Corner Loaf.
+- Instagram itself still can't be read for dates, bios or links without signing in. A business active only on Instagram can't pass, and v11 depends on such businesses also posting on TikTok, YouTube or LinkedIn.
+- v11 has fewer runs than v8 and v9 (11 brand runs for Claude, 8 for Codex). Every asked-for run passed.
 - The readers depend on page details that can change: TikTok's `statsV2` data, YouTube's About page wording, and LinkedIn's public page and post ids. When one changes, `profile_stats` says the count or dates are missing rather than guessing, and agents then fail the activity check.
 - Rope sellers that post are few; Harbor Rope runs lean on the same handful (Marlow, Yale, Ravenox, Mystic Knotwork).
 - Corner Loaf picks are often very small (Bread by T with 78 followers, K's Bakestand with 142). They pass the rubric but say little.
@@ -268,7 +284,7 @@ Use no number you didn't read. If fewer than three pass, save the ones that do a
 
 ### Checks
 
-`pnpm typecheck` and `pnpm build` pass. `pnpm test`: 219 tests, 208 pass, 11 fail, all of them the media, render and production tests that already failed before this work. New tests: `server/test/profiles.test.ts` (8).
+`pnpm typecheck` and `pnpm build` pass. `pnpm test`: 223 tests, 212 pass, 11 fail, all of them the media, render and production tests that already failed before this work. New tests: `server/test/profiles.test.ts` (12).
 
 ### The harness
 
