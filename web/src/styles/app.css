@@ -583,8 +583,11 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 
 /* The Library: sheets with their gaps in view, and the playbooks. */
 .library .sheets{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px;align-items:stretch}
-.sheet-card{display:flex;flex-direction:column;gap:5px;text-align:left;border:1px solid var(--bd);border-radius:12px;padding:7px 7px 10px;background:var(--paper);min-width:0;transition:border-color .15s,transform .45s var(--spring)}
-.sheet-card:hover{border-color:var(--t3);transform:translateY(-2px)}
+.sheet-card{display:flex;flex-direction:column;gap:5px;text-align:left;border:1px solid var(--bd);border-radius:12px;padding:7px 7px 10px;background:var(--paper);min-width:0;transition:border-color .15s,transform .45s var(--spring),box-shadow .3s;animation:insec .45s var(--glide) backwards}
+.sheet-card:hover{border-color:var(--t3);transform:translateY(-2px);box-shadow:0 18px 30px -24px rgba(0,0,0,.5)}
+.sheet-card:active{transform:scale(.98);transition-duration:.15s}
+.sheet-card .cover img{transition:transform .7s var(--glide)}
+.sheet-card:hover .cover img{transform:scale(1.04)}
 .sheet-card .cover{display:grid;place-items:center;aspect-ratio:1;border-radius:7px;overflow:hidden;background:var(--f2)}
 .sheet-card .cover img,.sheet-card .views img{width:100%;height:100%;object-fit:cover;display:block}
 .sheet-card .views{display:grid;gap:3px}
@@ -597,12 +600,16 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .sheet-add{display:flex;min-height:150px;border:1px dashed var(--bd);border-radius:12px;transition:border-color .15s,background .15s}
 .sheet-add:hover{background:var(--f1)}
 .sheet-add.over{border-color:var(--ink);background:var(--f1)}
+.library .sheets>.sheet-add:only-child{grid-column:1/-1;min-height:118px}
 .sheet-add>button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:14px;text-align:center}
-.sheet-add>button svg{width:16px;height:16px}
+.sheet-add>button svg{width:16px;height:16px;transition:transform .5s var(--spring)}
+.sheet-add:hover>button svg{transform:rotate(90deg) scale(1.15)}
+.sheet-add>button{transition:transform .4s var(--spring)}
+.sheet-add>button:active{transform:scale(.98)}
 .sheet-add b{font-size:12.5px;font-weight:600}
 .sheet-add span{font-size:11.5px;line-height:1.4;color:var(--t3)}
 .sheet-add form{flex:1;display:flex;flex-direction:column;justify-content:center;gap:9px;padding:14px}
-.sheet-add form>div{display:flex;align-items:center;gap:10px}
+.sheet-add form>div{display:flex;align-items:center;justify-content:flex-end;gap:10px}
 .sheet-add .bar-load{margin:auto}
 .books{display:flex;flex-direction:column}
 .books .irow{align-items:center}
@@ -613,7 +620,10 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .vslot{display:flex;flex-direction:column;gap:6px;margin:0;min-width:0}
 .vslot>.thumb{width:100%;aspect-ratio:3/4}
 .vslot>.thumb.miss{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:1px dashed var(--bd);background:var(--f1);font-size:11.5px;color:var(--t2);padding:10px;text-align:center}
-.vslot>.thumb.miss svg{width:15px;height:15px}
+.vslot>.thumb.miss svg{width:15px;height:15px;transition:transform .5s var(--spring)}
+.vslot>.thumb.miss:hover svg{transform:rotate(90deg) scale(1.15)}
+.vslot>.thumb img{transition:transform .7s var(--glide)}
+.vslot>.thumb:hover img{transform:scale(1.04)}
 .vslot>.thumb.miss:hover{background:var(--f2)}
 .vslot.over>.thumb{border:1px solid var(--ink)}
 .vslot figcaption{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;min-height:17px}
