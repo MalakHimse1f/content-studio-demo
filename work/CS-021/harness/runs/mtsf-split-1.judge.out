@@ -1,0 +1,6 @@
+mtsf-split-1 caption {"claude":"picked 9.7 vs 1.8","codex":"picked 10 vs 3.7"}
+mtsf-split-1 broetry {"claude":"picked 8.8 vs 2.5","codex":"picked 9.8 vs 3.5"}
+mtsf-split-1 thread {"claude":"picked 9 vs 2.8","codex":"picked 9.5 vs 4.2"}
+mtsf-split-1 story {"claude":"picked 8.2 vs 2.5","codex":"picked 8 vs 3"}
+mtsf-split-1 stats {"claude":"picked 8.7 vs 1.3","codex":"picked 9.5 vs 1.2"}
+mtsf-split-1 contrarian {"claude":"picked 9.2 vs 3","codex":"picked 9.8 vs 4"}

@@ -161,3 +161,10 @@ test('when two styles fit, the agent asks, the thread waits, and the pick goes b
   const outside = await connect(studio.config.agentToken);
   assert.match((await outside('playbook_ask', { workspaceId: a, type: 'camera-demo', options: [{ key: 'camera-demo', why: 'a' }, { key: 'camera-demo-whiteboard', why: 'b' }] })).text, /in your reply/);
 });
+
+test('a style made from an example of words is studied the way a format template is written, and keeps the topic out', async () => {
+  const { styleFromExample } = await import('../../web/src/lib/tasks.ts');
+  const task = styleFromExample({ data: { name: 'Fernway' } } as never, { links: ['https://www.linkedin.com/posts/x-activity-1'], files: 0, type: '', typeName: '', note: '', brandOnly: false });
+  for (const step of ['text_shape', 'Measure before you read', 'a [slot]', 'writing sample for its shape', 'Keep the topic out']) assert.ok(task.text.includes(step), step);
+  assert.doesNotMatch(task.text, /[—–]/);
+});

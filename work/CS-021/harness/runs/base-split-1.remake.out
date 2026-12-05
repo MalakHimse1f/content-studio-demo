@@ -1,0 +1,27 @@
+[03:02:01] studio up on 4405 from /private/tmp/claude-501/-Users-lane--t3-worktrees-content-studio-demo-t3-6df7983b-4762670b2b964755/9071be9f-f88f-4908-a7dc-f13da6bde57e/scratchpad/main-tree claude:ready codex:ready antigravity:ready
+[03:02:01] variant base maker split
+[03:02:02] sent write2:contrarian-piece codex th_b2411c5e8a20
+[03:02:02] sent write2:contrarian-decoy codex th_8e88d3a8b620
+[03:02:03] sent write2:stats-piece claude th_630d9409c6cd
+[03:02:03] sent write2:stats-decoy claude th_ede2a71ec854
+[03:02:04] sent write2:thread-piece codex th_cbbc93d9b22c
+[03:02:04] sent write2:thread-decoy codex th_c0162ba465cb
+[03:02:05] sent write2:broetry-piece claude th_089bccbde6da
+[03:02:06] sent write2:broetry-decoy claude th_c45e8f4e0fdc
+[03:02:06] sent write2:story-piece codex th_a8874ffda3c4
+[03:02:06] sent write2:story-decoy codex th_bee6a1921bb3
+[03:02:06] sent write2:caption-piece claude th_76c5e3f08ca3
+[03:02:07] sent write2:caption-decoy claude th_0af9f990cf43
+[03:02:44] made stats piece claude 0.7m 291 chars
+[03:02:47] made contrarian decoy codex 0.8m 344 chars
+[03:02:48] made thread piece codex 0.8m 265 chars
+[03:02:50] made thread decoy codex 0.8m 98 chars
+[03:02:53] made caption decoy claude 0.9m 765 chars
+[03:02:54] made story piece codex 0.9m 617 chars
+[03:02:58] made contrarian piece codex 0.9m 113 chars
+[03:03:05] made broetry piece claude 1.1m 495 chars
+[03:03:05] made caption piece claude 1.1m 1472 chars
+[03:03:10] made broetry decoy claude 1.1m 715 chars
+[03:03:18] made stats decoy claude 1.3m 1173 chars
+[03:03:59] made story decoy codex 2m 525 chars
+[03:03:59] finished

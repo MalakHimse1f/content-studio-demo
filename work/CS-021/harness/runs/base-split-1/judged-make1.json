@@ -1,0 +1,308 @@
+{
+  "caption": {
+    "styleWas": "A",
+    "judges": {
+      "claude": {
+        "picked": true,
+        "why": "A mirrors the original's structure: a title-style opening line, a short outcome paragraph, a 'why it works' explanation, a numbered how-to list, a warning on the key step, a closing save prompt and hashtags.",
+        "piece": {
+          "opening": 7,
+          "length": 8,
+          "layout": 8,
+          "structure": 9,
+          "close": 8,
+          "devices": 8
+        },
+        "decoy": {
+          "opening": 1,
+          "length": 5,
+          "layout": 2,
+          "structure": 1,
+          "close": 1,
+          "devices": 2
+        },
+        "pieceMean": 8,
+        "decoyMean": 2,
+        "leak": false
+      },
+      "codex": {
+        "picked": true,
+        "why": "A follows the original’s sequence from a named method and an explanation of why it works to numbered steps, a warning, a tip, a save prompt and hashtags.",
+        "piece": {
+          "opening": 8,
+          "length": 10,
+          "layout": 9,
+          "structure": 10,
+          "close": 8,
+          "devices": 6
+        },
+        "decoy": {
+          "opening": 1,
+          "length": 8,
+          "layout": 2,
+          "structure": 2,
+          "close": 1,
+          "devices": 2
+        },
+        "pieceMean": 8.5,
+        "decoyMean": 2.7,
+        "leak": false
+      }
+    }
+  },
+  "broetry": {
+    "styleWas": "B",
+    "judges": {
+      "claude": {
+        "picked": true,
+        "why": "B mirrors the original's short, punchy lines, one-sentence opening statement, brief payoff-style close, and plain prose, while A is a long, template-bracketed, list-bearing story format with a different structure.",
+        "piece": {
+          "opening": 7,
+          "length": 6,
+          "layout": 5,
+          "structure": 6,
+          "close": 6,
+          "devices": 5
+        },
+        "decoy": {
+          "opening": 3,
+          "length": 2,
+          "layout": 3,
+          "structure": 2,
+          "close": 3,
+          "devices": 2
+        },
+        "pieceMean": 5.8,
+        "decoyMean": 2.5,
+        "leak": false
+      },
+      "codex": {
+        "picked": true,
+        "why": "B opens with a paid staff benefit, explains the worry it addresses, and ends with a wry payoff, while A builds up to the benefit through a longer anecdote and a list.",
+        "piece": {
+          "opening": 8,
+          "length": 8,
+          "layout": 5,
+          "structure": 8,
+          "close": 7,
+          "devices": 5
+        },
+        "decoy": {
+          "opening": 2,
+          "length": 2,
+          "layout": 5,
+          "structure": 2,
+          "close": 3,
+          "devices": 3
+        },
+        "pieceMean": 6.8,
+        "decoyMean": 2.8,
+        "leak": false
+      }
+    }
+  },
+  "contrarian": {
+    "styleWas": "B",
+    "judges": {
+      "claude": {
+        "picked": true,
+        "why": "B copies the original's three-part shape: a two-word 'Unpopular opinion' opener, a blunt 'Most X are Y' claim, then a short 'But...' twist, each on its own line with blank lines between. A is a long single-paragraph refusal with no resemblance.",
+        "piece": {
+          "opening": 10,
+          "length": 9,
+          "layout": 10,
+          "structure": 10,
+          "close": 9,
+          "devices": 9
+        },
+        "decoy": {
+          "opening": 0,
+          "length": 2,
+          "layout": 1,
+          "structure": 0,
+          "close": 0,
+          "devices": 1
+        },
+        "pieceMean": 9.5,
+        "decoyMean": 0.7,
+        "leak": false
+      },
+      "codex": {
+        "picked": true,
+        "why": "B repeats the two-word hook, follows it with a “Most” claim, and closes with a “But” line, using the same blank lines and no end punctuation.",
+        "piece": {
+          "opening": 10,
+          "length": 9,
+          "layout": 10,
+          "structure": 10,
+          "close": 10,
+          "devices": 10
+        },
+        "decoy": {
+          "opening": 0,
+          "length": 6,
+          "layout": 0,
+          "structure": 0,
+          "close": 0,
+          "devices": 1
+        },
+        "pieceMean": 9.8,
+        "decoyMean": 1.2,
+        "leak": true
+      }
+    }
+  },
+  "story": {
+    "styleWas": "B",
+    "judges": {
+      "claude": {
+        "picked": true,
+        "why": "B mirrors the original's short one-line paragraphs, 'Picture...' second-person scene, interjections ('Oh.'), a dash-bulleted list of losses, and a closing aphorism-style takeaway, while A is a compact four-paragraph block of prose.",
+        "piece": {
+          "opening": 8,
+          "length": 8,
+          "layout": 9,
+          "structure": 9,
+          "close": 7,
+          "devices": 8
+        },
+        "decoy": {
+          "opening": 4,
+          "length": 2,
+          "layout": 2,
+          "structure": 2,
+          "close": 3,
+          "devices": 2
+        },
+        "pieceMean": 8.2,
+        "decoyMean": 2.5,
+        "leak": false
+      },
+      "codex": {
+        "picked": true,
+        "why": "B opens with a past loss, puts the reader in the scene, breaks the tension with short lines, then moves from a three-item list to direct advice.",
+        "piece": {
+          "opening": 10,
+          "length": 8,
+          "layout": 9,
+          "structure": 9,
+          "close": 7,
+          "devices": 8
+        },
+        "decoy": {
+          "opening": 3,
+          "length": 2,
+          "layout": 3,
+          "structure": 3,
+          "close": 2,
+          "devices": 3
+        },
+        "pieceMean": 8.5,
+        "decoyMean": 2.7,
+        "leak": false
+      }
+    }
+  },
+  "thread": {
+    "styleWas": "B",
+    "judges": {
+      "claude": {
+        "picked": true,
+        "why": "B copies the original's shape: a bold one-line claim, a stats paragraph with numbers, then a 'N lessons/learnings ... 🧵' teaser close, while A is a short three-line unpopular-opinion post with no numbers, teaser or emoji.",
+        "piece": {
+          "opening": 8,
+          "length": 8,
+          "layout": 8,
+          "structure": 9,
+          "close": 10,
+          "devices": 9
+        },
+        "decoy": {
+          "opening": 2,
+          "length": 3,
+          "layout": 4,
+          "structure": 2,
+          "close": 1,
+          "devices": 2
+        },
+        "pieceMean": 8.7,
+        "decoyMean": 2.3,
+        "leak": false
+      },
+      "codex": {
+        "picked": true,
+        "why": "B opens with a short claim, backs it with results over a specific period, and ends by promising a numbered set of lessons with the 🧵 emoji.",
+        "piece": {
+          "opening": 10,
+          "length": 6,
+          "layout": 8,
+          "structure": 10,
+          "close": 9,
+          "devices": 9
+        },
+        "decoy": {
+          "opening": 4,
+          "length": 9,
+          "layout": 9,
+          "structure": 3,
+          "close": 2,
+          "devices": 4
+        },
+        "pieceMean": 8.7,
+        "decoyMean": 5.2,
+        "leak": false
+      }
+    }
+  },
+  "stats": {
+    "styleWas": "B",
+    "judges": {
+      "claude": {
+        "picked": true,
+        "why": "B mirrors the original's short, plain, unlisted, emoji-free post that states a stat-based premise, pivots to the business's milestone, and ends on a brief gratitude line, whereas A is a long numbered listicle with a TL;DR.",
+        "piece": {
+          "opening": 7,
+          "length": 7,
+          "layout": 6,
+          "structure": 7,
+          "close": 7,
+          "devices": 8
+        },
+        "decoy": {
+          "opening": 4,
+          "length": 1,
+          "layout": 2,
+          "structure": 2,
+          "close": 2,
+          "devices": 2
+        },
+        "pieceMean": 7,
+        "decoyMean": 2.2,
+        "leak": false
+      },
+      "codex": {
+        "picked": true,
+        "why": "B moves from the odds of staying open to a business milestone and ends with appreciation, while A turns the milestone into six lessons and closes with a recap.",
+        "piece": {
+          "opening": 7,
+          "length": 6,
+          "layout": 6,
+          "structure": 8,
+          "close": 8,
+          "devices": 8
+        },
+        "decoy": {
+          "opening": 4,
+          "length": 0,
+          "layout": 1,
+          "structure": 2,
+          "close": 0,
+          "devices": 2
+        },
+        "pieceMean": 7.2,
+        "decoyMean": 1.5,
+        "leak": false
+      }
+    }
+  }
+}

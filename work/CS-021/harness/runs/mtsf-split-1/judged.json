@@ -1,0 +1,308 @@
+{
+  "caption": {
+    "styleWas": "B",
+    "judges": {
+      "claude": {
+        "picked": true,
+        "why": "B mirrors the original's title-with-colon and emojis, intro, 'Why it holds' paragraph, numbered keycap list with a ⚠️ key step, ⚠️ and 💡 notes, save-and-question close, and hashtag line, whereas A is a string of short one-line paragraphs with no emoji, list or hashtags.",
+        "piece": {
+          "opening": 9,
+          "length": 9,
+          "layout": 10,
+          "structure": 10,
+          "close": 10,
+          "devices": 10
+        },
+        "decoy": {
+          "opening": 2,
+          "length": 4,
+          "layout": 1,
+          "structure": 2,
+          "close": 1,
+          "devices": 1
+        },
+        "pieceMean": 9.7,
+        "decoyMean": 1.8,
+        "leak": false
+      },
+      "codex": {
+        "picked": true,
+        "why": "B mirrors the method title, two short explanatory paragraphs, eight emoji-numbered steps, warning, tip, save prompt, choice question, and five hashtags.",
+        "piece": {
+          "opening": 10,
+          "length": 10,
+          "layout": 10,
+          "structure": 10,
+          "close": 10,
+          "devices": 10
+        },
+        "decoy": {
+          "opening": 5,
+          "length": 5,
+          "layout": 3,
+          "structure": 5,
+          "close": 2,
+          "devices": 2
+        },
+        "pieceMean": 10,
+        "decoyMean": 3.7,
+        "leak": false
+      }
+    }
+  },
+  "broetry": {
+    "styleWas": "A",
+    "judges": {
+      "claude": {
+        "picked": true,
+        "why": "A mirrors the original's short punchy lines, a single-word capitalised line with an emoji, the 'So if... why...?' turn, and a terse closing line, while B is a long, list-bearing, sectioned explanatory post.",
+        "piece": {
+          "opening": 9,
+          "length": 9,
+          "layout": 9,
+          "structure": 9,
+          "close": 8,
+          "devices": 9
+        },
+        "decoy": {
+          "opening": 4,
+          "length": 1,
+          "layout": 2,
+          "structure": 2,
+          "close": 3,
+          "devices": 3
+        },
+        "pieceMean": 8.8,
+        "decoyMean": 2.5,
+        "leak": false
+      },
+      "codex": {
+        "picked": true,
+        "why": "A mirrors the original’s long setup, one-word reveal in capitals with an emoji, brief aside, rhetorical question, and short punchline.",
+        "piece": {
+          "opening": 10,
+          "length": 10,
+          "layout": 10,
+          "structure": 10,
+          "close": 9,
+          "devices": 10
+        },
+        "decoy": {
+          "opening": 4,
+          "length": 3,
+          "layout": 4,
+          "structure": 3,
+          "close": 3,
+          "devices": 4
+        },
+        "pieceMean": 9.8,
+        "decoyMean": 3.5,
+        "leak": false
+      }
+    }
+  },
+  "thread": {
+    "styleWas": "A",
+    "judges": {
+      "claude": {
+        "picked": true,
+        "why": "A mirrors the original's structure: a short punchy opening claim, a metric-backed personal-results sentence, and a closing promise of learnings with a 🧵 emoji. B is a three-line fragment with no emoji or closing promise.",
+        "piece": {
+          "opening": 9,
+          "length": 9,
+          "layout": 9,
+          "structure": 9,
+          "close": 9,
+          "devices": 9
+        },
+        "decoy": {
+          "opening": 3,
+          "length": 3,
+          "layout": 4,
+          "structure": 3,
+          "close": 2,
+          "devices": 2
+        },
+        "pieceMean": 9,
+        "decoyMean": 2.8,
+        "leak": false
+      },
+      "codex": {
+        "picked": true,
+        "why": "A follows the same three-part rhythm with a short claim, a measured result from the writer’s experience, and a preview of numbered lessons ending in 🧵.",
+        "piece": {
+          "opening": 9,
+          "length": 10,
+          "layout": 10,
+          "structure": 10,
+          "close": 9,
+          "devices": 9
+        },
+        "decoy": {
+          "opening": 4,
+          "length": 5,
+          "layout": 7,
+          "structure": 4,
+          "close": 2,
+          "devices": 3
+        },
+        "pieceMean": 9.5,
+        "decoyMean": 4.2,
+        "leak": false
+      }
+    }
+  },
+  "story": {
+    "styleWas": "A",
+    "judges": {
+      "claude": {
+        "picked": true,
+        "why": "A mirrors the original's flashback-to-lesson arc, with a time-ago opener, a 'Put yourself there' scene, an asterisk sound cue, a colon-led dash list of losses, a 💩 aside, a 'bottom line' style takeaway and a short imperative close, in short single-sentence lines, while B is a terse, caps-headed, unpunctuated fragment style.",
+        "piece": {
+          "opening": 9,
+          "length": 6,
+          "layout": 8,
+          "structure": 9,
+          "close": 8,
+          "devices": 9
+        },
+        "decoy": {
+          "opening": 3,
+          "length": 2,
+          "layout": 4,
+          "structure": 2,
+          "close": 2,
+          "devices": 2
+        },
+        "pieceMean": 8.2,
+        "decoyMean": 2.5,
+        "leak": false
+      },
+      "codex": {
+        "picked": true,
+        "why": "A opens with a personal loss, puts the reader in the scene, then uses a sound cue, a list of losses and an emoji aside before closing with advice.",
+        "piece": {
+          "opening": 10,
+          "length": 4,
+          "layout": 9,
+          "structure": 9,
+          "close": 7,
+          "devices": 9
+        },
+        "decoy": {
+          "opening": 3,
+          "length": 2,
+          "layout": 5,
+          "structure": 3,
+          "close": 2,
+          "devices": 3
+        },
+        "pieceMean": 8,
+        "decoyMean": 3,
+        "leak": true
+      }
+    }
+  },
+  "stats": {
+    "styleWas": "B",
+    "judges": {
+      "claude": {
+        "picked": true,
+        "why": "B mirrors the original's short three-line escalating opening, one-line dedication close and compact unlabelled layout, while A is a long numbered listicle with a thread emoji and a TL;DR.",
+        "piece": {
+          "opening": 9,
+          "length": 9,
+          "layout": 9,
+          "structure": 9,
+          "close": 8,
+          "devices": 8
+        },
+        "decoy": {
+          "opening": 2,
+          "length": 0,
+          "layout": 2,
+          "structure": 1,
+          "close": 1,
+          "devices": 2
+        },
+        "pieceMean": 8.7,
+        "decoyMean": 1.3,
+        "leak": false
+      },
+      "codex": {
+        "picked": true,
+        "why": "B mirrors the three opening lines about narrowing odds, follows them with a milestone built around repeated uses of “still,” and ends with one line of appreciation.",
+        "piece": {
+          "opening": 9,
+          "length": 10,
+          "layout": 10,
+          "structure": 10,
+          "close": 9,
+          "devices": 9
+        },
+        "decoy": {
+          "opening": 3,
+          "length": 0,
+          "layout": 1,
+          "structure": 1,
+          "close": 0,
+          "devices": 2
+        },
+        "pieceMean": 9.5,
+        "decoyMean": 1.2,
+        "leak": false
+      }
+    }
+  },
+  "contrarian": {
+    "styleWas": "B",
+    "judges": {
+      "claude": {
+        "picked": true,
+        "why": "B copies the original's three-part shape: a bare 'Unpopular opinion' opener, a blank line, a short claim, a blank line, and a short twist line, with no data or lists. A is a dense, unspaced block of factual lines.",
+        "piece": {
+          "opening": 10,
+          "length": 9,
+          "layout": 10,
+          "structure": 9,
+          "close": 8,
+          "devices": 9
+        },
+        "decoy": {
+          "opening": 2,
+          "length": 4,
+          "layout": 3,
+          "structure": 3,
+          "close": 3,
+          "devices": 3
+        },
+        "pieceMean": 9.2,
+        "decoyMean": 3,
+        "leak": false
+      },
+      "codex": {
+        "picked": true,
+        "why": "B repeats the two-word opener, follows it with a broad claim beginning with “Most,” and ends with a short follow-up, with a blank line between each part.",
+        "piece": {
+          "opening": 10,
+          "length": 10,
+          "layout": 10,
+          "structure": 10,
+          "close": 9,
+          "devices": 10
+        },
+        "decoy": {
+          "opening": 4,
+          "length": 5,
+          "layout": 4,
+          "structure": 4,
+          "close": 4,
+          "devices": 3
+        },
+        "pieceMean": 9.8,
+        "decoyMean": 4,
+        "leak": true
+      }
+    }
+  }
+}

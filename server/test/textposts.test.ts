@@ -9,7 +9,7 @@ import { after, before, test } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
-import { defaultTypes, foldAt, textShape, typesFor } from '@studio/shared/posts';
+import { defaultTypes, foldAt, textMeasures, textShape, typesFor } from '@studio/shared/posts';
 import { timesUsual } from '@studio/shared/research';
 import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
@@ -98,6 +98,20 @@ test('the feed folds a post where the platform does, and the studio counts its s
   // Blank lines count as lines in the feed, so this one folds after its second paragraph.
   assert.deepEqual([shape.paragraphs, shape.oneLiners, shape.hashtags, shape.endsWithQuestion, shape.folds], [3, 3, 1, true, true]);
   assert.equal(shape.beforeFold, 'I was wrong about hiring.\n\nHere is what changed.');
+});
+
+test('text_shape measures a format exactly, from a source or from a draft', async () => {
+  const post = 'Most hiring advice is wrong.\n\nHere is what worked for us:\n\n1. Hire slowly\n2. Pay well\n3. Write it down\n\nI learned it the hard way.\nWhat would you add? #hiring';
+  const m = textMeasures(post, 'linkedin');
+  assert.deepEqual([m.blockLines, m.listLines, m.listMarks, m.firstLine.words, m.lastLine.words, m.questions, m.person.i, m.person.you], ['1-1-3-2', 3, '1. 2. 3.', 5, 5, 1, 1, 1]);
+  assert.deepEqual([m.wordsPerLine.min, m.wordsPerLine.max, m.paragraphs, m.hashtags], [3, 6, 4, 1]);
+  assert.deepEqual([textMeasures('✅ One\n✅ Two\n\nSO GOOD — really', 'x').listMarks, textMeasures('✅ One\n✅ Two\n\nSO GOOD — really', 'x').capsWords, textMeasures('✅ One\n✅ Two\n\nSO GOOD — really', 'x').dashes], ['✅', 2, 1]);
+  const ws = await workspace('Shapes');
+  const pasted = await must('capture_text', { text: post }, ws);
+  const fromSource = await must('text_shape', { captureId: pasted.id }, ws);
+  assert.deepEqual([fromSource.measured, fromSource.blockLines, fromSource.platform], ['caption', '1-1-3-2', 'linkedin']);
+  assert.equal((await must('text_shape', { text: 'Short.\nAnd done.', platform: 'x' }, ws)).blockLines, '2');
+  assert.equal((await op('text_shape', {}, ws)).ok, false);
 });
 
 test('the kinds of posts default to what the accounts post, and the person’s choice wins', () => {

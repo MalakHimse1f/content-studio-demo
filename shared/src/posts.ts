@@ -146,6 +146,42 @@ export function textShape(text: string, platform: Platform) {
 
 export type TextShape = ReturnType<typeof textShape>;
 
+const wordCount = (s: string) => s.split(/\s+/).filter(Boolean).length;
+const middle = (xs: number[]) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]! : 0);
+/** A line that starts like an item in a list: a number, a bullet, an arrow or an emoji. */
+const LIST_MARK = /^(\d+[.)]|\d️?⃣|[-•*–→>▪►✓✔✅❌]|\p{Extended_Pictographic})/u;
+
+/**
+ * The shape of a piece of writing in numbers, so a format can be written down exactly and a draft
+ * checked against it: blocks and their lines in order, words per line, sentences, list lines, devices.
+ */
+export function textMeasures(text: string, platform: Platform) {
+  const t = text.replace(/\r\n/g, '\n').trim();
+  const blocks = t.split(/\n\s*\n/).map((b) => b.split('\n').map((l) => l.trim()).filter(Boolean)).filter((b) => b.length);
+  const lines = blocks.flat();
+  const perLine = lines.map(wordCount);
+  const sentences = t.split(/(?<=[.!?…])\s+|\n+/).filter((s) => /[\p{L}\d]/u.test(s)).map(wordCount);
+  const marks = lines.map((l) => l.match(LIST_MARK)?.[0]).filter((m): m is string => Boolean(m));
+  const words = t.match(/[\p{L}']+/gu) ?? [];
+  const count = (re: RegExp) => (t.match(re) ?? []).length;
+  return {
+    ...textShape(t, platform),
+    /** Lines in each block between blank lines, in order: "1-1-3-1". */
+    blockLines: blocks.map((b) => b.length).join('-'),
+    wordsPerLine: { median: middle(perLine), min: perLine.length ? Math.min(...perLine) : 0, max: Math.max(0, ...perLine), inOrder: perLine.join(' ') },
+    firstLine: { chars: lines[0]?.length ?? 0, words: perLine[0] ?? 0 },
+    lastLine: { chars: lines.at(-1)?.length ?? 0, words: perLine.at(-1) ?? 0 },
+    sentences: { count: sentences.length, medianWords: middle(sentences), maxWords: Math.max(0, ...sentences) },
+    listLines: marks.length,
+    listMarks: [...new Set(marks)].join(' '),
+    questions: count(/\?/g),
+    exclamations: count(/!/g),
+    capsWords: words.filter((w) => w.length >= 2 && w === w.toUpperCase() && /\p{Lu}/u.test(w)).length,
+    dashes: count(/[—–]|\s-\s|--/g),
+    person: { i: words.filter((w) => /^(i|i'm|i've|i'd|i'll|me|my)$/i.test(w)).length, we: words.filter((w) => /^(we|we're|we've|us|our)$/i.test(w)).length, you: words.filter((w) => /^(you|you're|you've|your)$/i.test(w)).length },
+  };
+}
+
 /** What an agent is told about the kinds asked for. */
 export const typesAsk = (types: readonly Format[]) =>
   types.length ? `Pitch only these types: ${ordered(types).map((t) => `${typesInWords([t])} (format ${FORMATS_IN[t]!.filter((f) => f !== 'tandem' && f !== 'campaign').join(' or ')})`).join(', ')}; any other type is refused.` : '';

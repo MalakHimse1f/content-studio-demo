@@ -1,0 +1,47 @@
+[02:57:30] studio up on 4406 from /private/tmp/claude-501/-Users-lane--t3-worktrees-content-studio-demo-t3-6df7983b-4762670b2b964755/9071be9f-f88f-4908-a7dc-f13da6bde57e/scratchpad/main-tree claude:ready codex:ready antigravity:checking
+[02:57:30] variant method maker split
+[02:57:31] sent how:contrarian claude th_dd9d7f5ec7fa
+[02:57:31] sent how:stats codex th_60ede7a87570
+[02:57:31] sent how:thread claude th_8636a4e541ef
+[02:57:31] sent how:broetry codex th_69b4940ca0c9
+[02:57:31] sent how:story claude th_e8c0ccba1b1a
+[02:57:31] sent how:caption codex th_0c3c439d22fe
+[02:58:08] ALLOW how:story Run a command on this computer | mkdir -p /tmp/cs_measure && cat > /tmp/cs_measure/post.txt <<'EOF' 5 years ago, I got fired after breaking $150k.  It was the most money I had made in a single year.  And the new owners didn't like it
+[02:58:30] OK how:contrarian playbook_save Add the style “Contrarian three-liner: a labelled hot take in three bare lines, twist behind the fold” for every brand
+[02:58:35] studied contrarian claude 1.1m text-posts-contrarian-three-liner (4214 chars)
+[02:58:38] OK how:thread playbook_save Add the style “X thread: proof-backed opener, numbered lessons, recap last” for every brand
+[02:58:45] studied thread claude 1.2m x-numbered-lessons-thread (6165 chars)
+[02:58:54] OK how:stats playbook_save Add the style “Milestone posts that narrow the odds” for every brand
+[02:59:02] studied stats codex 1.5m text-posts-narrowing-odds-milestone (3114 chars)
+[02:59:06] OK how:broetry playbook_save Add the style “A concrete commitment with a one-word reveal” for every brand
+[02:59:11] studied broetry codex 1.7m commitment-reveal-brand-callback (3775 chars)
+[02:59:32] OK how:story playbook_save Add the style “Setback story replayed as a scene, then the lesson (LinkedIn, long, one line per block)” for every brand
+[02:59:37] studied story claude 2.1m text-posts-setback-replay (8872 chars)
+[02:59:49] OK how:caption playbook_save Add the style “Numbered method caption with one key move” for every brand
+[02:59:53] studied caption codex 2.4m caption-numbered-method-key-move (4111 chars)
+[02:59:54] sent write:contrarian-decoy codex th_4ef04eef0594
+[02:59:54] sent write:contrarian-piece codex th_3c9cf1b2c41d
+[02:59:54] sent write:stats-piece claude th_b2f7191a21fb
+[02:59:54] sent write:stats-decoy claude th_57c2ce77304d
+[02:59:54] sent write:thread-piece codex th_25f003308e4c
+[02:59:54] sent write:thread-decoy codex th_5022795a7870
+[02:59:55] sent write:broetry-piece claude th_18c05f0c10b8
+[02:59:55] sent write:broetry-decoy claude th_41617373996e
+[02:59:55] sent write:story-piece codex th_18af5e16cf88
+[02:59:55] sent write:story-decoy codex th_fa9213e6e6c5
+[02:59:56] sent write:caption-piece claude th_3485d269ae1a
+[02:59:56] sent write:caption-decoy claude th_a93cddd44a32
+[03:00:21] made thread decoy codex 0.5m 100 chars
+[03:00:24] made contrarian decoy codex 0.5m 249 chars
+[03:00:24] made thread piece codex 0.5m 185 chars
+[03:00:29] made stats piece claude 0.6m 249 chars
+[03:00:32] made contrarian piece codex 0.6m 91 chars
+[03:00:38] made story decoy codex 0.8m 474 chars
+[03:00:40] ALLOW write:broetry-piece Run a command on this computer | cat > /tmp/p.txt <<'EOF' We pay every Fernway barista for a tasting hour before the cafe opens, every working day, because of one old habit.  UNPAID.  I hate that word.  Before this, staff tasted in t
+[03:00:41] made story piece codex 0.8m 1891 chars
+[03:00:49] made broetry piece claude 0.9m 469 chars
+[03:00:53] made caption decoy claude 1m 1910 chars
+[03:01:06] made broetry decoy claude 1.2m 1920 chars
+[03:01:19] made caption piece claude 1.4m 1306 chars
+[03:01:40] made stats decoy claude 1.8m 3616 chars
+[03:01:40] finished

@@ -1,0 +1,45 @@
+[03:07:26] studio up on 4404 from /Users/lane/.t3/worktrees/content-studio-demo/t3-6df7983b-4762670b2b964755 claude:ready codex:ready antigravity:checking
+[03:07:26] variant method-tool-sample maker split
+[03:07:26] sent how:contrarian claude th_725476685176
+[03:07:27] sent how:stats codex th_580e8b184b04
+[03:07:27] sent how:thread claude th_e422170db6d4
+[03:07:27] sent how:broetry codex th_ae9f94b59a64
+[03:07:27] sent how:story claude th_003908d13ed6
+[03:07:27] sent how:caption codex th_8cc0bcec202f
+[03:08:40] OK how:contrarian playbook_save Add the style “Contrarian three-liner: a label, a sweeping claim, a twist that finishes it” for every brand
+[03:08:44] studied contrarian claude 1.3m text-posts-contrarian-three-liner (4885 chars)
+[03:09:02] OK how:thread playbook_save Add the style “Numbered lessons thread on X: a three-line proof opener, one-line tweets per lesson, then CTA and a TL;DR recap” for every brand
+[03:09:06] studied thread claude 1.7m x-numbered-lessons-thread (7808 chars)
+[03:09:10] OK how:stats playbook_save Add the style “Milestone post with three narrowing benchmarks” for every brand
+[03:09:14] studied stats codex 1.8m milestone-three-narrowing-benchmarks (4629 chars)
+[03:09:30] OK how:story playbook_save Add the style “Setback story post: a told scene with a sound-effect turn, a list of what was lost, and a borrowed-quote close” for every brand
+[03:09:35] studied story claude 2.1m text-post-setback-story (7871 chars)
+[03:09:35] OK how:broetry playbook_save Add the style “Decision post with a one-word reveal and dry callback” for every brand
+[03:09:40] studied broetry codex 2.2m text-posts-one-word-reveal-and-callback (5659 chars)
+[03:10:07] OK how:caption playbook_save Add the style “Eight-step tutorial caption with one warning” for every brand
+[03:10:11] studied caption codex 2.7m caption-eight-steps-one-warning (7336 chars)
+[03:10:11] sent write:contrarian-piece codex th_a858bca9df35
+[03:10:11] sent write:contrarian-decoy codex th_bfd27bcdd04f
+[03:10:11] sent write:stats-piece claude th_a3a2ef4481ee
+[03:10:11] sent write:stats-decoy claude th_d8c04d7cb61f
+[03:10:11] sent write:thread-piece codex th_1ae9b931e68b
+[03:10:11] sent write:thread-decoy codex th_65bd80dea77e
+[03:10:11] sent write:broetry-piece claude th_0f999b2f32cd
+[03:10:12] sent write:broetry-decoy claude th_edb66c029441
+[03:10:12] sent write:story-piece codex th_562cdc9e90d9
+[03:10:12] sent write:story-decoy codex th_161fe90241cd
+[03:10:12] sent write:caption-piece claude th_6f38eba0c8e8
+[03:10:12] sent write:caption-decoy claude th_0aa902d18ce3
+[03:10:35] made thread decoy codex 0.4m 95 chars
+[03:10:36] made contrarian piece codex 0.4m 93 chars
+[03:10:37] made stats piece claude 0.4m 252 chars
+[03:10:37] made broetry piece claude 0.4m 437 chars
+[03:10:40] made contrarian decoy codex 0.5m 203 chars
+[03:10:46] made broetry decoy claude 0.6m 1181 chars
+[03:10:47] made caption decoy claude 0.6m 748 chars
+[03:10:49] made story piece codex 0.6m 901 chars
+[03:10:54] made story decoy codex 0.7m 442 chars
+[03:11:01] made stats decoy claude 0.8m 2212 chars
+[03:11:25] made thread piece codex 1.2m 190 chars
+[03:11:48] made caption piece claude 1.6m 1319 chars
+[03:11:48] finished

@@ -5,7 +5,7 @@ import { z } from 'zod';
 
 import { capture, id, platform, type Doc } from '@studio/shared/domain';
 import { PLATFORM_LABEL } from '@studio/shared/labels';
-import { textShape } from '@studio/shared/posts';
+import { textMeasures, textShape } from '@studio/shared/posts';
 import { isTextPost, theirOwn, timesUsual } from '@studio/shared/research';
 import { canonical } from '../research/capture.ts';
 import { frameAt } from '../research/video.ts';
@@ -168,6 +168,20 @@ export const researchOps: Op[] = [
       if (input.analysis.commentThemes.length && !current.data.comments.length) throw new StoreError('invalid', 'No comments were read from this source. Leave commentThemes empty.');
       return summary(w.update('capture', input.id, { analysis: input.analysis }));
     }),
+  }),
+  defineOp({
+    name: 'text_shape', title: 'Measure the shape of words', readOnly: true,
+    description: 'Counts the shape of a piece of writing: blocks between blank lines and their lines in order (blockLines "1-1-3-1"), words per line, the first and last line, what shows before the fold, sentences, list lines and their markers, questions, emoji, hashtags, capitals, dashes and person (I, we, you). Pass `captureId` for a source read or pasted here (its caption, else its page text), or `text` for any words, such as your own draft, to check them against a style.',
+    input: z.object({ captureId: id.optional(), text: z.string().min(1).max(20000).optional(), platform: platform.optional().describe('Where it is posted, for the fold. Defaults to the source’s platform, else LinkedIn.') }),
+    run: (ctx, input) => {
+      if (!input.captureId === !input.text) throw new StoreError('invalid', 'Pass either captureId or text.');
+      const c = input.captureId ? ctx.store.get('capture', input.captureId).data : null;
+      if (c && !theirOwn(c)) ctx.agents.sawWeb(ctx);
+      const words = c ? (c.caption.trim() || c.text) : input.text!;
+      if (!words.trim()) throw new StoreError('invalid', 'That source has no words to measure.');
+      const where = input.platform ?? (c && c.platform !== 'web' ? c.platform : 'linkedin');
+      return { ...(c ? { note: FROM_THE_WEB, measured: c.caption.trim() ? 'caption' : 'page text' } : {}), platform: where, ...textMeasures(words, where) };
+    },
   }),
   defineOp({
     name: 'capture_text', title: 'Add a post’s words',

@@ -2,6 +2,7 @@
 import type { Doc } from '@studio/shared/domain';
 import type { Playbook } from '@studio/shared/playbooks';
 import { missingViews, sheetOf } from '@studio/shared/sheets';
+import { STUDY_WORDS } from '@studio/shared/study';
 
 export function readSite(workspace: Doc<'workspace'>) {
   const site = workspace.data.website.trim();
@@ -117,6 +118,7 @@ export const styleFromExample = (workspace: Doc<'workspace'>, ask: { links: stri
   text: [
     `Study ${[...ask.links, ask.files ? `the ${ask.files === 1 ? 'file' : `${ask.files} files`} attached` : ''].filter(Boolean).join(' and ')} and craft a new style from it, so another agent could make something like it for ${workspace.data.name}.`,
     'Read a link with capture_url and look at it with capture_frames (movement and sound for a video). Look at an attached picture or video with media_view.',
+    STUDY_WORDS,
     ask.type ? `It is a style of ${ask.type} (${ask.typeName}).` : 'Pick the type from playbooks_list that it fits best, or name a new one if none does.',
     'Read the styles of that type first (playbook_get), then save one with playbook_save: a new key, the type, a title that says how it differs, what it covers, and a body that covers the shape beat by beat, pacing, framing, light, sound and words.',
     ask.brandOnly ? `It is for ${workspace.data.name} only (scope "workspace").` : 'It is for every brand.',

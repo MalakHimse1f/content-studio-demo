@@ -1,0 +1,6 @@
+base-split-1 caption {"claude":"picked 8 vs 2","codex":"picked 8.5 vs 2.7"}
+base-split-1 broetry {"claude":"picked 5.8 vs 2.5","codex":"picked 6.8 vs 2.8"}
+base-split-1 contrarian {"claude":"picked 9.5 vs 0.7","codex":"picked 9.8 vs 1.2"}
+base-split-1 story {"claude":"picked 8.2 vs 2.5","codex":"picked 8.5 vs 2.7"}
+base-split-1 thread {"claude":"picked 8.7 vs 2.3","codex":"picked 8.7 vs 5.2"}
+base-split-1 stats {"claude":"picked 7 vs 2.2","codex":"picked 7.2 vs 1.5"}

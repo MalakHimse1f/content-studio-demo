@@ -1,0 +1,412 @@
+{
+  "label": "method-split-1",
+  "variant": "method",
+  "maker": "split",
+  "repo": "/private/tmp/claude-501/-Users-lane--t3-worktrees-content-studio-demo-t3-6df7983b-4762670b2b964755/9071be9f-f88f-4908-a7dc-f13da6bde57e/scratchpad/main-tree",
+  "examples": {
+    "contrarian": {
+      "study": {
+        "provider": "claude",
+        "model": "opus",
+        "effort": "medium",
+        "status": "idle",
+        "error": "",
+        "minutes": 1.1,
+        "tools": [
+          "capture_url",
+          "playbooks_list",
+          "playbook_get",
+          "notes_list",
+          "playbook_get",
+          "capture_analyze",
+          "playbook_save"
+        ],
+        "reply": "Reading done; saving the new style now.\nI've written a new text-posts style called \"Contrarian three-liner\", and it's waiting for your OK before it goes into the library. It describes a post of three bare lines with no punctuation and blank lines between them: a 2 to 3 word label that flags a disagreement, a 6 to 9 word claim about a whole group in the field, and a 6 to 9 word twist starting with \"But\" that gives the hidden cause, with nothing after it. The style also says to post only a take the person really holds and would be fine seeing turned back on their own group, the way one commenter did here.\n\nThe whole post read cleanly at 16 words with 186 reactions and 66 comments. The view count and the account's other posts couldn't be read, so I can't say whether it did better than usual for them.",
+        "task": "Study https://www.linkedin.com/posts/alexdunsdon_unpopular-opinion-most-founders-are-awful-activity-6663322772200046592-dzoc and craft a new style from it, so another agent could make something like it for Sample: Empty studio. Read a link with capture_url and look at it with capture_frames (movement and sound for a video). Look at an attached picture or video with media_view. If it is words (a post, a caption, a thread opener), work the way a format template is written: 1. Get the exact words with their line breaks. If only part could be read, say what is missing. 2. Measure before you read: total characters and lines, the blocks between blank lines and how many lines each has, in order, words per line, how long the opening line is and what shows before the fold, list markers, emoji, symbols, hashtags, links, questions, and how it ends. 3. Then read it block by block and give each block its job, in order (hook, setup, turn, proof, list, lesson, ask, sign-off...). 4. Write the body as a recipe another agent can follow without ever seeing the example: the format named in one line; a skeleton, block by block in order, with each block's job, its length in lines and words, and a [slot] saying what goes there; layout and rhythm as numbers with a small range; devices (markers, emoji, capitals, punctuation, person and tense); what must stay and what can vary; and a short list of checks to measure a draft against. 5. Keep the topic out: no names, products, places, figures, quotes or phrases from the example. Say what a line does, never what it says. Pick the type from playbooks_list that it fits best, or name a new one if none does. Read the styles of that type first (playbook_get), then save one with playbook_save: a new key, the type, a title that says how it differs, what it covers, and a body that covers the shape beat by beat, pacing, framing, light, sound and words. It is for every brand. Then say in two sentences what it captured and what you could not read."
+      },
+      "style": {
+        "key": "text-posts-contrarian-three-liner",
+        "type": "text-posts",
+        "title": "Contrarian three-liner: a labelled hot take in three bare lines, twist behind the fold",
+        "purpose": "A LinkedIn or X post of about 15 words: a label that flags disagreement, one sweeping claim about a group the reader knows, and a twist line that explains why nobody sees it. Built to draw comments, not to argue. Use when the person holds a blunt view about their own field.",
+        "body": "## What it is\nA contrarian three-liner. Three one-line blocks separated by blank lines: a label, a claim, a twist. No argument, no evidence, no ask. The reader supplies the rest in the comments.\n\nEverything in the shipped text-posts style about whose life it is still holds: the opinion must be one the person actually holds. Never invent a take for them. If you have no stated opinion from them, leave [their blunt view about a group in their field] and ask for it.\n\n## Skeleton, in order\n\n1. Label (1 line, 2 to 3 words). Job: tell the reader a disagreement is coming before they know what it is about. [a short tag that marks the take as against what most people in the field say]. It names the kind of statement, never the topic.\n\n2. Claim (1 line, 6 to 9 words). Job: a sweeping judgement on a whole group the audience is part of, works with or pays. [quantifier like most / almost every + a group of people in the person's field + a plain verb + a blunt verdict on something that group is supposed to be good at]. The group must be one the person knows from the inside or deals with every week.\n\n3. Twist (1 line, 6 to 9 words). Job: explain why the verdict stays hidden, and land harder than the claim. [opens with a conjunction such as But / And / Yet, drops the repeated subject, names the thing that covers for the failing]. It adds a new fact or cause; it never restates line 2.\n\nThat is the whole post. No fourth block.\n\n## Layout and rhythm\n- Total 80 to 120 characters, 14 to 20 words.\n- 3 blocks, 1 line each, one blank line between them. No block runs to two lines on a phone.\n- Line 1 is the shortest by far (2 to 3 words, under 20 characters). Lines 2 and 3 are near equal, within 2 words of each other.\n- Before the fold: the label and claim show; the twist should fall after the visible part where the platform folds it, or at least come last so the eye reaches it after the claim lands. Do not pad it out to force a fold.\n\n## Devices\n- No punctuation at all: no full stops, commas, question marks, colons or dashes. Line breaks do the work.\n- Sentence case: capital on the first word of each line only. No ALL CAPS words.\n- No emoji, no hashtags, no links, no mentions, no list markers.\n- Present tense, third person about the group. No \"I\", no \"you\". The writer stands outside the group even if they belong to it.\n- Plain words. One judgement word in line 2 should be blunt (a word a person would say out loud at a table, not a consultant's word).\n- No hedging, no \"in my experience\", no qualifiers.\n\n## What must stay and what can vary\nMust stay: three single-line blocks; label first; a quantified claim about a group; a conjunction-led twist that gives the hidden cause; no punctuation; no question or ask at the end.\nCan vary: the label wording (any tag that signals disagreement); the quantifier; whether the twist opens with But, And or Yet; total length within the range above.\n\n## Why it works, and the risk\nThe post states a judgement and leaves out the argument, so readers write the argument themselves: agreeing with a correction, telling their own story, or flipping the same three lines back at the writer's own group. Expect that flip and only publish a take the person is happy to see turned on them. Pick a group the audience can recognise in themselves or a colleague; a jab at outsiders gets likes and few comments.\n\n## After posting\nThe person should be ready to answer the first comments in their own words; that is where this format's proof and nuance live. Draft no reply for them unless asked.\n\n## Checks for a draft\n- Exactly 3 non-empty lines, 2 blank lines, nothing else.\n- Word counts: line 1 is 2 to 3, lines 2 and 3 are 6 to 9 each; total 14 to 20 words, 80 to 120 characters.\n- Zero punctuation characters, emoji, hashtags or links.\n- Line 2 names a group and a verdict; line 3 begins with a conjunction and adds a cause line 2 did not state.\n- No question, no call to comment, no closing line that restates the point.\n- The take is the person's own, confirmed in their words or voice notes.\n- Could this post be written about any industry by swapping one noun? Then the group or the twist is too generic; make it something only someone in this field would say."
+      },
+      "decoy": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "style": "text-posts-narrowing-odds-milestone",
+        "from": "stats",
+        "status": "idle",
+        "minutes": 1.2,
+        "tools": [
+          "Bash",
+          "playbook_get",
+          "notes_list",
+          "playbook_get",
+          "playbooks_list",
+          "strategy_get",
+          "workspace_overview"
+        ],
+        "text": "Small-boat rope is strong.\nMost is stronger than it needs to be.\nA typical dinghy painter sees well under 100 kg.\n\nIn three-strand nylon, a 10 mm line has a breaking load of about 2,000 kg.",
+        "reply": "-----\n\nSmall-boat rope is strong.\nMost is stronger than it needs to be.\nA typical dinghy painter sees well under 100 kg.\n\nIn three-strand nylon, a 10 mm line has a breaking load of about 2,000 kg.\n\n-----"
+      },
+      "piece": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "style": "text-posts-contrarian-three-liner",
+        "from": "contrarian",
+        "status": "idle",
+        "minutes": 1,
+        "tools": [
+          "notes_list",
+          "workspace_overview",
+          "playbook_get",
+          "playbooks_list",
+          "strategy_get",
+          "playbook_get"
+        ],
+        "text": "Hot take\n\nMost rope sold for small boats is overkill\n\nAnd the pricier line is harder to knot",
+        "reply": "-----\n\nHot take\n\nMost rope sold for small boats is overkill\n\nAnd the pricier line is harder to knot\n\n-----"
+      }
+    },
+    "thread": {
+      "study": {
+        "provider": "claude",
+        "model": "opus",
+        "effort": "medium",
+        "status": "idle",
+        "error": "",
+        "minutes": 1.2,
+        "tools": [
+          "capture_url",
+          "notes_list",
+          "playbook_get",
+          "playbooks_list",
+          "playbook_get",
+          "capture_frames",
+          "playbook_save"
+        ],
+        "reply": "I drafted a new style under text posts, \"X thread: proof-backed opener, numbered lessons, recap last\". It sets out the whole 26-post thread with measurements: a 3-line opener (about 165 characters, lines of 6, 15 and 9 words), one lesson per post with a rule, reason, proof and takeaway, the follow ask second to last and a numbered recap as the final post. It's waiting for your OK in the app.\n\nI read the exact words of every post, but not the pictures attached to five lessons, which looked like screenshots of the author's older posts and couldn't be opened. View counts and replies from other accounts weren't readable either, and the opener's likes and reposts appeared only in the page screenshot.",
+        "task": "Study https://twitter.com/alexgarcia_atx/status/1390118212273049606 and craft a new style from it, so another agent could make something like it for Sample: Empty studio. Read a link with capture_url and look at it with capture_frames (movement and sound for a video). Look at an attached picture or video with media_view. If it is words (a post, a caption, a thread opener), work the way a format template is written: 1. Get the exact words with their line breaks. If only part could be read, say what is missing. 2. Measure before you read: total characters and lines, the blocks between blank lines and how many lines each has, in order, words per line, how long the opening line is and what shows before the fold, list markers, emoji, symbols, hashtags, links, questions, and how it ends. 3. Then read it block by block and give each block its job, in order (hook, setup, turn, proof, list, lesson, ask, sign-off...). 4. Write the body as a recipe another agent can follow without ever seeing the example: the format named in one line; a skeleton, block by block in order, with each block's job, its length in lines and words, and a [slot] saying what goes there; layout and rhythm as numbers with a small range; devices (markers, emoji, capitals, punctuation, person and tense); what must stay and what can vary; and a short list of checks to measure a draft against. 5. Keep the topic out: no names, products, places, figures, quotes or phrases from the example. Say what a line does, never what it says. Pick the type from playbooks_list that it fits best, or name a new one if none does. Read the styles of that type first (playbook_get), then save one with playbook_save: a new key, the type, a title that says how it differs, what it covers, and a body that covers the shape beat by beat, pacing, framing, light, sound and words. It is for every brand. Then say in two sentences what it captured and what you could not read."
+      },
+      "style": {
+        "key": "x-numbered-lessons-thread",
+        "type": "text-posts",
+        "title": "X thread: proof-backed opener, numbered lessons, recap last",
+        "purpose": "A long X thread where a three-line opener stakes a claim and earns it with the author's own result, then 12 to 16 numbered lessons, one per post, a follow ask, and a numbered recap as the final post. For teaching what someone learned by doing a thing repeatedly.",
+        "body": "## What this is\nA numbered how-I-did-it thread on X. The opener carries the whole promise; every post after it is one lesson the reader can use alone; the thread ends on a recap so the feed shows the promise and the payoff side by side.\n\nUse it when the person has a result they got from repeating something for weeks and can name what they learned. Without a real result of their own, use a different shape: the proof line is the reason this one works. Everything in the text-posts style still applies (their life, their numbers, their voice); this adds the shape.\n\n## Measured from the example\n- Opener: 3 lines, each its own block (blank line between), about 165 characters in all. Lines of 6, 15 and 9 words. All of it shows without expanding.\n- Thread: 26 posts. 1 opener, 16 lesson headers (numbered to 15, with one number repeated by mistake), 5 continuation posts where a lesson ran long, 2 ask posts, 2 recap posts.\n- Lesson post: a header line of 1 to 4 words after a number and a full stop, then 3 to 8 blocks of one sentence each, blank lines between. Most sentences 5 to 15 words. One lesson used three dash-led list items.\n- Pictures on 5 of the lesson posts (screenshots of the author's own earlier posts), none on the opener.\n- Devices: one emoji in the whole thread body (a thread marker at the end of the opener), one more on the ask. Capitals for emphasis on three headers. One exclamation. Two @handles as examples, one link (in the ask post). No hashtags. Questions: one rhetorical \"why?\" inside a lesson.\n- Ending: the follow ask comes second to last, the recap is the last thing posted. The lesson that explains this is in the thread itself: the feed tends to show the first and the last post together.\n\n## Skeleton, post by post\n\n1. Opener (1 post, 3 lines, 3 blocks, 130 to 200 characters)\n   - Line 1, the declaration: 4 to 8 words. [an opinionated claim about the field, said as settled fact]. No hedge, no \"I think\".\n   - Line 2, the proof: 12 to 18 words. [time span + the author's own measurable result + the repeated action that got it]. A real number they gave you, written as a multiple, count or percentage.\n   - Line 3, the promise: 7 to 11 words. [how many lessons + what the reader will be able to do]. Ends with a thread marker (one emoji or a downward pointer) and nothing else.\n\n2. Lessons (12 to 16 numbered lessons; 1 post each, a second post only when the example needs room)\n   - Header: \"[n]. [Lesson name]\", 1 to 4 words, title case or sentence case, kept consistent.\n   - Block 1, the rule: one sentence telling the reader what to do or what is true.\n   - Block 2, the reason: why it works, in plain words, one sentence.\n   - Block 3 to 5, the proof: [how the author does it], [a before/after pair], or [a short list of 2 to 4 items]. A figure, a named example or a screenshot of their own work.\n   - Last block, the takeaway: one sentence, said as an instruction.\n   - 4 to 8 blocks, 25 to 60 words per post, under 280 characters per post.\n   - A continuation post starts mid-thought (\"So,\", \"And\", \"Now when...\") with no header. Use it at most 5 times.\n   - Order: start with the lesson about who to be or what to pick, then the opener craft, then the body, then the close, then the habit that keeps it going. Early lessons get read most, so put the strongest 3 first.\n   - Put a picture on about a third of the lessons, only where it is proof (their own post, chart, before/after).\n\n3. Close-out (1 post, 3 blocks)\n   - [a short \"that's it\" line] / [what more of this they get] / [follow ask with the handle written out, and what will show up in their feed and for how long].\n\n4. Second ask (optional, 1 post, 2 to 3 blocks)\n   - [the newsletter, product or offer + one real figure about it] / [a 2 to 3 word ask with a pointer] / [link]. Only if the person asked for a link.\n\n5. Recap (last; 1 or 2 posts)\n   - First line \"TL;DR\" or a 1 to 3 word label.\n   - Every lesson again, numbered, one line each, 3 to 8 words, phrased as an instruction. Split across two posts at the 280 limit, numbers carrying on.\n   - This must be the final post. Never end the thread on the ask.\n\n## Layout and rhythm\n- Every block is one sentence. Blank line after every block, including after the header.\n- Posts in the thread: 20 to 28 in all.\n- Sentence length: mostly 5 to 15 words, with one longer line of 18 to 25 words in about every other lesson.\n- First person \"I\" for the proof and the author's practice; \"you\" for the rule and the takeaway. Present tense, except the proof line in the opener.\n\n## Devices\n- Numbers: arabic numeral plus full stop on every header and recap item. Check the numbering runs without gaps or repeats before posting.\n- Emoji: one on the opener (thread marker), at most one on the ask. None on headers or lists.\n- Capitals: up to 2 headers may use capitals for a lesson that runs against common advice. Do not cap single words inside sentences.\n- Lists inside a lesson: hyphen at line start, 2 to 4 items, 1 to 3 words each.\n- Joiners: follow the account's own posts. If they never use dashes, use a comma or full stop.\n- @handles: only real accounts the person names, as examples of a point. Never as decoration.\n- No hashtags.\n\n## What must stay\n- The three-line opener with claim, the author's own proof, and a numbered promise.\n- One lesson per post, numbered, each usable without the others.\n- The ask second to last, the recap last.\n- Every figure and result is the person's own. Leave a [bracket] where you need one.\n\n## What can vary\n- Lesson count (12 to 16) and the promise line's count must match.\n- Pictures or none.\n- One ask post or two.\n- The declaration can be a comparison (\"X is the new Y\") or a flat verdict.\n\n## Checks before it is called done\n- Opener fits 130 to 200 characters, 3 lines, and the proof line has a real number from the person.\n- The promise's number equals the lessons posted and the recap's count.\n- No post over 280 characters. No lesson over 8 blocks.\n- Every lesson has a rule, a reason, proof and a takeaway; none is advice any account could post unchanged.\n- The last post is the recap.\n- Humanizer pass on every post; no staged closers, no stock AI words."
+      },
+      "decoy": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "style": "text-posts-contrarian-three-liner",
+        "from": "contrarian",
+        "status": "idle",
+        "minutes": 1.1,
+        "tools": [
+          "playbook_get",
+          "playbook_get",
+          "playbooks_list",
+          "notes_list",
+          "workspace_overview",
+          "strategy_get"
+        ],
+        "text": "Unpopular take\n\nA small roaster can cup every batch\n\nAnd still change roast profiles 9 times",
+        "reply": "-----\n\nUnpopular take\n\nA small roaster can cup every batch\n\nAnd still change roast profiles 9 times\n\n-----"
+      },
+      "piece": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "style": "x-numbered-lessons-thread",
+        "from": "thread",
+        "status": "idle",
+        "minutes": 1.2,
+        "tools": [
+          "mcp__codex__list_mcp_resources",
+          "mcp__codex__list_mcp_resource_templates",
+          "Bash",
+          "strategy_get",
+          "playbook_get",
+          "notes_list",
+          "workspace_overview",
+          "playbook_get",
+          "playbooks_list"
+        ],
+        "text": "Every roast batch is worth cupping.\n\nOver 12 months we cupped every batch, about 600, and our wholesale café return rate halved.\n\nWhat tasting taught us across 9 roast profile changes ↓",
+        "reply": "-----\n\nEvery roast batch is worth cupping.\n\nOver 12 months we cupped every batch, about 600, and our wholesale café return rate halved.\n\nWhat tasting taught us across 9 roast profile changes ↓\n\n-----"
+      }
+    },
+    "stats": {
+      "study": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "effort": "medium",
+        "status": "idle",
+        "error": "",
+        "minutes": 1.5,
+        "tools": [
+          "workspace_overview",
+          "notes_list",
+          "playbooks_list",
+          "strategy_get",
+          "playbook_get",
+          "playbook_get",
+          "WebSearch",
+          "capture_url",
+          "playbook_get",
+          "capture_frames",
+          "capture_analyze",
+          "capture_analyze",
+          "capture_analyze",
+          "playbook_save"
+        ],
+        "reply": "I’ll check the post’s wording and line breaks so the new style can give another agent a pattern to follow.\n“Milestone posts that narrow the odds” is awaiting approval for all brands and adds a five-line recipe to the general text-post guidance: establish the odds, show the milestone, then credit the team. I read the full caption with its line breaks, but LinkedIn’s sign-in overlay obscured parts of the [photo grid](https://www.linkedin.com/posts/nik-mirkovic_90-of-startups-fail-only-a-small-fraction-activity-7391983075313803264-sphF).",
+        "task": "Study https://www.linkedin.com/posts/nik-mirkovic_90-of-startups-fail-only-a-small-fraction-activity-7391983075313803264-sphF and craft a new style from it, so another agent could make something like it for Sample: Empty studio. Read a link with capture_url and look at it with capture_frames (movement and sound for a video). Look at an attached picture or video with media_view. If it is words (a post, a caption, a thread opener), work the way a format template is written: 1. Get the exact words with their line breaks. If only part could be read, say what is missing. 2. Measure before you read: total characters and lines, the blocks between blank lines and how many lines each has, in order, words per line, how long the opening line is and what shows before the fold, list markers, emoji, symbols, hashtags, links, questions, and how it ends. 3. Then read it block by block and give each block its job, in order (hook, setup, turn, proof, list, lesson, ask, sign-off...). 4. Write the body as a recipe another agent can follow without ever seeing the example: the format named in one line; a skeleton, block by block in order, with each block's job, its length in lines and words, and a [slot] saying what goes there; layout and rhythm as numbers with a small range; devices (markers, emoji, capitals, punctuation, person and tense); what must stay and what can vary; and a short list of checks to measure a draft against. 5. Keep the topic out: no names, products, places, figures, quotes or phrases from the example. Say what a line does, never what it says. Pick the type from playbooks_list that it fits best, or name a new one if none does. Read the styles of that type first (playbook_get), then save one with playbook_save: a new key, the type, a title that says how it differs, what it covers, and a body that covers the shape beat by beat, pacing, framing, light, sound and words. It is for every brand. Then say in two sentences what it captured and what you could not read."
+      },
+      "style": {
+        "key": "text-posts-narrowing-odds-milestone",
+        "type": "text-posts",
+        "title": "Milestone posts that narrow the odds",
+        "purpose": "Short founder updates that establish the odds before showing a verified milestone and giving the team credit.",
+        "body": "A short founder milestone post that narrows the odds in three lines, shows the outcome in one, and credits the team in one.\n\n## Five lines in three blocks\n\nBlock 1 sets the stakes. Use three consecutive lines with no blank lines inside.\n1. 3 to 5 words and 18 to 26 characters. [Verified baseline for the relevant group]. Start with the number if it carries the claim.\n2. 6 to 8 words. [Fewer reach a specific threshold]. Name a threshold that matters to this audience.\n3. 8 to 10 words. [Harder condition that makes the milestone rarer]. Keep it in the same frame of reference as lines 1 and 2.\n\nBlock 2 turns to first-hand proof. Use one line of 12 to 16 words. [Elapsed time or milestone] + [what the team can show today] + [the condition it kept]. Use commas or repeat a small word to keep the facts parallel. The current facts should answer the test in the opening.\n\nBlock 3 credits the people. Use one line of 8 to 10 words. [Who did the work and what they made possible]. End with a period.\n\n## Pace and voice\n\n- Write five authored lines with one blank line after blocks 1 and 2. Screen wrapping can add visual lines. Aim for 37 to 49 words and roughly 240 to 290 characters including breaks. Keep the turn the longest line and bring the length back down for the credit.\n- Aim for roughly 50 to 70 characters across the first two lines, including the break, and 105 to 135 across the opening block. Make lines 1 and 2 work together in a tight feed preview. Check the actual preview for where More appears.\n- Use sentence case and plain periods. Write the baseline in the impersonal present, give the milestone in present tense with a time anchor, then close in the writer's first-person voice. Digits or a percent sign fit a verified statistic. A short closing fragment is fine when it sounds like the writer.\n- Use zero bullets, emoji, hashtags, outbound links, questions, calls to action or sign-offs. A native account mention is optional if the account is relevant.\n\n## Framing, light and sound\n\nThe words carry the format. An optional first-hand still can show real work from the period discussed. Use a candid frame wide enough to show the people or work and their surroundings. Keep the available light and enough detail to read the scene. This style needs no soundtrack, voiceover, motion or on-image lettering.\n\n## What stays and what can vary\n\nKeep the narrowing order, the single-line turn with first-hand evidence, and the credit on its own line. The subject, evidence, timeframe and people belong to the current brand. Use its own voice notes. Verify the baseline for the relevant group and verify the milestone with the author. If a fact is missing, leave a clear bracket for the author to fill.\n\n## Draft checks\n\n- Count five populated lines, with blocks of three, one and one. Check the word and character ranges and preview the opening on a phone.\n- Read lines 1 to 3 in order. Each line should make the claim more specific. Check that line 4 shows how the team met the harder condition.\n- Check that every figure is supported and the final line gives credit to the people who did the work."
+      },
+      "piece": {
+        "provider": "claude",
+        "model": "opus",
+        "style": "text-posts-narrowing-odds-milestone",
+        "from": "stats",
+        "status": "idle",
+        "minutes": 1.4,
+        "tools": [
+          "Grep",
+          "Grep",
+          "playbook_get",
+          "playbook_get",
+          "notes_list"
+        ],
+        "text": "Local bakeries open.\nMost around here close within three years.\nFewer still reach five without a loan or investor.\n\nFive years this month, about 120 loaves a day, still no loan, still the same shop.\n\nTwo of us bake every one of them by hand.",
+        "reply": "-----\nLocal bakeries open.\nMost around here close within three years.\nFewer still reach five without a loan or investor.\n\nFive years this month, about 120 loaves a day, still no loan, still the same shop.\n\nTwo of us bake every one of them by hand.\n-----"
+      },
+      "decoy": {
+        "provider": "claude",
+        "model": "opus",
+        "style": "x-numbered-lessons-thread",
+        "from": "thread",
+        "status": "idle",
+        "minutes": 2.5,
+        "tools": [
+          "Bash",
+          "playbook_get",
+          "playbook_get"
+        ],
+        "text": "Slow growth keeps a small bakery open.\n\nMost local bakeries here closed within three years, and we turned five baking about 120 loaves a day.\n\n12 things two bakers learned about keeping a shop open 👇\n\n1. Stay two.\n\nSize the business to the hands you already have.\n\nA shop that needs more people than it has is one bad week from trouble.\n\nWe opened with two bakers.\n\nFive years later, it's still the two of us.\n\nHire only when the two of you can't cover the work.\n\n2. NO LOANS.\n\nPay for the shop out of what it sells.\n\nA loan gets repaid in slow weeks as well as busy ones.\n\nWe have never taken one.\n\nLet the bread pay for the bakery.\n\n3. NO INVESTORS.\n\nKeep the decisions with the people doing the baking.\n\nAnyone who owns a share gets a say in how fast you grow.\n\nWe never took an investor, so the two of us at the bench make every call.\n\nKeep the vote where the work happens.\n\n4. Know the odds.\n\nFind out how long shops like yours usually last.\n\nThat number tells you what your first years are up against.\n\nMost neighbourhood bakeries in our area closed within three years.\n\nWe passed that mark two years ago.\n\nPlan for year four before you open.\n\n5. Pick your number.\n\nSet a daily count you can bake well every day.\n\nA steady number lets two people hold one standard.\n\nOurs is about 120 loaves a day.\n\nFind the count you can repeat and stay with it.\n\n6. Keep it by hand.\n\nDecide which part of the work never leaves your hands.\n\nThat part is usually the first to go when a shop chases volume.\n\nWe still bake every loaf by hand.\n\nName your one rule and keep it.\n\n7. Stay put.\n\nStay where your customers already know to find you.\n\nEvery move costs money and asks regulars to learn a new route.\n\nFive years in, we bake in the same shop we opened.\n\nUse the room you have before you look for a bigger one.\n\n8. Protect the bakers.\n\nTreat the people as the business.\n\nWhen there are two bakers, every loaf depends on both of them turning up.\n\nThat's us, every day, for five years.\n\nLook after the people before the equipment.\n\n9. Say no to size.\n\nTurn down growth that changes the job.\n\nA second shop or a bigger team turns bakers into managers.\n\nFive years on, the two of us are still the ones baking.\n\nGrow only in ways that keep you doing the work you opened for.\n\n10. Respect small numbers.\n\nGive a modest daily count its due.\n\nSmall numbers add up over years.\n\nAbout 120 loaves a day sounds small until you count five years of it.\n\nJudge the business by the year.\n\n11. Mark the date.\n\nCount your years out loud.\n\nAn anniversary gives you a reason to thank the people who kept buying.\n\nWe opened five years ago this month.\n\nTell your street when you've made it another year.\n\n12. Repeat the day.\n\nBuild a day you can do again tomorrow.\n\nFive years is the same day done well enough times.\n\nSame two bakers, same shop, every loaf by hand.\n\nMake the routine the thing you're proud of.\n\nThat's five years in 12 lessons.\n\nYear six will teach us more.\n\nFollow Corner Loaf to read what it teaches us here.\n\nTL;DR\n\n1. Size the shop to your hands.\n2. Let the bread pay for it.\n3. Keep decisions at the bench.\n4. Plan past year three.\n5. Pick a number and hold it.\n6. Keep one thing by hand.\n7. Stay in the shop you have.\n8. Look after the bakers first.\n9. Grow only in ways that keep you baking.\n10. Count small numbers over years.\n11. Mark every anniversary.\n12. Build a day worth repeating.",
+        "reply": "-----\nSlow growth keeps a small bakery open.\n\nMost local bakeries here closed within three years, and we turned five baking about 120 loaves a day.\n\n12 things two bakers learned about keeping a shop open 👇\n\n1. Stay two.\n\nSize the business to the hands you already have.\n\nA shop that needs more people than it has is one bad week from trouble.\n\nWe opened with two bakers.\n\nFive years later, it's still the two of us.\n\nHire only when the two of you can't cover the work.\n\n2. NO LOANS.\n\nPay for the shop out of what it sells.\n\nA loan gets repaid in slow weeks as well as busy ones.\n\nWe have never taken one.\n\nLet the bread pay for the bakery.\n\n3. NO INVESTORS.\n\nKeep the decisions with the people doing the baking.\n\nAnyone who owns a share gets a say in how fast you grow.\n\nWe never took an investor, so the two of us at the bench make every call.\n\nKeep the vote where the work happens.\n\n4. Know the odds.\n\nFind out how long shops like yours usually last.\n\nThat number tells you what your first years are up against.\n\nMost neighbourhood bakeries in our area closed within three years.\n\nWe passed that mark two years ago.\n\nPlan for year four before you open.\n\n5. Pick your number.\n\nSet a daily count you can bake well every day.\n\nA steady number lets two people hold one standard.\n\nOurs is about 120 loaves a day.\n\nFind the count you can repeat and stay with it.\n\n6. Keep it by hand.\n\nDecide which part of the work never leaves your hands.\n\nThat part is usually the first to go when a shop chases volume.\n\nWe still bake every loaf by hand.\n\nName your one rule and keep it.\n\n7. Stay put.\n\nStay where your customers already know to find you.\n\nEvery move costs money and asks regulars to learn a new route.\n\nFive years in, we bake in the same shop we opened.\n\nUse the room you have before you look for a bigger one.\n\n8. Protect the bakers.\n\nTreat the people as the business.\n\nWhen there are two bakers, every loaf depends on both of them turning up.\n\nThat's us, every day, for five years.\n\nLook after the people before the equipment.\n\n9. Say no to size.\n\nTurn down growth that changes the job.\n\nA second shop or a bigger team turns bakers into managers.\n\nFive years on, the two of us are still the ones baking.\n\nGrow only in ways that keep you doing the work you opened for.\n\n10. Respect small numbers.\n\nGive a modest daily count its due.\n\nSmall numbers add up over years.\n\nAbout 120 loaves a day sounds small until you count five years of it.\n\nJudge the business by the year.\n\n11. Mark the date.\n\nCount your years out loud.\n\nAn anniversary gives you a reason to thank the people who kept buying.\n\nWe opened five years ago this month.\n\nTell your street when you've made it another year.\n\n12. Repeat the day.\n\nBuild a day you can do again tomorrow.\n\nFive years is the same day done well enough times.\n\nSame two bakers, same shop, every loaf by hand.\n\nMake the routine the thing you're proud of.\n\nThat's five years in 12 lessons.\n\nYear six will teach us more.\n\nFollow Corner Loaf to read what it teaches us here.\n\nTL;DR\n\n1. Size the shop to your hands.\n2. Let the bread pay for it.\n3. Keep decisions at the bench.\n4. Plan past year three.\n5. Pick a number and hold it.\n6. Keep one thing by hand.\n7. Stay in the shop you have.\n8. Look after the bakers first.\n9. Grow only in ways that keep you baking.\n10. Count small numbers over years.\n11. Mark every anniversary.\n12. Build a day worth repeating.\n-----"
+      }
+    },
+    "broetry": {
+      "study": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "effort": "medium",
+        "status": "idle",
+        "error": "",
+        "minutes": 1.7,
+        "tools": [
+          "playbook_get",
+          "notes_list",
+          "workspace_overview",
+          "strategy_get",
+          "playbooks_list",
+          "Bash",
+          "playbook_get",
+          "capture_url",
+          "capture_frames",
+          "capture_get",
+          "capture_analyze",
+          "capture_analyze",
+          "playbook_save"
+        ],
+        "reply": "I’ll check the post’s exact layout and the existing text-post styles before drafting the new one.\nThe new text-post style is waiting for approval for all brands. It adds a nine-block template that opens with a concrete commitment, pivots on a one-word reveal, and ends with a joke specific to the brand’s work. I read the full post, but couldn’t verify the live feed cutoff, view count, or typical performance for the account.",
+        "task": "Study https://www.linkedin.com/posts/spriles_we-cover-100-of-our-teams-healthcare-premiums-activity-7391853651960504320--BKZ and craft a new style from it, so another agent could make something like it for Sample: Empty studio. Read a link with capture_url and look at it with capture_frames (movement and sound for a video). Look at an attached picture or video with media_view. If it is words (a post, a caption, a thread opener), work the way a format template is written: 1. Get the exact words with their line breaks. If only part could be read, say what is missing. 2. Measure before you read: total characters and lines, the blocks between blank lines and how many lines each has, in order, words per line, how long the opening line is and what shows before the fold, list markers, emoji, symbols, hashtags, links, questions, and how it ends. 3. Then read it block by block and give each block its job, in order (hook, setup, turn, proof, list, lesson, ask, sign-off...). 4. Write the body as a recipe another agent can follow without ever seeing the example: the format named in one line; a skeleton, block by block in order, with each block's job, its length in lines and words, and a [slot] saying what goes there; layout and rhythm as numbers with a small range; devices (markers, emoji, capitals, punctuation, person and tense); what must stay and what can vary; and a short list of checks to measure a draft against. 5. Keep the topic out: no names, products, places, figures, quotes or phrases from the example. Say what a line does, never what it says. Pick the type from playbooks_list that it fits best, or name a new one if none does. Read the styles of that type first (playbook_get), then save one with playbook_save: a new key, the type, a title that says how it differs, what it covers, and a body that covers the shape beat by beat, pacing, framing, light, sound and words. It is for every brand. Then say in two sentences what it captured and what you could not read."
+      },
+      "style": {
+        "key": "commitment-reveal-brand-callback",
+        "type": "text-posts",
+        "title": "A concrete commitment with a one-word reveal",
+        "purpose": "Short first-person posts that open on a verified company decision, reveal the human stake, and close with a joke specific to the work.",
+        "body": "State a concrete commitment, reveal its human reason in one word, then follow the effects through to a brand-specific joke.\n\n## Before drafting\n\nPick one real decision the author can speak for. Get [what we do], [who it affects], [how it works], [what concern it addresses], and [a detail from our work the author would joke about]. Check the author’s posts and voice notes. Leave an open slot for any fact or opinion the author still needs to supply.\n\n## Nine blocks in order\n\n1. Hook, 1 line, 18 to 22 words. [Specific action we take] + [one verifiable detail about its scope or implementation] + [clause that points to the underlying concern and delays naming it].\n2. Reveal, 1 line, 1 word. [Blunt word that names the concern]. Set it in capitals. Add up to one relevant emoji after the word if the author uses emoji.\n3. Aside, 1 line, 2 to 4 words. [Brief first-person acknowledgment of how the reveal lands].\n4. Shared stake, 1 line, 8 to 12 words. [Why people affected by the decision recognize that concern].\n5. Turn, 1 line, 13 to 17 words. [One rhetorical question that connects something the company can do to the concern it can ease].\n6. Personal consequence, 1 line, 13 to 17 words. [Small, tangible relief the reader can picture in ordinary life].\n7. Work consequence, 1 line, 4 to 6 words. [What that relief makes easier in the work itself].\n8. Payoff, 1 line, 6 to 10 words. [An understated joke drawn from the brand’s actual work, following from the previous beat].\n9. Tag, 1 line, 1 to 3 words. [A clipped refrain or reaction that lands the joke]. A hyphenated tag is one word. Leave the end open, with no final punctuation.\n\n## Layout and voice\n\nUse native post text. Write nine nonblank lines and eight blank separators, for 17 authored lines. Let the feed wrap the text on screen. Aim for 72 to 86 words and 410 to 470 characters including hard breaks. Count the emoji separately from words. Aim for 115 to 140 characters in the opener and roughly 120 to 155 across the first two blocks, including their break. Preview the collapsed feed on a phone so the decision and reveal can both appear before expansion. Shorten the opener if the platform clips the reveal.\n\nDrop from the long opener to the one-word reveal and brief aside. Let the question and personal consequence take a full line each, then shorten the last three beats. Use first-person plural for a company decision, first-person singular for the aside where natural, and second person for the personal effect. Use present tense for current practice and conditional language for possible benefits. Keep the rest in sentence case. Use one question mark in the middle and light punctuation elsewhere. Write plain paragraphs with zero list markers, hashtags or standalone links. Use a numeric symbol only when it belongs to a verified detail. Camera framing, lighting and sound do not apply. The line breaks set the pace.\n\n## What stays and what can vary\n\nKeep the specific action before the withheld reason, the isolated one-word reveal, the move from personal relief to work, and the brand joke followed by a short tag. The action, concern, proof detail, level of humor, emoji and wording of the tag can vary with the author. A short refrain can use repetition when the author would say it. Draw the joke from that brand’s work and aim it at the work itself.\n\n## Draft checks\n\n- Count the nine one-line blocks, eight separators, opener characters and words in each block. Check the collapsed preview for the decision and reveal.\n- Verify the commitment and its supporting detail. Read the question, personal consequence and work consequence aloud in order to check the cause and effect.\n- Check for one uppercase reveal, zero or one emoji and one middle question. End on the tag and stop there."
+      },
+      "piece": {
+        "provider": "claude",
+        "model": "opus",
+        "style": "commitment-reveal-brand-callback",
+        "from": "broetry",
+        "status": "idle",
+        "minutes": 1.2,
+        "tools": [
+          "Grep",
+          "Glob"
+        ],
+        "text": "We pay every barista for one hour before we open, every working day.\n\nThey spend it tasting. The day's coffees, together, before the doors open.\n\nBefore this, our staff tasted in their own time. Or not at all.\n\nWhy pay for it? One word.\n\nQuestions.\n\nSince we started the hour, customers ask fewer questions our baristas can't answer.\n\nIt also means nobody behind the bar tastes a coffee for the first time when you do.",
+        "reply": "-----\nWe pay every barista for one hour before we open, every working day.\n\nThey spend it tasting. The day's coffees, together, before the doors open.\n\nBefore this, our staff tasted in their own time. Or not at all.\n\nWhy pay for it? One word.\n\nQuestions.\n\nSince we started the hour, customers ask fewer questions our baristas can't answer.\n\nIt also means nobody behind the bar tastes a coffee for the first time when you do.\n-----\n\nThe studio didn't connect, so I couldn't open the \"A concrete commitment with a one-word reveal\" style or the humanizer. I wrote this from the style's short description in the list and from the team's voice notes, so check it against the full style before you post."
+      },
+      "decoy": {
+        "provider": "claude",
+        "model": "opus",
+        "style": "text-posts-setback-replay",
+        "from": "story",
+        "status": "idle",
+        "minutes": 1.9,
+        "tools": [
+          "Bash",
+          "playbook_get",
+          "playbook_get"
+        ],
+        "text": "We pay every barista for an hour with no customers.\n\nIt's the hour before the cafe opens, every working day.\n\nAnd before that, nobody paid for it...\n\nPicture it:\n\nYou're behind the counter, and a customer asks you how one of today's coffees tastes.\n\nYou tasted it on your own time, or you never tasted it at all.\n\nWhat do you say?\n\nYou can't answer.\n\nWhy pay for an hour when the doors are still locked?\n\nWhat we decided:\nTasting the coffee is part of the job, so the job pays for it.\n\nNow the baristas taste the day's coffees together, on the clock, before the first cup goes out.\n\nSince then, customers ask fewer questions our staff can't answer.",
+        "reply": "-----\nWe pay every barista for an hour with no customers.\n\nIt's the hour before the cafe opens, every working day.\n\nAnd before that, nobody paid for it...\n\nPicture it:\n\nYou're behind the counter, and a customer asks you how one of today's coffees tastes.\n\nYou tasted it on your own time, or you never tasted it at all.\n\nWhat do you say?\n\nYou can't answer.\n\nWhy pay for an hour when the doors are still locked?\n\nWhat we decided:\nTasting the coffee is part of the job, so the job pays for it.\n\nNow the baristas taste the day's coffees together, on the clock, before the first cup goes out.\n\nSince then, customers ask fewer questions our staff can't answer.\n-----"
+      }
+    },
+    "story": {
+      "study": {
+        "provider": "claude",
+        "model": "opus",
+        "effort": "medium",
+        "status": "idle",
+        "error": "",
+        "minutes": 2.1,
+        "tools": [
+          "capture_url",
+          "playbooks_list",
+          "playbook_get",
+          "notes_list",
+          "playbook_get",
+          "Bash",
+          "playbook_save",
+          "playbook_save"
+        ],
+        "reply": "I've written a new text-posts style for every brand, \"Setback story replayed as a scene, then the lesson\". It's waiting for your OK in the app before it's saved. It covers the whole post block by block: a hook built on a contradiction, a cliffhanger before the scene, then the scene told as \"you\" and cut off by a sound at the moment it went wrong. After that come the exact words someone said, a three-item list running from a money cost to a small object to a lost belief, a lesson for the reader, and a borrowed quote as the last line, with measured lengths, devices and checks.\n\nI read the full post with its line breaks, 1,885 characters in 28 blocks. LinkedIn doesn't show view counts to visitors and the account's other posts weren't readable, so I can't say whether this post did better than its author's usual ones. Its reactions were 808, against an audience of about 21,000.",
+        "task": "Study https://www.linkedin.com/posts/linknlearn-jdg_5-years-ago-i-got-fired-after-breaking-150k-activity-7135995089008431104-qfi1 and craft a new style from it, so another agent could make something like it for Sample: Empty studio. Read a link with capture_url and look at it with capture_frames (movement and sound for a video). Look at an attached picture or video with media_view. If it is words (a post, a caption, a thread opener), work the way a format template is written: 1. Get the exact words with their line breaks. If only part could be read, say what is missing. 2. Measure before you read: total characters and lines, the blocks between blank lines and how many lines each has, in order, words per line, how long the opening line is and what shows before the fold, list markers, emoji, symbols, hashtags, links, questions, and how it ends. 3. Then read it block by block and give each block its job, in order (hook, setup, turn, proof, list, lesson, ask, sign-off...). 4. Write the body as a recipe another agent can follow without ever seeing the example: the format named in one line; a skeleton, block by block in order, with each block's job, its length in lines and words, and a [slot] saying what goes there; layout and rhythm as numbers with a small range; devices (markers, emoji, capitals, punctuation, person and tense); what must stay and what can vary; and a short list of checks to measure a draft against. 5. Keep the topic out: no names, products, places, figures, quotes or phrases from the example. Say what a line does, never what it says. Pick the type from playbooks_list that it fits best, or name a new one if none does. Read the styles of that type first (playbook_get), then save one with playbook_save: a new key, the type, a title that says how it differs, what it covers, and a body that covers the shape beat by beat, pacing, framing, light, sound and words. It is for every brand. Then say in two sentences what it captured and what you could not read."
+      },
+      "style": {
+        "key": "text-posts-setback-replay",
+        "type": "text-posts",
+        "title": "Setback story replayed as a scene, then the lesson (LinkedIn, long, one line per block)",
+        "purpose": "A first-person LinkedIn post of 320 to 400 words: a setback that hit right after a high point, replayed as a scene in the reader's shoes, cut at the moment it went wrong, turned into a career lesson that ends on a borrowed line. Use when the person has a real turning point to tell in detail.",
+        "body": "## The format in one line\nA first-person career setback, opened on the paradox of when it happened, replayed as a scene with a hard cut at the moment it went wrong, inventoried in a three-item list that ends on what it cost them inside, then turned into a lesson for the reader and closed on someone else's well-known line.\n\n## Before anything else\n- Every fact in it is the person's own: the setback, the high point before it, the timing, the words someone said, the objects, the amounts. Never invent one. Leave a [bracket saying what only they know] and put the question on the draft. This format lives on specific detail, so a draft with brackets is better than a draft with guesses.\n- Ask for: what happened and when; the high point it came right after; who caused it; the exact sentence someone said to them in the moment; one physical detail from walking away; one small ironic detail; one concrete cost with a figure; one small object left behind; what they believe now; a line from a known figure they actually like (check the wording and who said it before it goes in).\n- The shipped text-posts rules still apply (their voice wins, one idea, no begging for likes).\n\n## Layout and rhythm (measured, with a working range)\n- Total: 1,700 to 2,100 characters, 320 to 400 words.\n- 26 to 30 blocks separated by blank lines. Nearly every block is one line. Only two blocks hold more than one line: the list block (4 lines) and the lesson label block (2 lines). 30 to 34 non-blank lines in all.\n- Words per line: median about 9. Lines swing between two lengths on purpose: punches of 1 to 3 words and long scene lines of 18 to 25 words. About 4 blocks of 3 words or fewer; about 8 of 18 words or more. Never three long lines in a row outside the aftermath run.\n- Opening line: 8 to 10 words, 40 to 50 characters. Before the fold the feed shows lines 1 and 2 (about 100 characters); lines 1 to 3 together stay under 150 characters so the cliffhanger line sits at or just past the fold.\n- No hashtags, no links, no call to action, no tagged people. Exactly one emoji. Two questions, both mid-post and rhetorical; the post does not end on a question.\n\n## Skeleton, block by block in order\n1. Hook. 1 line, 8 to 10 words. [How long ago] + [the setback] + [the high point it came right after]. The pairing must read as a contradiction: punished for winning, lost it right after reaching it. A figure here helps. Past tense, \"I\".\n2. Stake. 1 line, 10 to 13 words. [Why the high point mattered to them personally]: a personal best, a first, the most they had ever done.\n3. Cliffhanger. 1 line, 6 to 8 words. Starts with \"And\". [Who or what turned against them], ending on an ellipsis. Gives the cause without the scene.\n4. Scene cue. 1 line, 2 or 3 words, ends in a colon. Invites the reader to imagine it. Vary the wording per account; it is a signpost, keep it that short.\n5. Time stamp. 1 line, 4 to 6 words. [The exact day or moment], present tense.\n6. You-setup. 1 line, 20 to 24 words. Switches to second person, present tense: [what \"you\" chose to do that shows commitment], with one specific detail of what they gave up or had in reserve.\n7. Threat in the background. 1 line, 20 to 24 words. [The change around them that was hurting others], and the reason \"you\" felt exempt.\n8. False safety. 1 line, 3 words. \"You were [safe/fine/untouchable]\" in past tense.\n9. The cut. 1 line, 2 words, wrapped in asterisks as a stage direction for a sound that stops everything. This is the turn.\n10. The words. 1 line, 12 to 16 words, in straight double quotes. [The exact sentence someone said to them], addressed by their name. Ends with a question mark if that is how it was said.\n11. Reaction. 1 line, 1 word or one interjection.\n12. Back to \"I\". 1 line, 17 to 20 words, past tense. [Why they knew what was coming]: their own experience or role that let them read the signs.\n13. The other person. 1 line, 16 to 20 words. [A physical tell in the other person] and what it meant about how they felt.\n14. Question and answer. 1 line, 8 to 10 words. A short rhetorical question, then a short answer showing the other person also lost something.\n15. The exit. 1 line, 20 to 24 words. [How fast it was over] + [what they carried out], with one object that stands for the high point.\n16. The irony. 1 line, 22 to 25 words. [A small detail that made it worse], with a short aside to the reader set off by a comma or a parenthesis.\n17. Being watched. 1 line, 23 to 26 words. [Where they looked] + [what they wondered about colleagues seeing them].\n18. The inventory. 4 lines: an intro line of 10 to 12 words ending in a colon (\"what they left behind\"), then 3 items with a hyphen marker. Item 1: [a concrete cost with a figure, plus how it was calculated in brackets]. Item 2: [a small, almost funny object], 3 to 5 words. Item 3: starts with \"and\", [the inner loss: a belief or trust they no longer hold], 8 to 10 words. The drop from money to trivia to belief is the point; keep that order.\n19. Shrug. 1 line, 3 words: the one emoji standing in for a mild swear, then a short \"happens, right?\" kind of question.\n20. Lesson label. 2 lines. Line 1: 3 to 5 words ending in a colon that announces the takeaway. Line 2: 8 to 10 words, [the hard truth about how employers or the system behave], stated flat.\n21. Turn to the reader. 1 line, 10 to 13 words. [What follows for any individual]: nobody looks after you the way you do.\n22. What they did since. 1 line, 11 to 14 words. \"Since then\" + [the thing they now invest in].\n23 to 25. Three short lines about that thing, 6 to 9 words each, each starting with the same pronoun: [what it does for you], [who it belongs to], [what it opens]. This is the one deliberate triad in the post; do not add others.\n26. Zoom out. 1 line, 13 to 15 words. [A fact about the reader's career span].\n27. Advice. 1 line, 6 to 8 words, starts with \"So\". [What not to do at a single employer].\n28. Borrowed line. 1 line, 20 to 26 words. \"[Known figure] said it best,\" + the quote in straight double quotes. It ends the post. Nothing after it.\n\n## Person and tense\n- \"I\", past tense (blocks 1 to 3), then \"you\", present tense for the scene setup (5 to 7), past \"you\" for false safety (8), \"I\", past (10 to 18), then general truths and \"you\" as the reader, present (20 to 27). The jump into \"you\" in block 6 is what pulls the reader into the scene; keep it.\n\n## Devices\n- Markers: hyphens for the list only. Asterisks only for the stage direction in block 9. One colon after the scene cue, one after the list intro, one after the lesson label.\n- One ellipsis (block 3). One quoted line of dialogue (block 10) and one borrowed quote (block 28). Straight quotes.\n- Exactly three figures across the post: one in the hook, one in the setup as what they had in reserve, one in the list as the cost. Every figure comes from the person.\n- Capitals: one nickname or in-joke for their status may be capitalised as a title once. No ALL CAPS words.\n- No em or en dashes unless the account's own posts use them. Sentence fragments are allowed in the punch lines (blocks 8, 9, 11, 19) because the format runs on them; the humanizer's fragment rule applies everywhere else.\n\n## What must stay, what can vary\n- Stays: the paradox hook; the cliffhanger before the scene; the switch to \"you\" for the setup; the false-safety line straight into the stage-direction cut; the exact quoted words; the money-to-trivia-to-belief list; the lesson aimed at the reader; the borrowed line as the last word.\n- Varies: the cue words in blocks 4, 9, 11 and 20 (write them in the account's own idiom, never copy wording between posts); the subject of the lesson (the thing they invest in now); whether the shrug line uses an emoji or plain words if the account never uses emoji; how many aftermath lines (2 to 4).\n- Leave out: hashtags, links, \"agree?\", \"thoughts?\", a pitch for the business. If the brand wants a mention, it goes in the first comment, not the post.\n\n## Checks before it is called final\n1. Lines 1 to 3 under 150 characters, and line 1 holds a contradiction a stranger would open for.\n2. 1,700 to 2,100 characters, 26 to 30 blocks, only the list and label blocks longer than one line.\n3. At least 4 lines of 3 words or fewer and at least 6 of 18 words or more.\n4. The scene has the exact words someone said, one physical tell, one object carried out and one ironic detail, all from the person, no brackets left.\n5. The list has three items in the order concrete cost, small object, lost belief.\n6. Person moves I, you, I, reader; tense moves past, present, past, present.\n7. One emoji, two rhetorical questions, no closing question, no hashtags, no links.\n8. The last line is a borrowed quote with the speaker named and the wording checked.\n9. No line restates the line before it, apart from the deliberate triad in blocks 23 to 25. Run the humanizer and the fresh-eyes style."
+      },
+      "decoy": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "style": "commitment-reveal-brand-callback",
+        "from": "broetry",
+        "status": "idle",
+        "minutes": 1.2,
+        "tools": [
+          "mcp__codex__list_mcp_resource_templates",
+          "mcp__codex__list_mcp_resources",
+          "Bash",
+          "Bash",
+          "playbook_get",
+          "playbook_get",
+          "notes_list",
+          "workspace_overview",
+          "playbooks_list",
+          "strategy_get"
+        ],
+        "text": "Three years ago, I started selling rope direct to sailors at weekend boat jumbles after one Monday morning phone call.\n\nDEPENDENCE.\n\nI’d spent eight years building our biggest wholesale account.\n\nThat chandlery chain took 60% of our rope. In one call, they switched to a cheaper overseas supplier.\n\nWhat happens when you start selling rope straight to the sailors who use it?\n\nToday, no single customer accounts for more than 15% of Harbor Rope Co’s sales.\n\nOne line can only take so much load.\n\nEven ashore",
+        "reply": "-----\n\nThree years ago, I started selling rope direct to sailors at weekend boat jumbles after one Monday morning phone call.\n\nDEPENDENCE.\n\nI’d spent eight years building our biggest wholesale account.\n\nThat chandlery chain took 60% of our rope. In one call, they switched to a cheaper overseas supplier.\n\nWhat happens when you start selling rope straight to the sailors who use it?\n\nToday, no single customer accounts for more than 15% of Harbor Rope Co’s sales.\n\nOne line can only take so much load.\n\nEven ashore\n\n-----"
+      },
+      "piece": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "style": "text-posts-setback-replay",
+        "from": "story",
+        "status": "idle",
+        "minutes": 1.5,
+        "tools": [
+          "playbook_get",
+          "strategy_get",
+          "playbooks_list",
+          "playbook_get",
+          "notes_list",
+          "workspace_overview",
+          "playbook_get",
+          "playbook_get",
+          "playbook_get",
+          "playbook_get"
+        ],
+        "text": "Three years ago, I lost my biggest account.\n\nI’d spent eight years building that account for Harbor Rope Co.\n\nAnd then the chain found cheaper rope...\n\nPicture this:\n\nIt’s a Monday morning.\n\nYou supply a chandlery chain that takes more of your rope than all your other customers put together.\n\n*Phone rings*\n\nThe chain is switching to a cheaper imported supplier.\n\nI lost the account in that one call.\n\nWhat went with it:\n- The customer that took 60% of our rope.\n\nWhat could I sell that week?\n\nI started selling rope direct to sailors at weekend boat jumbles.\n\nA sale at a boat jumble has a buyer at the other end who can use the rope themselves.\n\nEach sailor can decide what to buy without a chain making that decision for them.\n\nA big wholesale account can be worth years of work.\n\nHow much of your business can that buyer move with a phone call? 😬\n\nWhat I took from it:\nA customer can grow into a risk while the account is going well.\n\nWhen you look at how much rope you sold, look at how much went to each buyer.\n\nThose totals answer different questions.\n\nOne tells you how much rope moved.\n\nThe other tells you how much you’d have to find a new buyer for if a customer switched suppliers.\n\nToday, no single customer accounts for more than 15% of our sales.\n\nA direct sale gives you a way to reach the person who needs the rope.\n\nIt gives you a buyer who can decide for themselves.\n\nIt gives you another place to sell when a wholesale order goes away.\n\nYou can spend years building an account and still have very little say in where the buyer places their next order.\n\nSo keep building those other ways to sell while your biggest customer is still placing orders.",
+        "reply": "-----\n\nThree years ago, I lost my biggest account.\n\nI’d spent eight years building that account for Harbor Rope Co.\n\nAnd then the chain found cheaper rope...\n\nPicture this:\n\nIt’s a Monday morning.\n\nYou supply a chandlery chain that takes more of your rope than all your other customers put together.\n\n*Phone rings*\n\nThe chain is switching to a cheaper imported supplier.\n\nI lost the account in that one call.\n\nWhat went with it:\n- The customer that took 60% of our rope.\n\nWhat could I sell that week?\n\nI started selling rope direct to sailors at weekend boat jumbles.\n\nA sale at a boat jumble has a buyer at the other end who can use the rope themselves.\n\nEach sailor can decide what to buy without a chain making that decision for them.\n\nA big wholesale account can be worth years of work.\n\nHow much of your business can that buyer move with a phone call? 😬\n\nWhat I took from it:\nA customer can grow into a risk while the account is going well.\n\nWhen you look at how much rope you sold, look at how much went to each buyer.\n\nThose totals answer different questions.\n\nOne tells you how much rope moved.\n\nThe other tells you how much you’d have to find a new buyer for if a customer switched suppliers.\n\nToday, no single customer accounts for more than 15% of our sales.\n\nA direct sale gives you a way to reach the person who needs the rope.\n\nIt gives you a buyer who can decide for themselves.\n\nIt gives you another place to sell when a wholesale order goes away.\n\nYou can spend years building an account and still have very little say in where the buyer places their next order.\n\nSo keep building those other ways to sell while your biggest customer is still placing orders.\n\n-----"
+      }
+    },
+    "caption": {
+      "study": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "effort": "medium",
+        "status": "idle",
+        "error": "",
+        "minutes": 2.4,
+        "tools": [
+          "playbook_get",
+          "workspace_overview",
+          "playbooks_list",
+          "strategy_get",
+          "notes_list",
+          "playbook_get",
+          "capture_url",
+          "playbook_get",
+          "capture_get",
+          "capture_frames",
+          "capture_frames",
+          "capture_frames",
+          "capture_analyze",
+          "capture_analyze",
+          "playbook_save"
+        ],
+        "reply": "I’ll check how much of the caption is visible before turning its layout into a style.\nThe studio captured the full caption, including its line breaks. I could measure the opener, but the capture didn’t show where Instagram placed the “more” button.\nA new writing style for all brands is waiting for your approval, with a measured caption template built around numbered steps and one key move. I could read the full caption, but couldn’t verify Instagram’s “more” cutoff or the reel’s spoken words.",
+        "task": "Study https://www.instagram.com/reel/DfP7aLqMWnZ and craft a new style from it, so another agent could make something like it for Sample: Empty studio. Read a link with capture_url and look at it with capture_frames (movement and sound for a video). Look at an attached picture or video with media_view. If it is words (a post, a caption, a thread opener), work the way a format template is written: 1. Get the exact words with their line breaks. If only part could be read, say what is missing. 2. Measure before you read: total characters and lines, the blocks between blank lines and how many lines each has, in order, words per line, how long the opening line is and what shows before the fold, list markers, emoji, symbols, hashtags, links, questions, and how it ends. 3. Then read it block by block and give each block its job, in order (hook, setup, turn, proof, list, lesson, ask, sign-off...). 4. Write the body as a recipe another agent can follow without ever seeing the example: the format named in one line; a skeleton, block by block in order, with each block's job, its length in lines and words, and a [slot] saying what goes there; layout and rhythm as numbers with a small range; devices (markers, emoji, capitals, punctuation, person and tense); what must stay and what can vary; and a short list of checks to measure a draft against. 5. Keep the topic out: no names, products, places, figures, quotes or phrases from the example. Say what a line does, never what it says. Pick the type from playbooks_list that it fits best, or name a new one if none does. Read the styles of that type first (playbook_get), then save one with playbook_save: a new key, the type, a title that says how it differs, what it covers, and a body that covers the shape beat by beat, pacing, framing, light, sound and words. It is for every brand. What they want from it: the caption's format, not the video Then say in two sentences what it captured and what you could not read."
+      },
+      "style": {
+        "key": "caption-numbered-method-key-move",
+        "type": "writing",
+        "title": "Numbered method caption with one key move",
+        "purpose": "Instagram Reel captions that teach a repeatable method through a numbered checklist, a warning for one critical step, and a save prompt.",
+        "body": "## Format\nName the method, explain the result and mechanism, give the steps, then explain the one move a reader is most likely to get wrong.\n\n## Caption skeleton\nPut one blank line between blocks. Each numbered step gets its own line, with no blank lines inside the list. A line means an authored line break, regardless of mobile wrapping.\n\n1. Hook, 1 line, 6 to 9 words. [Task]: [specific method] [one or two relevant emoji]. Aim for 40 to 55 characters. Put the task and method before the emoji so the opening carries the subject in the collapsed preview.\n2. Setup and payoff, 1 line, 24 to 30 words. [Where this method fits, such as a series or common use case]. [How the method goes in miniature and the observable result]. Use two sentences.\n3. Mechanism, 1 line, 33 to 41 words. [What changes as you do it]. [How that change produces the result]. Use a short explanatory label and two sentences.\n4. Procedure, 9 lines. Open with a first-person heading of 3 to 5 words, [heading that introduces how I do it]. Follow it with numbered keycap markers and eight lines in order:\n   - [Prepare the starting state], 5 to 8 words.\n   - [Set a guide or reference point], 3 to 6 words.\n   - [Make the first change in the right order], 7 to 11 words.\n   - [Do the main action and give a handling cue], 10 to 14 words.\n   - [Secure or finish the main action], 3 to 6 words.\n   - [Critical adjustment with one direction or setting emphasized], 12 to 16 words. Add a caution emoji after the number.\n   - [Follow through to create the intended result], 6 to 10 words.\n   - [Place, leave or check the finished state], 4 to 8 words.\n5. Key-move explanation, 1 line, 35 to 43 words. [Repeat the caution emoji] [Name the adjustment] [Explain what the correct move does]. [Give the specific failure that follows the common reversal or mistake]. Use two sentences.\n6. Guardrail, 1 line, 18 to 24 words. [Tip emoji] [A common excess or shortcut to avoid]. [Why it interferes with the result]. Use two sentences.\n7. Reader action, 1 line, 12 to 17 words. [Ask readers to save it for a specific next use] [bookmark emoji] [Ask which of two genuinely relevant options they use?]\n8. Tags, 1 line. [Four to six relevant lowercase hashtags].\n\n## Pacing and devices\nAim for 200 to 235 words and roughly 1,080 to 1,300 characters, including line breaks. The reference shape has eight blocks, 16 written lines and seven blank lines. Let the two early explanations run longer than the numbered instructions. Use present tense for mechanisms, first person for the writer's own practice and direct action verbs for steps. Use sentence case, colons after short labels and a single all-caps word only where the reader could reverse an instruction. Keep one question at the end of the prose. Leave links, mentions and sign-offs out of this format.\n\n## Keep and vary\nKeep the order, the one-step-per-line checklist, one flagged move with its own explanation, and the practical guardrail. Eight steps are the default. Seven to nine work if the real procedure calls for it. Keep one blank line between blocks and adjust the total line count with the list length. Adapt the topic, context, vocabulary, opening emoji and tags to the brand. Follow account voice and team notes and apply the humanizer playbook. If a demonstration accompanies the caption, verify that it shows the flagged move or make that move clear in the text. Choose framing, light, cuts and sound separately for that video. The caption should make sense with the sound off and without any on-screen words.\n\n## Check a draft\n- Count total characters, authored lines, blank separators and words per line. Check the collapsed preview on a phone when available.\n- Read the checklist on its own. Each line should give a usable action in the right order. Confirm the caution marker appears on one step and its explanation uses the same marker.\n- Verify the mechanism and failure against the actual method. Check that the tip adds a different practical detail.\n- Check that the save prompt names a next use, the question offers two real options and the tags sit on their own last line."
+      },
+      "decoy": {
+        "provider": "claude",
+        "model": "opus",
+        "style": "text-posts-setback-replay",
+        "from": "story",
+        "status": "idle",
+        "minutes": 2,
+        "tools": [
+          "Bash",
+          "playbook_get",
+          "playbook_get",
+          "notes_list"
+        ],
+        "text": "Every wrap on a whipped rope end goes the wrong way.\n\nWhip a three-strand rope end properly and it never frays.\n\nAnd it all comes down to one move...\n\nFollow along:\n\nYou cut about 60 cm of waxed whipping twine and lay a loop of it along the rope, the loop pointing at the end.\n\nYou wrap the twine tightly around the rope and the loop, working toward the end, for about 1.5 times the rope's width.\n\nAgainst the lay.\n\nWhy wrap against the lay of the rope? So the wraps bite.\n\nYou pass the working end through the loop.\n\nWhy the loop? Pull the other tail and the loop drags the end under the wraps.\n\nTrim both tails.\n\nThen the lighter:\nMelt synthetic rope ends after whipping, never instead of it.",
+        "reply": "The studio connected now.\n-----\nEvery wrap on a whipped rope end goes the wrong way.\n\nWhip a three-strand rope end properly and it never frays.\n\nAnd it all comes down to one move...\n\nFollow along:\n\nYou cut about 60 cm of waxed whipping twine and lay a loop of it along the rope, the loop pointing at the end.\n\nYou wrap the twine tightly around the rope and the loop, working toward the end, for about 1.5 times the rope's width.\n\nAgainst the lay.\n\nWhy wrap against the lay of the rope? So the wraps bite.\n\nYou pass the working end through the loop.\n\nWhy the loop? Pull the other tail and the loop drags the end under the wraps.\n\nTrim both tails.\n\nThen the lighter:\nMelt synthetic rope ends after whipping, never instead of it.\n-----"
+      },
+      "piece": {
+        "provider": "claude",
+        "model": "opus",
+        "style": "caption-numbered-method-key-move",
+        "from": "caption",
+        "status": "idle",
+        "minutes": 2.1,
+        "tools": [
+          "Bash",
+          "playbook_get",
+          "playbook_get",
+          "notes_list"
+        ],
+        "text": "Three-strand rope ends: a whipping that never frays 🪢\n\nWhip any three-strand end you cut. Waxed twine wraps tight around the rope, then a loop drags the twine's tail back under the wraps.\n\nWhy it holds: each wrap squeezes the strands together and pins the loop underneath. Once the loop drags the working end under, both ends of the twine sit under the wraps, with no loose end left to unravel.\n\nHow I whip it:\n1️⃣ Cut about 60 cm of waxed whipping twine.\n2️⃣ Lay a loop pointing at the rope's end.\n3️⃣ Start wrapping over the rope and loop, working toward the end.\n4️⃣ ⚠️ Wrap AGAINST the lay, opposite to the way the strands twist.\n5️⃣ Keep each wrap tight until the band is about 1.5 times the rope's width.\n6️⃣ Pass the working end through the loop.\n7️⃣ Pull the other tail so the loop drags the working end under the wraps.\n8️⃣ Trim both tails, and it's done.\n\n⚠️ Against the lay: wrapping opposite the twist of the strands makes each wrap bite into the rope. Wrap the same way the strands twist and the wraps don't bite, so the whipping can slide off and the end frays anyway.\n\n💡 On synthetic rope, melt the end after you whip it, never instead of whipping. The wraps still do the holding.\n\nSave this for the next time you cut rope 🔖 Do you whip natural or synthetic rope more?\n\n#ropework #ropewhipping #knottying #sailinglife #harborropeco",
+        "reply": "-----\nThree-strand rope ends: a whipping that never frays 🪢\n\nWhip any three-strand end you cut. Waxed twine wraps tight around the rope, then a loop drags the twine's tail back under the wraps.\n\nWhy it holds: each wrap squeezes the strands together and pins the loop underneath. Once the loop drags the working end under, both ends of the twine sit under the wraps, with no loose end left to unravel.\n\nHow I whip it:\n1️⃣ Cut about 60 cm of waxed whipping twine.\n2️⃣ Lay a loop pointing at the rope's end.\n3️⃣ Start wrapping over the rope and loop, working toward the end.\n4️⃣ ⚠️ Wrap AGAINST the lay, opposite to the way the strands twist.\n5️⃣ Keep each wrap tight until the band is about 1.5 times the rope's width.\n6️⃣ Pass the working end through the loop.\n7️⃣ Pull the other tail so the loop drags the working end under the wraps.\n8️⃣ Trim both tails, and it's done.\n\n⚠️ Against the lay: wrapping opposite the twist of the strands makes each wrap bite into the rope. Wrap the same way the strands twist and the wraps don't bite, so the whipping can slide off and the end frays anyway.\n\n💡 On synthetic rope, melt the end after you whip it, never instead of whipping. The wraps still do the holding.\n\nSave this for the next time you cut rope 🔖 Do you whip natural or synthetic rope more?\n\n#ropework #ropewhipping #knottying #sailinglife #harborropeco\n-----"
+      }
+    }
+  },
+  "makes": 2
+}

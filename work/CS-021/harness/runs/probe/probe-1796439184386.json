@@ -1,0 +1,182 @@
+{
+ "https://twitter.com/shreyas/status/1830767630917214318": {
+  "status": "partial",
+  "kind": "video",
+  "platform": "x",
+  "account": "https://x.com/shreyas",
+  "missing": [
+   "Views, likes and shares: this page does not give them to a reader.",
+   "Comments: the page did not show them."
+  ],
+  "caption": "Founder Mode, done right (thread):",
+  "textLen": 17146
+ },
+ "https://x.com/paulg/status/1382352773136662529": {
+  "status": "partial",
+  "kind": "video",
+  "platform": "x",
+  "account": "https://x.com/paulg",
+  "missing": [
+   "Views, likes and shares: this page does not give them to a reader.",
+   "Comments: the page did not show them."
+  ],
+  "caption": "Every would-be startup founder should read this thread.",
+  "textLen": 987
+ },
+ "https://www.linkedin.com/posts/keli-spanier000_unpopular-opinion-linkedin-is-useless-activity-7069004749571817472-E5-6": {
+  "status": "partial",
+  "kind": "post",
+  "platform": "linkedin",
+  "account": "🩵 Keli Spanier 🩵",
+  "missing": [
+   "Views: LinkedIn shows how many saw a post only to the person who posted it. Reactions are the measure here.",
+   "What is usual for this account: LinkedIn shows a person’s other posts only to signed-in visitors. Read 4 or more of their posts and the studio compares against those."
+  ],
+  "caption": "Unpopular opinion: LinkedIn is useless.",
+  "textLen": 0,
+  "shape": {
+   "chars": 39,
+   "words": 5,
+   "lines": 1,
+   "paragraphs": 1,
+   "oneLiners": 1,
+   "beforeFold": "Unpopular opinion: LinkedIn is useless.",
+   "folds": false,
+   "hashtags": 0,
+   "links": 0,
+   "emoji": 0,
+   "endsWithQuestion": false
+  }
+ },
+ "https://twitter.com/alexgarcia_atx/status/1390118212273049606": {
+  "status": "partial",
+  "kind": "video",
+  "platform": "x",
+  "account": "https://x.com/alexgarcia_atx",
+  "missing": [
+   "Views, likes and shares: this page does not give them to a reader.",
+   "Comments: the page did not show them."
+  ],
+  "caption": "Twitter threads are the new blogs.\n\nOver the last 5 weeks, I've 32x my Twitter following posting a thread a day.\n\nThese 15 learnings will help your threads go viral 🧵",
+  "textLen": 7747
+ },
+ "https://www.linkedin.com/posts/tom-hammond_entrepreneurship-activity-7126520272530149376-2-pd": {
+  "status": "blocked",
+  "kind": "post",
+  "platform": "linkedin",
+  "account": "",
+  "problem": "The site only shows this to signed-in visitors.",
+  "missing": [],
+  "caption": "",
+  "textLen": 0
+ },
+ "https://www.linkedin.com/posts/alexdunsdon_unpopular-opinion-most-founders-are-awful-activity-6663322772200046592-dzoc": {
+  "status": "partial",
+  "kind": "post",
+  "platform": "linkedin",
+  "account": ".Alex Dunsdon",
+  "missing": [
+   "Views: LinkedIn shows how many saw a post only to the person who posted it. Reactions are the measure here.",
+   "What is usual for this account: LinkedIn shows a person’s other posts only to signed-in visitors. Read 4 or more of their posts and the studio compares against those."
+  ],
+  "caption": "Unpopular opinion\n\nMost founders are awful at running companies\n\nBut have enough money to mask it",
+  "textLen": 0,
+  "shape": {
+   "chars": 97,
+   "words": 16,
+   "lines": 3,
+   "paragraphs": 3,
+   "oneLiners": 3,
+   "beforeFold": "Unpopular opinion\n\nMost founders are awful at running companies",
+   "folds": true,
+   "hashtags": 0,
+   "links": 0,
+   "emoji": 0,
+   "endsWithQuestion": false
+  }
+ },
+ "https://www.linkedin.com/posts/justinzack_3-years-ago-i-got-fired-from-my-dream-job-activity-7163540582542352384-hVu1": {
+  "status": "partial",
+  "kind": "post",
+  "platform": "linkedin",
+  "account": "Justin Zack",
+  "missing": [
+   "Views: LinkedIn shows how many saw a post only to the person who posted it. Reactions are the measure here.",
+   "Most comments: the page showed 9 of 96.",
+   "The picture posted with it: only the words and counts were read.",
+   "What is usual for this account: LinkedIn shows a person’s other posts only to signed-in visitors. Read 4 or more of their posts and the studio compares against those."
+  ],
+  "caption": "3 years ago, I got fired from my dream job at Mailchimp.\n\n1 year ago, I was let go from Envoy.\n\n1 month ago, my team’s newsletter hit $250k/year.\n\nToday, I'm proud to call myself a Newsletter Operator.\n\nI never dreamed I'd be starting a new career at 50, but here we are.\n\nI’ve spent the last 23 years in tech, as a software project manager.\n\nIt’s been my identity.\n\nIn any social setting I answered, “So, what do you do?\" with:\n\n• I run software projects.\n• I'm a project manager.\n• I herd cats.\n\nBut ”the tech industry” thought differently..\n\n• I interviewed with 100+ companies\n• Countless of hours prepping\n• 0 companies said yes\n\nAs a career PM in tech, it was defeating.\n\nAt one point, I walked into my local ACE hardware and handed in an application.\n\nI had to fight back the tears when the manager asked me “Why are you here?”\n\nIt was terrible.\n\nMeanwhile, I started writing a newsletter for a friend who wanted to promote his business.\n\nOne sale from that newsletter was worth 30X what I was getting paid. (My friend got his money back.)\n\nAnd I learned a valuable lesson:\n\nWords are powerful—and I enjoyed writing them.\n\nSo, here we are.\n\nI'm excited about my \"2nd half.\"\n\nHit me up if you ever want to talk about life transitions, writing, or running a newsletter business.",
+  "textLen": 0,
+  "shape": {
+   "chars": 1283,
+   "words": 236,
+   "lines": 26,
+   "paragraphs": 22,
+   "oneLiners": 14,
+   "beforeFold": "3 years ago, I got fired from my dream job at Mailchimp.\n\n1 year ago, I was let go from Envoy.",
+   "folds": true,
+   "hashtags": 0,
+   "links": 0,
+   "emoji": 0,
+   "endsWithQuestion": false
+  }
+ },
+ "https://www.linkedin.com/posts/linknlearn-jdg_5-years-ago-i-got-fired-after-breaking-150k-activity-7135995089008431104-qfi1": {
+  "status": "partial",
+  "kind": "post",
+  "platform": "linkedin",
+  "account": "JD Garcia",
+  "missing": [
+   "Views: LinkedIn shows how many saw a post only to the person who posted it. Reactions are the measure here.",
+   "What is usual for this account: LinkedIn shows a person’s other posts only to signed-in visitors. Read 4 or more of their posts and the studio compares against those."
+  ],
+  "caption": "5 years ago, I got fired after breaking $150k.\n\nIt was the most money I had made in a single year.\n\nAnd the new owners didn't like it...\n\nPicture this:\n\nIt's the day after Christmas.\n\nAnd even though you have 200+ PTO hours in the bank, you decide to come back to work because you're a hustler.\n\nThere had been a merger recently, and tenured folks had been getting the axe, but you knew that you were the Top Dog.\n\nYou were safe.\n\n*record skip*\n\n\"Hey Jonathan, can you come with me and leave your things on your desk?\"\n\nUh-oh.\n\nI had trained entire sales teams at this company for years and knew what the uncomfortable walk upstairs meant.\n\nThe shakiness in my boss's voice meant he wasn't at peace with what he was about to do.\n\nHow could he be? I impacted his comp, too.\n\nLess than half an hour later, I was walking out to my car with a box full of trophies and unusable PTO.\n\nThe immediate salt in the wound was that my car was parked in the Top Dawg parking spot-- you know, right up front.\n\nI glanced to my right at the reflective windows, wondering if any of my colleagues were looking at me as I loaded up my car.\n\nAs I drove away, I realized I had left some things behind:\n- $20,000 (PTO paid at an Annual Base Rate - salary+commission)\n- my wireless keyboard\n- and my trust in companies to honor loyalty\n\n💩 happens, right?\n\nHere's the bottom line:\nA company's duty is to itself and its shareholders.\n\nNo one is going to take care of you like you will.\n\nSince then, I've realized the importance of a personal brand and education.\n\nIt follows you everywhere you go.\n\nIt does not belong to a company.\n\nAnd it can open so many doors for you.\n\nYour current job is likely one of many places you'll work before you stop.\n\nSo don't work yourself to death there.\n\nJim Rohn said it best, \"Working hard at a job will make you a living.  Working hard on yourself will make you a fortune.\"",
+  "textLen": 0,
+  "shape": {
+   "chars": 1886,
+   "words": 359,
+   "lines": 32,
+   "paragraphs": 28,
+   "oneLiners": 18,
+   "beforeFold": "5 years ago, I got fired after breaking $150k.\n\nIt was the most money I had made in a single year.",
+   "folds": true,
+   "hashtags": 0,
+   "links": 0,
+   "emoji": 1,
+   "endsWithQuestion": false
+  }
+ },
+ "https://www.linkedin.com/posts/katelyn-richards_have-i-ever-told-yall-i-got-fired-from-my-activity-7017123576176656384-Gr9Q": {
+  "status": "partial",
+  "kind": "post",
+  "platform": "linkedin",
+  "account": "Katelyn Richards",
+  "missing": [
+   "Views: LinkedIn shows how many saw a post only to the person who posted it. Reactions are the measure here.",
+   "The picture posted with it: only the words and counts were read.",
+   "What is usual for this account: LinkedIn shows a person’s other posts only to signed-in visitors. Read 4 or more of their posts and the studio compares against those."
+  ],
+  "caption": "Have I ever told y'all I got fired from my first job out of college?\n\nTL;DR: not a good fit. \n\nToxic beyond toxic work environment coupled with my own naivety coupled with being in a very painful personal life season. \n\nAnd y'all, I thought I'd never get hired again.\n\nThat it would be this black mark that stayed with me forever. \n\n23-year-old Katelyn thought it was the end of her career options. \n\nAnd she lived with a lot of shame for a few years. \n\nWhat would I tell past-Katelyn if I could?\n\nThis is simply a chapter in a very long book, not your whole story. \n\nWhen the worst case scenario happens:\n\n😱 When we’re let go unexpectedly.\n😱 When we part ways under bleak circumstances\n😱 When we work for a boss who refuses to recommend us\n😱 When our dream job doesn’t pan out\n😱 When all feels lost…\n\nKnow that there is so much more of the story to be written. \n\nWhat I thought was the *end* was only the beginning. \n\nAnd the same is true for you.\n\nNeed some encouragement in the midst of a challenging work situation?\n\nMy DM’s are always open. \n\n2023 is your year to thrive. \n\nP.S. Let this pic from the view out of our window this morning give you just the little bit of hope you need. It's a new day!",
+  "textLen": 0,
+  "shape": {
+   "chars": 1209,
+   "words": 230,
+   "lines": 22,
+   "paragraphs": 18,
+   "oneLiners": 14,
+   "beforeFold": "Have I ever told y'all I got fired from my first job out of college?\n\nTL;DR: not a good fit.",
+   "folds": true,
+   "hashtags": 0,
+   "links": 0,
+   "emoji": 5,
+   "endsWithQuestion": false
+  }
+ },
+ "https://www.instagram.com/reel/DfP7aLqMWnZ": {
+  "status": "reading",
+  "kind": "video",
+  "platform": "instagram",
+  "account": "elletkachuk"
+ }
+}

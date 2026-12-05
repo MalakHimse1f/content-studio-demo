@@ -1,0 +1,120 @@
+{
+  "_": "Short written examples for CS-021 kind 1. Each is read in the run with capture_url. The new piece goes to a different sample brand on a new topic, with facts supplied so nothing is made up. decoy names the example whose style makes the decoy: the nearest other format. topicWords are the example's own subject words that must not appear in its style.",
+  "examples": [
+    {
+      "id": "contrarian",
+      "format": "Three-line contrarian take",
+      "platform": "linkedin",
+      "url": "https://www.linkedin.com/posts/alexdunsdon_unpopular-opinion-most-founders-are-awful-activity-6663322772200046592-dzoc",
+      "topicWords": [
+        "founder",
+        "founders",
+        "money",
+        "mask",
+        "awful"
+      ],
+      "brand": "harbor",
+      "decoy": "stats",
+      "topic": "most rope sold for small boats is far stronger than it needs to be",
+      "facts": "Harbor Rope Co makes three-strand and braided rope. A 10 mm three-strand nylon line breaks at about 2,000 kg. A typical dinghy painter sees well under 100 kg of load. Heavier rope costs more, weighs more and is harder to coil and knot."
+    },
+    {
+      "id": "stats",
+      "format": "Stat stack, then the turn, then thanks",
+      "platform": "linkedin",
+      "url": "https://www.linkedin.com/posts/nik-mirkovic_90-of-startups-fail-only-a-small-fraction-activity-7391983075313803264-sphF",
+      "topicWords": [
+        "startup",
+        "startups",
+        "hismile",
+        "self-funded",
+        "global"
+      ],
+      "brand": "loaf",
+      "decoy": "thread",
+      "topic": "Corner Loaf turning five",
+      "facts": "Corner Loaf opened five years ago this month. Two bakers. Bakes about 120 loaves a day. Most neighbourhood bakeries in the area closed within three years. Never took a loan or an investor. Still bakes every loaf by hand in the same shop."
+    },
+    {
+      "id": "thread",
+      "format": "X thread opener",
+      "platform": "x",
+      "url": "https://twitter.com/alexgarcia_atx/status/1390118212273049606",
+      "topicWords": [
+        "twitter",
+        "blogs",
+        "viral",
+        "32x",
+        "learnings"
+      ],
+      "brand": "fernway",
+      "decoy": "contrarian",
+      "topic": "what Fernway learned from cupping every roast batch for a year",
+      "facts": "Fernway Coffee is a small roaster. For the last 12 months it cupped every roast batch, about 600 batches. It changed its roast profiles 9 times because of what it tasted. Its return rate from wholesale cafes fell by half."
+    },
+    {
+      "id": "broetry",
+      "format": "Broetry policy post with a joke close",
+      "platform": "linkedin",
+      "url": "https://www.linkedin.com/posts/spriles_we-cover-100-of-our-teams-healthcare-premiums-activity-7391853651960504320--BKZ",
+      "topicWords": [
+        "healthcare",
+        "premiums",
+        "deductibles",
+        "death",
+        "wipes",
+        "dude",
+        "butts",
+        "morbid"
+      ],
+      "brand": "fernway",
+      "decoy": "story",
+      "topic": "Fernway pays its baristas for the hour before opening that they spend tasting",
+      "facts": "Fernway Coffee pays every barista for a tasting hour before the cafe opens, every working day. They taste the day's coffees together. Before this, staff tasted in their own time or not at all. Since then, customers ask fewer questions the staff can't answer."
+    },
+    {
+      "id": "story",
+      "format": "Long scene-by-scene story with a lesson",
+      "platform": "linkedin",
+      "url": "https://www.linkedin.com/posts/linknlearn-jdg_5-years-ago-i-got-fired-after-breaking-150k-activity-7135995089008431104-qfi1",
+      "topicWords": [
+        "fired",
+        "pto",
+        "christmas",
+        "merger",
+        "commission",
+        "keyboard",
+        "shareholders",
+        "trophies",
+        "rohn",
+        "jonathan",
+        "150k"
+      ],
+      "brand": "harbor",
+      "decoy": "broetry",
+      "topic": "the day Harbor Rope Co lost its biggest wholesale customer",
+      "facts": "Three years ago Harbor Rope Co's biggest customer, a chandlery chain that took 60% of its rope, switched to a cheaper imported supplier with one phone call on a Monday morning. The owner, Mara, had built the account over eight years. That week Mara started selling direct to sailors at weekend boat jumbles. Today no single customer is more than 15% of sales."
+    },
+    {
+      "id": "caption",
+      "format": "Instagram how-to caption with emoji-numbered steps",
+      "platform": "instagram",
+      "url": "https://www.instagram.com/reel/DfP7aLqMWnZ",
+      "note": "the caption's format, not the video",
+      "topicWords": [
+        "sourdough",
+        "batard",
+        "dough",
+        "banneton",
+        "seam",
+        "flour",
+        "oven",
+        "swaddle"
+      ],
+      "brand": "harbor",
+      "decoy": "story",
+      "topic": "how to whip the end of a three-strand rope so it never frays",
+      "facts": "Whipping steps: cut about 60 cm of waxed whipping twine; lay a loop of twine along the rope with the loop pointing at the end; wrap the twine tightly around the rope and loop, working toward the end, for a length about 1.5 times the rope's width; pass the working end through the loop; pull the other tail so the loop drags the end under the wraps; trim both tails. Key move: wrap against the lay of the rope so the wraps bite. Tip: melt synthetic rope ends after whipping, never instead of it."
+    }
+  ]
+}

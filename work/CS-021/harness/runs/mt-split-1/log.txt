@@ -1,0 +1,46 @@
+[03:03:05] studio up on 4408 from /Users/lane/.t3/worktrees/content-studio-demo/t3-6df7983b-4762670b2b964755 claude:ready codex:ready antigravity:ready
+[03:03:05] variant method-tool maker split
+[03:03:06] sent how:contrarian claude th_d4b30d6c0039
+[03:03:06] sent how:stats codex th_87a709e14352
+[03:03:06] sent how:thread claude th_bb2f351669d6
+[03:03:07] sent how:broetry codex th_025c2a126ecf
+[03:03:07] sent how:story claude th_3229fd8e1b60
+[03:03:07] sent how:caption codex th_6ed1b5ff8181
+[03:04:52] OK how:contrarian playbook_save Add the style “Three-line contrarian take: a label, a blunt claim, a twist that explains why nobody notices” for every brand
+[03:05:04] studied contrarian claude 2m text-post-three-line-contrarian (4382 chars)
+[03:05:32] OK how:broetry playbook_save Add the style “A concrete practice, a blunt reveal, and a brand joke” for every brand
+[03:05:36] studied broetry codex 2.5m text-posts-practice-reveal-brand-joke (3904 chars)
+[03:05:36] OK how:story playbook_save Add the style “Setback story told as a scene, ending on what they do differently now” for every brand
+[03:05:40] studied story claude 2.6m text-posts-setback-story (6487 chars)
+[03:06:02] OK how:stats playbook_save Add the style “Milestone post with narrowing odds” for every brand
+[03:06:09] studied stats codex 3.1m text-posts-narrowing-odds-milestone (3866 chars)
+[03:06:10] OK how:thread playbook_save Add the style “Numbered lessons thread on X: earned-result opener, one lesson per post, recap at the end” for every brand
+[03:06:14] studied thread claude 3.2m numbered-lessons-thread (8421 chars)
+[03:07:25] OK how:caption playbook_save Add the style “Numbered how-to caption with one key move” for every brand
+[03:07:29] studied caption codex 4.4m numbered-how-to-caption-with-a-key-move (4696 chars)
+[03:07:29] sent write:contrarian-piece codex th_757c636a449a
+[03:07:29] sent write:contrarian-decoy codex th_5ce2ab189fbc
+[03:07:29] sent write:stats-piece claude th_68eeb9efbcba
+[03:07:30] sent write:stats-decoy claude th_3b2e69519d7e
+[03:07:30] sent write:thread-piece codex th_c9b29f21e77b
+[03:07:30] sent write:thread-decoy codex th_b660ea6ea394
+[03:07:30] sent write:broetry-piece claude th_89d832f550d3
+[03:07:30] sent write:broetry-decoy claude th_2cd948818092
+[03:07:30] sent write:story-piece codex th_8f74c158da2c
+[03:07:30] sent write:story-decoy codex th_8d64185a71d7
+[03:07:30] sent write:caption-piece claude th_0826eb5a6c32
+[03:07:30] sent write:caption-decoy claude th_ce869db58e67
+[03:07:56] made stats piece claude 0.4m 264 chars
+[03:08:00] made story piece codex 0.5m 629 chars
+[03:08:00] made thread piece codex 0.5m 185 chars
+[03:08:01] made contrarian piece codex 0.5m 109 chars
+[03:08:02] made thread decoy codex 0.5m 114 chars
+[03:08:04] made broetry piece claude 0.6m 454 chars
+[03:08:09] made broetry decoy claude 0.7m 867 chars
+[03:08:09] made caption decoy claude 0.7m 715 chars
+[03:08:10] made contrarian decoy codex 0.7m 285 chars
+[03:08:20] made story decoy codex 0.8m 469 chars
+[03:08:43] made caption piece claude 1.2m 1327 chars
+[03:09:07] ALLOW write:stats-decoy Run a command on this computer | cat > /tmp/p.txt <<'EOF' Most bakeries near us closed by year 3.  We opened Corner Loaf 5 years ago this month, 2 bakers, about 120 loaves a day.  7 lessons from 5 years that could help your small sho
+[03:09:20] made stats decoy claude 1.8m 2431 chars
+[03:09:20] finished

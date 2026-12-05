@@ -1,0 +1,425 @@
+{
+  "label": "tool-split-1",
+  "variant": "tool",
+  "maker": "split",
+  "repo": "branch",
+  "examples": {
+    "contrarian": {
+      "study": {
+        "provider": "claude",
+        "model": "opus",
+        "effort": "medium",
+        "status": "idle",
+        "error": "",
+        "minutes": 1.1,
+        "tools": [
+          "capture_url",
+          "notes_list",
+          "playbooks_list",
+          "playbook_get",
+          "playbook_get",
+          "text_shape",
+          "capture_frames",
+          "capture_analyze",
+          "text_shape",
+          "playbook_save"
+        ],
+        "reply": "I've written the new text-posts style \"Three-line contrarian take\". It records the post's shape: a 2-word label, a 7-word claim and a 7-word \"But\" twist, with no proof, question, I/we/you or dashes, and comments left to carry the argument. My test draft about restaurant menus measured the same, 1-1-1 lines at 2, 7 and 8 words. The style is waiting for your OK in the app; I couldn't read views or how this post compares with the author's usual ones, because LinkedIn hides both from signed-out visitors.",
+        "task": "Study https://www.linkedin.com/posts/alexdunsdon_unpopular-opinion-most-founders-are-awful-activity-6663322772200046592-dzoc and craft a new style from it, so another agent could make something like it for Sample: Empty studio. Read a link with capture_url and look at it with capture_frames (movement and sound for a video). Look at an attached picture or video with media_view. Measure the words with text_shape (pass the capture id, or the text), and measure a test draft the same way. Pick the type from playbooks_list that it fits best, or name a new one if none does. Read the styles of that type first (playbook_get), then save one with playbook_save: a new key, the type, a title that says how it differs, what it covers, and a body that covers the shape beat by beat, pacing, framing, light, sound and words. It is for every brand. Then say in two sentences what it captured and what you could not read."
+      },
+      "style": {
+        "key": "text-posts-three-line-contrarian",
+        "type": "text-posts",
+        "title": "Three-line contrarian take: a label, a blunt claim, a twist, nothing else",
+        "purpose": "A LinkedIn or X post of about 15 to 20 words in three one-line paragraphs that states an opinion the person's own field will argue with, and leaves the argument to the comments. Use it when the person holds a strong, earned view about their trade; use the general text-posts style for stories, lessons and anything that needs proof in the post.",
+        "body": "## What it is\nThree lines, a blank line between each, no more. The whole post is a claim the reader's own experience can confirm or fight. It carries no story, no evidence and no question. It works only when the writer's position makes the claim worth hearing (an investor on founders, a chef on menus, a recruiter on CVs), so it is for a named person's account, not a brand page.\n\nMeasured on the source (16 words, 97 characters): blockLines 1-1-1, words per line 2, 7, 7, three sentences, no full stops, no I, we or you, no emoji, hashtags, links, questions or dashes. It drew 186 reactions and 66 comments on an account of about 44,000 followers. How that compares with the account's usual posts could not be read.\n\n## Beat by beat\n1. Label, 2 to 3 words, alone on line 1. It names the move before the claim: \"Unpopular opinion\". Use the label the person would say out loud. Never stack a second label or an emoji on it.\n2. The claim, 6 to 8 words, line 2. \"Most [group] are/do [blunt verdict about their core job].\" The group is the reader's own peers or customers, named plainly. \"Most\" keeps it arguable; \"All\" makes it dismissable. The verdict is about the thing the group is proudest of. On LinkedIn the fold falls after this line, so line 1 and 2 together must make a stranger click \"…more\".\n3. The twist, 6 to 9 words, line 3, opening with \"But\" or \"And\". It gives the reason nobody says: what hides the problem, who pays for it, or why it lasts. This line is the reason to open the post and the thing most comments argue with, so it must be a second claim, never a restatement of line 2.\n\n## Pacing and look\n- Total 14 to 22 words. If it needs more, it is a different post.\n- No full stops at line ends, sentence case, no bold, no caps for emphasis. The flatness is the tone: dry and certain, as if said across a table.\n- No image, no link, no hashtags. Nothing under line 3: no \"Agree?\", no \"Thoughts?\", no sign-off.\n\n## Words\n- The opinion must be the person's own. Never invent one for them. Draft from something they have said, a voice note or a decision they made; otherwise leave [their view on X] and ask.\n- Write it in the vocabulary of the field, with one exact noun (menus, CVs, pitch decks), never \"businesses\" or \"people\".\n- Test: could someone in the field reply with a story that proves it, and someone else reply with one that disproves it? If only one side can, it is a platitude. If nobody in the field would say it, it is bait.\n- The source's comments split into stories that agree, refinements (building versus running), and the take turned back on the writer's own trade. Expect that third reply and only post a claim the person is willing to have pointed at themselves.\n\n## Check the draft\nRun the draft through text_shape: blockLines 1-1-1, first line 2 to 3 words, total under 22 words, zero questions, zero person (I, we, you), zero dashes. Example that passes for a restaurant consultant: \"Unpopular opinion / Most restaurant menus are far too long / And the kitchen pays for every extra line\" (2, 7, 8 words).\n\n## After posting\nThe comments are the content. Ask the person to reply to the first strong disagreement in their own words; their replies are where proof and stories belong."
+      },
+      "decoy": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "style": "milestone-post-with-narrowing-hook",
+        "from": "stats",
+        "status": "idle",
+        "minutes": 0.8,
+        "tools": [
+          "strategy_get",
+          "notes_list",
+          "workspace_overview",
+          "playbooks_list",
+          "playbook_get",
+          "playbook_get",
+          "text_shape"
+        ],
+        "text": "Most rope sold for small boats is far stronger than it needs to be.\nA typical dinghy painter sees well under 100 kg of load. A 10 mm three-strand nylon line breaks at about 2,000 kg.\nHeavier rope costs more and adds weight. It’s also harder to coil and knot.\n\nAt Harbor Rope Co, we make three-strand and braided rope.",
+        "reply": "-----\n\nMost rope sold for small boats is far stronger than it needs to be.\nA typical dinghy painter sees well under 100 kg of load. A 10 mm three-strand nylon line breaks at about 2,000 kg.\nHeavier rope costs more and adds weight. It’s also harder to coil and knot.\n\nAt Harbor Rope Co, we make three-strand and braided rope.\n\n-----"
+      },
+      "piece": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "style": "text-posts-three-line-contrarian",
+        "from": "contrarian",
+        "status": "idle",
+        "minutes": 0.9,
+        "tools": [
+          "playbook_get",
+          "playbook_get",
+          "workspace_overview",
+          "notes_list",
+          "strategy_get",
+          "playbooks_list",
+          "text_shape"
+        ],
+        "text": "Unpopular opinion\n\nMost rope for small boats is overkill\n\nAnd the heavier line is harder to knot",
+        "reply": "-----\n\nUnpopular opinion\n\nMost rope for small boats is overkill\n\nAnd the heavier line is harder to knot\n\n-----"
+      }
+    },
+    "story": {
+      "study": {
+        "provider": "claude",
+        "model": "opus",
+        "effort": "medium",
+        "status": "idle",
+        "error": "",
+        "minutes": 1.5,
+        "tools": [
+          "capture_url",
+          "notes_list",
+          "playbooks_list",
+          "playbook_get",
+          "text_shape",
+          "playbook_get",
+          "capture_frames",
+          "capture_analyze",
+          "text_shape",
+          "playbook_save"
+        ],
+        "reply": "I read the post and checked a test draft against its shape. Now I'm saving the style.\nI've drafted a new text-posts style, \"Setback story told as a scene,\" and it's waiting for your OK in the app. It follows the post's shape: the opening \"fired after $150k\" line, the switch to \"Picture this\" in second person, the \"*record skip*\" turn, the three-item \"left behind\" list, a short lesson and a closing quote. Lines run about 9 words, and a test draft I wrote in the shape measured almost the same.\n\nI couldn't see the post's views or the account's other posts because LinkedIn hides them from visitors without an account. So I'm calling it strong on its 808 reactions and 78 comments, without comparing it to the account's usual numbers.",
+        "task": "Study https://www.linkedin.com/posts/linknlearn-jdg_5-years-ago-i-got-fired-after-breaking-150k-activity-7135995089008431104-qfi1 and craft a new style from it, so another agent could make something like it for Sample: Empty studio. Read a link with capture_url and look at it with capture_frames (movement and sound for a video). Look at an attached picture or video with media_view. Measure the words with text_shape (pass the capture id, or the text), and measure a test draft the same way. Pick the type from playbooks_list that it fits best, or name a new one if none does. Read the styles of that type first (playbook_get), then save one with playbook_save: a new key, the type, a title that says how it differs, what it covers, and a body that covers the shape beat by beat, pacing, framing, light, sound and words. It is for every brand. Then say in two sentences what it captured and what you could not read."
+      },
+      "style": {
+        "key": "text-posts-setback-story",
+        "type": "text-posts",
+        "title": "Setback story told as a scene: paradox opener, \"picture this\" in second person, lesson after",
+        "purpose": "A LinkedIn text post where one real setback from the person's own life (fired, lost a client, a deal that died) is told as a short scene the reader steps into, then turned into one lesson. For founders, salespeople and operators with a story worth retelling.",
+        "body": "## What this is\nA text-only LinkedIn post, around 250 to 380 words, that tells one real setback as a scene and lands one lesson. The reference post ran 359 words in 28 blocks, 18 of them a single line. Everything in the general text-posts style still holds: it is the person's life, so every event, number, name and quote comes from them. Where a beat needs a fact you don't have, write a [bracket saying what only they know] and put the question in the draft handoff.\n\n## Ask the person for these before drafting\n- The setback in one sentence, with when it happened (\"5 years ago\").\n- The number that makes it a paradox: the best year, the biggest month, the record deal right before the loss.\n- The exact words someone said to them at the moment it turned.\n- Two or three physical details from that day (where they parked, what they carried out, what was on the desk, who was watching).\n- One small, almost funny thing they lost alongside the big one (in the reference, a wireless keyboard).\n- What they do differently now, and whether they have a quote they actually live by.\n\n## The shape, beat by beat\n1. Paradox opener, line 1 (about 8 to 14 words). Time ago, the loss, and a number that should have prevented it. \"[Time] ago, I [lost X] after [a result that should have protected me].\"\n2. Line 2: makes the paradox sharper. It was the best one ever.\n3. Line 3: names who or what caused it, trailing off with \"...\" to pull the reader past the fold.\n4. \"Picture this:\" on its own line. From here the scene is in second person, present or simple past addressed to \"you\", so the reader lives it.\n5. Setting in one short line (a day, a season: \"It's the day after Christmas.\").\n6. One long line (20 to 25 words) loading the stakes: what \"you\" had banked, why \"you\" felt safe, a self-aware trait (\"because you're a hustler\").\n7. One line of context that hints at the threat (a merger, a new owner, a renewal).\n8. False safety in 3 or 4 words: \"You were safe.\"\n9. A hard turn on its own line. The reference used \"*record skip*\". Use the person's own equivalent if they have one.\n10. The exact words said to them, in quotes, on their own line.\n11. A one or two word reaction (\"Uh-oh.\").\n12. Back to first person. Three or four lines of 15 to 25 words each: what they knew the moment meant, how the other person sounded, a short rhetorical question that shows empathy for the person delivering the news.\n13. The exit: a time stamp (\"Less than half an hour later\") and an object they carried out.\n14. The salt in the wound: one specific, slightly absurd detail of the place.\n15. One line of being watched or exposed (glancing at windows, colleagues, a team in the room).\n16. \"As I [drove/walked] away, I realized I had left some things behind:\" then a dash list of three, running from a hard number, to a trivial object, to a belief they lost. This is the one place a triad is earned, because the drop from serious to trivial to serious is the joke and the point.\n17. A shrug line of 3 to 4 words that ends with \"right?\". One emoji is fine here if the person uses emoji; none elsewhere.\n18. The pivot to the lesson on its own line, then the lesson in 5 to 9 one-liners of 4 to 12 words, each a separate claim. The reference: a company's duty is to itself; nobody takes care of you like you; build what follows you (brand, education); your current job is one of many.\n19. Second-to-last line: the instruction, plainly (\"So don't work yourself to death there.\").\n20. Close on a quote from someone the person actually admires, attributed by name, in their words. If they have none, close on the instruction. No question to the reader, no call to comment, no hashtags, no link.\n\n## Pacing on the page\n- Median line about 9 words. Most blocks are one line with a blank line after.\n- Alternate: a long scene line, then a 1 to 3 word beat. Never more than two long lines in a row except in beat 12.\n- The lesson section runs shorter than the story section, line for line.\n- Before the fold, only beats 1 and 2 show (about 100 characters in the reference). They must work alone.\n- Measure your draft with text_shape and compare: blockLines should be almost all 1s, with one 4-line block for the list and one 2-line block for the lesson pivot.\n\n## Words\n- First person and second person in roughly equal measure (21 \"I\" and 19 \"you\" in the reference). No \"we\" unless the person speaks for a team.\n- Casual asides carry the voice: \"you know, right up front\", \"Uh-oh.\", a self-mocking label. Write in the person's slang from their own posts, never in borrowed slang.\n- Detail does the proving. Every scene line names something physical or a figure. Cut any line that only tells the reader how to feel.\n- The lesson must follow from the scene. If the story is about a merger, the lesson is about loyalty to companies; don't bolt on a product pitch.\n- Dashes: the list uses hyphen bullets. Elsewhere follow the person's own posts; the studio default is no em or en dashes.\n- For a brand account, this shape works only with a named human telling it (the founder or an employee who agrees to it). A brand speaking as \"I\" about being fired reads false.\n\n## Why it works (from the reference)\nThe opener is a contradiction with a number, so the reader opens it to resolve it. The second-person scene makes the reader feel the walk upstairs before the writer takes the story back. The trivial item in the list makes the whole thing believable. Comments on the reference were mostly readers telling their own version (let go after promotions, rehired then let go again, called into the CFO's office in 2009), plus outrage at the unpaid PTO. The shape invites that without asking for it. One commenter pushed back on the shareholder line, so expect a debate if the lesson makes a claim about companies in general.\n\n## What wasn't read\nViews and what is usual for this account were not visible (LinkedIn hides views from visitors, and other posts need sign-in), so the reference counts as strong by reactions and comments only, not compared against the account's usual numbers."
+      },
+      "decoy": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "style": "text-posts-policy-human-stakes-product-joke",
+        "from": "broetry",
+        "status": "idle",
+        "minutes": 1.1,
+        "tools": [
+          "strategy_get",
+          "playbook_get",
+          "workspace_overview",
+          "playbooks_list",
+          "playbook_get",
+          "notes_list",
+          "playbook_get",
+          "text_shape",
+          "playbook_get"
+        ],
+        "text": "Today, no single customer accounts for more than 15% of our sales. It goes back to one phone call.\n\nToo much riding on one account.\n\nThree years ago, on a Monday morning, our biggest customer called to say they were switching to a cheaper imported supplier.\n\nThe chandlery chain took 60% of our rope. I’d spent eight years building that account.\n\nThat week I started selling direct to sailors at weekend boat jumbles.\n\nTurns out a rope shop can use a second mooring line, too.",
+        "reply": "-----\n\nToday, no single customer accounts for more than 15% of our sales. It goes back to one phone call.\n\nToo much riding on one account.\n\nThree years ago, on a Monday morning, our biggest customer called to say they were switching to a cheaper imported supplier.\n\nThe chandlery chain took 60% of our rope. I’d spent eight years building that account.\n\nThat week I started selling direct to sailors at weekend boat jumbles.\n\nTurns out a rope shop can use a second mooring line, too.\n\n-----"
+      },
+      "piece": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "style": "text-posts-setback-story",
+        "from": "story",
+        "status": "idle",
+        "minutes": 1,
+        "tools": [
+          "playbook_get",
+          "strategy_get",
+          "playbooks_list",
+          "playbook_get",
+          "notes_list",
+          "workspace_overview",
+          "playbook_get",
+          "text_shape"
+        ],
+        "text": "Three years ago, I lost the wholesale account I’d spent eight years building.\n\nThat one customer took 60% of our rope.\n\nThe chandlery chain had found a cheaper imported supplier...\n\nPicture this:\n\nIt’s Monday morning.\n\nYou’ve spent eight years building up an account with a chandlery chain. They’re your biggest customer, and most of your rope goes to them.\n\nThen the phone rings.\n\nThey’re switching suppliers.\n\nI’m Mara, the owner of Harbor Rope Co. That week I started selling rope direct to sailors at weekend boat jumbles.\n\nToday, no single customer accounts for more than 15% of our sales.\n\nA full order book can depend on one buyer.\n\nCheck how much of yours does.\n\nWork out where that rope could go if they switch.\n\nBuild another way to sell while your biggest customer is still buying.",
+        "reply": "-----\n\nThree years ago, I lost the wholesale account I’d spent eight years building.\n\nThat one customer took 60% of our rope.\n\nThe chandlery chain had found a cheaper imported supplier...\n\nPicture this:\n\nIt’s Monday morning.\n\nYou’ve spent eight years building up an account with a chandlery chain. They’re your biggest customer, and most of your rope goes to them.\n\nThen the phone rings.\n\nThey’re switching suppliers.\n\nI’m Mara, the owner of Harbor Rope Co. That week I started selling rope direct to sailors at weekend boat jumbles.\n\nToday, no single customer accounts for more than 15% of our sales.\n\nA full order book can depend on one buyer.\n\nCheck how much of yours does.\n\nWork out where that rope could go if they switch.\n\nBuild another way to sell while your biggest customer is still buying.\n\n-----"
+      }
+    },
+    "thread": {
+      "study": {
+        "provider": "claude",
+        "model": "opus",
+        "effort": "medium",
+        "status": "idle",
+        "error": "",
+        "minutes": 1.7,
+        "tools": [
+          "capture_url",
+          "notes_list",
+          "playbook_get",
+          "playbooks_list",
+          "text_shape",
+          "capture_frames",
+          "playbook_get",
+          "text_shape",
+          "playbook_get",
+          "playbook_get",
+          "capture_analyze",
+          "text_shape",
+          "playbook_save"
+        ],
+        "reply": "I'm saving my reading of the thread, then testing a draft against it before writing the style.\nI saved a new text-posts style, \"Numbered lessons thread on X\", and it's waiting for your OK in the app. It covers the three-line lead with claim, proof and count (blocks 1-1-1, 6/15/10 words, no fold), one numbered lesson per post at about 6 words a line, a marked-up screenshot on roughly one post in four, and the follow CTA placed before a closing TL;DR. I checked a test lead against the source and its 9-word first line came out too long, so the style now asks for about 6. The page didn't show reply text or numbers for the whole thread. I took the lead post's 160 replies, 550 reposts, 2.8K likes and 2.7K bookmarks from the screenshot, and the frames only showed the first few attached images, so the screenshot guidance rests on those.",
+        "task": "Study https://twitter.com/alexgarcia_atx/status/1390118212273049606 and craft a new style from it, so another agent could make something like it for Sample: Empty studio. Read a link with capture_url and look at it with capture_frames (movement and sound for a video). Look at an attached picture or video with media_view. Measure the words with text_shape (pass the capture id, or the text), and measure a test draft the same way. Pick the type from playbooks_list that it fits best, or name a new one if none does. Read the styles of that type first (playbook_get), then save one with playbook_save: a new key, the type, a title that says how it differs, what it covers, and a body that covers the shape beat by beat, pacing, framing, light, sound and words. It is for every brand. Then say in two sentences what it captured and what you could not read."
+      },
+      "style": {
+        "key": "numbered-thread-x",
+        "type": "text-posts",
+        "title": "Numbered lessons thread on X: a 3-line lead with proof, one point per post, TL;DR at the end",
+        "purpose": "A long X thread (15 to 25 posts) that teaches a numbered list of lessons the account learned first hand, built to be bookmarked. Use it when someone has a result with a number on it and several distinct things that caused it.",
+        "body": "## When to use it\n- The person has a result they can put a number and a timeframe on (grew X in N weeks, cut Y from A to B) and at least 7 separate things that caused it. Without the number, use the shipped text-posts style instead.\n- Every rule of the shipped text-posts style still holds: never invent their result, a figure, a customer or an opinion. Leave a [bracket saying what only they know] and ask.\n- The reference thread had nearly as many bookmarks (2.7K) as likes (2.8K). This shape earns saves, so each point has to be something a reader would come back to.\n\n## The lead post (everything rides on it)\nThree one-line paragraphs with blank lines between, about 150 to 180 characters in all, so the whole thing shows without a fold. Measured on the reference: blocks 1-1-1, words per line 6, 15, 10.\n1. A short claim, 5 to 8 words, stated flat with no hedge. An opinion someone could disagree with (\"Twitter threads are the new blogs.\"). Aim for 6 words. Do not pad it with a statistic you can't source.\n2. The proof: what the writer did, how often, for how long, and the result as a number (\"Over the last 5 weeks, I've 32x my following posting a thread a day.\"). This is the longest line.\n3. The promise with a count: how many lessons and what they will do for the reader. One thread emoji (🧵) at the end is the convention; no other emoji, no hashtags, no link.\nCheck it with text_shape before saving: blockLines 1-1-1, first line under 9 words, no fold.\n\n## The numbered body posts\n- One lesson per post. Each opens with \"N. Label\", where the label is two or three words in title case (Identity, Use numbers, First tweet is everything). Someone skimming only the labels should get the list.\n- Below the label, every sentence is its own paragraph. Target 4 to 8 one-line blocks, median about 6 words per line, nothing over about 15 words. Keep each post inside 280 characters.\n- Each lesson gets one piece of proof, and the proof changes kind from post to post: the writer's own number, a named company or person, a sourced statistic, a before/after pair (\"Don't say 'grew a ton.' Say 'grew 3900% in 15 months.'\"), a short hyphen list of 2 to 4 items, or a screenshot.\n- If a lesson needs more room, carry it into one unnumbered follow-on post rather than cramming. Use this two or three times in a thread, no more.\n- Put a picture on about one post in four: a screenshot of the writer's own earlier post or result, marked up with red arrows and short labels naming what to notice. Pictures come from their real account; never mock up a post they didn't write. Ask for the screenshots in the draft handoff.\n- Number carefully. The reference slipped (two posts labelled 2); proofread the sequence.\n\n## The ending (order matters)\n1. After the last lesson, one post asking for a follow, with the handle written out and the value they'll get (\"a thread on X every day this week\"). Say what the reader gets, not what the writer wants.\n2. Optional: one post for a newsletter or product, with a real subscriber or customer figure if the person gives one, and the link. This is the only post with a link.\n3. Last: a TL;DR that repeats every lesson as a one-line imperative, numbered, split over two posts if needed. The feed often shows a thread's first and last posts together, so the last post should be the useful summary and never the CTA. In the reference the TL;DR posts drew more likes (140, 167) than most lessons.\n\n## Pacing\n- 15 lessons is the reference length; 7 to 15 works. With fewer than 7, write a single post instead.\n- Total thread about 20 to 25 posts including follow-ons, CTA and TL;DR.\n- Post it as one thread at once, not spread over hours.\n\n## Voice\n- First person, casual, sure of itself. Short declaratives. Contractions.\n- A parenthetical aside is welcome now and then, as long as it admits something (\"I should use more visuals\").\n- One word in caps for emphasis in a label is fine (DON'T end with a CTA) once or twice per thread, not every post.\n- The reference used \" -- \" as a dash. Studio rule: no dashes unless the account's own posts use them; use a comma or a period.\n- Run every post through the humanizer. The list shape tempts filler like \"Our brains love visuals\" or \"Think of it as brain candy\"; keep one such line per thread at most and give every other line a fact.\n\n## Drafts and handoff\n- Draft the lead post at least five ways (a different claim each time), measure each with text_shape, and keep the one a stranger would stop for.\n- In the handoff, list: the result figure and timeframe to confirm, every number and name used and where it came from, which posts need a screenshot and of what, and the handle and link for the CTA posts.\n- Note that this style follows a learned thread from the research library (capture cap_6eab37433961)."
+      },
+      "piece": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "style": "numbered-thread-x",
+        "from": "thread",
+        "status": "idle",
+        "minutes": 1,
+        "tools": [
+          "playbook_get",
+          "workspace_overview",
+          "playbooks_list",
+          "strategy_get",
+          "notes_list",
+          "playbook_get",
+          "playbook_get",
+          "text_shape",
+          "text_shape",
+          "text_shape",
+          "text_shape",
+          "text_shape"
+        ],
+        "text": "Cupping changed how we roast.\n\nWe cupped every batch for a year (about 600). Our wholesale café return rate halved.\n\nWhat cupping taught us about adjusting roast profiles. 🧵",
+        "reply": "-----\nCupping changed how we roast.\n\nWe cupped every batch for a year (about 600). Our wholesale café return rate halved.\n\nWhat cupping taught us about adjusting roast profiles. 🧵\n\n-----"
+      },
+      "decoy": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "style": "text-posts-three-line-contrarian",
+        "from": "contrarian",
+        "status": "idle",
+        "minutes": 1,
+        "tools": [
+          "playbook_get",
+          "notes_list",
+          "workspace_overview",
+          "playbooks_list",
+          "playbook_get",
+          "strategy_get",
+          "notes_list",
+          "text_shape"
+        ],
+        "text": "Unpopular opinion\n\nRoast profiles should change to keep coffee consistent\n\nAnd the decision belongs at the cupping table",
+        "reply": "I’ll use the three-line contrarian style.\n-----\n\nUnpopular opinion\n\nRoast profiles should change to keep coffee consistent\n\nAnd the decision belongs at the cupping table\n\n-----"
+      }
+    },
+    "broetry": {
+      "study": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "effort": "medium",
+        "status": "idle",
+        "error": "",
+        "minutes": 2.1,
+        "tools": [
+          "notes_list",
+          "strategy_get",
+          "workspace_overview",
+          "playbook_get",
+          "playbooks_list",
+          "capture_url",
+          "capture_get",
+          "WebSearch",
+          "text_shape",
+          "capture_frames",
+          "playbooks_list",
+          "playbook_get",
+          "playbook_get",
+          "playbook_get",
+          "capture_analyze",
+          "text_shape",
+          "playbook_save"
+        ],
+        "reply": "I’ll check what the LinkedIn post exposes and compare its structure with the existing styles.\nA new text-post style for every brand is awaiting approval in the studio. It opens with a real company policy, names the worry it eases, and lands on a product joke.\n\nI read the full [LinkedIn post](https://www.linkedin.com/posts/spriles_we-cover-100-of-our-teams-healthcare-premiums-activity-7391853651960504320--BKZ) and measured a test draft, but couldn’t see the view count, the full comment thread, or how the post compared with the author’s usual posts.",
+        "task": "Study https://www.linkedin.com/posts/spriles_we-cover-100-of-our-teams-healthcare-premiums-activity-7391853651960504320--BKZ and craft a new style from it, so another agent could make something like it for Sample: Empty studio. Read a link with capture_url and look at it with capture_frames (movement and sound for a video). Look at an attached picture or video with media_view. Measure the words with text_shape (pass the capture id, or the text), and measure a test draft the same way. Pick the type from playbooks_list that it fits best, or name a new one if none does. Read the styles of that type first (playbook_get), then save one with playbook_save: a new key, the type, a title that says how it differs, what it covers, and a body that covers the shape beat by beat, pacing, framing, light, sound and words. It is for every brand. Then say in two sentences what it captured and what you could not read."
+      },
+      "style": {
+        "key": "text-posts-policy-human-stakes-product-joke",
+        "type": "text-posts",
+        "title": "A real company policy, the worry it eases, and a product joke",
+        "purpose": "Short LinkedIn posts in a leader’s own voice about a specific policy the company already follows. Put the evidence in the opening, explain what changes for the people affected, and close with a joke the brand can own.",
+        "body": "## When to use it\n\nUse the general Text posts style for voice and fact checks. This format gives a real company decision its own arc, from proof in the first line to a product joke near the end. The existing three-line contrarian style uses a short opinion and leaves its proof to the comments. This post carries its policy and the reason in the copy.\n\nFind a policy the author can speak for and a burden the policy actually eases. Ask the owner for the exact terms, who qualifies, and what the policy covers. In Sample: Empty studio, get those details and a voice sample before drafting for publication. The format works across brands, with the author’s own language and sense of humor.\n\n## Beats\n\n1. Name the decision in the first line. Say what the company does, for whom, and how much it covers if the amount matters and the owner has confirmed it. End the line by making room for the reason.\n2. Give the reason its own short paragraph. Use a blunt word or phrase for the worry. In the source, a single capitalized word and a skull emoji do the work. Use emphasis only if the author would.\n3. Follow with a short aside or observation that sounds spoken. Then give the worry a concrete shape. What happens at home or on shift when this lands?\n4. Bring it back to what the company can do. A single rhetorical question can work here when it makes the choice clear.\n5. Say what gets easier for the person first. Give the workplace consequence its own shorter line if it adds something concrete.\n6. Turn to the product or the work for the joke. Aim it at the company or the work so the people affected keep their dignity. A short tag can finish the joke. End there and leave room for readers to respond in their own way.\n\n## Pacing and presentation\n\nPublish as native LinkedIn text. Frame the post around one decision and one worry, with the decision and its reveal visible before the estimated fold. Check the actual mobile preview when available because lines wrap differently by device. A blank line between each thought supplies the pauses. Keep the reveal and aside short, let the explanation take a little more room, then shorten again at the finish. This format has no camera framing, lighting, movement or sound.\n\nStart in “we” when the author owns the decision and use “you” only where it makes the lived consequence easier to picture. Use the nouns people at the company say out loud. Keep numbers and coverage precise and let the joke come from what the business actually does. Skip a promotional call to action.\n\n## Source and draft check\n\n[LinkedIn reference](https://www.linkedin.com/posts/spriles_we-cover-100-of-our-teams-healthcare-premiums-activity-7391853651960504320--BKZ). The studio captured the full text and measured 79 words in nine one-line blocks (1-1-1-1-1-1-1-1-1). The lines ran 20, 2, 3, 10, 15, 15, 5, 8 and 1 words. The first two blocks fit the estimated fold. There was one question in the middle, one emoji, and no hashtags or links in the measured copy. Some visible comments extended the brand joke while others praised the benefit or shared their own example. Views, the account’s usual performance and the rest of the comments were unavailable. The screenshot was partly covered by LinkedIn’s sign-in prompt.\n\nRun text_shape with platform LinkedIn on the draft. Use roughly 75 to 80 words and 8 to 9 one-line blocks as a starting point. Check that the first two blocks reach the reveal before the estimated fold, the middle has room to explain the payoff, and the ending lands on the joke. Let the author’s usual voice win over the counts.\n\nThis fictional bakery test measures 75 words in 8 one-line blocks, with 20 words before the 1-word reveal and one question in the middle. Both opening blocks fit the estimated fold.\n\nWe let anyone at our bakery take a paid shift off when their kid's school closes because of one thing.\n\nPickup.\n\nThat call comes fast.\n\nBy the time you hang up, you're already counting what you can afford to miss.\n\nIf we can cover the ovens for one afternoon, why make someone choose between pickup and pay?\n\nYou get to the school on time.\n\nWe can move a rack of buns ourselves.\n\nSave us one.\n"
+      },
+      "piece": {
+        "provider": "claude",
+        "model": "opus",
+        "style": "text-posts-policy-human-stakes-product-joke",
+        "from": "broetry",
+        "status": "idle",
+        "minutes": 0.7,
+        "tools": [
+          "playbook_get",
+          "playbook_get"
+        ],
+        "text": "We pay every Fernway barista for an hour before the cafe opens, every working day, because of one word.\n\nQuestions.\n\nCustomers ask good ones.\n\nSomeone asks about today's coffee, and you tasted it on your own time or not at all.\n\nSo why leave tasting unpaid when it's the job?\n\nNow you taste the day's coffees together, on the clock, and answer from your own cup.\n\nCustomers ask fewer questions we can't answer.\n\nOur only daily meeting is mostly slurping.",
+        "reply": "-----\nWe pay every Fernway barista for an hour before the cafe opens, every working day, because of one word.\n\nQuestions.\n\nCustomers ask good ones.\n\nSomeone asks about today's coffee, and you tasted it on your own time or not at all.\n\nSo why leave tasting unpaid when it's the job?\n\nNow you taste the day's coffees together, on the clock, and answer from your own cup.\n\nCustomers ask fewer questions we can't answer.\n\nOur only daily meeting is mostly slurping.\n-----"
+      },
+      "decoy": {
+        "provider": "claude",
+        "model": "opus",
+        "style": "text-posts-setback-story",
+        "from": "story",
+        "status": "idle",
+        "minutes": 1,
+        "tools": [
+          "playbook_get",
+          "playbook_get"
+        ],
+        "text": "Our baristas used to serve coffees they had never tasted.\n\nSome tasted on their own time. Some didn't taste at all.\n\nThe reason was on our side of the payroll...\n\nPicture this:\n\nIt's a working day at Fernway.\n\nYou know how to brew every coffee on today's list, because brewing is the part of the day you get paid for.\n\nNobody has paid you to taste them.\n\nYou're fine.\n\n*record skip*\n\nA customer asks what one of today's coffees tastes like.\n\nUh-oh.\n\nYou can brew it. You can't describe it, because you've never had a cup of it.\n\nCan you blame the barista? Tasting was never part of the paid day.\n\nSo we changed what we pay for.\n\nEvery working day, every barista is paid for one hour before the cafe opens.\n\nThey spend it tasting the day's coffees together.\n\nSince then, customers ask fewer questions the staff can't answer.\n\nTasting is part of the job.\n\nIf it's part of the job, it's paid.\n\nSo if you want your staff to know the coffee, pay for the hour they spend tasting it.",
+        "reply": "-----\nOur baristas used to serve coffees they had never tasted.\n\nSome tasted on their own time. Some didn't taste at all.\n\nThe reason was on our side of the payroll...\n\nPicture this:\n\nIt's a working day at Fernway.\n\nYou know how to brew every coffee on today's list, because brewing is the part of the day you get paid for.\n\nNobody has paid you to taste them.\n\nYou're fine.\n\n*record skip*\n\nA customer asks what one of today's coffees tastes like.\n\nUh-oh.\n\nYou can brew it. You can't describe it, because you've never had a cup of it.\n\nCan you blame the barista? Tasting was never part of the paid day.\n\nSo we changed what we pay for.\n\nEvery working day, every barista is paid for one hour before the cafe opens.\n\nThey spend it tasting the day's coffees together.\n\nSince then, customers ask fewer questions the staff can't answer.\n\nTasting is part of the job.\n\nIf it's part of the job, it's paid.\n\nSo if you want your staff to know the coffee, pay for the hour they spend tasting it.\n-----"
+      }
+    },
+    "stats": {
+      "study": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "effort": "medium",
+        "status": "idle",
+        "error": "",
+        "minutes": 2.3,
+        "tools": [
+          "strategy_get",
+          "workspace_overview",
+          "notes_list",
+          "playbook_get",
+          "playbooks_list",
+          "capture_url",
+          "playbook_get",
+          "captures_list",
+          "capture_get",
+          "capture_frames",
+          "text_shape",
+          "capture_analyze",
+          "text_shape",
+          "media_view",
+          "playbook_save"
+        ],
+        "reply": "I’ll study the post and compare it with the studio’s existing styles.\n“Milestone post with a narrowing hook” is waiting for your approval as a text-post style for every brand, with a measured five-line draft that builds to a milestone, credits the team and uses archive photos to show the work. I could see the photos in LinkedIn’s preview, but the original files, view count and typical engagement were unavailable.",
+        "task": "Study https://www.linkedin.com/posts/nik-mirkovic_90-of-startups-fail-only-a-small-fraction-activity-7391983075313803264-sphF and craft a new style from it, so another agent could make something like it for Sample: Empty studio. Read a link with capture_url and look at it with capture_frames (movement and sound for a video). Look at an attached picture or video with media_view. Measure the words with text_shape (pass the capture id, or the text), and measure a test draft the same way. Pick the type from playbooks_list that it fits best, or name a new one if none does. Read the styles of that type first (playbook_get), then save one with playbook_save: a new key, the type, a title that says how it differs, what it covers, and a body that covers the shape beat by beat, pacing, framing, light, sound and words. It is for every brand. Then say in two sentences what it captured and what you could not read."
+      },
+      "style": {
+        "key": "milestone-post-with-narrowing-hook",
+        "type": "text-posts",
+        "title": "Milestone post with a narrowing hook",
+        "purpose": "Short LinkedIn milestone posts that narrow from an industry observation to a company milestone, then credit the team. Optional archive photos show the work.",
+        "body": "## When to use it\n\nUse this LinkedIn text-post style when a founder or team has reached a real milestone and can explain what made it hard. The general text-post style covers stories, opinions and lists. This version uses three lines of narrowing context, one line for the milestone and one line that credits the people who got there. The caption carries the story. Add original archive photos when they show the work.\n\n## The five lines\n\n1. Open with a short, defensible observation about the field or the work. Use a number only if you can trace it to a reliable source and the figure applies to the claim.\n2. Get more specific. Name the threshold that makes the first line relevant, such as the move from a pilot to a renewal.\n3. Name the constraint that makes this milestone worth sharing. The first two lines should make sense on their own if the feed clips the third.\n4. Leave a blank line. Name the brand, give the verified milestone or elapsed time, and say what changed or what still holds true. One longer sentence is enough.\n5. Leave another blank line. End with a short credit to people who did something specific. Use the account's own voice and stop after the credit.\n\n## Pacing and words\n\nUse a 3-1-1 block pattern as a starting point. Put each opening sentence on its own line, then give the milestone and the credit a paragraph each. The reference caption was 43 words and ran 4, 7, 9, 14 and 9 words per line. Treat that rhythm as a guide. Use plain sentences, specific nouns and the brand's terms. The source used neither a question nor hashtags, emojis or exclamation marks.\n\nUse text_shape on LinkedIn to check the blocks, word counts and estimated fold. Preview on a phone where possible. The studio's estimate showed three opening lines, while a phone screenshot in a comment showed two. Confirm the date, milestone, constraint and team credit with the owner before publishing. Mark missing facts in brackets while drafting.\n\n## Photos, framing and light\n\nLead with an early wide photo that lets the place tell its own story. The source preview leads with a table and laptops against bright windows. The smaller tiles show a workspace full of boxes from above and a closer portrait of two people. For a new post, pick equivalent images from the brand's own archive, keeping the objects or people that make the moment recognizable in the feed crop. Keep the room's light and the character of the original photo. Lift shadows only if a detail needs help to read. Preview the crop on a phone, especially faces in small tiles. Keep the caption in the post body.\n\n## Movement and sound\n\nUse still photos. Reading pace comes from the line breaks and the order of the images. No audio is needed.\n\n## Measured test for Sample: Empty studio\n\nWorking example with placeholders for owner-supplied facts. Studio measurement: 50 words, five lines in 3-1-1 blocks, with 7, 9, 11, 14 and 9 words per line. All three opening lines fit the estimated fold.\n\n> A pilot can run on a spreadsheet.\n> A renewal needs a way to see what changed.\n> A handoff needs someone else to find that history without you.\n> \n> At [verified milestone], [brand] put [actual record] where [team] could find it during handoffs.\n> \n> I’m glad [team] kept the first spreadsheet for us.\n\n## Reference\n\n[LinkedIn milestone post](https://www.linkedin.com/posts/nik-mirkovic_90-of-startups-fail-only-a-small-fraction-activity-7391983075313803264-sphF). The full caption, a sample of comments and the feed’s photo tiles were visible. The original photos, view count and typical engagement for the account were unavailable."
+      },
+      "piece": {
+        "provider": "claude",
+        "model": "opus",
+        "style": "milestone-post-with-narrowing-hook",
+        "from": "stats",
+        "status": "idle",
+        "minutes": 0.8,
+        "tools": [
+          "playbook_get",
+          "playbook_get"
+        ],
+        "text": "Most neighbourhood bakeries around here closed within three years.\nAfter that, the bread has to pay for everything.\nWe never took a loan or an investor to cover the difference.\n\nThis month Corner Loaf turns five, and the two of us still bake about 120 loaves a day by hand in the same shop.\n\nThank you to the neighbours who keep buying them.",
+        "reply": "-----\nMost neighbourhood bakeries around here closed within three years.\nAfter that, the bread has to pay for everything.\nWe never took a loan or an investor to cover the difference.\n\nThis month Corner Loaf turns five, and the two of us still bake about 120 loaves a day by hand in the same shop.\n\nThank you to the neighbours who keep buying them.\n-----"
+      },
+      "decoy": {
+        "provider": "claude",
+        "model": "opus",
+        "style": "numbered-thread-x",
+        "from": "thread",
+        "status": "idle",
+        "minutes": 0.9,
+        "tools": [
+          "playbook_get",
+          "playbook_get",
+          "notes_list"
+        ],
+        "text": "Five years is a long time for a bakery.\n\nMost neighbourhood bakeries around here closed within three years. Corner Loaf opened five years ago this month.\n\nWhat those five years look like, in five lines:\n\n1. Two bakers.\n2. About 120 loaves a day.\n3. No loan and no investor, ever.\n4. Every loaf baked by hand.\n5. The same shop we opened in.",
+        "reply": "-----\nFive years is a long time for a bakery.\n\nMost neighbourhood bakeries around here closed within three years. Corner Loaf opened five years ago this month.\n\nWhat those five years look like, in five lines:\n\n1. Two bakers.\n2. About 120 loaves a day.\n3. No loan and no investor, ever.\n4. Every loaf baked by hand.\n5. The same shop we opened in.\n-----"
+      }
+    },
+    "caption": {
+      "study": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "effort": "medium",
+        "status": "idle",
+        "error": "",
+        "minutes": 3.3,
+        "tools": [
+          "notes_list",
+          "playbook_get",
+          "workspace_overview",
+          "strategy_get",
+          "playbooks_list",
+          "capture_url",
+          "playbook_get",
+          "capture_get",
+          "text_shape",
+          "capture_frames",
+          "capture_frames",
+          "capture_frames",
+          "text_shape",
+          "capture_analyze",
+          "playbook_save"
+        ],
+        "reply": "I’ll check the reel’s caption and compare its structure with the writing styles in the library.\nA new writing style for every brand is waiting for your approval, with a tested caption format that explains why a method works, lists the steps, and calls out the move readers are most likely to miss. I could read the full caption, but the reel’s spoken words weren’t available.",
+        "task": "Study https://www.instagram.com/reel/DfP7aLqMWnZ and craft a new style from it, so another agent could make something like it for Sample: Empty studio. Read a link with capture_url and look at it with capture_frames (movement and sound for a video). Look at an attached picture or video with media_view. Measure the words with text_shape (pass the capture id, or the text), and measure a test draft the same way. Pick the type from playbooks_list that it fits best, or name a new one if none does. Read the styles of that type first (playbook_get), then save one with playbook_save: a new key, the type, a title that says how it differs, what it covers, and a body that covers the shape beat by beat, pacing, framing, light, sound and words. It is for every brand. What they want from it: the caption's format, not the video Then say in two sentences what it captured and what you could not read."
+      },
+      "style": {
+        "key": "caption-method-steps-and-warning",
+        "type": "writing",
+        "title": "How-to captions with numbered steps and one key warning",
+        "purpose": "Instagram captions that explain why a method works, give the steps in order, and show how to avoid the mistake most likely to spoil the result.",
+        "body": "## When to use it\nWrite the Instagram caption as a short set of instructions someone can save and use later. Start with a method the brand actually uses, a result the reader can picture, and one step that often trips people up. Use the account's own examples and voice notes.\n\n## Caption beats\n1. Put the task and the named method on the first line so the reader knows what they’ll learn before tapping More. The reference uses eight words and two topic emojis.\n2. Leave a blank line. In one short paragraph, introduce the method and name the practical result. Mention a series only if there is one.\n3. Give the mechanism its own paragraph. Explain what the method changes and how that leads to the result.\n4. Put a short lead-in above eight numbered actions with no blank lines between them. Start each step with a verb where it reads naturally. Give direction or order when it matters. Flag the one easy-to-miss move in place with a warning marker. In the reference it’s step six.\n5. Give that warning its own paragraph after the list. Explain what the correct move does and what happens if the reader gets it wrong.\n6. Add a separate tip about a condition the reader can control. Use a lightbulb marker if it suits the account.\n7. Put the save reminder and one question offering a real choice of methods on the same line. Give the hashtags their own final line. The reference uses five topic tags.\n\n## Pacing and words\nKeep a blank line between blocks. The reference has eight blocks with line counts of 1-1-1-9-1-1-1-1, totaling 16 lines and 230 words. The median sentence is 10 words. Let the steps read quickly and give the mechanism and warning room to explain cause and effect. Use first person for a method the author owns and second person for instructions. Reserve capitals for a direction or detail the reader could miss. Use the numbered emoji as step markers if the voice fits. Plain numbers can carry the same structure.\n\n## Framing, light and sound\nThe caption should make sense on its own. Choose framing, lighting, movement and sound in the production style for the accompanying post.\n\n## Check with text_shape\nPass the caption to text_shape for Instagram. Check that the hook fits before the fold, the steps stay together, and the action prompt and question sit above the tags. Use the measured reference as a guide. The example below has 219 words, matches the eight-block line pattern, and has a median sentence length of nine words.\n\n## Test draft for a design team\nCleaning a demo board before a design review 🧹📋\n\nThis is the pass I make before a review. I move old examples off the board and put the two screens we need to compare side by side.\n\nA clean board gives everyone the same starting point. When you keep the current and proposed screens next to each other, people can point to the exact change without hunting through old work.\n\nHow I set it up\n1️⃣ Duplicate the working board\n2️⃣ Move old explorations into the archive\n3️⃣ Put the current screen on the left\n4️⃣ Put the proposed screen beside it at the same scale\n5️⃣ Label both with the task they show\n6️⃣ ⚠️ Keep the disputed state ON both screens before you share\n7️⃣ Add the review question above the pair\n8️⃣ Open the link in a viewer window\n\n⚠️ Keep the same state on each screen. If one shows an empty list and the other shows a full list, reviewers may react to the difference in content when you need them to look at the layout.\n\n💡 Test the link with viewer access. You’ll catch a permissions problem before the room is waiting on you.\n\nSave this for your next review 🔖 Do you share a board or a prototype?\n\n#designreview #productdesign #uxdesign #prototyping #designworkflow\n\n## Reference\n[Instagram Reel caption](https://www.instagram.com/reel/DfP7aLqMWnZ)"
+      },
+      "decoy": {
+        "provider": "claude",
+        "model": "opus",
+        "style": "text-posts-setback-story",
+        "from": "story",
+        "status": "idle",
+        "minutes": 1,
+        "tools": [
+          "playbook_get",
+          "playbook_get",
+          "notes_list"
+        ],
+        "text": "You can melt a rope end shut and still need to whip it.\n\nOn synthetic rope, melting comes after the whipping, never instead of it.\n\nAnd the fix takes about 60 cm of waxed twine...\n\nPicture this:\n\nYou're holding a three-strand rope with a bare end.\n\nYou melt the end and call it finished, because melting is quicker than wrapping anything.\n\nYou were safe.\n\n*record skip*\n\nMelting was never meant to hold the end by itself.\n\nSo whip it first.\n\nCut about 60 cm of waxed whipping twine.\n\nLay a loop of twine along the rope, loop pointing at the end.\n\nWrap the twine tightly around the rope and loop, working toward the end.\n\nWrap against the lay of the rope so the wraps bite.\n\nKeep wrapping for about 1.5 times the rope's width.\n\nPass the working end through the loop.\n\nPull the other tail so the loop drags the end under the wraps.\n\nTrim both tails.\n\nIf the rope is synthetic, melt the end now, after the whipping, never instead of it.",
+        "reply": "-----\nYou can melt a rope end shut and still need to whip it.\n\nOn synthetic rope, melting comes after the whipping, never instead of it.\n\nAnd the fix takes about 60 cm of waxed twine...\n\nPicture this:\n\nYou're holding a three-strand rope with a bare end.\n\nYou melt the end and call it finished, because melting is quicker than wrapping anything.\n\nYou were safe.\n\n*record skip*\n\nMelting was never meant to hold the end by itself.\n\nSo whip it first.\n\nCut about 60 cm of waxed whipping twine.\n\nLay a loop of twine along the rope, loop pointing at the end.\n\nWrap the twine tightly around the rope and loop, working toward the end.\n\nWrap against the lay of the rope so the wraps bite.\n\nKeep wrapping for about 1.5 times the rope's width.\n\nPass the working end through the loop.\n\nPull the other tail so the loop drags the end under the wraps.\n\nTrim both tails.\n\nIf the rope is synthetic, melt the end now, after the whipping, never instead of it.\n-----"
+      },
+      "piece": {
+        "provider": "claude",
+        "model": "opus",
+        "style": "caption-method-steps-and-warning",
+        "from": "caption",
+        "status": "idle",
+        "minutes": 0.9,
+        "tools": [
+          "playbook_get",
+          "playbook_get",
+          "notes_list"
+        ],
+        "text": "Whipping a three-strand rope end so it never frays 🪢✂️\n\nWhipping finishes a cut rope end with a tight band of waxed twine. Do it right and the end stays together and never frays.\n\nThe wraps squeeze the three strands into one solid end. The loop you lay down first lets you drag the working end back under those wraps, so both ends of the twine finish locked inside the whipping.\n\nHow to whip it\n1️⃣ Cut about 60 cm of waxed whipping twine\n2️⃣ Lay a loop of twine along the rope with the loop pointing at the end\n3️⃣ Wrap the twine tightly around the rope and loop, working toward the end\n4️⃣ ⚠️ Wrap AGAINST the lay of the rope\n5️⃣ Keep wrapping for about 1.5 times the rope's width\n6️⃣ Pass the working end through the loop\n7️⃣ Pull the other tail so the loop drags the end under the wraps\n8️⃣ Trim both tails\n\n⚠️ The lay is the direction the strands twist. Wrapping against it makes the wraps bite into the rope. Wrap the same way as the lay and they won't bite.\n\n💡 On synthetic rope, melt the end after you whip it, never instead of it.\n\nSave this for the next rope you cut 🔖 Do you whip your ends or just melt them?\n\n#ropework #knots #whipping #threestrandrope #ropecare",
+        "reply": "-----\nWhipping a three-strand rope end so it never frays 🪢✂️\n\nWhipping finishes a cut rope end with a tight band of waxed twine. Do it right and the end stays together and never frays.\n\nThe wraps squeeze the three strands into one solid end. The loop you lay down first lets you drag the working end back under those wraps, so both ends of the twine finish locked inside the whipping.\n\nHow to whip it\n1️⃣ Cut about 60 cm of waxed whipping twine\n2️⃣ Lay a loop of twine along the rope with the loop pointing at the end\n3️⃣ Wrap the twine tightly around the rope and loop, working toward the end\n4️⃣ ⚠️ Wrap AGAINST the lay of the rope\n5️⃣ Keep wrapping for about 1.5 times the rope's width\n6️⃣ Pass the working end through the loop\n7️⃣ Pull the other tail so the loop drags the end under the wraps\n8️⃣ Trim both tails\n\n⚠️ The lay is the direction the strands twist. Wrapping against it makes the wraps bite into the rope. Wrap the same way as the lay and they won't bite.\n\n💡 On synthetic rope, melt the end after you whip it, never instead of it.\n\nSave this for the next rope you cut 🔖 Do you whip your ends or just melt them?\n\n#ropework #knots #whipping #threestrandrope #ropecare\n-----"
+      }
+    }
+  },
+  "makes": 2
+}
