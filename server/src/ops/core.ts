@@ -100,12 +100,15 @@ export const coreOps: Op[] = [
     name: 'notes_list', title: 'Read the team notes', readOnly: true,
     description: 'What the user has told agents to remember: taste, voice, visual and video preferences, process and facts. Read these before creating anything.',
     input: z.object(maybeWorkspace),
-    run: (ctx, input) => ctx.store.list('note', input.workspaceId ?? ctx.workspaceId).filter((n) => n.data.active && !n.data.proposed).map(brief),
+    run: (ctx, input) => {
+      const workspaceId = workspaceOf(ctx, input.workspaceId);
+      return ctx.store.list('note', workspaceId).filter((n) => n.workspaceId === workspaceId && n.data.active && !n.data.proposed).map(brief);
+    },
   }),
   defineOp({
     name: 'note_save', title: 'Save a note for future agents',
-    description: 'Whenever the user gives feedback that should apply beyond this one piece (a preference, a dislike, a fact, a way of working), save it here in one or two plain sentences, keeping their own words in `original`, and give it a `title`. Scope "everyone" applies to every client. If a note on the same point exists, update it instead of adding another. Anything about how they sound is a voice note: pass voiceKind (and accountId if it is one person’s). Once you have read the web, anything that isn\u2019t their own words waits for their OK: the reply says `proposed`.',
-    input: z.object({ ...maybeWorkspace, id: id.optional(), scope: note.shape.scope.optional(), topic: bare(note.shape.topic).optional(), voiceKind: z.enum(VOICE_KINDS).exclude(['']).optional().describe('For voice notes: rule, prefer, avoid (words), good_example or bad_example.'), accountId: id.nullable().optional().describe('When a voice note is about one account only.'), conceptId: id.nullable().optional().describe('The turned-down idea this was learned from.'), text: z.string().min(3).max(1500).optional(), original: z.string().max(2000).optional(), source: z.string().max(300).optional(), active: z.boolean().optional(), title: z.string().max(80).optional().describe('The takeaway in 3\u20138 plain words, sentence case, such as \u201cLeave the oven temperature open\u201d. Faithful to the note, never its opening words cut off.'), ifRev: z.number().int().optional().describe('Used by the app: refuse if the note\u2019s words have changed since this version.') }),
+    description: 'Whenever the user gives feedback that should apply beyond this one piece (a preference, a dislike, a fact, a way of working), save it here in one or two plain sentences, keeping their own words in `original`, and give it a `title`. A note is for this brand only. If a note on the same point exists, update it instead of adding another. Anything about how they sound is a voice note: pass voiceKind (and accountId if it is one person’s). Once you have read the web, anything that isn\u2019t their own words waits for their OK: the reply says `proposed`.',
+    input: z.object({ ...maybeWorkspace, id: id.optional(), topic: bare(note.shape.topic).optional(), voiceKind: z.enum(VOICE_KINDS).exclude(['']).optional().describe('For voice notes: rule, prefer, avoid (words), good_example or bad_example.'), accountId: id.nullable().optional().describe('When a voice note is about one account only.'), conceptId: id.nullable().optional().describe('The turned-down idea this was learned from.'), text: z.string().min(3).max(1500).optional(), original: z.string().max(2000).optional(), source: z.string().max(300).optional(), active: z.boolean().optional(), title: z.string().max(80).optional().describe('The takeaway in 3\u20138 plain words, sentence case, such as \u201cLeave the oven temperature open\u201d. Faithful to the note, never its opening words cut off.'), ifRev: z.number().int().optional().describe('Used by the app: refuse if the note\u2019s words have changed since this version.') }),
     run: (ctx, input) => {
       const { id: noteId, workspaceId, ifRev, title, ...given } = input;
       if (given.voiceKind) given.topic = 'voice';
@@ -113,8 +116,7 @@ export const coreOps: Op[] = [
       if (given.accountId) {
         const about = ctx.store.get('account', given.accountId);
         const home = noteId ? ctx.store.get('note', noteId).workspaceId : workspaceOf(ctx, workspaceId);
-        if (given.scope === 'everyone' || about.workspaceId !== (home ?? workspaceOf(ctx, workspaceId))) throw new StoreError('invalid', 'A note about one account stays in that account’s workspace.');
-        given.scope = 'workspace';
+        if (about.workspaceId !== (home ?? workspaceOf(ctx, workspaceId))) throw new StoreError('invalid', 'A note about one account stays in that account’s workspace.');
       }
       const agent = ctx.actor.type !== 'user';
       // What a stranger's page says must not become something every agent follows unchecked.
@@ -143,22 +145,19 @@ export const coreOps: Op[] = [
       }
       if (read && !theirs) {
         const base = existing?.data;
-        const scope = given.scope ?? base?.scope ?? (workspaceId ?? ctx.workspaceId ? 'workspace' : 'everyone');
         const text = given.text ?? base?.text;
         if (!text) throw new StoreError('invalid', 'Pass the note’s text.');
-        const home = existing && !given.scope ? existing.workspaceId : scope === 'everyone' ? null : workspaceOf(ctx, workspaceId);
-        return waiting(w.create('note', { ...base, ...given, ...named(base), ...from, scope, text, receipt: null, active: false, proposed: true, replaces: existing?.id ?? null, replacesRev: existing ? noteRev(existing) : 0, contentRev: null, titling: '' }, { workspaceId: home }));
+        const home = existing ? existing.workspaceId : workspaceOf(ctx, workspaceId);
+        return waiting(w.create('note', { ...base, ...given, ...named(base), ...from, scope: 'workspace', text, receipt: null, active: false, proposed: true, replaces: existing?.id ?? null, replacesRev: existing ? noteRev(existing) : 0, contentRev: null, titling: '' }, { workspaceId: home }));
       }
       if (noteId) {
         const current = existing!;
         const { text, topic, active } = current.data;
         const receipt = ctx.threadId ? { receipt: { text: given.text ?? text, before: { text, topic, active } } } : {};
-        const moved = given.scope && given.scope !== current.data.scope ? { workspaceId: given.scope === 'everyone' ? null : workspaceOf(ctx, workspaceId) } : {};
-        return brief(w.update('note', noteId, { ...given, ...named(current.data), ...from, ...receipt, contentRev: null } as never, moved));
+        return brief(w.update('note', noteId, { ...given, ...named(current.data), ...from, ...receipt, contentRev: null } as never));
       }
-      const scope = given.scope ?? (workspaceId ?? ctx.workspaceId ? 'workspace' : 'everyone');
       const receipt = ctx.threadId ? { receipt: { text: given.text ?? '', before: null } } : {};
-      return brief(w.create('note', { ...given, ...named(undefined), ...from, ...receipt, scope }, { workspaceId: scope === 'everyone' ? null : workspaceOf(ctx, workspaceId) }));
+      return brief(w.create('note', { ...given, ...named(undefined), ...from, ...receipt, scope: 'workspace' }, { workspaceId: workspaceOf(ctx, workspaceId) }));
       });
     },
   }),
@@ -269,16 +268,15 @@ export const coreOps: Op[] = [
       if (byAgent && (current.kind === 'strategy' || current.kind === 'proposal')) throw new StoreError('invalid', 'Only the person changes the strategy. Propose it with strategy_propose.');
       const placed = current.data as { author?: string; edited?: boolean; sent?: boolean };
       if (byAgent && (current.kind === 'boardItem' || current.kind === 'connector') && (placed.author === 'user' || (placed.edited && !placed.sent))) throw new StoreError('invalid', 'That is the person’s own. Only they take it back.');
-      // A note's scope decides which workspace holds it, so the two are restored together.
-      const scope = current.kind === 'note' ? (past.data as { scope: string }).scope : null;
-      const home = scope === 'everyone' ? { workspaceId: null } : scope === 'workspace' && !current.workspaceId ? { workspaceId: workspaceOf(ctx) } : {};
+      // A note stays with its brand, even going back to a time it was shared by every brand.
+      const home = current.kind === 'note' && !current.workspaceId ? { workspaceId: workspaceOf(ctx) } : {};
       // Some things only the person can say, so an agent going back in time doesn't take them back.
       const keep = (now: unknown) => {
         if (current.kind === 'note') {
           const [then, is] = [past.data as Data<'note'>, now as Data<'note'>];
           // No run is naming an old version, and a name the person gave isn’t an agent’s to take back.
           const name = byAgent && is.titleOrigin === 'person' ? { title: is.title, titleOrigin: is.titleOrigin } : {};
-          return { ...then, ...name, titling: '', contentRev: null };
+          return { ...then, ...name, scope: 'workspace', titling: '', contentRev: null };
         }
         if (!byAgent) return past.data;
         if (current.kind === 'workspace') return { ...(past.data as object), budget: (now as { budget: unknown }).budget };

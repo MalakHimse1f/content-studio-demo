@@ -806,9 +806,10 @@ export const libraryItem = z.object({
   threadAt: iso.default(''),
 });
 
-/** What the team has told agents. Read by every agent before it works. */
+/** What the team has told agents about one brand. Read by every agent working on that brand. */
 export const note = z.object({
-  scope: z.enum(['everyone', 'workspace']),
+  /** Always the brand's own. Notes once shared by every brand were dropped (CS-020). */
+  scope: z.literal('workspace').default('workspace'),
   /** The takeaway in a few words. Empty until an agent or the person names it. */
   title: text(80).default(''),
   titleOrigin: z.enum(['', 'agent', 'person']).default(''),
@@ -859,8 +860,12 @@ export const suggestion = z.object({
   threadAt: iso.default(''),
 });
 
+/** One style of a type of thing, such as one way to make a demo to camera. The studio ships one style of each
+ * type (its key is the type); people craft more. Stored for every brand ("everyone") or for one brand. */
 export const playbook = z.object({
   key: z.string().regex(/^[a-z0-9-]{2,60}$/),
+  /** The type it is a style of. Empty: its own key, as for the shipped styles and anything saved before types. */
+  type: z.union([z.literal(''), z.string().regex(/^[a-z0-9-]{2,60}$/)]).default(''),
   scope: z.enum(['everyone', 'workspace']),
   title: text(160),
   purpose: text(400),
@@ -955,6 +960,14 @@ export const message = z.object({
       state: z.enum(['waiting', 'allowed', 'denied', 'expired']),
     }),
     z.object({ type: z.literal('estimate'), estimateId: id }),
+    /** The agent asks which style to make something in; the person's pick is sent back to it. */
+    z.object({
+      type: z.literal('choice'),
+      askId: text(120),
+      title: text(600),
+      options: z.array(z.object({ key: text(80), title: text(160), why: text(300).default('') })).min(2).max(6),
+      picked: text(80).default(''),
+    }),
     z.object({ type: z.literal('error'), text: text(2000), kind: z.enum(['sign_in', 'limit', 'other']).default('other') }),
   ])),
   by: text(160).default(''),

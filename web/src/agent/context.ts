@@ -7,7 +7,7 @@ import { missingViews } from '@studio/shared/sheets';
 import { findTime } from '../schedule/tasks.ts';
 import { checkNumbers, learnVoice, readPeer, breakDown, checkSheet, describeSheet, findSources, learnFormat, makeViews, sheetsFromSite, tryPlaybook } from '../lib/tasks.ts';
 
-/** `run` asks an agent straight away; `learning` opens what agents know. */
+/** `run` asks an agent straight away; `learning` opens Knowledge. */
 export type Action = { label: string } & ({ kind: 'run'; text: string } | { kind: 'learning' } | { kind: 'research' });
 
 export type Context = { eyebrow: string; title: string; blurb: string; placeholder: string; actions: Action[] };
@@ -75,9 +75,9 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
   }
   if (book) {
     return {
-      eyebrow: 'Playbook',
+      eyebrow: book.shipped ? 'Style · shipped with the studio' : book.brandOnly ? `Style · ${name} only` : 'Style · every brand',
       title: book.title,
-      blurb: `Say what should be different, or attach an example. It changes ${name} only, unless you say every client.`,
+      blurb: `Say what should be different, or attach an example. It changes ${name} only, unless you say every brand.`,
       placeholder: ASKS[book.key] ?? 'Say what should be different',
       actions: [run(tryPlaybook(workspace, book))],
     };
@@ -99,12 +99,12 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
       ],
     };
   }
-  if (place === 'library' || place.startsWith('library:how-')) {
+  if (place === 'library') {
     const site = sheetsFromSite(workspace);
     return {
       eyebrow: 'Library',
       title: name,
-      blurb: 'Sheets keep things the same from picture to picture. Playbooks say how they get made.',
+      blurb: 'Sheets keep things the same from picture to picture.',
       placeholder: 'Say what to add, or how to make something',
       actions: site ? [run(site)] : [],
     };

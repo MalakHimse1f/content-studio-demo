@@ -603,17 +603,17 @@ function Preset({ draft }: { draft: Draft }) {
     <label>Production preset<select value={key} onChange={(e) => setPending(e.target.value)}><option value="">No preset</option>
       {saved && !selected && <option value={saved.key}>{saved.title} (saved with draft)</option>}
       <optgroup label="Studio presets">{standard.map((book) => <option key={book.key} value={book.key}>{book.title}</option>)}</optgroup>
-      {custom.length > 0 && <optgroup label="Custom Library playbooks">
+      {custom.length > 0 && <optgroup label="Crafted styles">
         {custom.map((book) => <option key={book.key} value={book.key}>{book.title}</option>)}</optgroup>}
     </select></label>
     {shown ? <><p className="prod-muted">{shown.purpose}</p><p>{shown.body}</p></> : <p className="prod-muted">You can continue with your storyboard and choose your own recordings, captions and sound.</p>}
-    {saved && !selected && key === saved.key && <p className="prod-muted">This draft keeps the saved instructions from the removed playbook.</p>}
+    {saved && !selected && key === saved.key && <p className="prod-muted">This draft keeps the saved instructions from the removed style.</p>}
     {stale && key === saved?.key && <p className="prod-warning">The Library has a newer revision of this preset. Apply it to use those directions.</p>}
     {newCopy && key === newCopy && key !== saved?.key && <p className="prod-muted" role="status">Saved to Library. Ready to apply to this draft.</p>}
     <Feedback {...action} />
     <div className="prod-actions">
       <button className="btn sm" type="button" onClick={() => setCreating(true)}>{shown ? 'Save a new copy' : 'New preset'}</button>
-      {current && <button className="btn sm" type="button" onClick={() => go('library', 'how-' + current.key)}>Edit in Library</button>}
+      {current && <button className="btn sm" type="button" onClick={() => go('style', current.key)}>Edit the style</button>}
       {canChange && <button className="btn sm pri" disabled={!!action.busy || Boolean(key && !current)}>
         {key ? 'Apply to this draft' : 'Remove from this draft'}
       </button>}

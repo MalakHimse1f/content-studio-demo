@@ -87,6 +87,28 @@ export function Ask({ part }: { part: Extract<Part, { type: 'ask' }> }) {
   );
 }
 
+/** The agent asks which style to make something in. The pick goes back to it as the next message. */
+export function Choice({ part, messageId }: { part: Extract<Part, { type: 'choice' }>; messageId: string }) {
+  const [sending, setSending] = useState('');
+  const pick = (key: string) => {
+    setSending(key);
+    op('playbook_pick', { messageId, askId: part.askId, key }).catch((e) => { failed(e); setSending(''); });
+  };
+  const picked = part.options.find((o) => o.key === part.picked);
+  if (picked) return <p className="answered">{part.title} You chose “{picked.title}”.</p>;
+  return (
+    <div className="agbox ask choice" data-pending-decision={part.askId} role="group" aria-label={part.title}>
+      <b>{part.title}</b>
+      {part.options.map((o) => (
+        <button key={o.key} type="button" className="choice-o" disabled={Boolean(sending)} onClick={() => pick(o.key)}>
+          <b>{o.title}</b>{o.why && <span>{o.why}</span>}
+        </button>
+      ))}
+      <button type="button" className="lk said" onClick={() => go('how', part.options[0]!.key)}>Compare them in How things get made</button>
+    </div>
+  );
+}
+
 export function Estimate({ id }: { id: string }) {
   const estimate = useDoc('estimate', id);
   const [sending, setSending] = useState(false);

@@ -1,5 +1,6 @@
-// How things get made. Each playbook is plain writing that every agent reads before it makes that kind
-// of thing. The studio ships a version; the person changes it by asking, for one workspace or for all.
+// How things get made: a library of styles. Each is plain writing an agent reads before it makes that type
+// of thing. The studio ships one style of each type; people craft more with their agent, for every brand or
+// for one, and change any of them by asking.
 import { PRODUCTION_PRESETS, type Data, type Doc } from './domain.ts';
 import { HUMANIZER_PLAYBOOK } from './humanizer.ts';
 
@@ -347,8 +348,14 @@ Every phrase quoted here is flagged in anything about to be posted.
 ];
 
 export type Playbook = Builtin & {
+  /** The type this is a style of. A shipped style's type is its own key. */
+  type: string;
   /** Whose version is in force here. */
   from: 'studio' | 'everyone' | 'workspace';
+  /** The studio ships this style. Shipped styles are reset, never removed. */
+  shipped: boolean;
+  /** Crafted for this brand alone: no other brand has it. */
+  brandOnly: boolean;
   doc: Doc<'playbook'> | null;
 };
 
@@ -361,7 +368,9 @@ const fingerprint = (text: string) => {
 /** Names exactly one text, so a change made against it can't land on a different one, even after an update of the studio. */
 export const versionOf = (p: Playbook | undefined) => (p?.doc ? `${p.doc.id}:${p.doc.rev}` : p ? `studio:${fingerprint(p.body)}` : 'none');
 
-/** The version in force for a workspace: its own, else everyone's, else the studio's. */
+export const isShipped = (key: string) => BUILTIN.some((b) => b.key === key);
+
+/** The version in force for a workspace: its own, else everyone's, else the studio's. Each is one style of its type. */
 export function playbooksFor(docs: Doc<'playbook'>[], workspaceId: string | null): Playbook[] {
   const live = docs.filter((d) => !d.data.off);
   const everyone = live.filter((d) => d.data.scope === 'everyone');
@@ -369,14 +378,28 @@ export function playbooksFor(docs: Doc<'playbook'>[], workspaceId: string | null
   const keys = [...new Set([...BUILTIN.map((b) => b.key), ...everyone.map((d) => d.data.key), ...own.map((d) => d.data.key)])];
   return keys.map((key) => {
     const doc = own.find((d) => d.data.key === key) ?? everyone.find((d) => d.data.key === key) ?? null;
-    const shipped = BUILTIN.find((b) => b.key === key);
-    const data: Data<'playbook'> | Builtin = doc?.data ?? shipped!;
-    return { key, title: data.title, purpose: data.purpose, body: data.body, from: doc ? doc.data.scope : 'studio', doc };
+    const shipped = isShipped(key);
+    const data: Data<'playbook'> | Builtin = doc?.data ?? BUILTIN.find((b) => b.key === key)!;
+    const type = (shipped ? key : doc?.data.type) || key;
+    return {
+      key, type, title: data.title, purpose: data.purpose, body: data.body, from: doc ? doc.data.scope : 'studio', shipped,
+      brandOnly: !shipped && !everyone.some((d) => d.data.key === key), doc,
+    };
   });
 }
 
-/** The shipped production presets and Library playbooks the workspace added. */
+/** What a type is called: the shipped style's title, else the title of its first style. */
+export function typeName(type: string, books: Pick<Playbook, 'key' | 'type' | 'title'>[] = []): string {
+  return BUILTIN.find((b) => b.key === type)?.title ?? books.find((b) => b.type === type)?.title ?? type;
+}
+
+/** Every type with its styles, shipped types in the studio's order, the shipped style first. */
+export function stylesByType(books: Playbook[]): Array<{ type: string; name: string; styles: Playbook[] }> {
+  const types = [...new Set(books.map((b) => b.type))];
+  return types.map((type) => ({ type, name: typeName(type, books), styles: books.filter((b) => b.type === type).sort((a, b) => Number(b.shipped) - Number(a.shipped)) }));
+}
+
+/** The shipped production presets, and the styles crafted for them or for types the studio doesn't ship. */
 export function productionBooksFor(docs: Doc<'playbook'>[], workspaceId: string | null): Playbook[] {
-  const shipped = new Set(BUILTIN.map((book) => book.key));
-  return playbooksFor(docs, workspaceId).filter((book) => PRODUCTION_PRESETS.some((key) => key === book.key) || !shipped.has(book.key));
+  return playbooksFor(docs, workspaceId).filter((book) => PRODUCTION_PRESETS.some((key) => key === book.type) || !isShipped(book.type));
 }

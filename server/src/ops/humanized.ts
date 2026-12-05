@@ -32,7 +32,7 @@ export function humanized(ctx: OpContext, workspaceId: string, words: unknown, b
   const standing = new Set(strings(before));
   const dashes = writesWithDashes(
     ctx.store.list('capture', workspaceId).filter((c) => c.workspaceId === workspaceId),
-    ctx.store.list('note', workspaceId).filter((n) => n.workspaceId === workspaceId || n.data.scope === 'everyone'),
+    ctx.store.list('note', workspaceId).filter((n) => n.workspaceId === workspaceId),
   );
   const found = strings(words).filter((t) => !standing.has(t)).flatMap((t) => surelyAi(t, { dashes }));
   const names = [ctx.store.find('workspace', workspaceId)?.data.name ?? '',

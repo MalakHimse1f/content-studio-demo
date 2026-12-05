@@ -132,7 +132,7 @@ test('a playbook changes by exact edits, one client at a time, and every version
   const versions = (await op('history', { id: mine.id })).result;
   assert.deepEqual(versions.map((v: any) => v.data.body.includes(rule)), [false, true]);
   const use = await connect(studio.config.agentToken);
-  assert.match((await use('playbook_save', { workspaceId: ws, key: 'video', body: 'Make it nice. Make it nice. Make it nice. Make it nice.', changeNote: 'Shorter' })).text, /drop much of the playbook/);
+  assert.match((await use('playbook_save', { workspaceId: ws, key: 'video', body: 'Make it nice. Make it nice. Make it nice. Make it nice.', changeNote: 'Shorter' })).text, /drop much of the style/);
   assert.match((await op('playbook_save', { key: 'podcasts', changeNote: 'New', body: 'x'.repeat(80) })).error!, /needs a title/);
   assert.ok((await op('playbook_reset', { id: mine.id })).ok);
   assert.equal((await op('playbook_get', { key: 'video' })).result.body, shipped.body);
@@ -145,7 +145,7 @@ test('a playbook changes by exact edits, one client at a time, and every version
   const local = (await op('playbook_save', { key: 'motion', changeNote: 'Faster here', edits: [{ find: '', replace: 'Here, keep it brisk.' }] })).result;
   assert.equal(local.scope, 'workspace');
   assert.doesNotMatch(studio.store.get('playbook', shared.id).data.body, /brisk/);
-  assert.match((await use('playbook_save', { key: 'motion', changeNote: 'Which?', edits: [{ find: '', replace: 'Anything at all here.' }] })).text, /which client/);
+  assert.match((await use('playbook_save', { key: 'motion', changeNote: 'Which?', edits: [{ find: '', replace: 'Anything at all here.' }] })).text, /which brand/);
   // Standing on a client with its own version, everyone's can still be read and changed against.
   const all = (await op('playbook_get', { key: 'motion', scope: 'everyone' })).result;
   assert.doesNotMatch(all.body, /brisk/);
@@ -185,11 +185,11 @@ test('a long rewrite is compared without running out of room', () => {
 
 test('the agent is told what changed, and a change it wants after reading the web is shown before it counts', async () => {
   const bag = (await op('library_save', { item: { kind: 'product', name: 'Dark roast' } })).result;
-  const first = await ask('Make our video light warmer.', 'library:how-video');
-  assert.match(prompts.at(-1)!, /has the playbook "[^"]+" open \(key video\)/);
+  const first = await ask('Make our video light warmer.', 'style:video');
+  assert.match(prompts.at(-1)!, /has the style "[^"]+" open \(key video, a style of video\)/);
   assert.match(opened.at(-1)!.instructions, /- video: /);
   await op('playbook_save', { key: 'images', changeNote: 'No gradients', edits: [{ find: '', replace: 'Never put a gradient behind a product.' }] });
-  assert.equal(await ask('Try again.', 'library:how-video'), first);
+  assert.equal(await ask('Try again.', 'style:video'), first);
   assert.match(prompts.at(-1)!, /images/);
   const threadId = await ask('And now this sheet.', `library:${bag.id}`);
   assert.match(prompts.at(-1)!, /product sheet "Dark roast" open/);

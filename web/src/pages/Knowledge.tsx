@@ -1,4 +1,4 @@
-// What agents know: everything they have been told to remember, to search, change and prune.
+// Knowledge: everything agents have been told to remember about this brand, to search, change and prune.
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -61,13 +61,12 @@ export function Knowledge({ workspace, selected }: { workspace: Doc<'workspace'>
   const [view, setView] = useState<'saved' | 'waiting'>('saved');
   const [query, setQuery] = useState('');
   const [topic, setTopic] = useState<Topic | ''>('');
-  const [scope, setScope] = useState<'' | 'everyone' | 'workspace'>('');
   const [adding, setAdding] = useState<Topic | null>(null);
   /** The card being rewritten, with the note as it was, in case it goes from under the form. */
-  const [editing, setEditing] = useState<{ id: string; scope?: 'everyone' | 'workspace'; was: Note } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; was: Note } | null>(null);
   /** The note being asked about, and where its card sat. */
   const [deleting, setDeleting] = useState<{ id: string; at: number } | null>(null);
-  const clear = () => { setQuery(''); setTopic(''); setScope(''); };
+  const clear = () => { setQuery(''); setTopic(''); };
 
   // The address can ask for the form, for the voice, or for one note.
   useEffect(() => {
@@ -80,12 +79,11 @@ export function Knowledge({ workspace, selected }: { workspace: Doc<'workspace'>
     setView(note.data.proposed ? 'waiting' : 'saved');
     if (!matches(note, query, scopeName(note))) setQuery('');
     if (topic && note.data.topic !== topic) setTopic('');
-    if (scope && note.data.scope !== scope) setScope('');
   }, [selected, thing?.kind]);
 
   const here = view === 'saved' ? saved : waiting;
-  const found = here.filter((n) => (!topic || n.data.topic === topic) && (!scope || n.data.scope === scope) && matches(n, query, scopeName(n)));
-  const narrowed = Boolean(query || topic || scope);
+  const found = here.filter((n) => (!topic || n.data.topic === topic) && matches(n, query, scopeName(n)));
+  const narrowed = Boolean(query || topic);
   // What is being rewritten stays on screen, whatever an agent does to it or the filters meanwhile.
   const now = editing && [...saved, ...waiting].find((n) => n.id === editing.id);
   const cards = editing && !found.some((n) => n.id === editing.id) ? [now ?? editing.was, ...found] : found;
@@ -110,13 +108,12 @@ export function Knowledge({ workspace, selected }: { workspace: Doc<'workspace'>
     <div className="doc-in kn">
       <div className="kn-in">
         <div className="kn-h">
-          <div><h1>What agents know</h1><p>Read before they work. {workspace.data.name} and notes for everyone.</p></div>
+          <div><h1>Knowledge</h1><p>What agents working on {workspace.data.name} read before they work.</p></div>
           {!(view === 'saved' && !saved.length) && <button type="button" className="btn pri" disabled={adding !== null} onClick={add}><Icon svg={IC.plus} />Add note</button>}
         </div>
         <div className="kn-find">
           <label className="kn-q"><Icon svg={IC.research} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search notes" aria-label="Search notes" />{query && <button type="button" onClick={() => setQuery('')} aria-label="Clear search"><Icon svg={IC.x} /></button>}</label>
           <Combobox label="Topic" value={topic} onChange={(v) => setTopic(v as Topic | '')} choices={[{ value: '', label: 'All topics' }, ...TOPICS.map(([key, name]) => ({ value: key, label: name }))]} />
-          <Combobox label="Applies to" value={scope} onChange={(v) => setScope(v as typeof scope)} choices={[{ value: '', label: 'All scopes' }, { value: 'workspace', label: workspace.data.name }, { value: 'everyone', label: 'Everyone' }]} />
         </div>
         <div className="kn-tabs">
           <button type="button" aria-pressed={view === 'saved'} onClick={() => setView('saved')}>Saved</button>
@@ -135,8 +132,8 @@ export function Knowledge({ workspace, selected }: { workspace: Doc<'workspace'>
         {cards.length ? (
           <div className="kn-grid">
             {cards.map((n) => (editing?.id === n.id
-              ? <EditNote key={n.id} note={n} workspace={workspace} scope={editing.scope} removed={!now} onDone={() => setEditing(null)} />
-              : <Card key={n.id} note={n} workspace={workspace} on={n.id === selected} onOpen={() => open(n)} onEdit={(to) => setEditing({ id: n.id, scope: to, was: n })} onDelete={() => setDeleting({ id: n.id, at: found.indexOf(n) })} />))}
+              ? <EditNote key={n.id} note={n} workspace={workspace} removed={!now} onDone={() => setEditing(null)} />
+              : <Card key={n.id} note={n} workspace={workspace} on={n.id === selected} onOpen={() => open(n)} onEdit={() => setEditing({ id: n.id, was: n })} onDelete={() => setDeleting({ id: n.id, at: found.indexOf(n) })} />))}
           </div>
         ) : here.length && narrowed ? (
           <div className="kn-none"><h3>No matching notes</h3><button type="button" className="btn sm" onClick={clear}>Clear filters</button></div>

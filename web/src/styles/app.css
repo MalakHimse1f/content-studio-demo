@@ -295,6 +295,10 @@ input[type=range]{accent-color:var(--ink);cursor:pointer}
 .agbox summary{cursor:pointer;color:var(--t2)}
 .agbox details pre{margin-top:6px}
 .answered{font:400 11px/1.5 var(--mono);color:var(--t3);overflow-wrap:anywhere}
+.choice-o{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:9px 11px;border:1px solid var(--bd);border-radius:9px;background:var(--paper);text-align:left;font-size:12.5px;transition:border-color .15s,background .15s}
+.choice-o:hover:not(:disabled){border-color:var(--ink)}
+.choice-o:disabled{opacity:.6}
+.choice-o span{color:var(--t2);line-height:1.4}
 
 .spend{border:1px solid var(--ink);border-radius:11px;padding:11px 12px;display:flex;flex-direction:column;gap:9px;font-size:12px}
 .spend-h b{display:block;font-size:13px;font-weight:600}
@@ -1514,6 +1518,22 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .kr-f .lk{margin-right:auto;font-size:12.5px;color:var(--t2)}
 .kr-f .btn svg{width:13px;height:13px}
 .vmore{display:flex;justify-content:flex-end;font-size:12px}
+/* How things get made reuses the Knowledge layout; these are its own few pieces. */
+.hm-make .files{padding:0}
+.hm-make .file b{padding-top:6px}
+.hm-make-h{display:flex;flex-direction:column;gap:3px}
+.hm-make-h b{font-size:14px;font-weight:600}
+.hm-make-h span{font-size:12.5px;color:var(--t2);line-height:1.45}
+.hm-make .cbx{--cbx-h:36px;width:100%}
+.kr-f.hm-f{justify-content:flex-start}
+.kr-f.hm-f .lk{margin:0 0 0 6px}
+.kr-md{margin-top:12px;padding-top:12px;border-top:1px solid var(--hair)}
+.kr-md .md{font-size:13px;line-height:1.55}
+.kr-md .md h2{font-size:14px;margin-top:16px}
+.library .lib-how{margin:4px 0 8px;padding:14px 16px;border:1px solid var(--bd);border-radius:12px}
+.library .lib-how>.icn{display:grid;width:12px;height:12px;flex:none;transform:rotate(-90deg)}
+.library .lib-how>.icn svg{width:12px;height:12px}
+.library .lib-how small{white-space:normal}
 @container app (max-width:1200px){.doc .kn,.kn{padding:24px 24px 64px}}
 /* With less room the note is read over the page, so the grid stays readable. */
 @container app (max-width:1050px){

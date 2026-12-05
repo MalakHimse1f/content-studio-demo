@@ -21,6 +21,7 @@ import { Knowledge } from './pages/Knowledge.tsx';
 import { Reader } from './knowledge/Reader.tsx';
 import { Library } from './pages/Library.tsx';
 import { Playbook } from './pages/Playbook.tsx';
+import { HowMade, StyleReader } from './pages/HowMade.tsx';
 import { Records } from './pages/Records.tsx';
 import { Schedule } from './pages/Schedule.tsx';
 import { Sheet } from './pages/Sheet.tsx';
@@ -95,6 +96,8 @@ export function App() {
   useEffect(() => {
     if (ofCampaign) swap('campaign', ofCampaign);
     else if (undecided) swap('deck', route.id);
+    // Styles used to be read inside the Library.
+    else if (route.page === 'library' && route.id.startsWith('how-')) swap('style', route.id.slice(4));
   }, [undecided, ofCampaign, route.id]);
 
   if (!ready) return <div className="app boot">{problem ? <p>{problem}</p> : <i className="bar-load" role="status" aria-label="Opening the studio" />}</div>;
@@ -115,14 +118,16 @@ export function App() {
     setPaneAt(current.id + '/schedule:' + slotId);
   };
 
-  const book = route.page === 'library' && route.id.startsWith('how-') ? playbooksFor(playbooks, current.id).find((b) => `how-${b.key}` === route.id) : undefined;
+  const books = playbooksFor(playbooks, current.id);
+  const book = route.page === 'style' || route.page === 'how' ? books.find((b) => b.key === route.id) : undefined;
   const page =
     elsewhere && found ? <Elsewhere thing={found} owner={elsewhere} back={route.page} />
     : route.page === 'agents' ? <Agents />
     : route.page === 'backup' ? <Backup />
+    : route.page === 'style' ? (book ? <Playbook key={book.key} workspace={current} book={book} /> : <HowMade workspace={current} selected="" />)
+    : route.page === 'how' ? <HowMade workspace={current} selected={book?.key ?? ''} />
     : route.page === 'library' ? (
-      book ? <Playbook key={book.key} workspace={current} book={book} />
-      : thing?.kind === 'libraryItem' && thing.workspaceId === current.id ? <Sheet key={thing.id} workspace={current} item={thing as Doc<'libraryItem'>} />
+      thing?.kind === 'libraryItem' && thing.workspaceId === current.id ? <Sheet key={thing.id} workspace={current} item={thing as Doc<'libraryItem'>} />
       : <Library workspace={current} />
     )
     : route.page === 'brand' ? <Brand workspace={current} selected={route.id} />
@@ -151,13 +156,15 @@ export function App() {
     setDecision({ ...waiting });
   };
   // Opening an idea selects it on the backlog, so the list stays where it was. The schedule does the same.
-  const screen = ['backlog', 'brand', 'deck', 'knowledge', 'schedule'].includes(route.page) ? route.page : `${route.page}/${route.id}`;
-  // What agents know has no pane to ask from: the right side is the note being read, or nothing.
+  const screen = ['backlog', 'brand', 'deck', 'knowledge', 'how', 'schedule'].includes(route.page) ? route.page : `${route.page}/${route.id}`;
+  // Knowledge and How things get made have no pane to ask from: the right side is what is being read, or nothing.
   const note = route.page === 'knowledge' && thing?.kind === 'note' ? thing as Doc<'note'> : null;
-  const alone = route.page === 'agents' || route.page === 'backup' || (route.page === 'knowledge' && !note);
+  const reading = route.page === 'how' && book ? book : null;
+  const alone = route.page === 'agents' || route.page === 'backup' || (route.page === 'knowledge' && !note) || (route.page === 'how' && !reading);
+  const paneless = ['agents', 'backup', 'knowledge', 'how'].includes(route.page);
   return (
     <div className="app">
-      <div className={`shell live${alone ? ' solo' : ''}${note ? ' reading' : ''}${route.page === 'deck' ? ' deciding' : ''}${route.page === 'project' ? ' making' : ''}${sidebar.folded ? ' navc' : ''}${sidebar.over ? ' navo' : ''}${paneOpen ? ' paneo' : ''}`}>
+      <div className={`shell live${alone ? ' solo' : ''}${note || reading ? ' reading' : ''}${route.page === 'deck' ? ' deciding' : ''}${route.page === 'project' ? ' making' : ''}${sidebar.folded ? ' navc' : ''}${sidebar.over ? ' navo' : ''}${paneOpen ? ' paneo' : ''}`}>
         <Nav workspace={current} route={route} folded={sidebar.folded} onFold={sidebar.toggle} onWaiting={openWaiting} />
         {sidebar.over && <div className="nav-veil" aria-hidden="true" />}
         <main className="mainc">
@@ -168,7 +175,8 @@ export function App() {
           </div>
         </main>
         {note && <Reader note={note} workspace={current} />}
-        {route.page !== 'agents' && route.page !== 'backup' && route.page !== 'knowledge' && (
+        {reading && <StyleReader book={reading} workspace={current} />}
+        {!paneless && (
           <aside className="right ctxpane" aria-label={paneName}
             role={articleModal ? 'dialog' : undefined} aria-modal={articleModal || undefined}
             onKeyDown={articleModal ? (e) => {
@@ -179,7 +187,7 @@ export function App() {
             <ContextPane key={`${current.id}/${place}`} workspace={current} place={place} onLearning={() => go('knowledge', 'add-taste')} onAsk={(placeholder) => setAsk({ place: paneKey, placeholder })} />
           </aside>
         )}
-        {route.page !== 'agents' && route.page !== 'backup' && route.page !== 'knowledge' && !paneOpen && (
+        {!paneless && !paneOpen && (
           <button type="button" className="pane-tab" onClick={() => setPaneAt(paneKey)}><Icon svg={IC.spark} /><span>{paneName}</span></button>
         )}
         {paneOpen && <div className="pane-veil" aria-hidden="true" onClick={closePane} />}

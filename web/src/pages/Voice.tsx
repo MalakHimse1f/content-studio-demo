@@ -88,7 +88,6 @@ export function Voice({ workspace, notes }: { workspace: Doc<'workspace'>; notes
         lead={`${n.data.accountId ? `${nameOf(n.data.accountId)}. ` : ''}${LEAD[n.data.voiceKind]}`}
         from={<>
           {idea ? <>learned from turning down <button type="button" className="lk" onClick={() => go('backlog', idea.id)}>“{idea.data.title}”</button></> : by}
-          {n.data.scope === 'everyone' && ' · every client'}
         </>}
       />
     );

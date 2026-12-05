@@ -34,7 +34,7 @@ export function ContextPane({ workspace, place, onLearning, onAsk }: Props) {
   const providers = useStudio((s) => s.providers);
   const [choice] = useChoice(workspace.id, place);
   const gap = thing?.kind === 'recipe' ? formatGap((thing as Doc<'recipe'>).data, (id) => captures.find((c) => c.id === id)?.data) : '';
-  const book = place.startsWith('library:how-') ? playbooksFor(playbooks, workspace.id).find((b) => b.key === place.slice('library:how-'.length)) : undefined;
+  const book = place.startsWith('style:') ? playbooksFor(playbooks, workspace.id).find((b) => b.key === place.slice('style:'.length)) : undefined;
   const canDraw = Boolean(providers.find((p) => p.id === choice.provider)?.abilities.includes('Makes images'));
   const strategy = { locked: lockedStrategy(strategies), draft: draftStrategy(strategies), proposal: openProposal(proposals) };
   const view = useView(place.split(':')[1] ?? '');
