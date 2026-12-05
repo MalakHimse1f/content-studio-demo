@@ -1,6 +1,9 @@
 # CS-013: Verify a screen-in-hand clip made from a green still with a paid video model
 
 Enhancement
+Category: Enhancements
+Serves: Client 1
+Changes: flow screen-in-hand video
 
 ## Desired behavior
 

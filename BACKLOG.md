@@ -4,7 +4,13 @@ All open work for Content Studio: the local web app that researches, plans and m
 
 ## How this works
 
-- This file is the list: one row per item, in priority order: bugs and fixes first (Coach reliability before the rest), then UI/UX cleanup from easiest to hardest, then the rest. Each ID links to its folder, `work/<ID>/`, which holds everything an agent needs for that item.
+- This file is the list: one row per item, with the columns ID, Title, Category, Type and Status. Open items are grouped by Category in this order: Serious bugs, UI/UX, Moderate bugs, Enhancements, New features, Minor bugs, smallest first within each. Lane picks which to work on next. Each ID links to its folder, `work/<ID>/`, which holds everything an agent needs for that item.
+- In every open item's `item.md`, the lines right after the type line are, in this order:
+  - `Category: <one of the categories above>`, the same as the table.
+  - `Parent: <ID>`, optional, when the item is part of a bigger one.
+  - `Blocks: <ID>, <ID>`, optional, the items that can't finish before this one.
+  - `Serves: Client 1`, or another goal the item moves forward.
+  - `Changes: <screen>/<region>` for UI work, or `Changes: flow <name>` for work with no UI change.
 - To hand an item to an agent, give it the folder path. The agent reads only that folder and docs/BRIEF.md.
 - Folder contents depend on the type, and nothing else goes in (no plans, designs, task lists or implementation notes):
   - **Bug**: `item.md` with Current behavior, Desired behavior, Definition of done.
@@ -48,32 +54,32 @@ All open work for Content Studio: the local web app that researches, plans and m
   Answer stays empty while Open. Once Lane decides, Status becomes `Decided` and Answer holds `Choice: <letter or text>`, `Decided: <YYYY-MM-DD>` and, if needed, `Note: <text>`.
 - Lane answers in the backlog viewer app, which writes the Answer into the file, or by telling Claude in chat, and Claude writes the Answer. Whoever writes it also updates the item's status. Decision files stay as the record until the item is archived.
 - An agent with a question it can't resolve from the item, docs/BRIEF.md or research files a new decision under the item and sets the item to Needs decision, instead of asking in prose.
-- To add an item: take the next free ID, add a row, create `work/<ID>/` with the files its type needs, and run `node work/check.mjs`.
+- To add an item: take the next free ID, add a row in its Category, create `work/<ID>/` with the files its type needs and the lines above, and run `node work/check.mjs`.
 - Archiving an item means deleting its row and its folder. Git keeps the history. Only Lane archives.
 
 ## Items
 
-| ID | Title | Type | Status |
-|---|---|---|---|
-| [CS-018](work/CS-018/) | The brand page's AI research works on its own, every time | Enhancement | In progress |
-| [CS-021](work/CS-021/) | Agents understand an example well enough to reproduce its format | Enhancement | In progress |
-| [CS-022](work/CS-022/) | Make content from a style, from the Backlog | Enhancement | In progress |
-| [CS-017](work/CS-017/) | Research comes back with ideas, judged by what did well in the niche, in plain words | Bug | Queued |
-| [CS-010](work/CS-010/) | Read a person's own LinkedIn posts while signed in | Enhancement | Queued |
-| [CS-011](work/CS-011/) | Read X posts | Enhancement | Queued |
-| [CS-012](work/CS-012/) | First comment field for LinkedIn posts with links | Enhancement | Queued |
-| [CS-013](work/CS-013/) | Verify a screen-in-hand clip made from a green still with a paid video model | Enhancement | Queued |
-| [CS-014](work/CS-014/) | Verify recorded voice and camera on Mac, Safari and real iPhone footage | Enhancement | Queued |
-| [CS-002](work/CS-002/) | Screen-in-hand video | Enhancement | Done |
-| [CS-003](work/CS-003/) | Real-photo start frames for organic-looking people | Enhancement | Done |
-| [CS-004](work/CS-004/) | Text-only posts | Enhancement | Done |
-| [CS-005](work/CS-005/) | Recorded voice and camera, and formats as a framework | Enhancement | Done |
-| [CS-006](work/CS-006/) | Meme and reaction videos | Enhancement | Done |
-| [CS-007](work/CS-007/) | Final step with the timeline and comments | Enhancement | Done |
-| [CS-008](work/CS-008/) | One feedback rail | Enhancement | Done |
-| [CS-009](work/CS-009/) | Comments on Board and Drafts | Enhancement | Done |
-| [CS-001](work/CS-001/) | Generate ideas on Backlog: a guided start, researched ideas in the Keep or Reject deck | UI refactor | Done |
-| [CS-015](work/CS-015/) | Agent chat in its own popover, out of the side pane | UI refactor | Done |
-| [CS-016](work/CS-016/) | Comment markers and arrow popovers on the canvas and the timeline | UI refactor | Done |
-| [CS-019](work/CS-019/) | Every screen cleaned up, prettier and more fun to use | UI refactor | Done |
-| [CS-020](work/CS-020/) | Knowledge per brand, and How things get made as a library of styles | Enhancement | Done |
+| ID | Title | Category | Type | Status |
+|---|---|---|---|---|
+| [CS-017](work/CS-017/) | Research comes back with ideas, judged by what did well in the niche, in plain words | Serious bugs | Bug | Queued |
+| [CS-012](work/CS-012/) | First comment field for LinkedIn posts with links | Enhancements | Enhancement | Queued |
+| [CS-013](work/CS-013/) | Verify a screen-in-hand clip made from a green still with a paid video model | Enhancements | Enhancement | Queued |
+| [CS-014](work/CS-014/) | Verify recorded voice and camera on Mac, Safari and real iPhone footage | Enhancements | Enhancement | Queued |
+| [CS-011](work/CS-011/) | Read X posts | Enhancements | Enhancement | Queued |
+| [CS-010](work/CS-010/) | Read a person's own LinkedIn posts while signed in | Enhancements | Enhancement | Queued |
+| [CS-021](work/CS-021/) | Agents understand an example well enough to reproduce its format | Enhancements | Enhancement | In progress |
+| [CS-018](work/CS-018/) | The brand page's AI research works on its own, every time | Enhancements | Enhancement | In progress |
+| [CS-022](work/CS-022/) | Make content from a style, from the Backlog | New features | Enhancement | In progress |
+| [CS-002](work/CS-002/) | Screen-in-hand video | New features | Enhancement | Done |
+| [CS-003](work/CS-003/) | Real-photo start frames for organic-looking people | Enhancements | Enhancement | Done |
+| [CS-004](work/CS-004/) | Text-only posts | New features | Enhancement | Done |
+| [CS-005](work/CS-005/) | Recorded voice and camera, and formats as a framework | New features | Enhancement | Done |
+| [CS-006](work/CS-006/) | Meme and reaction videos | New features | Enhancement | Done |
+| [CS-007](work/CS-007/) | Final step with the timeline and comments | New features | Enhancement | Done |
+| [CS-008](work/CS-008/) | One feedback rail | Enhancements | Enhancement | Done |
+| [CS-009](work/CS-009/) | Comments on Board and Drafts | Enhancements | Enhancement | Done |
+| [CS-001](work/CS-001/) | Generate ideas on Backlog: a guided start, researched ideas in the Keep or Reject deck | UI/UX | UI refactor | Done |
+| [CS-015](work/CS-015/) | Agent chat in its own popover, out of the side pane | UI/UX | UI refactor | Done |
+| [CS-016](work/CS-016/) | Comment markers and arrow popovers on the canvas and the timeline | UI/UX | UI refactor | Done |
+| [CS-019](work/CS-019/) | Every screen cleaned up, prettier and more fun to use | UI/UX | UI refactor | Done |
+| [CS-020](work/CS-020/) | Knowledge per brand, and How things get made as a library of styles | New features | Enhancement | Done |

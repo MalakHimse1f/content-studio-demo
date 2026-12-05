@@ -1,6 +1,9 @@
 # CS-021: Agents understand an example well enough to reproduce its format
 
 Enhancement
+Category: Enhancements
+Serves: Client 1
+Changes: flow style from an example
 
 ## Desired behavior
 

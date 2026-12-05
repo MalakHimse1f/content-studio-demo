@@ -1,6 +1,10 @@
 # CS-018: The brand page's AI research works on its own, every time
 
 Enhancement
+Category: Enhancements
+Blocks: CS-017
+Serves: Client 1
+Changes: flow brand research
 
 ## Desired behavior
 

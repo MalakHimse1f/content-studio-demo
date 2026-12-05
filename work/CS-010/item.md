@@ -1,6 +1,9 @@
 # CS-010: Read a person's own LinkedIn posts while signed in
 
 Enhancement
+Category: Enhancements
+Serves: Client 1
+Changes: flow read posts
 
 ## Desired behavior
 

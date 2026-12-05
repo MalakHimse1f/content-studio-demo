@@ -1,6 +1,9 @@
 # CS-022: Make content from a style, from the Backlog
 
 Enhancement
+Category: New features
+Serves: Client 1
+Changes: Backlog/make from a style
 
 ## Desired behavior
 

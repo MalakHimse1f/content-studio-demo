@@ -1,6 +1,9 @@
 # CS-017: Research comes back with ideas, judged by what did well in the niche, in plain words
 
 Bug
+Category: Serious bugs
+Serves: Client 1
+Changes: flow generate ideas
 
 ## Current behavior
 

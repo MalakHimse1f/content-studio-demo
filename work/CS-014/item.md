@@ -1,6 +1,9 @@
 # CS-014: Verify recorded voice and camera on Mac, Safari and real iPhone footage
 
 Enhancement
+Category: Enhancements
+Serves: Client 1
+Changes: flow recorded voice and camera
 
 ## Desired behavior
 

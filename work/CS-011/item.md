@@ -1,6 +1,9 @@
 # CS-011: Read X posts
 
 Enhancement
+Category: Enhancements
+Serves: Client 1
+Changes: flow read posts
 
 ## Desired behavior
 

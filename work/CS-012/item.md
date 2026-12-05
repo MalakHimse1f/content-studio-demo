@@ -1,6 +1,9 @@
 # CS-012: First comment field for LinkedIn posts with links
 
 Enhancement
+Category: Enhancements
+Serves: Client 1
+Changes: Drafts/LinkedIn text post
 
 ## Desired behavior
 
