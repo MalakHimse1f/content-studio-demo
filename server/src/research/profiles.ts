@@ -128,7 +128,28 @@ export async function fillIn<T extends { audience: number | null; channelId: str
   return found;
 }
 
-type Lister = (url: URL, limit: number, signal: AbortSignal) => Promise<{ account: string; audience: number | null; channelId?: string; posts: Listed[] }>;
+/**
+ * An organisation's public LinkedIn page as plain HTML: its name, follower count and own posts.
+ * A post id holds its time (id >> 22 is milliseconds since 1970), so no date text is needed.
+ */
+export function linkedinPage(html: string, slug: string): { name: string; followers: number | null; posts: Recent[] } | null {
+  const name = /<meta property="og:title" content="([^"]*?)(?: \| LinkedIn)?"/.exec(html)?.[1] ?? '';
+  // Its own count repeats on every post card; a count shown once belongs to someone it mentions.
+  const counts = new Map<string, number>();
+  for (const m of html.matchAll(/([\d,]+) followers/g)) counts.set(m[1]!, (counts.get(m[1]!) ?? 0) + 1);
+  const top = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const seen = new Set<string>();
+  const posts: Recent[] = [];
+  for (const m of html.matchAll(/(?:https:\/\/www\.linkedin\.com)?\/posts\/([\w-]+?)_[\w-]*?activity-(\d{19})-[\w-]+/g)) {
+    if (m[1]!.toLowerCase() !== slug.toLowerCase() || seen.has(m[2]!)) continue;
+    seen.add(m[2]!);
+    posts.push({ url: `https://www.linkedin.com${m[0].replace(/^https:\/\/www\.linkedin\.com/, '')}`, title: '', postedAt: new Date(Number(BigInt(m[2]!) >> 22n)).toISOString(), views: null });
+  }
+  if (!name && top === undefined) return null;
+  return { name, followers: top === undefined ? null : Number(top.replace(/,/g, '')), posts: posts.sort((a, b) => b.postedAt!.localeCompare(a.postedAt!)) };
+}
+
+type Lister =(url: URL, limit: number, signal: AbortSignal) => Promise<{ account: string; audience: number | null; channelId?: string; posts: Listed[] }>;
 
 /** Reads one account's page. `list` reads its recent posts where the page alone doesn't date them. */
 export async function readProfile(url: URL, list: Lister, signal: AbortSignal, today = new Date()): Promise<Profile> {
@@ -184,6 +205,14 @@ export async function readProfile(url: URL, list: Lister, signal: AbortSignal, t
   }
   if (platform === 'linkedin') {
     const posts = await listed(url);
+    if (!posts.recent.length) {
+      // The studio's window can meet a sign-in wall where the plain public page still answers.
+      const read = linkedinPage(await page(`https://www.linkedin.com/${handle}`, BROWSER, signal).catch(() => ''), handle.split('/')[1]!);
+      if (read && (read.followers !== null || read.posts.length)) {
+        shell.missing = shell.missing.filter((m) => !m.startsWith('Post dates'));
+        return done({ ...shell, name: read.name, followers: read.followers, followersShown: read.followers?.toLocaleString('en-US') ?? '', exact: read.followers !== null, recent: read.posts.slice(0, 6), ...activity(read.posts, where, today) });
+      }
+    }
     if (!posts.account && !posts.recent.length) return done(shell);
     return done({ ...shell, name: posts.account, followers: posts.audience, followersShown: posts.audience?.toLocaleString('en-US') ?? '', exact: posts.audience !== null, recent: posts.recent.slice(0, 6), ...activity(posts.recent, where, today) });
   }

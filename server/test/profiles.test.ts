@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { activity, instagramPreview, profileAddress, shownNumber, socialAccounts, tiktokProfile, youtubeFeed, youtubeSubscribers } from '../src/research/profiles.ts';
+import { activity, instagramPreview, linkedinPage, profileAddress, shownNumber, socialAccounts, tiktokProfile, youtubeFeed, youtubeSubscribers } from '../src/research/profiles.ts';
 
 test('a shown count keeps whether it was rounded', () => {
   assert.deepEqual(shownNumber('2,608'), { value: 2608, exact: true });
@@ -33,6 +33,20 @@ test('YouTube: the About page count, and the feed newest first with dates and vi
   const entry = (id: string, at: string, views: number) => `<entry><title>Clip ${id}</title><link rel="alternate" href="https://www.youtube.com/shorts/${id}"/><published>${at}</published><media:statistics views="${views}"/></entry>`;
   const feed = youtubeFeed(`<feed><published>2018-01-01T00:00:00+00:00</published>${entry('aaaaaaaaaaa', '2026-10-01T10:00:00+00:00', 40)}${entry('bbbbbbbbbbb', '2026-12-03T07:10:42+00:00', 39)}</feed>`);
   assert.deepEqual(feed.map((p) => [p.url.slice(-11), p.postedAt, p.views]), [['bbbbbbbbbbb', '2026-12-03T07:10:42.000Z', 39], ['aaaaaaaaaaa', '2026-10-01T10:00:00.000Z', 40]]);
+});
+
+test('LinkedIn: the public page gives the count on its post cards and dates its own posts from their ids', () => {
+  const card = (slug: string, id: string) => `<a href="https://www.linkedin.com/posts/${slug}_rope-care-activity-${id}-AbCd">post</a><span>4,075 followers</span>`;
+  const page = `<meta property="og:title" content="Yale Cordage | LinkedIn" />${card('yale-cordage', '7521251938823380992')}<a href="/posts/yale-cordage_show-activity-7533957505396195329-hC2y">post</a>
+    ${card('yale-cordage', '7533957505396195329')}${card('someone-else', '7534404660082917376')}<span>948 followers</span>`;
+  const read = linkedinPage(page, 'yale-cordage')!;
+  assert.equal(read.name, 'Yale Cordage');
+  assert.equal(read.followers, 4075);
+  assert.deepEqual(read.posts.map((p) => [p.url, p.postedAt]), [
+    ['https://www.linkedin.com/posts/yale-cordage_show-activity-7533957505396195329-hC2y', '2026-12-02T18:17:23.448Z'],
+    ['https://www.linkedin.com/posts/yale-cordage_rope-care-activity-7521251938823380992-AbCd', '2026-10-28T16:50:00.319Z'],
+  ]);
+  assert.equal(linkedinPage('<html>Sign in to LinkedIn</html>', 'yale-cordage'), null);
 });
 
 test('posting rate is counted from dated posts up to today, and says what it counted', () => {
