@@ -708,6 +708,12 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .cad-wrap{overflow-x:auto}
 .cad-t td{vertical-align:top}
 .cad-t th{white-space:nowrap}
+@container app (max-width:760px){
+  .cad-wrap{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);padding-right:20px}
+  .cad-t{min-width:560px}
+  .saved dl.asked>div{grid-template-columns:minmax(0,1fr);gap:1px}
+  .skeleton li{grid-template-columns:62px minmax(0,1fr);gap:10px}
+}
 .whyb{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
 .whyb dl{display:grid;gap:8px;margin:0;font-size:12px;line-height:1.45;max-width:70ch}
 .whyb dt{font-weight:500;color:var(--ink)}
@@ -1283,6 +1289,8 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .sched .sl-s{justify-content:flex-start}
 .unplaced .irow-w{flex-wrap:wrap}
 .unplaced .irow{flex-basis:100%}
+.recs .unplaced .irow-w{flex-wrap:nowrap}
+.recs .unplaced .irow{flex-basis:auto}
 .rec-r{grid-template-columns:1fr}
 }
 
@@ -1798,7 +1806,7 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .chat-veil{position:fixed;inset:0;z-index:57;background:rgba(0,0,0,.28);animation:fade .2s both}
 @container app (max-width:760px){
   .chat-b{right:12px;bottom:12px}
-  .shell.making~.chat-b{bottom:72px}
+  .shell.making~.chat-b,.shell.deciding~.chat-b{bottom:72px}
   .right.ctxpane .ctx-b{padding-bottom:env(safe-area-inset-bottom)}
   .chat{left:8px;right:8px;bottom:8px;width:auto;max-height:min(80dvh,calc(100dvh - 24px));border-radius:16px;padding-bottom:env(safe-area-inset-bottom)}
   .chat-b.on{opacity:0;transform:scale(.9);pointer-events:none}
