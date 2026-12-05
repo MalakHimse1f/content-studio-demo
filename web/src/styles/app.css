@@ -2240,3 +2240,11 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 /* The studio header carries up to six actions beside the steps: they stay compact so nothing runs under the pane. */
 .chead .btn.sm{padding-inline:9px}
 .chead .hact{gap:6px}
+/* One look for everything that floats: menus, filter lists, small forms, the brand menu and dialogs share a hairline edge, a 12px corner and one soft shadow. */
+:root{--float:0 24px 48px -26px rgba(0,0,0,.4),0 2px 6px rgba(0,0,0,.05)}
+:root[data-theme="dark"]{--float:0 24px 48px -20px rgba(0,0,0,.75),0 2px 6px rgba(0,0,0,.3)}
+.kmenu-l,.cbx-l,.fly,.wsm{border-color:var(--bd);border-radius:12px;box-shadow:var(--float)}
+.modal-c{border-color:var(--bd);border-radius:16px;box-shadow:0 40px 80px -36px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.06);padding:22px 24px 22px}
+.kmenu-l button,.cbx-l li{border-radius:8px}
+.kmenu-l button svg{color:var(--t2)}
+.kmenu-l button:hover svg,.kmenu-l button:focus-visible svg{color:var(--ink)}
