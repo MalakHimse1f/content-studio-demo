@@ -179,14 +179,21 @@ const listed = (entry: any, account: string): Listed => ({
 });
 
 /** The recent posts of one account, newest first. */
-export async function recent(url: URL, limit: number, options: Options): Promise<{ account: string; audience: number | null; posts: Listed[] }> {
+export async function recent(url: URL, limit: number, options: Options): Promise<{ account: string; audience: number | null; channelId: string; posts: Listed[] }> {
   const platform = platformOf(url);
   if (platform !== 'youtube' && platform !== 'tiktok') throw new ReadError('Only YouTube and TikTok accounts can be listed. Open other profiles with capture_url.');
   const target = new URL(url);
-  if (platform === 'youtube' && !/\/(shorts|videos|streams)\/?$/.test(target.pathname)) target.pathname = `${target.pathname.replace(/\/$/, '')}/shorts`;
-  const info = await json(['--flat-playlist', '--playlist-end', String(limit)], target.href, options);
+  const tab = platform === 'youtube' && !/\/(shorts|videos|streams)\/?$/.test(target.pathname);
+  if (tab) target.pathname = `${target.pathname.replace(/\/$/, '')}/shorts`;
+  const list = (address: string) => json(['--flat-playlist', '--playlist-end', String(limit)], address, options);
+  // A channel with no Shorts has no Shorts tab: its long videos are what it posts.
+  const info = await list(target.href).catch((error) => {
+    if (!tab) throw error;
+    target.pathname = target.pathname.replace(/\/shorts$/, '/videos');
+    return list(target.href);
+  });
   const account = String(info.channel ?? info.uploader ?? info.title ?? '');
-  return { account, audience: count(info.channel_follower_count), posts: (info.entries ?? []).map((e: unknown) => listed(e, account)).filter((p: Listed) => p.url) };
+  return { account, audience: count(info.channel_follower_count), channelId: String(info.channel_id ?? ''), posts: (info.entries ?? []).map((e: unknown) => listed(e, account)).filter((p: Listed) => p.url) };
 }
 
 export async function search(query: string, limit: number, options: Options): Promise<Listed[]> {
