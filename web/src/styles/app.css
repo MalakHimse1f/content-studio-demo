@@ -2178,3 +2178,57 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 @keyframes trackpop{from{transform:translateX(-50%) scale(0);opacity:0}}
 /* Markers on the canvas keep their size at any zoom, standing on the point they were made. */
 .world>.cpin{scale:var(--inv,1)}
+
+/* ---------- CS-019: base styles, crisp and quiet. Later than everything above on purpose. ---------- */
+/* Page heading: the title, then a quieter line under it. */
+.doc-l{color:var(--t2)}
+
+/* Buttons: a hairline edge and a one-pixel shadow so they sit on the page; solid ones carry a top light. */
+.btn{height:32px;border-radius:8px;border-color:var(--bd);box-shadow:0 1px 1px rgba(0,0,0,.04);letter-spacing:-.003em}
+.btn.sm{height:30px;border-radius:8px;padding:0 11px}
+.btn:not(.pri):not(.on):hover{border-color:var(--t3);background-color:var(--f1)}
+.btn.pri,.btn.on{box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 1px 2px rgba(0,0,0,.22)}
+.btn.pri:hover{transform:none;background:color-mix(in srgb,var(--ink) 86%,var(--paper));border-color:color-mix(in srgb,var(--ink) 86%,var(--paper));box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 4px 10px -4px rgba(0,0,0,.4)}
+.btn:disabled{opacity:.38;box-shadow:none}
+:root[data-theme="dark"] .btn{box-shadow:none}
+:root[data-theme="dark"] .btn.pri,:root[data-theme="dark"] .btn.on{box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+.split>.btn{border-radius:8px 0 0 8px}
+.split .split-c{border-radius:0 8px 8px 0}
+@media (pointer:coarse){.btn.sm{height:36px;padding:0 13px}}
+
+/* Fields: a touch taller, a crisper edge, and a focus ring that is easy to see. */
+.nin{border-color:var(--bd);border-radius:8px;box-shadow:inset 0 1px 1px rgba(0,0,0,.03)}
+.nin:focus,.kn-q:focus-within,.cbx.on>input,.cbx>input:focus-visible{border-color:var(--ink);box-shadow:0 0 0 3px color-mix(in srgb,var(--ink) 12%,transparent)}
+.kn-q,.cbx>input{border-radius:8px}
+.bt-bar .kn-q{height:36px}
+.bt-sel .cbx{--cbx-h:36px}
+.field>span{color:var(--ink);font-weight:500}
+
+/* Tabs on a list: quiet until picked, the picked one solid. */
+.bt-tabs,.kn-tabs{border-bottom:0;padding-bottom:0}
+.bt-tabs button[aria-pressed="true"],.kn-tabs button[aria-pressed="true"]{background:var(--ink);color:var(--on-ink)}
+.bt-tabs button[aria-pressed="true"] em,.bt-tabs button[aria-pressed="true"] em.you{color:var(--on-ink);opacity:.75}
+.bt-tabs button[aria-pressed="true"] em.you::before{background:var(--on-ink)}
+.kn-tabs button[aria-pressed="true"] em{color:var(--on-ink)}
+
+/* A list is one card: a header band, rows on hairlines, round corners. */
+.bt{margin-top:12px;border:1px solid var(--bd);border-radius:12px;background:var(--paper)}
+.bt thead tr{background:var(--f1);border-bottom:1px solid var(--hair);border-radius:11px 11px 0 0}
+.bt th button{height:36px}
+.bt tr.bt-grp th{padding:14px 10px 6px;border-bottom:1px solid var(--hair)}
+.bt tbody tr:last-child{border-bottom:0;border-radius:0 0 11px 11px}
+.bt td{padding:13px 10px}
+.bt td:first-child,.bt th:first-child{padding-left:14px}
+.bt td:last-child,.bt th:last-child{padding-right:14px}
+.bt-t button{font-size:14px}
+
+/* Where a thing stands: a soft pill, outlined in ink when it waits on you. */
+.mk{padding:3px 9px 3px 8px;border-radius:999px;background:var(--f1);border:1px solid var(--hair);font-size:12px;line-height:1.25}
+.mk.you{background:var(--paper);border-color:var(--ink);color:var(--ink)}
+.mk.done,.mk.away{background:none}
+.mk i{width:6px;height:6px}
+.cbx{grid-template-columns:minmax(0,1fr)}
+@container app (max-width:760px){
+  .bl>.bl-note{grid-template-columns:auto minmax(0,1fr);row-gap:10px}
+  .bl>.bl-note>.btn{grid-column:2;justify-self:start;margin-left:0}
+}
