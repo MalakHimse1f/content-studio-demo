@@ -2232,3 +2232,8 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
   .bl>.bl-note{grid-template-columns:auto minmax(0,1fr);row-gap:10px}
   .bl>.bl-note>.btn{grid-column:2;justify-self:start;margin-left:0}
 }
+@container bt (max-width:600px){
+  .bt tr.bt-r{padding:14px 12px}
+  .bt .bt-r td:first-child,.bt .bt-r td:last-child{padding-inline:0}
+  .bt tr.bt-grp th{padding-left:12px}
+}
