@@ -8,7 +8,7 @@ const MANUAL = {
 };
 const VARIANT = (l) => {
   const v = l.replace(/-(claude|codex|antigravity)-\d+$/, '');
-  return v === 'g' ? (Number(l.split('-').at(-1)) <= 3 ? 'v8' : 'v9') : v === 'f' ? 'v10' : v;
+  return v === 'g' ? (Number(l.split('-').at(-1)) <= 3 ? 'v8' : 'v9') : v === 'f' ? 'v10' : v === 'h' ? 'v11' : v;
 };
 const short = (n) => (n == null ? 'no count' : n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${Math.round(n / 100) / 10}K` : String(n));
 const rows = [];
