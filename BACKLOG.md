@@ -56,7 +56,6 @@ All open work for Content Studio: the local web app that researches, plans and m
 | ID | Title | Type | Status |
 |---|---|---|---|
 | [CS-018](work/CS-018/) | The brand page's AI research works on its own, every time | Enhancement | In progress |
-| [CS-019](work/CS-019/) | Every screen cleaned up, prettier and more fun to use | UI refactor | In progress |
 | [CS-017](work/CS-017/) | Research comes back with ideas, judged by what did well in the niche, in plain words | Bug | Queued |
 | [CS-010](work/CS-010/) | Read a person's own LinkedIn posts while signed in | Enhancement | Queued |
 | [CS-011](work/CS-011/) | Read X posts | Enhancement | Queued |
@@ -74,3 +73,4 @@ All open work for Content Studio: the local web app that researches, plans and m
 | [CS-001](work/CS-001/) | Generate ideas on Backlog: a guided start, researched ideas in the Keep or Reject deck | UI refactor | Done |
 | [CS-015](work/CS-015/) | Agent chat in its own popover, out of the side pane | UI refactor | Done |
 | [CS-016](work/CS-016/) | Comment markers and arrow popovers on the canvas and the timeline | UI refactor | Done |
+| [CS-019](work/CS-019/) | Every screen cleaned up, prettier and more fun to use | UI refactor | Done |
