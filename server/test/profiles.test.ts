@@ -1,0 +1,51 @@
+// Reading an account's own page: follower counts as shown, and how recently it posted.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { activity, instagramPreview, profileAddress, shownNumber, tiktokProfile, youtubeFeed } from '../src/research/profiles.ts';
+
+test('a shown count keeps whether it was rounded', () => {
+  assert.deepEqual(shownNumber('2,608'), { value: 2608, exact: true });
+  assert.deepEqual(shownNumber('520K'), { value: 520_000, exact: false });
+  assert.deepEqual(shownNumber('2.37K'), { value: 2370, exact: false });
+  assert.deepEqual(shownNumber('1.2M'), { value: 1_200_000, exact: false });
+  assert.deepEqual(shownNumber('2.37 thousand'), { value: 2370, exact: false });
+  assert.equal(shownNumber('lots'), null);
+});
+
+test('TikTok: the exact count when the page has it, nothing for a handle that is someone else', () => {
+  const page = '"uniqueId":"onyxcoffeelab","nickname":"Onyx Coffee Lab","x":1,"stats":{"followerCount":26900,"followingCount":125,"heart":380200,"videoCount":465},"statsV2":{"followerCount":"26918","followingCount":"125","heart":"380157","videoCount":"465"}';
+  assert.deepEqual(tiktokProfile(page, 'onyxcoffeelab'), { name: 'Onyx Coffee Lab', followers: 26918, exact: true, posts: 465 });
+  assert.deepEqual(tiktokProfile(page.replace(/,"statsV2".*$/, ''), 'OnyxCoffeeLab'), { name: 'Onyx Coffee Lab', followers: 26900, exact: false, posts: 465 });
+  assert.equal(tiktokProfile(page, 'someoneelse'), null);
+});
+
+test('Instagram: the link preview gives rounded counts and the real handle', () => {
+  const page = '<meta property="og:description" content="520K Followers, 831 Following, 2,608 Posts - See Instagram photos and videos from Blue Bottle Coffee (&#064;bluebottle)" />';
+  assert.deepEqual(instagramPreview(page), { followersShown: '520K', followers: { value: 520_000, exact: false }, posts: 2608, name: 'Blue Bottle Coffee', handle: 'bluebottle' });
+  assert.equal(instagramPreview('<meta property="og:description" content="Create an account or log in to Instagram" />'), null);
+});
+
+test('YouTube: the feed, newest first, with dates and views', () => {
+  const entry = (id: string, at: string, views: number) => `<entry><title>Clip ${id}</title><link rel="alternate" href="https://www.youtube.com/shorts/${id}"/><published>${at}</published><media:statistics views="${views}"/></entry>`;
+  const feed = youtubeFeed(`<feed><published>2018-01-01T00:00:00+00:00</published>${entry('aaaaaaaaaaa', '2026-10-01T10:00:00+00:00', 40)}${entry('bbbbbbbbbbb', '2026-12-03T07:10:42+00:00', 39)}</feed>`);
+  assert.deepEqual(feed.map((p) => [p.url.slice(-11), p.postedAt, p.views]), [['bbbbbbbbbbb', '2026-12-03T07:10:42.000Z', 39], ['aaaaaaaaaaa', '2026-10-01T10:00:00.000Z', 40]]);
+});
+
+test('posting rate is counted from dated posts up to today, and says what it counted', () => {
+  const today = new Date('2026-12-05T00:00:00Z');
+  const posts = ['2026-11-21T00:00:00Z', '2026-11-28T00:00:00Z', null, '2026-12-04T00:00:00Z'].map((postedAt) => ({ url: 'u', title: '', postedAt, views: null }));
+  assert.deepEqual(activity(posts, 'TikTok profile', today), { lastPostAt: '2026-12-04T00:00:00Z', perWeek: 1.5, basis: '3 posts, Nov 21, 2026 to Dec 4, 2026, on their TikTok profile' });
+  assert.deepEqual(activity([], 'TikTok profile', today), { lastPostAt: null, perWeek: null, basis: '' });
+});
+
+test('only an account’s own page can be checked', () => {
+  assert.deepEqual(profileAddress(new URL('https://www.tiktok.com/@onyxcoffeelab')), { platform: 'tiktok', handle: 'onyxcoffeelab' });
+  assert.deepEqual(profileAddress(new URL('https://www.youtube.com/@Ravenox/shorts')), { platform: 'youtube', handle: 'Ravenox' });
+  assert.deepEqual(profileAddress(new URL('https://www.youtube.com/channel/UCS3Zh3MkVKCWEQg1WM5NrlA')), { platform: 'youtube', handle: 'channel/UCS3Zh3MkVKCWEQg1WM5NrlA' });
+  assert.deepEqual(profileAddress(new URL('https://www.instagram.com/bluebottle/')), { platform: 'instagram', handle: 'bluebottle' });
+  assert.deepEqual(profileAddress(new URL('https://www.linkedin.com/company/samson-rope')), { platform: 'linkedin', handle: 'company/samson-rope' });
+  for (const bad of ['https://www.instagram.com/p/abc/', 'https://www.youtube.com/watch?v=abc', 'https://www.linkedin.com/company/', 'https://example.com/about']) {
+    assert.throws(() => profileAddress(new URL(bad)), /account’s own page/, bad);
+  }
+});

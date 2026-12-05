@@ -35,7 +35,13 @@ export const findAccounts = (workspace: Doc<'workspace'>) => {
 
 export const findCompetitors = (workspace: Doc<'workspace'>) => ({
   label: 'Find competitors',
-  text: `Find three competitors of ${workspace.data.name} that post content. For each, scan the account (account_scan), read its strongest recent post (capture_url), and save it with peer_save (kind competitor): handle, platform, follower count and posting rate only as read, with where they came from, a one-line summary of their approach, what works for them, and the captureIds. Finish with one sentence on the gap they leave.`,
+  text: `Find three real competitors of ${workspace.data.name} that post content, and save them with peer_save (kind competitor).
+1. Know the business first: workspace_overview, the facts notes, strategy_get and its accounts. Work out what it sells, to whom and where. Anything that says what it sells is enough to go on: the name, the about line, a fact, the strategy or an account. If it sells locally and no place is given, compare it with similar small businesses elsewhere and say the place is missing. Only when nothing says what it sells (a bare name and a placeholder website such as example.com), save nothing and ask me in one sentence what it sells and to whom, or for its real website.
+2. Search the web at least three different ways, such as "alternatives to <brand>", "<brand> vs", "best <product> for <buyer>", "<product> near <place>" for a local business, and "brands like <a good candidate>". Keep businesses that sell the same kind of thing to the same buyers. Leave out marketplaces, publishers, review sites and creators.
+3. Check each candidate before you keep it: open its account page with profile_stats (the handle its own website links to, on the platform where it posts most). Keep it only if the account exists and posted in the last 30 days. If not, try the next candidate. Stop looking once three pass.
+4. Scan the account (account_scan) and read its strongest post from the last 60 days (capture_url): the one furthest above what is usual for them. Check its date before you pick it.
+5. Save each with url (the account page), handle, platform, follower count with audienceFrom and posting rate with basis exactly as profile_stats gave them, a one-line summary of their approach, what works for them, fit (what they sell to whom, and how that competes), and the captureIds.
+Use no number you didn't read. If fewer than three pass, save the ones that do and say what stopped the rest. Finish with one sentence on the gap they leave.`,
 });
 
 export const findCreators = (workspace: Doc<'workspace'>) => ({

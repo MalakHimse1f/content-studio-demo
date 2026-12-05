@@ -11,6 +11,7 @@ import { now, StoreError, type Store } from '../store/store.ts';
 import { fetchRemote } from '../util/fetch.ts';
 import { redact } from '../util/redact.js';
 import { Browsing, type PagePost } from './browser.ts';
+import { fillIn } from './profiles.ts';
 import { canTranscribe, Tools } from './tools.ts';
 import { listen, parseVtt, type Line } from './transcribe.ts';
 import { readHearing, soundPicture } from './hearing.ts';
@@ -159,7 +160,7 @@ export class Research {
     if (platformOf(url) === 'linkedin') return this.#linkedinPosts(url, limit, signal);
     const options = { ...(await this.reader(this.#config.workDir, signal)), cookies: this.browsing.cookies() };
     try {
-      return await recent(url, limit, options);
+      return await fillIn(url, await recent(url, limit, options), signal);
     } catch (error) {
       signal.throwIfAborted();
       if (platformOf(url) !== 'tiktok') throw error;
@@ -168,7 +169,7 @@ export class Research {
       const own = page.videos.find((v) => v.includes(`/${handle}/video/`));
       if (!own) throw error;
       const video = await readVideo(new URL(own), options);
-      return recent(new URL(video.accountUrl), limit, options);
+      return fillIn(url, await recent(new URL(video.accountUrl), limit, options), signal);
     }
   }
 

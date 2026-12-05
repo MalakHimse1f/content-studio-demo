@@ -45,10 +45,10 @@ const publicLookup: net.LookupFunction = (hostname, options, callback) => {
   }, (error) => callback(error, '', 4));
 };
 
-function open(url: URL): Promise<http.IncomingMessage> {
+function open(url: URL, headers: Record<string, string>, signal: AbortSignal): Promise<http.IncomingMessage> {
   return new Promise((done, failed) => {
     const get = url.protocol === 'https:' ? https.get : http.get;
-    get(url, { agent: false, lookup: publicLookup, signal: AbortSignal.timeout(180_000), headers: { 'user-agent': 'node', accept: '*/*', 'accept-encoding': 'gzip, br' } }, done).on('error', failed);
+    get(url, { agent: false, lookup: publicLookup, signal, headers: { 'user-agent': 'node', accept: '*/*', 'accept-encoding': 'gzip, br', ...headers } }, done).on('error', failed);
   });
 }
 
@@ -60,11 +60,11 @@ function decoded(response: http.IncomingMessage): Readable {
   return response.pipe(unpack);
 }
 
-export async function fetchRemote(address: string): Promise<{ bytes: Buffer; name: string }> {
+export async function fetchRemote(address: string, headers: Record<string, string> = {}, signal = AbortSignal.timeout(180_000)): Promise<{ bytes: Buffer; name: string }> {
   let url = new URL(address);
   for (let hop = 0; hop < 6; hop++) {
     await assertPublic(url);
-    const response = await open(url);
+    const response = await open(url, headers, signal);
     const status = response.statusCode ?? 0;
     if (status >= 300 && status < 400 && response.headers.location) {
       response.destroy();

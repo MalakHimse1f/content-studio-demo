@@ -4,11 +4,13 @@ import path from 'node:path';
 import { z } from 'zod';
 
 import { capture, id, platform, type Doc } from '@studio/shared/domain';
+import { PLATFORM_LABEL } from '@studio/shared/labels';
 import { textShape } from '@studio/shared/posts';
 import { isTextPost, theirOwn, timesUsual } from '@studio/shared/research';
 import { canonical } from '../research/capture.ts';
 import { frameAt } from '../research/video.ts';
-import { median, search } from '../research/ytdlp.ts';
+import { activity, readProfile } from '../research/profiles.ts';
+import { median, platformOf, search } from '../research/ytdlp.ts';
 import { StoreError, now } from '../store/store.ts';
 import { assertPublic } from '../util/fetch.ts';
 import { weaken } from './evidence.ts';
@@ -260,12 +262,20 @@ export const researchOps: Op[] = [
       const figure = (p: (typeof found.posts)[number]) => (byReactions ? p.reactions ?? null : p.views);
       const figures = found.posts.flatMap((p) => (figure(p) === null ? [] : [figure(p)!]));
       const usual = figures.length >= 5 ? median(figures) : null;
+      const { lastPostAt, perWeek, basis } = activity(found.posts, `${PLATFORM_LABEL[platformOf(url) as 'tiktok'] ?? ''} page`);
       return {
         note: FROM_THE_WEB, account: found.account, audience: found.audience, ...(byReactions ? { measure: 'reactions', medianReactions: usual } : { medianViews: usual }), readAt: now(),
+        lastPostAt, perWeek, basis,
         posts: found.posts.map((p) => ({ ...p, timesUsual: usual && figure(p) !== null ? Math.round((figure(p)! / usual) * 10) / 10 : null }))
           .sort((a, b) => (figure(b) ?? -1) - (figure(a) ?? -1)),
       };
     },
+  }),
+  defineOp({
+    name: 'profile_stats', title: 'Check an account', web: true, readOnly: true,
+    description: 'Reads one account’s own public page: whether it exists, its name, follower count as the platform shows it (exact, or rounded like "520K"), and when it last posted with how often (TikTok, YouTube, LinkedIn company pages; Instagram shows counts but not dates without signing in). Use it to check that an account is real and active before you save or cite it. `source` is ready to save as where the follower count came from; `basis` as where the posting rate came from. Pass the account page’s address, such as https://www.tiktok.com/@name or https://www.youtube.com/@name.',
+    input: z.object({ url: z.string().min(4).max(500) }),
+    run: async (ctx, input) => ({ note: FROM_THE_WEB, ...(await readProfile(address(input.url), (url, limit, signal) => ctx.research.accountPosts(url, limit, signal), AbortSignal.timeout(PATIENCE * 2))) }),
   }),
   defineOp({
     name: 'research_tools', title: 'Check research tools', readOnly: true,
