@@ -209,7 +209,10 @@ export async function lay(plan: ScreenPlan): Promise<ScreenReport> {
     if (i % 5 === 0) say({ progress: 0.3 + 0.68 * Math.min(1, i / Math.max(1, looks.length)) });
   }
   enc.stdin.end();
-  recIn.child.kill();
+  // The recording may run on past the clip. Its ffmpeg is then blocked writing to a pipe nobody reads, and on
+  // Mac and Linux it ignores a polite stop while blocked, keeping this process alive. Close the pipe and kill it.
+  recIn.child.stdout.destroy();
+  recIn.child.kill('SIGKILL');
   await big.done;
   await encoded;
   const frames = i;
