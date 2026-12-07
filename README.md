@@ -378,3 +378,11 @@ written to `dist/Content-Studio-<os>-<arch>.zip`.
 - `server/` storage, actions (one definition each, used by the app and by agents), agent drivers
 - `web/` the app
 - `packages/` protocol clients copied from T3 Code (MIT); see `third_party/t3code`
+
+## License
+
+Content Studio is open source under the [MIT License](LICENSE): free to use, change and share, including
+commercially, as long as the copyright and license notice stay with it. Code in `packages/` and
+`third_party/` keeps its own MIT notices.
+
+To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md). Every change reaches `main` through a pull request.

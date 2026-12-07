@@ -1,6 +1,7 @@
 {
   "name": "content-studio",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "engines": { "node": ">=24" },
   "packageManager": "pnpm@10.33.0",
