@@ -3,7 +3,7 @@
 // change waits as a proposal until the person accepts or turns it down.
 import { z } from 'zod';
 
-import { format, id, platform, SHELVES, step, workflowInput, workflowKey, type Data, type Step } from '@studio/shared/domain';
+import { format, id, platform, SHELVES, step, workflowInput, workflowKey, type Data, type Doc, type Step } from '@studio/shared/domain';
 import { playbooksFor } from '@studio/shared/playbooks';
 import { isBuiltinWorkflow, proposalDiff, stepsRev, workflowProblems, workflowsFor, type WorkflowInForce } from '@studio/shared/workflows';
 import { now, StoreError } from '../store/store.ts';
@@ -174,6 +174,122 @@ export const workflowOps: Op[] = [
         const saved = w.update('workflow', doc.id, { steps: list, proposal: null, changeNote: proposal.reason });
         return { accepted: true, rev: saved.rev, steps: list.length };
       });
+    },
+  }),
+];
+
+// ---- Runs ---------------------------------------------------------------------------------------------------------
+
+const choice = { provider: z.enum(['claude', 'codex', 'antigravity']).optional(), model: z.string().max(80).optional(), effort: z.string().max(30).optional() };
+
+const runBrief = (run: Doc<'workflowRun'>) => {
+  const { steps, states, ...rest } = run.data;
+  const at = run.data.at ? steps.find((s) => s.id === run.data.at) : undefined;
+  return { id: run.id, rev: run.rev, ...rest, steps: steps.length, done: steps.filter((s) => states[s.id]?.status === 'done').length, atTitle: at?.title ?? null, createdAt: run.createdAt, updatedAt: run.updatedAt };
+};
+
+/** A run of this brand's. */
+function runIn(ctx: OpContext, runId: string): Doc<'workflowRun'> {
+  const run = ctx.store.get('workflowRun', runId);
+  if (ctx.workspaceId && run.workspaceId !== ctx.workspaceId) throw new StoreError('invalid', 'That run belongs to another brand.');
+  return run;
+}
+
+const stepIn = z.object({ runId: id, stepId: z.string().regex(/^[a-z0-9-]{1,40}$/) });
+
+export const workflowRunOps: Op[] = [
+  defineOp({
+    name: 'run_start', title: 'Start a workflow', personOnly: true,
+    description: 'Starts a workflow: a making workflow over a piece (projectId), or a research workflow over the brand. `inputs` are what the workflow asks for (see workflow_get). The studio then runs it one step at a time.',
+    input: z.object({
+      workspaceId: id.optional(), key: workflowKey, projectId: id.optional(), peerId: id.optional(), accountId: id.optional(),
+      inputs: z.record(z.string(), z.unknown()).default({}),
+      place: z.string().min(1).max(120).optional().describe('Where its agent turns happen when there is no piece: the page its button is on.'),
+      attachments: z.array(id).max(8).default([]), label: z.string().max(200).optional(), ...choice,
+    }),
+    run: (ctx, input) => {
+      const workspaceId = workspaceOf(ctx, input.workspaceId);
+      const project = input.projectId ? ctx.store.get('project', input.projectId) : null;
+      if (project && project.workspaceId !== workspaceId) throw new StoreError('invalid', 'That piece belongs to another brand.');
+      const running = project ? ctx.runner.runOf(project) : null;
+      if (running && (running.data.status === 'running' || running.data.status === 'waiting')) throw new StoreError('conflict', `“${project!.data.title}” is already going through “${running.data.title}”. Stop it first, or run one of its steps.`);
+      const peerId = input.peerId ?? (typeof input.inputs.peerId === 'string' ? input.inputs.peerId : undefined);
+      const accountId = input.accountId ?? (typeof input.inputs.accountId === 'string' ? input.inputs.accountId : undefined);
+      const target = { workspaceId, ...(project ? { projectId: project.id } : {}), ...(peerId ? { peerId } : {}), ...(accountId ? { accountId } : {}) };
+      const inputs = input.attachments.length ? { ...input.inputs, attachments: input.attachments } : input.inputs;
+      const { run, sent } = ctx.runner.start(input.key, target, inputs, { provider: input.provider, model: input.model, effort: input.effort }, { place: input.place, label: input.label, strict: true });
+      return { ...runBrief(run), ...(sent ?? {}) };
+    },
+  }),
+  defineOp({
+    name: 'run_get', title: 'Read a run', readOnly: true,
+    description: 'One run of a workflow in full: each step with what it is doing now (to do, running, waiting for the person, done, failed or skipped), its tries, and its result: what it said, what it made, and a check\'s verdict.',
+    input: z.object({ id }),
+    run: (ctx, input) => {
+      const run = runIn(ctx, input.id);
+      return { ...runBrief(run), steps: run.data.steps.map((s) => ({ ...s, state: run.data.states[s.id] ?? { status: 'todo', tries: 0 } })) };
+    },
+  }),
+  defineOp({
+    name: 'runs_list', title: 'List the runs', readOnly: true,
+    description: 'The runs of workflows here, newest first. Pass `projectId` for one piece\'s runs, `status` for only those running, waiting, done, failed or stopped.',
+    input: z.object({ workspaceId: id.optional(), projectId: id.optional(), status: z.enum(['running', 'waiting', 'done', 'failed', 'stopped']).optional(), limit: z.number().int().min(1).max(200).default(50) }),
+    run: (ctx, input) => {
+      const workspaceId = workspaceOf(ctx, input.workspaceId);
+      return ctx.store.list('workflowRun', workspaceId)
+        .filter((r) => r.workspaceId === workspaceId && (!input.projectId || r.data.target.projectId === input.projectId) && (!input.status || r.data.status === input.status))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, input.limit).map(runBrief);
+    },
+  }),
+  defineOp({
+    name: 'run_stop', title: 'Stop a run', personOnly: true,
+    description: 'Stops a run: the agent working on its step stops, and nothing more starts.',
+    input: z.object({ id }),
+    run: (ctx, input) => runBrief(ctx.runner.stop(runIn(ctx, input.id).id)),
+  }),
+  defineOp({
+    name: 'step_run', title: 'Run this step', personOnly: true,
+    description: 'Runs one step of a run now, or again: try again after it failed, or do it once more. The steps after it stay as they are.',
+    input: stepIn.extend({ label: z.string().max(200).optional() }),
+    run: (ctx, input) => {
+      const run = runIn(ctx, input.runId);
+      const sent = ctx.runner.runStep(run.id, input.stepId, { label: input.label, strict: true });
+      return { ...runBrief(ctx.runner.get(run.id)), ...(sent ?? {}) };
+    },
+  }),
+  defineOp({
+    name: 'step_run_from', title: 'Run from here', personOnly: true,
+    description: 'Runs a run again from this step on. Steps whose result was kept stay as they are.',
+    input: stepIn,
+    run: (ctx, input) => runBrief(ctx.runner.runFrom(runIn(ctx, input.runId).id, input.stepId)),
+  }),
+  defineOp({
+    name: 'step_skip', title: 'Skip a step', personOnly: true,
+    description: 'Leaves a step out of this run and goes on with the next.',
+    input: stepIn,
+    run: (ctx, input) => runBrief(ctx.runner.skip(runIn(ctx, input.runId).id, input.stepId)),
+  }),
+  defineOp({
+    name: 'step_keep', title: 'Keep this result', personOnly: true,
+    description: 'Keeps a step\'s result, so running the workflow again, or from an earlier step, leaves it as it is. `keep` false lets it go.',
+    input: stepIn.extend({ keep: z.boolean().default(true) }),
+    run: (ctx, input) => runBrief(ctx.runner.keep(runIn(ctx, input.runId).id, input.stepId, input.keep)),
+  }),
+  defineOp({
+    name: 'step_answer', title: 'Answer a step', personOnly: true,
+    description: 'The person\'s answer to a step waiting for them. The run goes on with the next step.',
+    input: stepIn.extend({ answer: z.string().max(4000).default('') }),
+    run: (ctx, input) => runBrief(ctx.runner.answer(runIn(ctx, input.runId).id, input.stepId, { text: input.answer.trim() || 'Done.' })),
+  }),
+  defineOp({
+    name: 'step_verdict', title: 'Give a check\'s verdict', agentOnly: true, looking: true,
+    description: 'For an agent doing a check step of a workflow: pass when it is right, or back to send the run back to an earlier step to put it right, with the reason in one sentence the person can act on.',
+    input: z.object({ verdict: z.enum(['pass', 'back']), reason: z.string().min(3).max(600) }),
+    run: (ctx, input) => {
+      const messageId = ctx.threadId ? ctx.agents.current(ctx.threadId) : null;
+      const found = ctx.runner.verdict(messageId, input.verdict, input.reason);
+      if (!found) throw new StoreError('invalid', 'No check is waiting for a verdict here. Only a check step of a workflow gives one.');
+      return { recorded: input.verdict, next: input.verdict === 'pass' ? 'Say in one short sentence that it passes.' : 'Say in one short sentence what has to change.' };
     },
   }),
 ];
