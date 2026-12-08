@@ -249,6 +249,7 @@ function Node({ marked, n, selected, titleOf, onSelect, style, look, agent, onAn
           ? <small className="wf-runs">Runs the making workflow that fits each piece</small>
           : step.workflow && <button type="button" className="lk wf-runs" onClick={() => go('workflow', step.workflow!)}>Runs {runs ? `“${runs}”` : step.workflow}</button>)}
         {step.stage && !look && <small className="wf-moves">Moves the piece to {STAGE_LABEL[step.stage]}</small>}
+        {step.on === 'comments' && !look && <small className="wf-moves">Off the line. Runs each time you press Act on your comments</small>}
         {workspace && reads.length > 0 && <div className="rd"><span className="l">Reads</span><Chips workspace={workspace} brand={reads} max={3} read={look?.read} /></div>}
         {!look && (step.writes ?? []).map((w) => <span className="wr" key={`${w.to}:${w.what}`}><Icon svg={W.out} />Adds to {placeName(w.to)}{placeName(w.to).toLowerCase().endsWith(w.what.toLowerCase()) ? '' : `: ${w.what.toLowerCase()}`}</span>)}
         {look && <NodeLive look={look} title={step.title} agent={agent} onAnswer={onAnswer} />}

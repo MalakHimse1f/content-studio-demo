@@ -8,7 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 import type { Step } from '@studio/shared/domain';
-import { BUILTIN_WORKFLOWS } from '@studio/shared/workflows';
+import { BUILTIN_WORKFLOWS, onShelves } from '@studio/shared/workflows';
 import { createStudio, type Studio } from '../src/app.ts';
 
 let studio: Studio;
@@ -43,7 +43,8 @@ test('every studio action and every answer a step waits on is a real action of t
 
 test('the list shows the built-ins on both shelves, and a built-in reads in full', async () => {
   const all = await asPerson('workflows_list', {});
-  assert.equal(all.length, BUILTIN_WORKFLOWS.length);
+  assert.equal(all.length, BUILTIN_WORKFLOWS.filter(onShelves).length);
+  assert.ok(all.every((w: any) => w.shelf !== 'modes'), 'modes are not in the Workflows list');
   assert.ok(all.every((w: any) => w.builtIn));
   const research = await asPerson('workflows_list', { shelf: 'research' });
   assert.ok(research.some((w: any) => w.key === 'find-competitors' && w.steps === 5));

@@ -1,0 +1,245 @@
+// One go at making a new workflow with a mode. The canvas shows what the mode's agent learned from what was given.
+// The person comments on any item or on the whole, and answers its questions: all of it is saved and waits, and
+// nothing runs until they press Act. They can go round as often as they like, then ask for the draft. Nothing is a
+// workflow until they save that draft.
+import { useEffect, useState, type FormEvent } from 'react';
+
+import type { Breakdown as Data, Doc, Step } from '@studio/shared/domain';
+import { lookStep, reviseStep } from '@studio/shared/modes';
+import { playbooksOf, workflowsFor } from '@studio/shared/workflows';
+import { op } from '../lib/api.ts';
+import { ago } from '../lib/format.ts';
+import { go } from '../lib/route.ts';
+import { useDoc, useDocs } from '../lib/store.ts';
+import { BASIS, BreakdownCanvas, nameOf } from '../modes/BreakdownCanvas.tsx';
+import { DraftView } from '../modes/DraftView.tsx';
+import { HeadSlot } from '../shell/HeadSlot.tsx';
+import { failed, toast } from '../shell/Toasts.tsx';
+import { Icon, W } from '../ui/icons.tsx';
+import { KindMark } from '../workflows/Flow.tsx';
+import { Chips, Told } from '../workflows/Know.tsx';
+import { KINDS } from '../workflows/layout.ts';
+import { stateOf, STATUS_WORD } from '../workflows/live.ts';
+
+type Comment = Data['comments'][number];
+const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** What was last said back when a comment was saved, so the acknowledgement shows on it. */
+const justSaved = new Map<string, { id: string; said: string }>();
+
+export function Breakdown({ workspace, breakdownId }: { workspace: Doc<'workspace'>; breakdownId: string }) {
+  const doc = useDoc('breakdown', breakdownId);
+  if (!doc || doc.workspaceId !== workspace.id) {
+    return <div className="doc-in"><div className="kn-none"><h3>This breakdown is gone</h3><button type="button" className="btn sm" onClick={() => go('workflows', 'new')}>Back to New workflow</button></div></div>;
+  }
+  return <Open key={doc.id} workspace={workspace} doc={doc} />;
+}
+
+function Open({ workspace, doc }: { workspace: Doc<'workspace'>; doc: Doc<'breakdown'> }) {
+  const b = doc.data;
+  const run = useDoc('workflowRun', b.runId);
+  const captures = useDocs('capture', workspace.id);
+  const flowDocs = useDocs('workflow', workspace.id);
+  const all = workflowsFor(flowDocs, workspace.id);
+  const draft = b.draftKey ? flowDocs.find((d) => d.workspaceId === workspace.id && d.data.key === b.draftKey && d.data.draft) : undefined;
+  const saved = b.outcome === 'saved' && b.draftKey ? all.find((w) => w.key === b.draftKey) : undefined;
+  const [selected, setSelected] = useState('');
+  const [tab, setTab] = useState<'feedback' | 'how'>('feedback');
+  const [view, setView] = useState<'breakdown' | 'draft'>('breakdown');
+  const [busy, setBusy] = useState(false);
+  const [, bump] = useState(0);
+
+  const steps = run?.data.steps ?? [];
+  const look = lookStep(steps);
+  const revise = reviseStep(steps);
+  const round = b.rounds.find((r) => r.status === 'acting');
+  const running = steps.find((s) => run && stateOf(run.data, s.id).status === 'running');
+  const failedStep = steps.find((s) => run && stateOf(run.data, s.id).status === 'failed' && !s.on);
+  const looking = Boolean(run && look && run.data.status === 'waiting' && stateOf(run.data, look.id).status === 'waiting' && !round);
+  const waiting = b.comments.filter((c) => c.state === 'pending');
+  const unsent = b.items.filter((i) => i.kind === 'question' && i.answer && !i.answerSent).length;
+  const open = b.items.filter((i) => i.kind === 'question' && !i.answer).length;
+  const ended = run && (run.data.status === 'stopped' || run.data.status === 'failed');
+  const target = b.items.find((i) => i.id === selected);
+  useEffect(() => { if (selected && !target) setSelected(''); }, [selected, target]);
+  // The draft opens when it arrives.
+  useEffect(() => { if (draft) setView('draft'); }, [draft?.id]);
+
+  const call = (name: string, input: object, said?: string) => {
+    setBusy(true);
+    return op<any>(name, { breakdownId: doc.id, ...input }, workspace.id).then((r) => { if (said) toast(said); return r; }).catch(failed).finally(() => setBusy(false));
+  };
+  const working = round ? 'The agent is acting on your comments'
+    : running ? `${running.title}` : '';
+  const toAct = waiting.length + unsent;
+  const actLabel = [waiting.length ? counted(waiting.length, 'comment') : '', unsent ? counted(unsent, 'answer') : ''].filter(Boolean).join(' and ');
+
+  return (
+    <div className="wf-page bd-page">
+      <HeadSlot>
+        <span className="head-tag">{b.modeTitle} mode</span>
+        {round ? <><span className="head-note">Acting on {counted(round.commentIds.length, 'comment')}{round.answers ? ` and ${counted(round.answers, 'answer')}` : ''}</span><button type="button" className="btn sm" disabled={busy} onClick={() => void call('breakdown_stop', {}, 'Stopped. Your comments are saved.')}>Stop</button></>
+          : looking ? (
+            <>
+              <span className="head-note">{toAct ? 'Saved. Nothing runs until you press Act' : open ? `${counted(open, 'question')} for you on the canvas` : 'Comment on anything, or ask for the draft'}</span>
+              {revise && <button type="button" className={`btn sm${toAct ? ' pri' : ''}`} disabled={busy || !toAct} onClick={() => void call('breakdown_act', {})}><Icon svg={W.spark} />{toAct ? `Act on ${actLabel}` : 'Act on comments'}</button>}
+              <button type="button" className={`btn sm${toAct ? '' : ' pri'}`} disabled={busy} onClick={() => void call('breakdown_approve', {})}>Draft the workflow</button>
+            </>
+          )
+          : saved ? <button type="button" className="btn sm pri" onClick={() => go('workflow', saved.key)}>Open the workflow</button>
+          : working ? <span className="head-note">{working}</span>
+          : failedStep && run ? <><span className="head-note">“{failedStep.title}” did not finish</span><button type="button" className="btn sm pri" disabled={busy} onClick={() => { setBusy(true); void op('step_run', { runId: run.id, stepId: failedStep.id }, workspace.id).catch(failed).finally(() => setBusy(false)); }}>Try again</button></>
+          : null}
+      </HeadSlot>
+      <div className="wf-stage">
+        {view === 'draft' && draft ? (
+          <div className="bw newp bd-draft"><div className="newv"><DraftView key={`${draft.id}:${draft.rev}`} workspace={workspace} draft={draft} all={all} others={[]} onShow={() => setView('breakdown')} /></div></div>
+        ) : (
+          <BreakdownCanvas doc={doc} captures={captures} selected={selected} working={working} canAnswer={looking}
+            onSelect={(id) => { setSelected(id); if (id) setTab('feedback'); }}
+            onAnswer={(itemId, answer) => void call('breakdown_answer', { itemId, answer })} />
+        )}
+        {draft && (
+          <div className="seg bd-seg" role="tablist" aria-label="What to look at">
+            <button type="button" role="tab" aria-selected={view === 'breakdown'} className={view === 'breakdown' ? 'on' : ''} onClick={() => setView('breakdown')}>Breakdown</button>
+            <button type="button" role="tab" aria-selected={view === 'draft'} className={view === 'draft' ? 'on' : ''} onClick={() => setView('draft')}>Draft</button>
+          </div>
+        )}
+        {b.outcome && view === 'breakdown' && <div className="wf-banner" role="status"><span>{b.outcome === 'saved' ? 'The draft was saved as a workflow. This breakdown is kept as the record of how it was made.' : 'The draft was thrown away. This breakdown is kept.'}</span></div>}
+      </div>
+      <aside className="wf-side" aria-label="Feedback and how the mode works">
+        <div className="bw side-in">
+          <div className="side-h">
+            <div className="mono">New workflow · started {ago(doc.createdAt)}<span className="grow" />{run && <button type="button" className="lk" onClick={() => go('run', run.id)}>Watch the run</button>}</div>
+            <div className="seg bd-tabs" role="tablist">
+              <button type="button" role="tab" aria-selected={tab === 'feedback'} className={tab === 'feedback' ? 'on' : ''} onClick={() => setTab('feedback')}>Feedback{waiting.length > 0 && <em>{waiting.length}</em>}</button>
+              <button type="button" role="tab" aria-selected={tab === 'how'} className={tab === 'how' ? 'on' : ''} onClick={() => setTab('how')}>How it works</button>
+            </div>
+          </div>
+          <div className="side-b">
+            {tab === 'feedback'
+              ? <Feedback workspace={workspace} doc={doc} target={target} looking={looking} acting={Boolean(round)} hasRevise={Boolean(revise)} ended={Boolean(ended)} approved={Boolean(b.approvedAt)} actLabel={actLabel} unsent={unsent} onClear={() => setSelected('')} onShow={setSelected} onSaved={() => bump((n) => n + 1)} />
+              : <How workspace={workspace} doc={doc} run={run} steps={steps} />}
+          </div>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function Card({ workspace, doc, comment, fresh, onShow }: { workspace: Doc<'workspace'>; doc: Doc<'breakdown'>; comment: Comment; fresh?: string; onShow: (id: string) => void }) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const item = comment.itemId ? doc.data.items.find((i) => i.id === comment.itemId) : undefined;
+  const on = item ? `On “${nameOf(item)}”` : comment.itemId ? 'On an item that was taken off' : 'On the whole breakdown';
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    if (!editing?.trim()) return;
+    void op('breakdown_comment', { breakdownId: doc.id, commentId: comment.id, text: editing.trim() }, workspace.id).then(() => setEditing(null)).catch(failed);
+  };
+  return (
+    <div className={`cmt${fresh ? ' fresh' : ''}${comment.state === 'acting' ? ' acting' : ''}`}>
+      <small>{on} · {comment.state === 'pending' ? 'saved, waiting' : comment.state === 'acting' ? 'being acted on' : comment.outcome === 'done' ? 'done' : 'no change'}</small>
+      {editing === null ? comment.text : (
+        <form className="cmt-edit" onSubmit={save}>
+          <textarea value={editing} maxLength={2000} autoFocus onChange={(e) => setEditing(e.target.value)} aria-label="Your comment" />
+          <div className="w-row"><button className="btn sm pri" disabled={!editing.trim()}>Save</button><button type="button" className="lk" onClick={() => setEditing(null)}>Cancel</button></div>
+        </form>
+      )}
+      {editing === null && (
+        <div className="w-row">
+          {item && <button type="button" className="lk" onClick={() => onShow(item.id)}>Show</button>}
+          {comment.state === 'pending' && <>
+            <button type="button" className="lk" onClick={() => setEditing(comment.text)}>Edit</button>
+            <button type="button" className="lk" onClick={() => void op('breakdown_comment_remove', { breakdownId: doc.id, commentId: comment.id }, workspace.id).then(() => toast('Deleted.')).catch(failed)}>Delete</button>
+          </>}
+        </div>
+      )}
+      {comment.outcomeNote && <em>{comment.outcome === 'done' ? 'Done: ' : 'No change: '}{comment.outcomeNote}</em>}
+      {fresh && <div className="ack"><KindMark kind="agent" /><span>{fresh}</span></div>}
+    </div>
+  );
+}
+
+type FeedbackProps = {
+  workspace: Doc<'workspace'>; doc: Doc<'breakdown'>; target: Data['items'][number] | undefined; looking: boolean; acting: boolean; hasRevise: boolean; ended: boolean; approved: boolean;
+  actLabel: string; unsent: number; onClear: () => void; onShow: (id: string) => void; onSaved: () => void;
+};
+
+function Feedback({ workspace, doc, target, looking, acting, hasRevise, ended, approved, actLabel, unsent, onClear, onShow, onSaved }: FeedbackProps) {
+  const b = doc.data;
+  const [text, setText] = useState('');
+  const [saving, setSaving] = useState(false);
+  const waiting = b.comments.filter((c) => c.state === 'pending');
+  const now = b.comments.filter((c) => c.state === 'acting');
+  const rounds = [...b.rounds].filter((r) => r.status !== 'acting').reverse();
+  const said = justSaved.get(doc.id);
+  const fresh = said && waiting.some((c) => c.id === said.id) ? said : undefined;
+  const can = !approved && !ended;
+  const add = (e: FormEvent) => {
+    e.preventDefault();
+    if (!text.trim() || saving) return;
+    setSaving(true);
+    op<{ id: string; said: string }>('breakdown_comment', { breakdownId: doc.id, text: text.trim(), ...(target ? { itemId: target.id } : {}) }, workspace.id)
+      .then((r) => { justSaved.set(doc.id, { id: r.id, said: r.said }); setText(''); onSaved(); })
+      .catch(failed).finally(() => setSaving(false));
+  };
+  const n = waiting.length;
+  return (
+    <>
+      {acting ? <div className="fbsum"><b>Working on {now.length ? `${counted(now.length, 'comment')} together` : 'your answers'}.</b> The agent corrects the canvas and says what happened to each one. A comment you save now waits for the next round.</div>
+        : n || unsent ? <div className="fbsum"><b>{actLabel} saved.</b> Nothing has started. Add more, on any item. When all your feedback is in, press <b>Act on {actLabel}</b> at the top right{hasRevise ? '' : ' (this mode has no step for comments, so they go with the draft)'}.</div>
+        : b.outcome ? <div className="fbsum"><b>{b.outcome === 'saved' ? 'Saved as a workflow.' : 'The draft was thrown away.'}</b> This breakdown is kept as the record of how it was made.</div>
+        : approved ? <div className="fbsum"><b>You asked for the draft.</b> From here, change the draft’s steps, or start again from New workflow.</div>
+        : ended ? <div className="fbsum"><b>This run has ended.</b> The breakdown is kept as it was.</div>
+        : rounds[0] ? <div className="fbsum"><b>{rounds[0].status === 'stopped' ? 'Stopped' : 'Finished'}, {ago(rounds[0].endedAt || rounds[0].startedAt)}.</b> {rounds[0].summary} Look at the canvas again: comment more, or ask for the draft.</div>
+        : looking ? <div className="fbsum">Read the canvas. Click anything to comment on it: “this is wrong”, “leave this out”, “this is not there”, “you missed something”. Or comment on the whole below.</div>
+        : <div className="fbsum">The agent is still working. You can save comments now: they wait until you press Act.</div>}
+      {can && (
+        <>
+          {target && <p className="bd-on"><span>Commenting on “{nameOf(target)}”</span><button type="button" className="lk" onClick={onClear}>On the whole instead</button></p>}
+          <form className="cmt-edit bd-say" onSubmit={add}>
+            <textarea value={text} maxLength={2000} rows={3} onChange={(e) => setText(e.target.value)} placeholder={target ? 'What is wrong or missing here?' : 'Anything about the breakdown as a whole'} aria-label={target ? `Comment on ${nameOf(target)}` : 'Comment on the whole breakdown'}
+              onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) add(e); }} />
+            <div className="w-row"><button className="btn sm" disabled={!text.trim() || saving}>Save comment</button><span className="mono">Nothing runs until you press Act.</span></div>
+          </form>
+        </>
+      )}
+      <h5>Your comments</h5>
+      {[...now, ...[...waiting].reverse()].map((c) => <Card key={c.id} workspace={workspace} doc={doc} comment={c} fresh={fresh?.id === c.id ? fresh.said : undefined} onShow={onShow} />)}
+      {!now.length && !waiting.length && <p className="mono">None waiting.</p>}
+      {rounds.map((r) => {
+        const closed = b.comments.filter((c) => c.round === r.n && c.state === 'done');
+        return (
+          <div key={r.n} className="round">
+            <h5>Round {r.n}<span className="mono">{ago(r.endedAt || r.startedAt)}{r.summary ? ` · ${r.summary}` : ''}</span></h5>
+            {closed.map((c) => <Card key={c.id} workspace={workspace} doc={doc} comment={c} onShow={onShow} />)}
+            {!closed.length && r.answers > 0 && <p className="mono">{counted(r.answers, 'answer')} taken in.</p>}
+          </div>
+        );
+      })}
+      <h5>How the agent knows each thing</h5>
+      <ul className="bd-legend">{(Object.keys(BASIS) as Array<keyof typeof BASIS>).map((k) => <li key={k}><span className={`bd-basis b-${k}`}>{BASIS[k].name}</span><span>{BASIS[k].means}</span></li>)}</ul>
+    </>
+  );
+}
+
+/** The mode this go follows, as it stood when it started: every step, what it is told, its playbooks and where it stands. */
+function How({ workspace, doc, run, steps }: { workspace: Doc<'workspace'>; doc: Doc<'breakdown'>; run: Doc<'workflowRun'> | null | undefined; steps: Step[] }) {
+  return (
+    <>
+      <p className="say">This go follows the mode “{doc.data.modeTitle}” as it stood when you started. Nothing about it is hidden: each step, what the agent is told, and the playbooks it follows are below. <button type="button" className="lk" onClick={() => go('workflow', doc.data.modeKey)}>Open the mode</button></p>
+      {steps.map((s, i) => {
+        const status = run ? stateOf(run.data, s.id).status : 'todo';
+        return (
+          <details className="bd-step" key={s.id} open={status === 'running' || status === 'waiting'}>
+            <summary><KindMark kind={s.kind} /><b>{s.on ? 'On Act' : i + 1 - steps.slice(0, i).filter((x) => x.on).length}. {s.title}</b><span className={`tag${status === 'waiting' ? ' ink' : ''}`}>{s.on && status === 'todo' ? 'When you press Act' : STATUS_WORD[status]}</span></summary>
+            <p className="say">{KINDS[s.kind].name}. {s.says}</p>
+            {playbooksOf(s).length > 0 && <div className="kcs"><Chips workspace={workspace} books={playbooksOf(s)} /></div>}
+            {s.instructions && <Told workspace={workspace} text={s.instructions} />}
+            {s.ask && <p className="say">{s.ask.asks}</p>}
+          </details>
+        );
+      })}
+      {!steps.length && <p className="mono">The run for this breakdown is gone.</p>}
+    </>
+  );
+}

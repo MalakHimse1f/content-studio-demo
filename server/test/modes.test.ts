@@ -96,11 +96,11 @@ test('a copy of a shipped mode is the brand’s own: it can be changed, keeps it
   const steps = mine().steps.map((s) => (s.id === 'study' ? { ...s, instructions: `${s.instructions}\nKeep the breakdown to six items.` } : s));
   const saved = await op('workflow_save', { key: copy.key, steps, changeNote: 'Shorter breakdowns' });
   assert.ok(saved.rev > copy.rev);
-  assert.match(mine().steps.find((s) => s.id === 'study')!.instructions, /six items/);
+  assert.match(mine().steps.find((s) => s.id === 'study')!.instructions ?? '', /six items/);
   const history = await op('doc_history', { id: copy.id });
   const first = history.versions.find((h: any) => h.rev === copy.rev) ?? history.versions.at(-1);
   await op('doc_restore', { id: copy.id, rev: first.rev });
-  assert.doesNotMatch(mine().steps.find((s) => s.id === 'study')!.instructions, /six items/, 'the first version is back');
+  assert.doesNotMatch(mine().steps.find((s) => s.id === 'study')!.instructions ?? '', /six items/, 'the first version is back');
   assert.ok(modesFor(flows()).some((m) => m.key === copy.key));
   assert.ok(flows().find((w) => w.key === 'mode-prompt')!.steps.every((s) => !/six items/.test(s.instructions ?? '')), 'the shipped one is as it was');
 });

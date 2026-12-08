@@ -4,7 +4,7 @@
 import type { Doc } from '@studio/shared/domain';
 import { knowledge, usedBy } from '@studio/shared/knowledge';
 import { ALWAYS_BOOKS, type Playbook } from '@studio/shared/playbooks';
-import { playbooksOf, workflowReads, workflowsFor, type WorkflowInForce } from '@studio/shared/workflows';
+import { onShelves, playbooksOf, workflowReads, workflowsFor, type WorkflowInForce } from '@studio/shared/workflows';
 import { Suggested } from '../agent/Suggested.tsx';
 import { op } from '../lib/api.ts';
 import { useBooks } from '../lib/books.ts';
@@ -66,7 +66,7 @@ export function Workflows({ workspace, tab }: { workspace: Doc<'workspace'>; tab
   const docs = useDocs('playbook', workspace.id);
   const asked = useDocs('suggestion', workspace.id).filter((s) => s.data.status === 'open' && /^(playbook|workflow)_/.test(s.data.op));
   const at: ShelfTab = (SHELF_TABS as readonly string[]).includes(tab) ? tab as ShelfTab : 'making';
-  const onShelf = (shelf: ShelfTab) => all.filter((w) => w.shelf === shelf).sort((a, b) => Number(b.builtIn) - Number(a.builtIn));
+  const onShelf = (shelf: ShelfTab) => all.filter((w) => w.shelf === shelf && onShelves(w)).sort((a, b) => Number(b.builtIn) - Number(a.builtIn));
   const count = (shelf: ShelfTab) => (shelf === 'playbooks' ? books.length : onShelf(shelf).length);
   const readBy = (key: string) => all.reduce((n, w) => n + w.steps.filter((s) => playbooksOf(s).includes(key)).length, 0);
   // Crafted playbooks that were removed keep their versions, and can come back.

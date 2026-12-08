@@ -134,9 +134,11 @@ type Props = {
   tag?: ReactNode;
   /** The step's history and its way back to the default. */
   foot?: ReactNode;
+  /** A step of a mode can be set to run on the person's comments instead of in order. */
+  mode?: boolean;
 };
 
-export function StepPanel({ workspace, workflowTitle, marked, steps, n, books, workflows, editable: canEdit, onChange, onMove, onRemove, onClose, tag, foot }: Props) {
+export function StepPanel({ workspace, workflowTitle, marked, steps, n, books, workflows, editable: canEdit, onChange, onMove, onRemove, onClose, tag, foot, mode }: Props) {
   const { step, mark, was } = marked;
   const editable = canEdit && mark !== 'removed';
   const [sent, setSent] = useState(false);
@@ -207,6 +209,15 @@ export function StepPanel({ workspace, workflowTitle, marked, steps, n, books, w
             ) : <Told workspace={workspace} text={step.instructions ?? ''} />}
             {mark === 'changed' && was?.instructions && was.instructions !== step.instructions && <><h5>What it was told before</h5><div className="instr was">{was.instructions}</div></>}
             {sent && <Sent title={workflowTitle} steps={steps} step={step} />}
+            {mode && (editable || step.on) && (
+              <>
+                <h5>When it runs</h5>
+                {editable
+                  ? <Combobox label="When it runs" value={step.on ?? ''} onChange={(v) => set({ on: v === 'comments' ? 'comments' : undefined })} choices={[{ value: '', label: 'In order, with the other steps' }, { value: 'comments', label: 'Each time you press Act on your comments' }]} />
+                  : <p className="say">Each time you press Act on your comments. It is off the line: the steps before and after it do not wait for it.</p>}
+                {step.on === 'comments' && <p className="mono hint">It gets {'{comments}'} and {'{answers}'}: every comment waiting, and your answers to the questions.</p>}
+              </>
+            )}
             <h5>Model and effort</h5>
             <ModelPick workspace={workspace} step={step} editable={editable} onChange={(model) => set({ model: model ?? undefined })} />
           </>
