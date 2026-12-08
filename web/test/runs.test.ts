@@ -115,6 +115,9 @@ test('a piece can follow only the making workflows that fit its format and platf
   assert.equal(fitsPiece(builtinWorkflow('generate-ideas'), piece), false, 'a research workflow makes no piece');
   assert.equal(fitsPiece({ shelf: 'making', fits: {} }, piece), true, 'one that names nothing fits any piece');
   assert.equal(fitsPiece({ shelf: 'making', fits: { formats: ['text_post'], platforms: ['x'] } }, piece), false);
+  const video = { format: 'short_video' as const, platform: 'tiktok' as const };
+  assert.equal(fitsPiece(builtinWorkflow('short-video'), video), true);
+  for (const key of ['mend-clip', 'screen-photo', 'screen-clip']) assert.equal(fitsPiece(builtinWorkflow(key), video), false, `${key} is a part of the making, not how a whole piece is made`);
 });
 
 test('a Workflow step shows the runs it started, each with its piece and how it stands, summed up on the node', () => {

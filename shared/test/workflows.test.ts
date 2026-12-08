@@ -27,7 +27,8 @@ test('every built-in workflow holds together', () => {
 test('the built-ins cover both shelves, and every format has a making workflow that fits it', () => {
   const keys = new Set(known.workflows);
   for (const key of ['text-post', 'article', 'short-video', 'carousel', 'screen-in-hand', 'voice-commentary', 'camera-demo', 'reaction', 'ugc']) assert.ok(keys.has(key), key);
-  for (const key of ['generate-ideas', 'find-competitors', 'find-creators', 'read-peer', 'learn-voice', 'check-numbers', 'learn-format', 'find-sources', 'break-down', 'read-website', 'find-accounts', 'draft-strategy', 'style-from-example', 'idea-to-post']) assert.ok(keys.has(key), key);
+  for (const key of ['generate-ideas', 'find-competitors', 'find-creators', 'read-peer', 'learn-voice', 'check-numbers', 'learn-format', 'find-sources', 'break-down', 'read-website', 'find-accounts', 'draft-strategy', 'style-from-example', 'idea-to-post', 'plan-campaign', 'replace-campaign-pieces', 'campaign-lessons']) assert.ok(keys.has(key), key);
+  for (const key of ['screen-photo', 'screen-clip']) assert.ok(keys.has(key), key);
   for (const format of FORMATS) assert.ok(keys.has(makingKeyFor(format)), format);
   assert.equal(BUILTIN_WORKFLOWS.find((w) => w.key === 'find-competitors')!.steps.length, 5, 'find competitors keeps its five numbered steps');
   assert.ok(BUILTIN_WORKFLOWS.find((w) => w.key === 'idea-to-post')!.steps.some((s) => s.kind === 'workflow' && s.workflow === 'by-format'));
@@ -48,6 +49,9 @@ test('every placeholder the built-ins use is one the studio fills', () => {
     'number', 'shot', 'media', 'plate', 'from', 'at', 'need', 'note',
     'wanted', 'types', 'prompt', 'links', 'images', 'oneImage', 'steered', 'listed', 'listedMany', 'competitors', 'creators', 'dropped', 'onlyText', 'wantsText',
     'peer', 'peerId', 'sourceId', 'playbook', 'both', 'files', 'oneFile', 'type', 'typeName', 'brandOnly',
+    // A screen-recording shot, and a campaign.
+    'shotId', 'device', 'deviceKey', 'photoId', 'photoMedia', 'licence',
+    'name', 'campaignId', 'to', 'days', 'where', 'turned',
   ]);
   for (const w of BUILTIN_WORKFLOWS) for (const s of w.steps) for (const name of placeholdersIn(`${s.instructions ?? ''} ${s.ask?.asks ?? ''}`)) assert.ok(filled.has(name), `${w.key}/${s.id}: {${name}}`);
 });

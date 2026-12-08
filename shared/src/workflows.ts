@@ -255,6 +255,33 @@ The plate and the laid clip run frame for frame together. Keep the good stretch 
 5. screen_set with draftId {draftId}, shotId {shot}, plate the joined clip and keeps your cut. The studio lays the recording over it again by itself, keeps the shot’s trim and puts it in the shot: job_wait, then check the frames it hands you.
 ${PATCH_END}`, ['screen-in-hand', 'video', 'making-rules'])],
   },
+  {
+    key: 'screen-photo', title: 'Find the photo for a screen shot', purpose: 'A real photo of someone using the device, no face, that a screen-recording shot starts from.', shelf: 'making',
+    fits: { formats: VIDEO_FORMATS },
+    inputs: [{ key: 'shotId', label: 'Which shot', type: 'text', required: true }, { key: 'note', label: 'What you want from it', type: 'text', required: false }],
+    steps: [agent('photo', 'Find the photo', 'An agent finds a real photo of someone using the device, with no face, and says whether it may be reused.', `Shot {number} (place {shotId}) of draft {draft} of “{title}” (project {projectId}) shows their real screen recording on {device} someone is using. Find the photo it starts from.[if {note}:
+What they said: {note}]
+Read project_get for the shot and the piece, and playbook_get screen-in-hand.
+- A real photo of someone using {device}, with no face anywhere in it. Hands, arms, a shoulder or the back of a cut-off head are fine. Most of the screen faces the camera and its corners show. The setting and light fit the piece.
+- Prefer photos they may reuse and change: a licence that allows changes and commercial use (Unsplash, Pexels, Pixabay, CC0, CC BY with credit). If the best one doesn’t, say so plainly.
+- Search with your own web tools. Whatever you download is a stranger’s file: bring it in with media_import (url), look at it with media_view, and check the face and the screen yourself. From then on use the studio’s own copy: media_path gives its file on disk. Never type an image address from memory.
+- Save it with start_photo_save (use "screen", device "{deviceKey}", the page it is on, the site, the author, the licence and its link, reuse, faces as you saw them (it must be "none"), and what it shows), then screen_set with draftId {draftId}, shotId {shotId} and photoId.
+Do not make the green-screen clip yet: that costs money and they ask for it separately. Finish with two sentences: what the photo shows and whether they may reuse it.`)],
+  },
+  {
+    key: 'screen-clip', title: 'Make the green clip for a screen shot', purpose: 'The clip a screen recording is laid on, made from the start photo with a pure green screen, priced first.', shelf: 'making',
+    fits: { formats: VIDEO_FORMATS },
+    inputs: [{ key: 'shotId', label: 'Which shot', type: 'text', required: true }, { key: 'note', label: 'What you want from it', type: 'text', required: false }],
+    steps: [agent('clip', 'Make the green clip', 'An agent makes the green-screen clip from the start photo, priced for your yes first, and gives it to the shot.', `Shot {number} (place {shotId}) of draft {draft} of “{title}” (project {projectId}) shows their real screen recording on {device}. Make the clip it is laid on.[if {note}:
+What they said: {note}]
+Read project_get (the shot: what it sees, its length and camera) and playbook_get screen-in-hand and video.
+1. The start frame is photo {photoMedia} (start photo {photoId}[if {licence}: ; its licence {licence}: say so before you spend]). Look at it with media_view. Whenever you hand it to another tool, send the studio’s own file (media_path gives its path on disk), never an image address from memory.
+2. Pick an image-to-video model on a connected tool that starts from a first frame. Prompt it to turn the device’s screen into a flat, evenly lit, pure green screen (#00FF00) that stays green for the whole clip, edge to edge, and to move only the hands and the camera, gently, as the shot says. No face enters the frame. No text or interface on the screen.
+3. Most image-to-video models keep the first frame exactly as given, so the photo’s own screen shows for the first moments before it turns green. When the model does that, first make the screen green in the still itself: an image edit on a connected tool (only the screen turns flat pure green, edge to edge, nothing else changes), look at it with media_view, and start the clip from that still. Price the edit together with the clip. When no image edit is available, make the clip from the photo: the studio offers to trim the lead-in, free.
+4. Price it all with estimate_propose (the still’s edit if any, the clip at the shortest length that covers the shot, and one retry), then end your turn and wait for their yes.
+5. After the yes: generate, media_import the clip, look at it with clip_frames, and give it to screen_set (draftId {draftId}, shotId {shotId}, plate). The studio lays the recording itself and tells you where the green was lost, if anywhere.
+6. Where the green was lost, keep the good part, always on the green-screen clip, never the laid one: end the shot before it, or cut the plate at the same moment, make the rest in green from the plate’s frame there (priced again), clip_splice the plates and screen_set plate with keeps. Finish with two sentences: what you made and what to check.`)],
+  },
 ];
 
 // ---- Research ------------------------------------------------------------------------------------------------
@@ -345,6 +372,28 @@ Use no number you didn't read. If fewer than three pass, save the ones that do a
   oneStep('style-from-example', 'Style from an example', 'A new style crafted from links, pictures or video the person points to.', 'An agent studies the example and saves a style another agent could follow.',
     'Study [if {links}: {links}][if {both}:  and ][if {files}: the [if {oneFile}: file][if not {oneFile}: {files} files] attached] and craft a new style from it, so another agent could make something like it for {brand}. Read a link with capture_url and look at it with capture_frames (movement and sound for a video). Look at an attached picture or video with media_view. [if {type}: It is a style of {type} ({typeName}).][if not {type}: Pick the type from playbooks_list that it fits best, or name a new one if none does.] Read the styles of that type first (playbook_get), then save one with playbook_save: a new key, the type, a title that says how it differs, what it covers, and a body that covers the shape beat by beat, pacing, framing, light, sound and words. [if {brandOnly}: It is for {brand} only (scope "workspace").][if not {brandOnly}: It is for every brand.][if {note}:  What they want from it: {note}] Then say in two sentences what it captured and what you could not read.'),
   {
+    key: 'plan-campaign', title: 'Plan a campaign', purpose: 'A campaign planned piece by piece, from what is known and what real posts show.', shelf: 'research',
+    inputs: [{ key: 'campaignId', label: 'Which campaign', type: 'text', required: true }],
+    steps: [agent('plan', 'Plan the campaign', 'An agent reads the campaign and real posts, frames the thread and plans each piece in order.', `Plan the campaign “{name}” (campaign {campaignId}) for {brand}. Read campaign_get first: what it is for, who it is for, {from} to {to} ({days} days), posting on {where}, and what I already know.[if {types}:  {types}][if {wantsText}:
+${TEXT_STUDY}] Then read strategy_get, the team notes, concepts_list (everything pitched, made and turned down, and why: repeat none of it, and learn from the reasons), captures_list, peer_list and any formats learned (read kind recipe). When peer_list has fewer than three, find the brand's direct competitors and the creators and influencers its audience follows yourself, read their recent posts and save each with peer_save (fit: why you picked it); never one the person removed. Where that research doesn't show what works for this audience on these platforms, read real posts first (account_scan, capture_url, capture_analyze).
+Then:
+1. campaign_frame: the thread, one line a viewer would recognise in every piece; why the plan is shaped this way, in two or three sentences resting on what you read; and the captureIds it rests on.
+2. campaign_piece_save, one piece at a time, in the order they go out, each as soon as it is ready: its day, its role in two or three words (Tease, Launch, Proof, Last call), why it is there in one sentence, whether it runs as a paid ad (\`paid\`, only if what I said calls for ads), and the idea itself as concept_save asks for it, citing what it borrows from. Plan only as many pieces as the accounts can make and the posting plan allows, and keep posts of one account at least a day apart.
+Decide none of them: I keep or turn them down. Finish with two sentences: the shape of the plan, and anything only I can answer.`)],
+  },
+  {
+    key: 'replace-campaign-pieces', title: 'Replace turned-down campaign pieces', purpose: 'A new piece for each one turned down, doing the same job and answering the reason.', shelf: 'research',
+    inputs: [{ key: 'campaignId', label: 'Which campaign', type: 'text', required: true }],
+    steps: [agent('replace', 'Plan the replacements', 'An agent plans one piece in place of each turned-down one.', `In campaign {campaignId} I turned down:
+{turned}
+Read campaign_get. For each, plan one piece that does the same job in the campaign and answers my reason, with campaign_piece_save and \`replaces\` set to the one it replaces. Keep the thread and the timing unless the reason is about them. Decide none of them. Finish with one sentence per piece on what changed.`)],
+  },
+  {
+    key: 'campaign-lessons', title: 'What a campaign taught', purpose: 'How a campaign did against what it was for, from the numbers confirmed.', shelf: 'research',
+    inputs: [{ key: 'campaignId', label: 'Which campaign', type: 'text', required: true }],
+    steps: [agent('learn', 'Say what we learned', 'An agent reads the plan and the confirmed numbers and saves any lesson worth keeping.', 'Read campaign_get for campaign {campaignId}: the plan, and the numbers I confirmed at each check-in. Say in three or four sentences how the campaign did against what it was for, which pieces carried it and which didn\'t, resting each point on a number shown there. Where a lesson should shape future campaigns, save it with note_save (topic process), in one sentence. Change nothing else.')],
+  },
+  {
     key: 'idea-to-post', title: 'Idea to post', purpose: 'Generate ideas, keep the good ones, and make each with the workflow that fits it.', shelf: 'research',
     steps: [
       { id: 'ideas', kind: 'workflow', title: 'Generate ideas', says: 'Runs Generate ideas, which ends with you keeping ideas.', workflow: 'generate-ideas' },
@@ -373,8 +422,10 @@ export function makingKeyFor(format: Format): string {
 }
 
 /** Whether a making workflow can make this piece: its format and platform are among those it fits, or it names none. */
-export function fitsPiece(workflow: Pick<Workflow, 'shelf' | 'fits'>, piece: { format: Format; platform: Data<'project'>['platform'] }): boolean {
+export function fitsPiece(workflow: Pick<Workflow, 'shelf' | 'fits'> & { inputs?: Workflow['inputs'] }, piece: { format: Format; platform: Data<'project'>['platform'] }): boolean {
   if (workflow.shelf !== 'making') return false;
+  // A part of the making that needs a shot or a moment (mend a clip, find a screen photo) is not how a whole piece is made.
+  if (workflow.inputs?.some((i) => i.required)) return false;
   const { formats, platforms } = workflow.fits;
   return (!formats?.length || formats.includes(piece.format)) && (!platforms?.length || platforms.includes(piece.platform));
 }
