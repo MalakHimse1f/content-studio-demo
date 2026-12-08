@@ -19,18 +19,16 @@ import { draftOrigins, DraftView, leadOf, SPACE } from './Drafts.tsx';
 import { Lightbox } from './Lightbox.tsx';
 import { pinAt, pinOf } from './pin.ts';
 import { previewing, useVersions } from './versions.ts';
-import { edge, handPath, type Box } from './hand.ts';
+import { clamp, follow, gridOf, MIN, useWheel, zoomedAt, type Cam } from './camera.ts';
+import { wireBetween as wire, type Box } from './hand.ts';
 import { arrived, closeComment, goTo, useView, wanted, type Piece } from './piece.ts';
 import { sendBoard } from './send.ts';
 import { Tools, type Tool } from './Tools.tsx';
 
-type Cam = { x: number; y: number; k: number; anim: boolean };
 type Placed = Box & { ws: string; /** The picture inside it, where a comment's spot is measured. */ art: Box | null };
 
 /** Where the camera was left on each piece. */
 const kept = new Map<string, Cam>();
-const MIN = 0.15;
-const MAX = 2.4;
 /** The furthest the studio zooms out on its own: below this the hand-written cards can't be read. */
 const READABLE = 0.8;
 /** A little smaller than that is still better than opening with the right-hand cards cut off. */
@@ -39,7 +37,6 @@ const ALL_ACROSS = 0.62;
 const SETTLE = 12;
 /** What the tool bar covers along the bottom of the canvas. */
 const TOOLBAR = 92;
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
 function around(boxes: Placed[]): Box | null {
@@ -195,25 +192,9 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
     const el = wrap.current;
     if (!c || !el) return;
     held.current = true;
-    const x = px ?? el.clientWidth / 2;
-    const y = py ?? el.clientHeight / 2;
-    const k = clamp(c.k * factor, MIN, MAX);
-    setCam({ x: x - (x - c.x) * (k / c.k), y: y - (y - c.y) * (k / c.k), k, anim: false });
+    setCam(zoomedAt(c, factor, px ?? el.clientWidth / 2, py ?? el.clientHeight / 2));
   };
-  useEffect(() => {
-    const el = wrap.current!;
-    const wheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const c = camera.current;
-      if (!c) return;
-      const r = el.getBoundingClientRect();
-      if (e.ctrlKey || e.metaKey) return zoom(Math.exp(-e.deltaY * 0.008), e.clientX - r.left, e.clientY - r.top);
-      held.current = true;
-      setCam({ ...c, x: c.x - (e.shiftKey ? e.deltaY : e.deltaX), y: c.y - (e.shiftKey ? 0 : e.deltaY), anim: false });
-    };
-    el.addEventListener('wheel', wheel, { passive: false });
-    return () => el.removeEventListener('wheel', wheel);
-  }, []);
+  useWheel(wrap, camera, zoom, (next) => { held.current = true; setCam(next); });
 
   /** Drafts stand side by side, so how far across a spot is says whose it is, however far down. */
   const spaceAt = (x: number) => [...drafts].reverse().find((d) => x >= originOf(d.id) - leadOf(d) - SPACE / 2)?.id ?? 'board';
@@ -259,26 +240,6 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
       setAdding(false);
       setCommenting(null);
     }
-  };
-
-  /** Follows a drag until the button comes up. */
-  const follow = (start: ReactPointerEvent, move: (dx: number, dy: number, e: PointerEvent) => void, end: (dragged: boolean, e: PointerEvent) => void) => {
-    const { clientX: x0, clientY: y0 } = start;
-    let dragged = false;
-    const during = (e: PointerEvent) => {
-      if (!dragged && Math.hypot(e.clientX - x0, e.clientY - y0) < 4) return;
-      dragged = true;
-      move(e.clientX - x0, e.clientY - y0, e);
-    };
-    const done = (e: PointerEvent) => {
-      removeEventListener('pointermove', during);
-      removeEventListener('pointerup', done);
-      removeEventListener('pointercancel', done);
-      end(dragged, e);
-    };
-    addEventListener('pointermove', during);
-    addEventListener('pointerup', done);
-    addEventListener('pointercancel', done);
   };
 
   const down = (e: ReactPointerEvent) => {
@@ -437,12 +398,6 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
   const items = board.map((i) => (moved && i.id === moved.id ? { ...i, data: { ...i.data, x: moved.x, y: moved.y } }
     : nudges.has(i.id) ? { ...i, data: { ...i.data, y: i.data.y + nudges.get(i.id)! } } : i));
 
-  const wire = (from: Box, to: Box, seed: string) => {
-    const [x1, y1] = edge(from, to.x + to.w / 2, to.y + to.h / 2);
-    const [x2, y2] = edge(to, from.x + from.w / 2, from.y + from.h / 2);
-    return handPath(x1, y1, x2, y2, seed);
-  };
-
   /** Where a comment's marker stands: where it was clicked, or for one made before that was kept, by what it is on. */
   const markAt = (anchor: Anchor, bid: string) => {
     const box = boxes.get(bid);
@@ -491,7 +446,7 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
   const [popped, leaving] = useLeaving(shownComment && { target: shownComment, thread: open, unavailable, key: goal ? 'goal:' + goal.n : 'local:' + composer });
   const pending = popped && !comments.some((c) => c.id === popped.target.commentId) && !popped.unavailable ? markAt(popped.target.anchor, popped.target.bid) : null;
 
-  const grid = cam ? { backgroundPosition: `${cam.x}px ${cam.y}px`, backgroundSize: `${20 * cam.k}px ${20 * cam.k}px` } : undefined;
+  const grid = gridOf(cam);
   return (
     <div ref={wrap} className={`canvas studio tool-${tool}${cam?.anim ? ' cam' : ''}${versions.length ? ' has-dock' : ''}`} style={grid} onPointerDown={down}
       onClickCapture={(e) => { if (tool === 'com') pickComment(e, comment); }}
