@@ -22,18 +22,125 @@ remove some of the redundancy in the UI/UX." Two problems:
 - **Workflows** hold how things get made. Nothing else does.
 - A step **calls** brand knowledge by name. The call shows on the step as a chip. The chip opens the knowledge
   itself and where it came from.
-- Nothing is invisible and nothing is hardcoded. Every text an agent gets is a step instruction, a guide or a
+- Nothing is invisible and nothing is hardcoded. Every text an agent gets is a step instruction, a skill or a
   piece of brand knowledge, and each of those can be read, changed, rolled back and reset to the shipped default.
+
+## Revision 2: three places, two patterns
+
+Lane's review of the first wireframe: Library is brand assets and belongs in Brand. How things get made is
+redundant. Research is confusing. There is no real onboarding. Records has no clear home. "The tool is already
+working rather well, but it is opaque. I don't want to break what we have. I want to move the pieces around,
+make them more transparent, and make them modular and editable."
+
+The answer is three places and two patterns. Where this section and a later one differ, this section wins.
+
+**Three places.** The sidebar goes from 11 pages to 5: Backlog, Schedule, **Brand**, **Workflows**, Settings
+(plus the pieces in Studio and Waiting for you).
+
+| Place | Holds | Absorbs |
+| --- | --- | --- |
+| Brand | What the studio knows and owns | Knowledge, Library, Research |
+| Workflows | How the studio works | How things get made, the new brand form, every hidden prompt |
+| Work: Backlog, Studio, Schedule | Where pieces move | Records (a tab in Schedule) |
+| Settings | Agents, default models, backup, appearance | Agents, Backup |
+
+**Two patterns.**
+
+1. *A piece of knowledge.* A voice note, a competitor, a product sheet and a post the studio read all open the
+   same drawer: the thing itself (editable), where it came from, which steps use it, history with restore, on
+   or off.
+2. *An instruction.* A workflow step and a skill are both plain words: brand knowledge shown as chips, a model
+   and effort, a shipped default that is always kept, your versions, reset.
+
+"Skills" is the name for what revision 1 called guides.
+
+### Brand, grouped
+
+| Group | Sections | Was |
+| --- | --- | --- |
+| Who we are | Basics, Accounts, Strategy | Brand |
+| Sound and look | Voice, Styles and colors | Knowledge, Brand |
+| Assets | People, products, places. Also the brand kit, guidelines and liked references | **Library** (`libraryItem`) |
+| The field | Competitors, Creators to emulate | Brand |
+| What we have learned | Content types and formats, Sources read, Lessons | **Research** (`capture`, `recipe`), hidden reasons |
+| Notes and preferences | General notes, Preferences | Knowledge, hidden settings |
+
+- The rail shows a dot per section: full, half, or waiting for your OK. A meter at the top says how many parts
+  are filled and offers "Fill what is missing".
+- One "add anything" box takes a link, a file or a sentence. The studio files it as a competitor, a creator, a
+  source, a note or an asset, and shows where it went.
+- Sheets keep their views and approval rule. They gain source, used by and history like everything else.
+
+### What Research is, and where it goes
+
+Today the Research page is three things: a list of real posts the studio read and broke down (`capture`), the
+formats learned from them (`recipe`), and two buttons that start agent jobs (find sources, generate ideas).
+Sources come from an agent run or from a link or file the user pastes. They are evidence: ideas cite them and
+formats are learned from them. A user can read a breakdown, and little else.
+
+- The posts and formats are knowledge. They move to Brand, What we have learned.
+- The buttons are workflows. They live in Workflows, Research, and are started from the Backlog (Generate
+  ideas) or from the Brand section they fill (Add, "have an agent find it").
+- Research is part of setup too: step 7 of "Set up a brand" reads what is working.
+
+### Onboarding: the workflow "Set up a brand"
+
+Today a new brand is a form (name, kind, website, about) and then an empty Backlog. `workspace.setupStep`
+exists and is unused.
+
+Setup becomes a shipped default workflow on the Setup shelf. It runs when a brand or client is added. A name
+and a website are enough: the shipped instructions and skills carry it to a usable brand with no other input.
+
+| # | Step | Kind | Fills in Brand |
+| --- | --- | --- | --- |
+| 1 | The basics | You | Basics |
+| 2 | Read the website | Agent | Basics, Notes, Styles and colors, Assets (product sheets) |
+| 3 | Find the accounts | Agent | Accounts |
+| 4 | Learn the voice | Agent | Voice |
+| 5 | Find competitors | Agent | Competitors |
+| 6 | Find creators to emulate | Agent | Creators |
+| 7 | Read what is working | Agent | Sources read, Formats |
+| 8 | Look over what was found | You | One keep or drop pass over everything found on the web |
+| 9 | Draft the strategy | Agent | Strategy (draft) |
+| 10 | Lock the strategy | You | Strategy (locked) |
+| 11 | First ideas | Workflow | Runs Generate ideas, fills the Backlog |
+
+**Add what you know.** A tray beside the run takes competitors, creators, videos or posts the user likes,
+files (logo, guidelines, photos) and notes, at any time. Each thing is routed to the step that can use it:
+
+- The step has not run: it waits, and the step starts from it ("Will start from the one you added").
+- The step is running: it is handed to the run.
+- The step is done: the item is read on its own and lands in step 8 for review. Setup never starts over.
+
+What the user adds comes first. Agents fill up to the target (three competitors, and so on) around it.
+A second default, "Fill what is missing", runs the same steps for empty or stale parts of an existing brand.
+Because setup is a workflow, each step, skill and model can be read, changed, rolled back and reset.
+
+### Records
+
+Records lists what happened to a piece after it was made: not sent, sent, approved, turned down, posted, with
+who and when, across brands (`record`). That is delivery, so it becomes the tab "Sent and approved" in
+Schedule, with a "This brand / All brands and clients" switch. The same status shows on each piece in the
+Backlog and Studio. A reason for a no is saved to Brand, Lessons, where research reads it.
+
+### Nothing breaks
+
+- No doc kind is renamed or merged. `libraryItem`, `capture`, `recipe`, `record`, `note`, `peer` stay as they
+  are. Pages merge. Stored data does not move.
+- Old routes redirect: `#/library` to Brand, Assets. `#/research` to Brand, Sources read. `#/records` to
+  Schedule. `#/knowledge` to Brand, Notes.
+- Hidden prompts become shipped defaults with the same words, so behavior on day one is the same.
+- Pieces already in flight keep the workflow copy they started with.
 
 ## Information architecture
 
-Sidebar after: Backlog, Schedule, Research, Library, **Brand**, **Workflows**, the pieces in Studio, Waiting for
-you, Records, Backup, Agents.
+Sidebar after: Backlog, Schedule, **Brand**, **Workflows**, the pieces in Studio, Waiting for you, Settings.
 
 Removed:
+- **Library**, **Research** and **Records** pages. See Revision 2.
 - **Knowledge** page. Its notes move into Brand (Voice, General notes, Lessons).
 - **How things get made** page. Production styles are already workflows on `feat/workflows`. The craft styles
-  become **Guides**, a shelf inside Workflows. "Make a style from an example" becomes "New workflow from a
+  become **Skills**, a shelf inside Workflows. "Make a style from an example" becomes "New workflow from a
   prompt".
 
 ### Brand
@@ -64,12 +171,13 @@ after reading the web waits for the user's OK, in place, as today.
 
 ### Workflows
 
-Four shelves:
+Five shelves:
+- **Setup**: "Set up a brand" and "Fill what is missing". See Revision 2.
 - **Making**: from a kept idea to a finished piece.
 - **Research**: jobs that find things out and add to Brand.
 - **Upkeep**: small jobs that are hidden prompts behind buttons today (sheet views, describe a sheet, check a
   sheet, sheets from the website, name the notes, check a piece against the brand).
-- **Guides**: shared how-to that many steps read, written once. These are today's craft playbooks (photographs,
+- **Skills**: shared how-to that many steps read, written once. These are today's craft playbooks (photographs,
   video clips, multi-shot, UGC, real photo, motion, carousels, writing, text posts, humanizer, fresh eyes,
   sheets), plus texts that are hidden in code today: "What every agent is told" and "How each place gets made".
 
@@ -81,7 +189,7 @@ A workflow opens on the canvas from `feat/workflows`. Each node now shows the kn
 back. The step panel holds, in this order:
 1. **Reads from Brand**: knowledge chips. Click one for the popover: the content as it stands, where it came
    from, how the step reads it, Open in Brand, History.
-2. **Follows these guides**: guide chips, same popover.
+2. **Follows these skills**: skill chips, same popover.
 3. **Instructions**: plain words with the same chips inline in place of tool names. "See exactly what the agent
    gets" shows the filled text, tool names included.
 4. **Model and effort**: "Your default" or a model set for this step.
@@ -105,7 +213,7 @@ agent and Start buttons.
 - Clicking a step shows that step's part of the canvas (a board step shows the board, a drafts step the drafts)
   and its panel on the right.
 - A done step's panel: when it ran, which model, **what it read** (knowledge chips, as read at that time, marked
-  if the knowledge changed since), the guides it followed, what it made, the exact instructions it got, Run
+  if the knowledge changed since), the skills it followed, what it made, the exact instructions it got, Run
   again and Run from here.
 - A waiting step's panel is the ask. The one button at the top right is always the current step.
 - The pill at the left of the strip names the workflow and version the piece runs on, and opens it.
@@ -131,28 +239,30 @@ Nothing in the right column is hidden.
 | Learned formats | `recipe` | Only on Research and idea cards | Brand, Content types and formats |
 | Why ideas were turned down | `concept` reasons, `note.conceptId` | Only on each old idea | Brand, Lessons |
 | Campaign lessons | `note` topic `process` | Mixed into Knowledge | Brand, Lessons |
-| Brand kit, guidelines, saved style, voice sample | `libraryItem` | Yes, in Library | Stay in Library. Brand, Styles and colors links to them |
-| Sources read | `capture` | Yes, in Research | Stay in Research. Callable from steps as "Sources read" |
+| Brand kit, guidelines, saved style, voice sample | `libraryItem` | Yes, in Library | Brand, Assets. Styles and colors links to them |
+| Character, product and place sheets, references | `libraryItem` | Yes, in Library | Brand, Assets |
+| Sources read | `capture` | Yes, in Research | Brand, Sources read. Callable from steps as "Sources read" |
+| What was sent, approved, turned down, posted | `record` | Yes, in Records | Schedule, Sent and approved. Also on each piece |
 | Spending limit, who schedules | `workspace.budget`, `scheduling` | Yes | Brand, Preferences |
-| Text limits per platform (fold, length) | `TEXT_RULES` in `shared/src/posts.ts` | No | A guide, "Text limits by platform", read by text steps |
+| Text limits per platform (fold, length) | `TEXT_RULES` in `shared/src/posts.ts` | No | A skill, "Text limits by platform", read by text steps |
 
 ### Styles, prompts and rules
 
 | Today | Where | Seen today? | Goes to |
 | --- | --- | --- | --- |
 | Production styles (voiceover, demo, reaction, UGC, screen in hand) | `shared/src/playbooks.ts`, How things get made | Yes | Making workflows (done on `feat/workflows`) |
-| Craft styles (images, video, multi-shot, motion, carousels, writing, text posts, humanizer, fresh eyes, sheets, real photo) | `shared/src/playbooks.ts`, How things get made | Yes | Workflows, Guides |
+| Craft styles (images, video, multi-shot, motion, carousels, writing, text posts, humanizer, fresh eyes, sheets, real photo) | `shared/src/playbooks.ts`, How things get made | Yes | Workflows, Skills |
 | Make a style from an example | Button on How things get made | Yes | New workflow from a prompt |
-| What every agent is told | `server/src/mcp/instructions.ts` | No | Guide "What every agent is told", read by every step |
+| What every agent is told | `server/src/mcp/instructions.ts` | No | Skill "What every agent is told", read by every step |
 | Board, draft and media prompts | `server/src/ops/studio.ts`, `versions.ts` | No | Step instructions (done on `feat/workflows`) |
-| Making rules | `MAKING_RULES` in `server/src/ops/versions.ts` | No | Guide "How each place gets made" |
+| Making rules | `MAKING_RULES` in `server/src/ops/versions.ts` | No | Skill "How each place gets made" |
 | Fresh eyes prompt | `lookTask` in `server/src/ops/review.ts` | No | Check step instructions |
 | Screen shot prompts, patch prompts | `server/src/ops/screen.ts`, `versions.ts` | No | Making workflows (done on `feat/workflows`) |
 | Research prompts | `web/src/lib/tasks.ts`, `server/src/ops/runs.ts` | No | Research workflows (done on `feat/workflows`) |
 | Sheet jobs | `makeViews`, `describeSheet`, `checkSheet`, `sheetsFromSite` in `web/src/lib/tasks.ts` | No | Upkeep workflows |
 | Note titles prompt | `server/src/agents/titles.ts` | No | Upkeep workflow "Name the notes" |
-| Video reading limits, web safety line, page drawing rules | `VIDEO_LIMITS`, `FROM_THE_WEB` in `research.ts`, `CONTRACT` in `versions.ts` | No | Guides. The safety lines are shown and locked (question 2) |
-| Flagged phrases | Parsed from the writing playbook by `shared/src/tells.ts` | Partly | Stays driven by the Writing guide. The guide says so |
+| Video reading limits, web safety line, page drawing rules | `VIDEO_LIMITS`, `FROM_THE_WEB` in `research.ts`, `CONTRACT` in `versions.ts` | No | Skills. The safety lines are shown and locked (question 2) |
+| Flagged phrases | Parsed from the writing playbook by `shared/src/tells.ts` | Partly | Stays driven by the Writing skill. The skill says so |
 
 ### Model choices
 
@@ -213,19 +323,19 @@ it, so old docs still show a source.
 - The strategy keeps its own version numbers and lock on top of this.
 - Turning an item off keeps it and its history (`note.active` exists; add the same to `peer` and `recipe`).
 
-### Workflows and guides
+### Workflows and skills
 
 From `feat/workflows`, with these changes to `Step`:
 
 ```
 reads: string[]        // knowledge keys the step calls. Replaces tool names in the words.
-guides: string[]       // was `uses`: guide keys
+skills: string[]       // was `uses`: skill keys
 writes: Array<{ what: string; to: string }>   // shown as "Adds to"
 model: { provider: string; model: string; effort: string } | 'other-agent' | null   // null: your default
 ```
 
-- `playbook` becomes the guide. Same doc kind and ops, new name in the UI. Production presets that became
-  workflows stop being guides.
+- `playbook` becomes the skill. Same doc kind and ops, new name in the UI. Production presets that became
+  workflows stop being skills.
 - A run records what each step really read: `states[stepId].read = [{ key, ids: [{ id, rev }] }]` and
   `used = { provider, model, effort }`. Studio shows this, and compares revs to flag "changed since".
 
@@ -236,7 +346,7 @@ model: { provider: string; model: string; effort: string } | 'other-agent' | nul
 - **Editing a default makes your version**: a doc scoped to the brand with `from: { key, rev }`. There is no
   separate clone step. The doc's store history is its version list.
 - **Reset to default** writes a new version equal to the current default. The old versions stay in history.
-  Reset works on a whole workflow, on one step and on a guide.
+  Reset works on a whole workflow, on one step and on a skill.
 - **Use the default again** is always on the history list.
 - **Default updated**: shown when the default's rev differs from `from.rev`. The user can see what changed and
   take it or keep theirs.
@@ -250,7 +360,7 @@ Keep as is: the runner (`server/src/workflows/runner.ts`), the five step kinds, 
 `layout.ts`, `camera.ts`), the run page, `StartRun`, live step state, and the tests.
 
 Change:
-- `Step.uses` splits into `reads` and `guides`. Instructions swap tool names for `{brand.*}` calls.
+- `Step.uses` splits into `reads` and `skills`. Instructions swap tool names for `{brand.*}` calls.
 - `StepPanel.tsx` gets the six blocks above.
 - `Workflows.tsx` goes from two shelves to four, with Default and Yours in place of "Built in" and "Make a
   version".
@@ -268,29 +378,35 @@ Each slice ends with tests, typecheck and `node work/check.mjs` passing. Any in-
 
 1. **Knowledge registry and source**: `shared/src/knowledge.ts`, the `origin` field and its backfill,
    `doc_history`, `doc_restore`, address and phone and look fields on `workspace`. No UI change yet.
-2. **Brand page**: the section rail, all eleven sections, the item drawer (edit, source, used by, history,
-   restore), the three ways to add, waiting for OK in place. Remove the Knowledge page and move its routes.
-3. **Steps call knowledge**: `reads`, `guides`, `writes`, `model` on `Step`. Rewrite the default instructions to
+2. **Brand page**: the grouped rail, all thirteen sections, the item drawer (edit, source, used by, history,
+   restore), the three ways to add, the add anything box, the meter, waiting for OK in place. Assets and
+   Sources read reuse the Library and Research views inside Brand. Remove the Knowledge, Library and Research
+   pages and redirect their routes. Records becomes a tab in Schedule. Backup and Agents become Settings.
+3. **Steps call knowledge**: `reads`, `skills`, `writes`, `model` on `Step`. Rewrite the default instructions to
    use `{brand.*}`. Chips and the popover in the step panel and on canvas nodes. Runs record what was read and
    which model ran.
-4. **Workflows page**: four shelves, Default and Yours, edit in place, history, reset (workflow, step, guide),
-   Default updated. Guides shelf. Hidden texts become guides and upkeep workflows. Remove How things get made.
+4. **Workflows page**: five shelves, Default and Yours, edit in place, history, reset (workflow, step, skill),
+   Default updated. Skills shelf. Hidden texts become skills and upkeep workflows. Remove How things get made.
 5. **New workflow from a prompt**: the form, attachments, the drafting workflow, the draft view, save.
 6. **Studio**: the strip as the only navigation, the step panel with what it read, one current-step button.
    Remove the stage tabs and start buttons.
-7. **Proof**: on each sample brand, a research run and a making run on Sonnet Low, with screenshots of a step's
-   knowledge popover, a restore, a reset to default, and a workflow made from a prompt with a video attached.
+7. **Setup**: the default workflows "Set up a brand" and "Fill what is missing", the setup screen (steps,
+   step detail, the brand so far), the "Add what you know" tray and its routing, the single review step.
+   Replaces the Welcome form and the New brand modal. Uses `workspace.setupStep`.
+8. **Proof**: a new brand set up from a name and a website on Sonnet Low, once with nothing added and once
+   with a competitor, a creator and a video added mid-run. Then a research run and a making run, with
+   screenshots of a step's knowledge popover, a restore, a reset to default, and a workflow made from a prompt.
 
-Slices 1 and 2 do not depend on `feat/workflows`. Slices 3 to 6 need it merged into this branch first.
+Slices 1 and 2 do not depend on `feat/workflows`. Slices 3 to 7 need it merged into this branch first.
 
 ## Not in this
 
 - Scheduling and posting.
 - Running steps in parallel.
 - Sharing a workflow between studios (export and import).
-- Moving Library sheets or Research sources. They stay where they are and are callable from steps.
+- Changing how sheets, sources or records are stored. Only their pages move.
 
 ## Questions for Lane
 
-See the report that came with this document. In short: where the old styles go (Guides shelf), whether safety
+See the report that came with this document. In short: where the old styles go (Skills shelf), whether safety
 rules are locked, whether an edit is for one brand or all, and whether the Studio stage tabs go away entirely.
