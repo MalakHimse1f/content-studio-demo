@@ -105,6 +105,7 @@ export function Nav({ workspace, route, folded, onFold, onWaiting }: { workspace
   const notes = useDocs('note', workspace.id);
   const slots = useDocs('slot', workspace.id);
   const checkins = useDocs('checkin', workspace.id);
+  const workflows = useDocs('workflow', workspace.id);
   const providers = useStudio((s) => s.providers);
   const busy = useBusyPlaces(workspace.id);
   const waiting = useWaiting();
@@ -144,6 +145,7 @@ export function Nav({ workspace, route, folded, onFold, onWaiting }: { workspace
         {list && <WaitingList waiting={waiting} current={workspace} anchor={list} onClose={() => setList(null)} onOpen={onWaiting} />}
         <Item folded={folded} icon={IC.paste} label="Records" on={route.page === 'records'} busy={working('records')} onClick={() => go('records')} />
         <Item folded={folded} icon={IC.learn} label="Knowledge" on={route.page === 'knowledge'} count={notes.filter((n) => n.data.proposed && n.workspaceId === workspace.id).length} quiet onClick={() => go('knowledge')} />
+        <Item folded={folded} icon={IC.flow} label="Workflows" on={route.page === 'workflows' || route.page === 'workflow'} count={workflows.filter((w) => w.workspaceId === workspace.id && w.data.proposal).length} busy={working('workflows') || working('workflow')} onClick={() => go('workflows')} />
         <Item folded={folded} icon={IC.how} label="How things get made" on={route.page === 'how' || route.page === 'style'} busy={working('how') || working('style')} onClick={() => go('how')} />
         <Item folded={folded} icon={IC.backup} label="Backup" on={route.page === 'backup'} onClick={() => go('backup')} />
         <Item folded={folded} icon={IC.agents} label="Agents" on={route.page === 'agents'} count={trouble ? 1 : 0} onClick={() => go('agents')} />
