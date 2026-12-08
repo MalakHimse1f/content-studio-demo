@@ -5,6 +5,7 @@ import { z } from 'zod';
 export const id = z.string().min(1).max(80);
 const text = (max = 4000) => z.string().max(max);
 const iso = z.string().max(40);
+const workflowKeyField = z.string().regex(/^[a-z0-9-]{2,60}$/);
 
 export const PLATFORMS = ['instagram', 'tiktok', 'youtube', 'linkedin', 'x', 'facebook', 'blog', 'newsletter'] as const;
 export const platform = z.enum(PLATFORMS);
@@ -374,6 +375,9 @@ export const project = z.object({
   finalVersionId: id.nullable().default(null),
   campaignId: id.nullable().default(null),
   boardBuilt: z.boolean().default(false),
+  /** The making workflow this piece follows, and its current run. */
+  workflowKey: workflowKeyField.optional(),
+  runId: id.nullable().optional(),
   /** Things flagged on this piece that the person said are fine. */
   waved: z.array(z.object({ key: text(300), quote: text(300).default(''), why: text(300).default(''), at: iso })).max(200).default([]),
 });
@@ -1067,10 +1071,110 @@ export const screenDemo = z.object({
   laidWith: z.object({ plate: id, recording: id, from: z.number() }).nullable().default(null),
 });
 
+/** The five kinds of step a workflow is made of. */
+export const STEP_KINDS = ['agent', 'studio', 'you', 'check', 'workflow'] as const;
+export const SHELVES = ['research', 'making'] as const;
+export const workflowKey = workflowKeyField;
+const stepId = z.string().regex(/^[a-z0-9-]{1,40}$/);
+const opName = z.string().regex(/^[a-z_]{2,60}$/);
+
+/** Something the studio does itself, without an agent: one of its own actions, with its settings. */
+export const studioAction = z.object({ op: opName, settings: z.record(z.string(), z.unknown()).default({}) });
+/** What the person is asked to do, and the actions of theirs that answer it. */
+export const youAsk = z.object({ asks: text(400), answeredBy: z.array(opName).max(8).default([]) });
+/** What a run asks for when it starts. */
+export const workflowInput = z.object({
+  key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,39}$/),
+  label: text(120),
+  type: z.enum(['count', 'text', 'links', 'images', 'types', 'peer', 'account', 'source', 'version']),
+  required: z.boolean().default(false),
+});
+export const step = z.object({
+  id: stepId,
+  kind: z.enum(STEP_KINDS),
+  title: text(120),
+  /** What the step does, in one line, shown on its node. */
+  says: text(300),
+  /** Agent and check: the words the agent gets, with {placeholders}. */
+  instructions: text(20000).optional(),
+  /** The playbooks and knowledge the step reads. */
+  uses: z.array(z.string().regex(/^[a-z0-9-]{2,60}$/)).max(20).optional(),
+  action: studioAction.optional(),
+  ask: youAsk.optional(),
+  /** Check: the earlier step a send back returns to, and how many times it may. */
+  backTo: stepId.optional(),
+  tries: z.number().int().min(1).max(9).optional(),
+  /** Workflow: the workflow to run, or 'by-format' to pick the one that fits each piece. */
+  workflow: workflowKey.optional(),
+  /** The piece moves to this stage when the step starts. */
+  stage: z.enum(STAGES).optional(),
+  /** The result is kept, so running the workflow again skips this step. */
+  keep: z.boolean().optional(),
+});
+export const workflow = z.object({
+  key: workflowKey,
+  title: text(160),
+  purpose: text(400),
+  shelf: z.enum(SHELVES),
+  fits: z.object({ formats: z.array(format).optional(), platforms: z.array(platform).optional() }).default({}),
+  inputs: z.array(workflowInput).max(12).default([]),
+  steps: z.array(step).min(1).max(40),
+  /** A clone remembers what it came from, and that one's revision when it was cloned. */
+  from: z.object({ key: workflowKey, rev: z.number().int() }).nullable().default(null),
+  /** Ships with the studio: read-only, cloneable. */
+  shipped: z.boolean().default(false),
+  /** An agent's change waiting for the person: a whole new list of steps, and why. */
+  proposal: z.object({
+    steps: z.array(step).min(1).max(40), reason: text(600), by: text(160).default(''), at: iso, rev: z.number().int(), threadId: id.nullable().default(null),
+  }).nullable().default(null),
+  changeNote: text(600).default(''),
+});
+
+const stepResult = z.object({
+  text: text(20000).default(''),
+  made: z.array(z.object({ kind: text(40), id })).max(200).default([]),
+  verdict: z.enum(['pass', 'back']).optional(),
+  reason: text(600).optional(),
+});
+/** One pass of a workflow over a piece, or over the brand for research. It keeps the steps as they were when it started. */
+export const workflowRun = z.object({
+  workflowKey,
+  title: text(160),
+  steps: z.array(step).min(1).max(40),
+  target: z.object({ workspaceId: id, projectId: id.optional(), conceptId: id.optional(), peerId: id.optional(), accountId: id.optional() }),
+  inputs: z.record(z.string(), z.unknown()).default({}),
+  status: z.enum(['running', 'waiting', 'done', 'failed', 'stopped']),
+  /** The step running or waiting. */
+  at: stepId.nullable().default(null),
+  states: z.record(z.string(), z.object({
+    status: z.enum(['todo', 'running', 'waiting', 'done', 'failed', 'skipped']),
+    tries: z.number().int().min(0).default(0),
+    startedAt: z.number().optional(),
+    endedAt: z.number().optional(),
+    messageId: id.optional(),
+    result: stepResult.optional(),
+    error: text(600).optional(),
+    kept: z.boolean().optional(),
+  })).default({}),
+  parent: z.object({ runId: id, stepId }).optional(),
+  provider: z.enum(['claude', 'codex', 'antigravity']).optional(),
+  model: text(80).optional(),
+  effort: text(30).optional(),
+});
+
+export type StepKind = (typeof STEP_KINDS)[number];
+export type Shelf = (typeof SHELVES)[number];
+export type StudioAction = z.infer<typeof studioAction>;
+export type YouAsk = z.infer<typeof youAsk>;
+export type Input = z.infer<typeof workflowInput>;
+export type Step = z.infer<typeof step>;
+export type Workflow = z.infer<typeof workflow>;
+export type WorkflowRun = z.infer<typeof workflowRun>;
+
 export const KINDS = {
   workspace, account, strategy, proposal, peer, capture, recipe, run, trend, concept, campaign, project,
   boardItem, connector, draft, version, comment, estimate, charge, job, libraryItem, note, suggestion, playbook, slot, checkin,
-  plan, record, review, thread, message, startPhoto, screenDemo, recordingTake, soundAsset,
+  plan, record, review, thread, message, startPhoto, screenDemo, recordingTake, soundAsset, workflow, workflowRun,
 } as const;
 
 export type Kind = keyof typeof KINDS;
