@@ -15,6 +15,32 @@ export const FORMATS = [
 ] as const;
 export const format = z.enum(FORMATS);
 
+/**
+ * Where a piece of brand knowledge came from: who saved it, how, and from which workflow run, step and page.
+ * Optional everywhere. A record saved before this existed shows a source worked out from what it already holds
+ * (see originOf in knowledge.ts).
+ */
+export const origin = z.object({
+  by: z.enum(['you', 'agent', 'studio']),
+  how: z.enum(['typed', 'link', 'file', 'website', 'workflow', 'declined-idea', 'feedback']),
+  runId: id.optional(),
+  stepId: z.string().max(40).optional(),
+  /** The workflow and step by name, as they were called when it was saved. */
+  workflow: text(160).optional(),
+  step: text(120).optional(),
+  url: text(1000).optional(),
+  model: text(120).optional(),
+  at: iso.optional(),
+});
+export type Origin = z.infer<typeof origin>;
+
+/** The brand's look: colors, type and what it should feel like. Agents read it before making a picture or graphic. */
+export const look = z.object({
+  palette: z.array(z.object({ name: text(60).default(''), hex: z.string().regex(/^#[0-9a-fA-F]{6}$/) })).max(12).default([]),
+  type: text(400).default(''),
+  notes: text(1500).default(''),
+});
+
 export const workspace = z.object({
   name: text(120),
   kind: z.enum(['brand', 'client']).default('brand'),
@@ -31,6 +57,11 @@ export const workspace = z.object({
   typeAsks: z.record(z.string(), z.object({ note: text(300).default(''), count: z.number().int().min(1).max(5).default(1) })).default({}),
   /** Competitors and creators the person removed: research never adds or cites them again. */
   droppedPeers: z.array(z.object({ name: text(120), handle: text(120).default(''), platform: platform.nullable().default(null) })).max(200).default([]),
+  address: text(300).default(''),
+  phone: text(60).default(''),
+  look: look.prefault({}),
+  /** Where each field of the basics and the look came from, by field name. */
+  origins: z.record(z.string(), origin).default({}),
 });
 
 export const account = z.object({
@@ -47,6 +78,7 @@ export const account = z.object({
   })).default([]),
   voice: text(4000).default(''),
   voiceRef: id.nullable().default(null),
+  origin: origin.optional(),
 });
 
 export const strategy = z.object({
@@ -64,6 +96,7 @@ export const strategy = z.object({
   fromWeb: z.boolean().default(false),
   threadId: id.nullable().default(null),
   threadAt: iso.default(''),
+  origin: origin.optional(),
 });
 
 export const proposal = z.object({
@@ -105,6 +138,9 @@ export const peer = z.object({
   inUse: z.boolean().default(false),
   threadId: id.nullable().default(null),
   threadAt: iso.default(''),
+  /** Turned off: kept with its history, and no step reads it. */
+  active: z.boolean().default(true),
+  origin: origin.optional(),
 });
 
 /** Evidence read from a real source. Numbers and quotes are written by the capture tools, not typed by an agent. */
@@ -209,6 +245,7 @@ export const capture = z.object({
       voice: text(400).default(''),
     }).nullable().default(null),
   }).nullable().default(null),
+  origin: origin.optional(),
 });
 
 /** A format learned from several real examples, written so it can be made again. */
@@ -229,11 +266,14 @@ export const recipe = z.object({
   avoid: z.array(text(400)).max(12).default([]),
   needs: z.array(text(400)).max(12).default([]),
   /** The examples: posts that worked and share the shape. */
-  captureIds: z.array(id).min(3).max(20),
+  captureIds: z.array(id).min(1).max(20),
   /** Ordinary posts read to compare against, so a habit isn't mistaken for the cause. */
   contrastIds: z.array(id).max(8).default([]),
   threadId: id.nullable().default(null),
   threadAt: iso.default(''),
+  /** Turned off: kept with its history, and no step reads it. */
+  active: z.boolean().default(true),
+  origin: origin.optional(),
 });
 
 export const run = z.object({
@@ -808,6 +848,9 @@ export const libraryItem = z.object({
   approved: z.boolean().default(false),
   threadId: id.nullable().default(null),
   threadAt: iso.default(''),
+  /** The person has named it, or accepted the name the studio suggested. Until then no step can call it. */
+  named: z.boolean().default(true),
+  origin: origin.optional(),
 });
 
 /** What the team has told agents about one brand. Read by every agent working on that brand. */
@@ -841,6 +884,7 @@ export const note = z.object({
   /** The note a proposal would change, and how it stood when the change was suggested. */
   replaces: id.nullable().default(null),
   replacesRev: z.number().int().default(0),
+  origin: origin.optional(),
 });
 
 /** The version of a note's words, which naming it in the background leaves alone. */

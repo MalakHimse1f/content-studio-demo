@@ -616,6 +616,11 @@ export class Runner {
     return null;
   }
 
+  /** The run and step an agent's thread is working on now, if it is working on one. */
+  stepFor(threadId: string): { run: Run; step: Step } | null {
+    return this.#runningFor(this.#services().agents.current(threadId));
+  }
+
   /** Keeps what an agent's turn created on the step that turn is for. */
   #made(threadId: string, made: Made[]): void {
     if (!made.length) return;

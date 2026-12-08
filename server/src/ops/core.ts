@@ -11,6 +11,7 @@ import { theirOwn } from '@studio/shared/research';
 import { ownWords } from '@studio/shared/similar';
 import { StoreError, now } from '../store/store.ts';
 import { humanized } from './humanized.ts';
+import { originFor } from './origin.ts';
 import { bare, defineOp, patchOf, workspaceOf, type Op } from './registry.ts';
 import { suggest } from './suggest.ts';
 import { inside } from '../util/paths.ts';
@@ -53,7 +54,12 @@ export const coreOps: Op[] = [
     input: z.object({ id, patch: patchOf(workspace) }),
     run: (ctx, input) => {
       if (input.patch.budget && ctx.actor.type !== 'user') throw new StoreError('invalid', 'Only the user can change the spending limit. Ask them to do it in the app.');
-      return ctx.store.write(ctx.actor, 'Updated the workspace', (w) => brief(w.update('workspace', input.id, input.patch as never)));
+      // Each of the basics remembers who last said it, and how.
+      const SOURCED = ['name', 'website', 'about', 'address', 'phone', 'look', 'postTypes', 'budget', 'scheduling'] as const;
+      const before = ctx.store.get('workspace', input.id).data;
+      const told = SOURCED.filter((k) => input.patch[k] !== undefined && JSON.stringify(input.patch[k]) !== JSON.stringify(before[k]));
+      const origins = told.length && !input.patch.origins ? { origins: { ...before.origins, ...Object.fromEntries(told.map((k) => [k, originFor(ctx)])) } } : {};
+      return ctx.store.write(ctx.actor, 'Updated the workspace', (w) => brief(w.update('workspace', input.id, { ...input.patch, ...origins } as never)));
     },
   }),
   defineOp({
@@ -88,7 +94,7 @@ export const coreOps: Op[] = [
       }
     }).describe('Only the fields you pass change. A list such as `platforms` is replaced whole.') }),
     run: (ctx, input) => ctx.store.write(ctx.actor, 'Saved an account', (w) =>
-      brief(input.id ? w.update('account', input.id, input.account as never) : w.create('account', input.account, { workspaceId: workspaceOf(ctx, input.workspaceId) }))),
+      brief(input.id ? w.update('account', input.id, input.account as never) : w.create('account', { ...input.account, origin: originFor(ctx) }, { workspaceId: workspaceOf(ctx, input.workspaceId) }))),
   }),
   defineOp({
     name: 'account_remove', title: 'Remove an account', guarded: true, description: 'Removes an account. Its history stays restorable.',
@@ -148,7 +154,7 @@ export const coreOps: Op[] = [
         const text = given.text ?? base?.text;
         if (!text) throw new StoreError('invalid', 'Pass the note’s text.');
         const home = existing ? existing.workspaceId : workspaceOf(ctx, workspaceId);
-        return waiting(w.create('note', { ...base, ...given, ...named(base), ...from, scope: 'workspace', text, receipt: null, active: false, proposed: true, replaces: existing?.id ?? null, replacesRev: existing ? noteRev(existing) : 0, contentRev: null, titling: '' }, { workspaceId: home }));
+        return waiting(w.create('note', { ...base, ...given, ...named(base), ...from, scope: 'workspace', text, origin: originFor(ctx), receipt: null, active: false, proposed: true, replaces: existing?.id ?? null, replacesRev: existing ? noteRev(existing) : 0, contentRev: null, titling: '' }, { workspaceId: home }));
       }
       if (noteId) {
         const current = existing!;
@@ -157,7 +163,7 @@ export const coreOps: Op[] = [
         return brief(w.update('note', noteId, { ...given, ...named(current.data), ...from, ...receipt, contentRev: null } as never));
       }
       const receipt = ctx.threadId ? { receipt: { text: given.text ?? '', before: null } } : {};
-      return brief(w.create('note', { ...given, ...named(undefined), ...from, ...receipt, scope: 'workspace' }, { workspaceId: workspaceOf(ctx, workspaceId) }));
+      return brief(w.create('note', { ...given, ...named(undefined), ...from, ...receipt, origin: originFor(ctx, given.conceptId ? { how: 'declined-idea' } : {}), scope: 'workspace' }, { workspaceId: workspaceOf(ctx, workspaceId) }));
       });
     },
   }),
@@ -285,6 +291,38 @@ export const coreOps: Op[] = [
         return { ...then, isAi: is.isAi || Boolean(then.isAi), check: is.check || Boolean(then.check), approved: false };
       };
       return brief(w.update(current.kind, input.id, (now) => keep(now) as never, home));
+    }),
+  }),
+
+  defineOp({
+    name: 'doc_history', title: 'See the past versions of one thing', readOnly: true,
+    description: 'The past versions of one record, newest first, each with its number, who saved it and when. The store keeps up to 100. A person restores one with doc_restore.',
+    input: z.object({ id }),
+    run: (ctx, input) => {
+      const doc = ctx.store.any(input.id);
+      if (doc ? fromStrangers(doc) : input.id.startsWith('cap_')) ctx.agents.sawWeb(ctx);
+      return { id: input.id, kind: doc?.kind ?? null, rev: doc?.rev ?? null, versions: ctx.store.history(input.id).filter((h) => !h.deleted).map((h) => ({ rev: h.rev, at: h.at, by: h.by, data: h.data })) };
+    },
+  }),
+  defineOp({
+    name: 'doc_restore', title: 'Restore a past version', personOnly: true,
+    description: 'Writes a past version of a record back as a new version. Nothing is deleted: the version it replaces stays in history.',
+    input: z.object({ id, rev: z.number().int().min(1) }),
+    run: (ctx, input) => ctx.store.write(ctx.actor, 'Restored a past version', (w) => {
+      const past = ctx.store.history(input.id).find((h) => h.rev === input.rev && !h.deleted);
+      if (!past) throw new StoreError('not_found', `There is no version ${input.rev} of that.`);
+      const current = ctx.store.any(input.id);
+      if (!current) throw new StoreError('invalid', 'That was removed. Restore is for things that still exist.');
+      if (current.kind === 'estimate' || current.kind === 'charge' || current.kind === 'record' || current.kind === 'suggestion') throw new StoreError('invalid', 'Approvals and client records are not restored.');
+      if (current.kind === 'playbook' && (current.data as Data<'playbook'>).key === 'safety-rules') throw new StoreError('invalid', 'The safety rules are locked.');
+      const then = past.data as Record<string, unknown>;
+      // A note stays this brand's own and is not mid-naming; a locked strategy version keeps its lock as it stands.
+      const keep = current.kind === 'note' ? { ...then, scope: 'workspace', titling: '', contentRev: null }
+        : current.kind === 'strategy' ? { ...then, version: (current.data as Data<'strategy'>).version, locked: (current.data as Data<'strategy'>).locked, lockedAt: (current.data as Data<'strategy'>).lockedAt }
+        : then;
+      const home = current.kind === 'note' && !current.workspaceId ? { workspaceId: workspaceOf(ctx) } : {};
+      const saved = w.update(current.kind, input.id, () => keep as never, home);
+      return { id: saved.id, rev: saved.rev, restored: input.rev };
     }),
   }),
 

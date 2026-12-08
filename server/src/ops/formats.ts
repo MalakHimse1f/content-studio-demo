@@ -6,9 +6,10 @@ import { formatGap, timesUsual } from '@studio/shared/research';
 import { now, StoreError } from '../store/store.ts';
 import { citable, PROOF } from './evidence.ts';
 import { humanized } from './humanized.ts';
+import { originFor } from './origin.ts';
 import { defineOp, patchOf, workspaceOf, type Op } from './registry.ts';
 
-const fields = patchOf(recipe.omit({ threadId: true, threadAt: true }));
+const fields = patchOf(recipe.omit({ threadId: true, threadAt: true, origin: true }));
 
 export const formatOps: Op[] = [
   defineOp({
@@ -39,7 +40,7 @@ export const formatOps: Op[] = [
       const told = (f?: typeof next) => [f?.name, f?.summary, f?.skeleton.map((s) => s.what), f?.fixed, f?.variable, f?.rules, f?.whyItWorks, f?.contrast, f?.avoid, f?.needs];
       humanized(ctx, workspaceId, told(next), told(current?.data));
       return ctx.store.write(ctx.actor, current ? 'Revised a format' : `Learned the format “${next.name}”`, (w) => {
-        const doc = current ? w.update('recipe', current.id, next) : w.create('recipe', next, { workspaceId });
+        const doc = current ? w.update('recipe', current.id, next) : w.create('recipe', { ...next, origin: originFor(ctx) }, { workspaceId });
         return { id: doc.id, ...doc.data };
       });
     },
