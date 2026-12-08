@@ -378,19 +378,22 @@ const fingerprint = (text: string) => {
   return sum;
 };
 
+/** Names one list of steps exactly: a built-in's revision, and what a proposal was made against. */
+export const stepsRev = (steps: Step[]) => fingerprint(JSON.stringify(steps));
+
 export type WorkflowInForce = Workflow & { doc: Doc<'workflow'> | null; rev: number };
 
 /** The built-ins, then this workspace's own, the way playbooksFor merges styles. */
 export function workflowsFor(docs: Doc<'workflow'>[], workspaceId: string | null): WorkflowInForce[] {
   const own = docs.filter((d) => d.workspaceId === workspaceId && workspaceId !== null && !isBuiltinWorkflow(d.data.key));
   return [
-    ...BUILTIN_WORKFLOWS.map((w) => ({ ...w, doc: null, rev: fingerprint(JSON.stringify(w.steps)) })),
+    ...BUILTIN_WORKFLOWS.map((w) => ({ ...w, doc: null, rev: stepsRev(w.steps) })),
     ...own.map((d) => ({ ...d.data, shipped: false, doc: d, rev: d.rev })),
   ];
 }
 
 /** What is wrong with a list of steps, in words the person can act on. Empty when nothing is. */
-export function workflowProblems(steps: Step[], known: { workflows: string[]; playbooks: string[] }): string[] {
+export function workflowProblems(steps: Step[], known: { workflows: string[]; playbooks: string[]; self?: string }): string[] {
   const problems: string[] = [];
   const seen = new Set<string>();
   steps.forEach((step, at) => {
@@ -401,6 +404,7 @@ export function workflowProblems(steps: Step[], known: { workflows: string[]; pl
     if (step.kind === 'you' && !step.ask) problems.push(`“${step.title}” needs to say what the person is asked.`);
     if (step.kind === 'workflow') {
       if (!step.workflow) problems.push(`“${step.title}” needs the workflow it runs.`);
+      else if (step.workflow === known.self) problems.push(`“${step.title}” runs the workflow it is in.`);
       else if (step.workflow !== 'by-format' && !known.workflows.includes(step.workflow)) problems.push(`“${step.title}” runs ${step.workflow}, and there is no workflow called that.`);
     }
     if (step.kind === 'check' && !step.backTo) problems.push(`“${step.title}” is a check, so it needs the step a send back returns to.`);
