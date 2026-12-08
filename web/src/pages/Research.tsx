@@ -6,6 +6,7 @@ import { PLATFORM_LABEL } from '@studio/shared/labels';
 import { timesUsual } from '@studio/shared/research';
 import { useTask } from '../lib/ask.ts';
 import { op, upload } from '../lib/api.ts';
+import { ago } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
 import { useDocs } from '../lib/store.ts';
 import { findSources } from '../lib/tasks.ts';
@@ -13,7 +14,8 @@ import { count } from '../research/format.ts';
 import { nameOf, Thumb } from '../research/Thumb.tsx';
 import { useTools } from '../research/useTools.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
-import { formatIcon, Icon } from '../ui/icons.tsx';
+import { formatIcon, IC, Icon } from '../ui/icons.tsx';
+import { progressOf, runWords } from '../workflows/live.ts';
 import { Command } from './AgentCards.tsx';
 
 export const where = (source: Doc<'capture'>) => (source.data.platform === 'web' ? 'Web' : PLATFORM_LABEL[source.data.platform]);
@@ -53,6 +55,31 @@ function Setup() {
         </div>
       )}
     </>
+  );
+}
+
+/** The research runs here, newest first: each with how it stands, opening its run. */
+function Runs({ workspace }: { workspace: Doc<'workspace'> }) {
+  const runs = useDocs('workflowRun', workspace.id).filter((r) => r.workspaceId === workspace.id && !r.data.target.projectId && !r.data.parent)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const [all, setAll] = useState(false);
+  if (!runs.length) return null;
+  const shown = all ? runs : runs.slice(0, 5);
+  return (
+    <section className="bl-g run-list">
+      <h2 className="bl-gh"><b>Research runs</b>{runs.length}{runs.length > 5 && <button type="button" onClick={() => setAll(!all)} aria-expanded={all}>{all ? 'Fewer' : 'Show all'}</button>}</h2>
+      {shown.map((r) => {
+        const { over, all: count } = progressOf(r.data);
+        const live = r.data.status === 'running' || r.data.status === 'waiting';
+        return (
+          <button type="button" key={r.id} className={`irow run-row s-${r.data.status}`} onClick={() => go('run', r.id)}>
+            <span className={`fi${r.data.status === 'running' ? ' working' : ''}`}><Icon svg={IC.flow} /></span>
+            <span><b>{r.data.title}</b><small>{runWords(r.data)} · {over} of {count} steps · {ago(r.createdAt)}</small></span>
+            <i className={`tag${live ? ' f' : ''}${r.data.status === 'failed' ? ' run-failed' : ''}`}>{r.data.status === 'waiting' ? 'Waiting for you' : r.data.status === 'running' ? 'Running' : r.data.status === 'done' ? 'Done' : r.data.status === 'failed' ? 'Failed' : 'Stopped'}</i>
+          </button>
+        );
+      })}
+    </section>
   );
 }
 
@@ -97,6 +124,7 @@ export function Research({ workspace }: { workspace: Doc<'workspace'> }) {
         <input ref={picker} type="file" hidden accept="video/*,image/*,audio/*,.pdf" onChange={(e) => { const file = e.target.files?.[0]; if (file) add(file); e.target.value = ''; }} />
       </form>
       <Setup />
+      <Runs workspace={workspace} />
       {formats.length > 0 && (
         <section className="bl-g">
           <h2 className="bl-gh"><b>Formats</b>{formats.length}</h2>
