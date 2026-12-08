@@ -130,7 +130,7 @@ export function NewWorkflow({ workspace }: { workspace: Doc<'workspace'> }) {
         <div className="w-field"><span>Who drafts it</span><AgentPicker choice={choice} onChange={setChoice} /></div>
         {!choice.provider && <p className="mono">Connect an agent under Settings first.</p>}
         <div className="addrow">
-          <span className="mono">{wanted.trim().length < 10 ? 'Say what it should make first.' : 'It runs as a workflow you can read and change.'}</span>
+          {wanted.trim().length < 10 && <span className="mono">Say what it should make first.</span>}
           <button className="btn pri" disabled={!ready || sending}><Icon svg={W.spark} />{working ? 'Drafting' : draft ? 'Draft it again' : 'Draft the workflow'}</button>
         </div>
       </form>
