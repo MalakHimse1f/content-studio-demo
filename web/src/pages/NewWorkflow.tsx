@@ -120,7 +120,7 @@ export function NewWorkflow({ workspace }: { workspace: Doc<'workspace'> }) {
         <div className="w-field"><span>Brand knowledge to use<em>{picked ? 'your pick' : 'suggested from your words'}</em></span>
           <div className="kcs">
             <Chips workspace={workspace} brand={reads} onRemove={(_kind, key) => setPicked(reads.filter((k) => k !== key))} empty="None picked. The agent still reads the brand basics." />
-            <button type="button" className="btn sm" onClick={(e) => setAddK(e.currentTarget)}><Icon svg={W.plus} />Add</button>
+            <button type="button" className="w-kc add" onClick={(e) => setAddK(e.currentTarget)}><Icon svg={W.plus} />Add</button>
           </div>
         </div>
         <div className="w-field"><span>Start from</span>
@@ -130,8 +130,8 @@ export function NewWorkflow({ workspace }: { workspace: Doc<'workspace'> }) {
         <div className="w-field"><span>Who drafts it</span><AgentPicker choice={choice} onChange={setChoice} /></div>
         {!choice.provider && <p className="mono">Connect an agent under Settings first.</p>}
         <div className="addrow">
-          <button className="btn pri" disabled={!ready || sending}><Icon svg={W.spark} />{working ? 'Drafting' : draft ? 'Draft it again' : 'Draft the workflow'}</button>
           <span className="mono">{wanted.trim().length < 10 ? 'Say what it should make first.' : 'It runs as a workflow you can read and change.'}</span>
+          <button className="btn pri" disabled={!ready || sending}><Icon svg={W.spark} />{working ? 'Drafting' : draft ? 'Draft it again' : 'Draft the workflow'}</button>
         </div>
       </form>
       <div className="newv">

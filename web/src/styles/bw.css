@@ -495,6 +495,14 @@ tr[data-toast]:hover td{background:var(--f1)}
 .w-kc.on{background:var(--ink);color:var(--on-ink)}
 .w-kc.on em{color:inherit;opacity:.7}
 .w-kc.chg{border-color:var(--warn-edge);background:var(--warn-bg);color:var(--warn-text)}
+/* A chip that can be taken off holds two buttons: the chip itself, and an x on its right. */
+.w-kc.rm{gap:0;padding:0 1px 0 0}
+.w-kc-b{display:inline-flex;align-items:center;gap:5px;align-self:stretch;padding:0 3px 0 6px;border-radius:10px 0 0 10px}
+.w-kc-x{display:grid;place-items:center;width:18px;height:18px;border-radius:50%}
+.w-kc-x:hover{background:color-mix(in srgb,currentColor 16%,transparent)}
+.w-kc .w-kc-x svg{width:9px;height:9px}
+/* The way to add one more: the same pill with a quieter edge. */
+.w-kc.add{border-color:var(--bd)}
 .wf-node .rd{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:5px;padding-top:7px;border-top:1px solid var(--hair)}
 .wf-node .rd>.l{font:500 10px var(--mono);color:var(--t3);margin-right:2px}
 .wf-node .rd .tag{display:inline-flex;align-items:center;height:20px;padding:0 7px;border:1px solid var(--bd);border-radius:6px;font-size:11px;font-weight:500;background:var(--paper)}
@@ -506,7 +514,7 @@ tr[data-toast]:hover td{background:var(--f1)}
 .bw.kpop .pop-b li{list-style:none}
 .bw.kpop .warnl{margin-top:10px;padding:8px 10px;border:1px solid var(--warn-edge);border-radius:9px;background:var(--warn-bg);color:var(--warn-text);font-size:12px;line-height:1.45}
 .bw.kpop .pop-w{margin-top:8px;line-height:1.5}
-.bw.kpop ul.pick{display:flex;flex-direction:column;gap:1px}
+.bw.kpop ul.pick{display:flex;flex-direction:column;gap:1px;padding:0}
 .bw.kpop ul.pick.tall{max-height:300px;overflow:auto}
 .bw.kpop ul.pick li{list-style:none}
 .bw.kpop ul.pick li button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;padding:7px 8px;border-radius:7px;font-size:12.5px;font-weight:500;text-align:left}
@@ -576,6 +584,7 @@ tr[data-toast]:hover td{background:var(--f1)}
 .bw.newp button.w-file{padding:0;text-align:left}
 .bw.newp .w-file-x{position:absolute;top:3px;right:3px;width:18px;height:18px;border-radius:5px;display:grid;place-items:center;background:var(--paper);border:1px solid var(--bd);color:var(--t2)}
 .bw.newp .w-file-x svg{width:9px;height:9px}
+.bw.newp .addrow{justify-content:space-between}
 .bw.newp .addrow .btn svg{width:13px;height:13px}
 .bw.newp .w-empty .bar-load{display:block;margin:0 auto 12px}
 .bw.newp .under-t{display:flex;align-items:center;gap:8px;margin-bottom:8px}
