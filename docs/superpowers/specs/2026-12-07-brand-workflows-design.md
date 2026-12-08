@@ -203,6 +203,12 @@ Rules:
   Nothing is silently skipped.
 - **"Ask for this step again"** on a done step adds a pending comment. There is no second way to start a rerun.
 - Stop ends the round, changes nothing, and leaves the comments saved.
+- **A comment that costs money (decided by Lane).** On Act, the agent does all the free work, then stops at the
+  price and waits for a yes, as paid steps do today. The comment stays "Being acted on" with the price shown
+  until the person approves or declines. A decline closes it as No change, with "you declined the price".
+- **The current step can still be answered while comments wait (decided by Lane).** Both buttons show in the
+  action slot and Act is the main one. Answering the step does not act on, change or delete the waiting
+  comments. They stay saved for a later round.
 
 Data: a comment is a `comment` doc on the piece with `view`, `target` (the card, draft or frame),
 `text`, `state` (pending, acting, done), `round`, `outcome` (done or none) and `outcomeNote`.
