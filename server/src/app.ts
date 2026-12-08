@@ -20,6 +20,7 @@ import { Research } from './research/capture.ts';
 import { agentOps } from './ops/agents.ts';
 import { attachFeedback, feedbackOps } from './ops/feedback.ts';
 import { attachSetup, setupOps } from './ops/setup.ts';
+import { attachModes, modeOps } from './ops/modes.ts';
 import { backupOps } from './ops/backup.ts';
 import { coreOps } from './ops/core.ts';
 import { formatOps } from './ops/formats.ts';
@@ -44,20 +45,29 @@ import { reconcileRuns, Runner } from './workflows/runner.ts';
 
 export type Studio = Awaited<ReturnType<typeof createStudio>>;
 
+/** STUDIO_AGENTS names the agents this studio may use (say `codex`), for a machine where only some should ever run. Unset, all of them. */
+function agentsAllowed(all: AgentDriver[]): AgentDriver[] {
+  const named = (process.env.STUDIO_AGENTS ?? '').split(',').map((n) => n.trim().toLowerCase()).filter(Boolean);
+  if (!named.length) return all;
+  const kept = all.filter((d) => named.includes(d.id));
+  if (!kept.length) throw new Error(`STUDIO_AGENTS names no agent the studio knows (${all.map((d) => d.id).join(', ')}).`);
+  return kept;
+}
+
 export async function createStudio(overrides: { home?: string; port?: number; drivers?: AgentDriver[]; browsing?: Browsing; renderer?: Renderer; nameNotes?: boolean } = {}) {
   const config: Config = loadConfig(overrides);
   const store = new Store(config.database);
   const media = new Media(store, config.mediaDir);
   const hub = new Hub();
   const tokens = new Tokens(config.agentToken);
-  const registry = new Registry().add(...coreOps, ...agentOps, ...researchOps, ...ideaOps, ...campaignOps, ...formatOps, ...libraryOps, ...playbookOps, ...workflowOps, ...workflowRunOps, ...setupOps, ...feedbackOps, ...brandOps, ...runOps, ...studioOps, ...productionOps, ...versionOps, ...screenOps, ...scheduleOps, ...reviewOps, ...backupOps);
+  const registry = new Registry().add(...coreOps, ...agentOps, ...researchOps, ...ideaOps, ...campaignOps, ...formatOps, ...libraryOps, ...playbookOps, ...workflowOps, ...workflowRunOps, ...setupOps, ...feedbackOps, ...modeOps, ...brandOps, ...runOps, ...studioOps, ...productionOps, ...versionOps, ...screenOps, ...scheduleOps, ...reviewOps, ...backupOps);
   registry.add(...suggestionOps(registry));
   let port = () => config.port;
   // Steps left running when the studio closed are settled before the agents tidy their threads up.
   reconcileRuns(store);
   const agents = new AgentManager({
     config, store, media, hub, tokens, registry,
-    drivers: overrides.drivers ?? [claudeDriver, codexDriver, antigravityDriver],
+    drivers: overrides.drivers ?? agentsAllowed([claudeDriver, codexDriver, antigravityDriver]),
     url: () => `http://127.0.0.1:${port()}`,
   });
   const research = new Research({ config, store, media, browsing: overrides.browsing });
@@ -68,6 +78,7 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
   runner.attach();
   const offFeedback = attachFeedback({ store, agents, runner });
   const offSetup = attachSetup({ store, runner });
+  const offModes = attachModes({ store, runner, registry });
 
   // Knowledge belongs to one brand. Notes once shared by every brand are dropped, through the usual remove so their history stays.
   const shared = store.list('note').filter((n) => n.workspaceId === null);
@@ -102,6 +113,7 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
       runner.close();
       offFeedback();
       offSetup();
+      offModes();
       await agents.close();
       await research.close();
       await making.close();

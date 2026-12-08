@@ -3,6 +3,7 @@
 // for one, and change any of them by asking.
 import { PRODUCTION_PRESETS, type Data, type Doc } from './domain.ts';
 import { HUMANIZER_PLAYBOOK } from './humanizer.ts';
+import { MODE_PLAYBOOKS } from './modes.ts';
 
 export type Builtin = {
   key: string; title: string; purpose: string; body: string;
@@ -451,6 +452,8 @@ Write so the lines before the cut earn the tap: the cut is where most readers st
     body: `The page can reach nothing outside itself: write all CSS and script inline and name studio files as media:ID (for example <img src="media:m_…">). For type, use a family fonts_list reports, or a font file added with media_import (@font-face with src:url(media:m_…)).`,
   },
 ];
+
+BUILTIN.push(...MODE_PLAYBOOKS);
 
 export type Playbook = Builtin & {
   /** The type this is a style of. A shipped style's type is its own key. */

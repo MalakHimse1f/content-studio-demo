@@ -1153,7 +1153,8 @@ export const screenDemo = z.object({
 
 /** The five kinds of step a workflow is made of. */
 export const STEP_KINDS = ['agent', 'studio', 'you', 'check', 'workflow'] as const;
-export const SHELVES = ['setup', 'making', 'research', 'upkeep'] as const;
+/** The shelves of the Workflows page, and `modes`: the ways a new workflow is made, which live under New workflow. */
+export const SHELVES = ['setup', 'making', 'research', 'upkeep', 'modes'] as const;
 export const workflowKey = workflowKeyField;
 const stepId = z.string().regex(/^[a-z0-9-]{1,40}$/);
 const opName = z.string().regex(/^[a-z_]{2,60}$/);
@@ -1166,8 +1167,10 @@ export const youAsk = z.object({ asks: text(2000), answeredBy: z.array(opName).m
 export const workflowInput = z.object({
   key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,39}$/),
   label: text(120),
-  type: z.enum(['count', 'text', 'links', 'images', 'types', 'peer', 'account', 'source', 'version', 'sheet', 'piece']),
+  type: z.enum(['count', 'text', 'links', 'images', 'video', 'types', 'peer', 'account', 'source', 'version', 'sheet', 'piece']),
   required: z.boolean().default(false),
+  /** A line under the label, saying what to give. */
+  hint: text(240).optional(),
 });
 export const step = z.object({
   id: stepId,
@@ -1200,6 +1203,8 @@ export const step = z.object({
   stage: z.enum(STAGES).optional(),
   /** The result is kept, so running the workflow again skips this step. */
   keep: z.boolean().optional(),
+  /** Not in the line of steps: it runs each time the person presses Act on their comments, then the run goes back to where it waited. */
+  on: z.enum(['comments']).optional(),
 });
 export const workflow = z.object({
   key: workflowKey,
@@ -1267,6 +1272,66 @@ export const workflowRun = z.object({
   effort: text(30).optional(),
 });
 
+/** How an agent knows a thing it put on a breakdown: it saw it, heard it, read it, the studio measured it, the person said it, or it is the agent's own reading. */
+export const BASES = ['seen', 'heard', 'read', 'measured', 'told', 'inferred'] as const;
+const slug = z.string().regex(/^[a-z0-9-]{1,40}$/);
+export const breakdownItem = z.object({
+  id: slug,
+  group: slug,
+  /** A point in words, a real frame or picture, a sticky about another item, a question for the person, or something that could not be read. */
+  kind: z.enum(['point', 'frame', 'sticky', 'question', 'gap']),
+  title: text(160).default(''),
+  text: text(1500).default(''),
+  /** A real frame, screenshot or picture from the content: never one that was made. */
+  media: id.nullable().default(null),
+  /** Seconds into a video, and where the stretch ends. */
+  at: z.number().min(0).nullable().default(null),
+  to: z.number().min(0).nullable().default(null),
+  basis: z.enum(BASES).default('inferred'),
+  /** The item this one is about: an arrow is drawn to it. */
+  about: slug.nullable().default(null),
+  /** Where on that item's picture the arrow lands, as a share of its width and height. */
+  spot: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).nullable().default(null),
+  /** A question: answers to pick from, and what the person answered. */
+  options: z.array(text(200)).max(8).default([]),
+  answer: text(1500).default(''),
+  /** The answer has been handed to the agent. */
+  answerSent: z.boolean().default(false),
+});
+/**
+ * One go at making a new workflow with a mode: what the person gave, the breakdown the mode's agent laid out before
+ * drafting, the person's comments on it, and the draft it led to. Nothing here is a workflow until the draft is saved.
+ */
+export const breakdown = z.object({
+  runId: id.nullable().default(null),
+  modeKey: workflowKeyField,
+  modeTitle: text(160).default(''),
+  given: z.object({ wanted: text(4000).default(''), links: z.array(text(1000)).max(12).default([]), media: z.array(id).max(12).default([]) }).prefault({}),
+  /** What was studied, in a few words, and the reading in short. */
+  title: text(200).default(''),
+  summary: text(1500).default(''),
+  /** The sources the studio read for it. Their numbers come from those records, never from the agent. */
+  sources: z.array(id).max(12).default([]),
+  groups: z.array(z.object({ id: slug, title: text(80), says: text(300).default('') })).max(12).default([]),
+  items: z.array(breakdownItem).max(160).default([]),
+  comments: z.array(z.object({
+    id: slug, itemId: slug.nullable().default(null), text: text(2000), at: iso,
+    state: z.enum(['pending', 'acting', 'done']).default('pending'), round: z.number().int().nullable().default(null),
+    outcome: z.enum(['', 'done', 'no-change']).default(''), outcomeNote: text(600).default(''),
+  })).max(300).default([]),
+  rounds: z.array(z.object({
+    n: z.number().int(), commentIds: z.array(slug).max(300), answers: z.number().int().default(0),
+    status: z.enum(['acting', 'done', 'stopped']), startedAt: iso, endedAt: iso.default(''), messageId: id.nullable().default(null), summary: text(600).default(''),
+  })).max(200).default([]),
+  /** How many times the agent has laid the breakdown out or changed it. */
+  laid: z.number().int().default(0),
+  /** The person said the breakdown is right and asked for the draft. */
+  approvedAt: iso.default(''),
+  /** The key the draft is saved under, and what became of it. */
+  draftKey: workflowKeyField.nullable().default(null),
+  outcome: z.enum(['', 'saved', 'dropped']).default(''),
+});
+
 export type StepKind = (typeof STEP_KINDS)[number];
 export type Shelf = (typeof SHELVES)[number];
 export type StudioAction = z.infer<typeof studioAction>;
@@ -1275,11 +1340,13 @@ export type Input = z.infer<typeof workflowInput>;
 export type Step = z.infer<typeof step>;
 export type Workflow = z.infer<typeof workflow>;
 export type WorkflowRun = z.infer<typeof workflowRun>;
+export type Breakdown = z.infer<typeof breakdown>;
+export type BreakdownItem = z.infer<typeof breakdownItem>;
 
 export const KINDS = {
   workspace, account, strategy, proposal, peer, capture, recipe, run, trend, concept, campaign, project,
   boardItem, connector, draft, version, comment, estimate, charge, job, libraryItem, note, suggestion, playbook, slot, checkin,
-  plan, record, review, thread, message, startPhoto, screenDemo, recordingTake, soundAsset, workflow, workflowRun,
+  plan, record, review, thread, message, startPhoto, screenDemo, recordingTake, soundAsset, workflow, workflowRun, breakdown,
 } as const;
 
 export type Kind = keyof typeof KINDS;

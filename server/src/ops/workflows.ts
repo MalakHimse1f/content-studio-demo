@@ -5,8 +5,9 @@
 import { z } from 'zod';
 
 import { format, id, platform, SHELVES, step, workflowInput, workflowKey, type Data, type Doc, type Step } from '@studio/shared/domain';
+import { isShippedMode } from '@studio/shared/modes';
 import { playbooksFor } from '@studio/shared/playbooks';
-import { builtinWorkflow, changedSteps, fitsPiece, isBuiltinWorkflow, proposalDiff, stepsRev, workflowProblems, workflowReads, workflowsFor, type WorkflowInForce } from '@studio/shared/workflows';
+import { builtinWorkflow, changedSteps, fitsPiece, isBuiltinWorkflow, onShelves, proposalDiff, stepsRev, workflowProblems, workflowReads, workflowsFor, type WorkflowInForce } from '@studio/shared/workflows';
 import { now, StoreError } from '../store/store.ts';
 import { defineOp, workspaceOf, type Op, type OpContext } from './registry.ts';
 
@@ -38,6 +39,11 @@ function checked(ctx: OpContext, workspaceId: string, key: string, list: Step[])
   return list;
 }
 
+/** The modes the studio ships are the same for everyone and are never changed: a person works on a copy. */
+function notShipped(key: string): void {
+  if (isShippedMode(key)) throw new StoreError('invalid', 'The studio ships this mode and it stays as it is. Make a copy of it (mode_new) and change the copy.');
+}
+
 const listed = (w: WorkflowInForce, all: WorkflowInForce[]) => {
   const source = w.from && w.from.key !== w.key ? all.find((s) => s.key === w.from!.key) : undefined;
   return {
@@ -65,7 +71,8 @@ export const workflowOps: Op[] = [
     input: z.object({ workspaceId: id.optional(), shelf: z.enum(SHELVES).optional() }),
     run: (ctx, input) => {
       const all = inForce(ctx, input.workspaceId ?? ctx.workspaceId);
-      return all.filter((w) => !input.shelf || w.shelf === input.shelf).map((w) => listed(w, all));
+      // Modes are how a new workflow is made: they are listed when asked for, and stay off the four shelves.
+      return all.filter((w) => (input.shelf ? w.shelf === input.shelf : onShelves(w))).map((w) => listed(w, all));
     },
   }),
   defineOp({
@@ -89,6 +96,7 @@ export const workflowOps: Op[] = [
     }),
     run: (ctx, input) => {
       const workspaceId = workspaceOf(ctx, input.workspaceId);
+      notShipped(input.key);
       const doc = docOf(ctx, workspaceId, input.key);
       const flow = inForce(ctx, workspaceId).find((w) => w.key === input.key);
       if (doc && input.rev !== undefined && input.rev !== doc.rev) throw new StoreError('conflict', 'This workflow changed in the meantime. Read it again.');
@@ -159,6 +167,7 @@ export const workflowOps: Op[] = [
     run: (ctx, input) => {
       const workspaceId = workspaceOf(ctx, input.workspaceId);
       if (input.toWorkspaceId === workspaceId) throw new StoreError('invalid', 'Pick another brand to copy it to.');
+      if (isShippedMode(input.key)) throw new StoreError('invalid', 'Every brand has the modes the studio ships already. Make a copy of it here, then copy that across.');
       const to = ctx.store.get('workspace', input.toWorkspaceId);
       const flow = found(ctx, workspaceId, input.key);
       const list = checked(ctx, to.id, input.key, flow.steps);
@@ -239,6 +248,7 @@ export const workflowOps: Op[] = [
     input: z.object({ workspaceId: id.optional(), key: workflowKey, steps, reason: z.string().min(3).max(600) }),
     run: (ctx, input) => {
       const workspaceId = workspaceOf(ctx, input.workspaceId);
+      notShipped(input.key);
       const flow = found(ctx, workspaceId, input.key);
       const doc = flow.doc;
       const list = checked(ctx, workspaceId, input.key, input.steps);
