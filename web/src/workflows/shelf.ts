@@ -50,14 +50,14 @@ export function stepIdFor(title: string, steps: Step[]): string {
 
 /** A step as it starts out when added: an agent step, with words to replace. */
 export function newStep(steps: Step[]): Step {
-  return { id: stepIdFor('new step', steps), kind: 'agent', title: 'New step', says: 'Say in one line what this step does.', instructions: 'Say what the agent does in this step.', uses: [] };
+  return { id: stepIdFor('new step', steps), kind: 'agent', title: 'New step', says: 'Say in one line what this step does.', instructions: 'Say what the agent does in this step.', playbooks: [], reads: [] };
 }
 
 /** The same step as another kind: what only the old kind needs goes, and what the new one needs is started. */
 export function withKind(step: Step, kind: StepKind, steps: Step[]): Step {
-  const { action, ask, backTo, tries, workflow, instructions, uses, ...rest } = step;
+  const { action, ask, backTo, tries, workflow, instructions, uses, playbooks, reads, model, ...rest } = step;
   const next: Step = { ...rest, kind };
-  if (kind === 'agent' || kind === 'check') Object.assign(next, { instructions: instructions ?? 'Say what the agent does in this step.', uses: uses ?? [] });
+  if (kind === 'agent' || kind === 'check') Object.assign(next, { instructions: instructions ?? 'Say what the agent does in this step.', playbooks: playbooks ?? uses ?? [], reads: reads ?? [], ...(model ? { model } : {}) });
   if (kind === 'check') {
     const at = steps.findIndex((s) => s.id === step.id);
     Object.assign(next, { backTo: backTo ?? steps[at - 1]?.id, tries: tries ?? 2 });

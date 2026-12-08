@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import type { Step } from '../src/domain.ts';
 import { placeholdersIn } from '../src/fill.ts';
 import { BUILTIN, playbooksFor } from '../src/playbooks.ts';
-import { BUILTIN_WORKFLOWS, makingKeyFor, proposalDiff, stepText, workflowProblems, workflowsFor } from '../src/workflows.ts';
+import { knowledgeCalls, readsOf } from '../src/knowledge.ts';
+import { alsoReads, BUILTIN_WORKFLOWS, makingKeyFor, placeName, playbooksOf, proposalDiff, stepMessage, stepText, unsaidReads, workflowProblems, workflowsFor } from '../src/workflows.ts';
 import { FORMATS } from '../src/domain.ts';
 
 const known = { workflows: BUILTIN_WORKFLOWS.map((w) => w.key), playbooks: playbooksFor([], null).map((p) => p.key) };
@@ -37,7 +38,7 @@ test('the built-ins cover both shelves, and every format has a making workflow t
 test('the making rules are a playbook the media steps use', () => {
   assert.ok(BUILTIN.some((b) => b.key === 'making-rules'));
   for (const key of ['short-video', 'carousel', 'motion-video', 'mend-clip']) {
-    assert.ok(BUILTIN_WORKFLOWS.find((w) => w.key === key)!.steps.some((s) => s.uses?.includes('making-rules') && s.instructions?.includes('{rules}')), key);
+    assert.ok(BUILTIN_WORKFLOWS.find((w) => w.key === key)!.steps.some((s) => playbooksOf(s).includes('making-rules') && s.instructions?.includes('{rules}')), key);
   }
 });
 
@@ -53,7 +54,7 @@ test('every placeholder the built-ins use is one the studio fills', () => {
     'shotId', 'device', 'deviceKey', 'photoId', 'photoMedia', 'licence',
     'name', 'campaignId', 'to', 'days', 'where', 'turned',
   ]);
-  for (const w of BUILTIN_WORKFLOWS) for (const s of w.steps) for (const name of placeholdersIn(`${s.instructions ?? ''} ${s.ask?.asks ?? ''}`)) assert.ok(filled.has(name), `${w.key}/${s.id}: {${name}}`);
+  for (const w of BUILTIN_WORKFLOWS) for (const s of w.steps) for (const name of placeholdersIn(`${s.instructions ?? ''} ${s.ask?.asks ?? ''}`)) assert.ok(filled.has(name) || name in knowledgeCalls(), `${w.key}/${s.id}: {${name}}`);
 });
 
 test('a step fills its words, and optional clauses drop out', () => {
@@ -89,4 +90,29 @@ test('problems are said plainly, and a proposal reads as steps added, changed an
   const before = BUILTIN_WORKFLOWS.find((w) => w.key === 'text-post')!.steps;
   const after = [...before.filter((s) => s.id !== 'notes').map((s) => (s.id === 'drafts' ? { ...s, title: 'Write three drafts' } : s)), { id: 'extra', kind: 'you' as const, title: 'Approve', says: '', ask: { asks: 'Approve.', answeredBy: [] } }];
   assert.deepEqual(proposalDiff(before, after), { added: ['extra'], changed: ['drafts'], removed: ['notes'] });
+});
+
+test('steps call brand knowledge by name, and a chip is never a claim the agent was not given', () => {
+  const ideas = BUILTIN_WORKFLOWS.find((w) => w.key === 'generate-ideas')!;
+  assert.deepEqual(ideas.steps.map((s) => s.id), ['who', 'working', 'ideas', 'keep']);
+  const pitch = ideas.steps[2]!;
+  assert.ok(readsOf(pitch).includes('strategy') && readsOf(pitch).includes('lessons'));
+  // The words call it, so the agent is told which tool reads it.
+  const sent = stepMessage(ideas.title, ideas.steps, pitch, { brand: 'Kiln', wanted: '1 carousel' });
+  assert.match(sent, /the strategy \(strategy_get\)/);
+  assert.match(sent, /This is step 3 of 4 in the workflow Generate ideas: Find and pitch ideas\. Do only this step\./);
+  assert.match(sent, /Read the playbook “writing” with playbook_get before you start/);
+  assert.doesNotMatch(sent, /\{brand\./);
+  // Knowledge listed on the step but not named in its words is still handed to the agent.
+  const listed = { reads: ['voice'], instructions: 'Write it.' };
+  assert.deepEqual(unsaidReads(listed), ['voice']);
+  assert.match(alsoReads(listed), /^Also read from Brand before you start: the voice notes/);
+  assert.equal(alsoReads({ reads: ['voice'], instructions: 'Read {brand.voice} first.' }), '');
+  // A step saved before playbooks had their own list keeps working.
+  assert.deepEqual(playbooksOf({ uses: ['writing'] }), ['writing']);
+  assert.deepEqual(playbooksOf({ playbooks: ['humanizer'], uses: ['writing'] }), ['humanizer']);
+  assert.equal(placeName('brand:voice'), 'Brand, Voice');
+  assert.equal(placeName('backlog'), 'Backlog');
+  // Every agent step of every default says what it reads, either in its words or in its list.
+  for (const w of BUILTIN_WORKFLOWS) for (const s of w.steps) for (const key of readsOf(s)) assert.ok(`brand.${key}` in knowledgeCalls(), `${w.key}/${s.id}: ${key}`);
 });

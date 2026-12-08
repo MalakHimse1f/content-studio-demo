@@ -1141,8 +1141,18 @@ export const step = z.object({
   says: text(300),
   /** Agent and check: the words the agent gets, with {placeholders}. */
   instructions: text(20000).optional(),
-  /** The playbooks and knowledge the step reads. */
+  /** Kept so steps saved before playbooks and knowledge had their own lists still read: these were playbook keys. */
   uses: z.array(z.string().regex(/^[a-z0-9-]{2,60}$/)).max(20).optional(),
+  /** The playbooks the step follows. */
+  playbooks: z.array(z.string().regex(/^[a-z0-9-]{2,60}$/)).max(20).optional(),
+  /** The brand knowledge the step reads, by key (see knowledge.ts), besides what its words call as {brand.key}. */
+  reads: z.array(z.string().regex(/^[a-z0-9-]{2,40}$/)).max(20).optional(),
+  /** What the step adds, and where it lands: 'brand:competitors', 'backlog', 'studio', 'workflows'. */
+  writes: z.array(z.object({ what: text(120), to: text(60) })).max(8).optional(),
+  /** Who runs it: a set model, an agent other than the one that made the work, or nothing for the person's default. */
+  model: z.union([z.object({ provider: z.enum(['claude', 'codex', 'antigravity']), model: text(80).default(''), effort: text(30).default('') }), z.literal('other-agent')]).nullable().optional(),
+  /** The Studio view the step belongs to. */
+  view: z.enum(['board', 'drafts', 'edit', 'final']).optional(),
   action: studioAction.optional(),
   ask: youAsk.optional(),
   /** Check: the earlier step a send back returns to, and how many times it may. */
@@ -1201,6 +1211,12 @@ export const workflowRun = z.object({
     result: stepResult.optional(),
     error: text(600).optional(),
     kept: z.boolean().optional(),
+    /** What the step read from Brand when it started: each kind of knowledge, and the version of every record in it. */
+    read: z.array(z.object({ key: text(40), ids: z.array(z.object({ id, rev: z.number().int() })).max(80) })).max(20).optional(),
+    /** The playbooks it followed, each at the version in force then. */
+    followed: z.array(z.object({ key: text(60), version: text(80) })).max(20).optional(),
+    /** Who ran it. */
+    used: z.object({ provider: text(40), model: text(80).default(''), effort: text(30).default('') }).optional(),
   })).default({}),
   parent: z.object({ runId: id, stepId }).optional(),
   /** Where its agent turns happen when it has no piece: the page its button is on. */

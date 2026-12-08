@@ -2,14 +2,17 @@
 // check can send the work back through. It pans and zooms like the piece canvas.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 
-import type { StepKind } from '@studio/shared/domain';
+import type { Doc, StepKind } from '@studio/shared/domain';
+import { readsOf } from '@studio/shared/knowledge';
+import { placeName } from '@studio/shared/workflows';
 import { STAGE_LABEL } from '@studio/shared/labels';
 import { LiveStatus } from '../agent/Activity.tsx';
 import { go } from '../lib/route.ts';
 import { clamp, follow, gridOf, MIN, useWheel, zoomedAt, type Cam } from '../studio/camera.ts';
 import { handPath, wireBetween } from '../studio/hand.ts';
 import { Zoom } from '../studio/Tools.tsx';
-import { IC, Icon } from '../ui/icons.tsx';
+import { IC, Icon, W } from '../ui/icons.tsx';
+import { Chips } from './Know.tsx';
 import { backLine, KINDS, loopBox, loopsOf, reachOf, roomOf, triesLabel, type Loop } from './layout.ts';
 import type { NodeLook, Screen } from './live.ts';
 import { MARK_LABEL, type Marked } from './proposal.ts';
@@ -48,13 +51,15 @@ type Props = {
   id: string; items: Marked[]; selected: string; editable: boolean;
   /** The title of the workflow a Workflow step runs. */
   titleOf: (key: string) => string | null;
+  /** The brand whose knowledge the chips on each node open. */
+  workspace?: Doc<'workspace'>;
   onSelect: (id: string) => void; onAdd?: () => void;
   live?: Live;
   /** A note over the top of the canvas. The steps start below it. */
   banner?: ReactNode;
 };
 
-export function Flow({ id, items, selected, editable, titleOf, onSelect, onAdd, live, banner }: Props) {
+export function Flow({ id, items, selected, editable, titleOf, onSelect, onAdd, live, banner, workspace }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const [cam, setCamState] = useState<Cam | null>(() => kept.get(id) ?? null);
@@ -190,7 +195,7 @@ export function Flow({ id, items, selected, editable, titleOf, onSelect, onAdd, 
         </svg>
         <div ref={column} className="wf-col" style={{ paddingLeft: reach.left + 24, paddingRight: reach.right + 24 }}>
           {items.map((m, i) => (
-            <Node key={m.step.id} marked={m} n={i + 1} selected={selected === m.step.id} titleOf={titleOf} onSelect={() => onSelect(m.step.id)}
+            <Node key={m.step.id} marked={m} n={i + 1} selected={selected === m.step.id} titleOf={titleOf} onSelect={() => onSelect(m.step.id)} workspace={workspace}
               look={live?.looks[m.step.id]} agent={live?.agent ?? ''} onAnswer={live ? (screen) => live.onAnswer(m.step.id, screen) : undefined}
               style={{ marginTop: room[i]!.above, marginBottom: room[i]!.below, '--at': `${Math.min(i, 12) * 35}ms` } as CSSProperties} />
           ))}
@@ -208,7 +213,7 @@ export function Flow({ id, items, selected, editable, titleOf, onSelect, onAdd, 
 }
 
 type NodeProps = {
-  marked: Marked; n: number; selected: boolean; titleOf: (key: string) => string | null; onSelect: () => void; style: CSSProperties;
+  marked: Marked; n: number; selected: boolean; titleOf: (key: string) => string | null; onSelect: () => void; style: CSSProperties; workspace?: Doc<'workspace'>;
   look?: NodeLook; agent: string; onAnswer?: (screen: Screen | null) => void;
 };
 
@@ -223,8 +228,9 @@ function StateChip({ look }: { look: NodeLook }) {
   );
 }
 
-function Node({ marked, n, selected, titleOf, onSelect, style, look, agent, onAnswer }: NodeProps) {
+function Node({ marked, n, selected, titleOf, onSelect, style, look, agent, onAnswer, workspace }: NodeProps) {
   const { step, mark } = marked;
+  const reads = readsOf(step);
   const runs = step.kind === 'workflow' && step.workflow ? (step.workflow === 'by-format' ? null : titleOf(step.workflow)) : null;
   const state = look ? ` s-${look.status}` : '';
   return (
@@ -243,6 +249,8 @@ function Node({ marked, n, selected, titleOf, onSelect, style, look, agent, onAn
           ? <small className="wf-runs">Runs the making workflow that fits each piece</small>
           : step.workflow && <button type="button" className="lk wf-runs" onClick={() => go('workflow', step.workflow!)}>Runs {runs ? `“${runs}”` : step.workflow}</button>)}
         {step.stage && !look && <small className="wf-moves">Moves the piece to {STAGE_LABEL[step.stage]}</small>}
+        {workspace && reads.length > 0 && <div className="rd"><span className="l">Reads</span><Chips workspace={workspace} brand={reads} max={3} read={look?.read} /></div>}
+        {!look && (step.writes ?? []).map((w) => <span className="wr" key={`${w.to}:${w.what}`}><Icon svg={W.out} />Adds to {placeName(w.to)}{placeName(w.to).toLowerCase().endsWith(w.what.toLowerCase()) ? '' : `: ${w.what.toLowerCase()}`}</span>)}
         {look && <NodeLive look={look} title={step.title} agent={agent} onAnswer={onAnswer} />}
         {look && look.children.length > 0 && <Kids look={look} />}
       </div>

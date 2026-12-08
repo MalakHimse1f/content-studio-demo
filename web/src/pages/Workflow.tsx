@@ -17,7 +17,7 @@ import { KINDS } from '../workflows/layout.ts';
 import { proposalView, type Marked } from '../workflows/proposal.ts';
 import { cardOf, inserted, moved, newStep, without } from '../workflows/shelf.ts';
 import { StartRun } from '../workflows/StartRun.tsx';
-import { StepForm, StepView } from '../workflows/StepPanel.tsx';
+import { StepPanel } from '../workflows/StepPanel.tsx';
 
 type Draft = { title: string; purpose: string; steps: Step[] };
 
@@ -43,7 +43,7 @@ export function Workflow({ workspace, workflowKey }: { workspace: Doc<'workspace
 }
 
 function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workflow: WorkflowInForce; all: WorkflowInForce[] }) {
-  const books = playbooksFor(useDocs('playbook', workspace.id), workspace.id).map((b) => ({ key: b.key, title: b.title }));
+  const books = playbooksFor(useDocs('playbook', workspace.id), workspace.id).map((b) => ({ key: b.key, title: b.title, purpose: b.purpose }));
   const others = all.filter((w) => w.key !== workflow.key).map((w) => ({ key: w.key, title: w.title }));
   const [draft, setDraft] = useState<Draft | null>(null);
   const [selected, setSelected] = useState('');
@@ -104,25 +104,23 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
   return (
     <div className="wf-page">
       <div className="wf-stage">
-        <Flow id={workflow.key} items={items} selected={selected} editable={editable} onSelect={setSelected} onAdd={add}
+        <Flow id={workflow.key} workspace={workspace} items={items} selected={selected} editable={editable} onSelect={setSelected} onAdd={add}
           titleOf={(key) => all.find((w) => w.key === key)?.title ?? null}
           banner={proposal ? <><Icon svg={IC.ai} /><span>A proposed change is shown on the canvas. Nothing changes until you accept it.</span></> : undefined} />
       </div>
       <aside className="wf-side" aria-label={open ? 'Step' : 'Workflow'} ref={heading}>
+        {open ? (
+          <StepPanel key={open.step.id} workspace={workspace} workflowTitle={draft?.title ?? workflow.title} marked={open} steps={items.filter((m) => m.mark !== 'removed' || m === open).map((m) => m.step)} n={at}
+            books={books} workflows={others} editable={editable} onChange={setStep} onClose={() => setSelected('')}
+            onMove={(by) => change({ steps: moved(steps, open.step.id, by) })}
+            onRemove={() => { change({ steps: without(steps, open.step.id) }); setSelected(''); }}
+            foot={problems.length > 0 && dirty ? <span className="mono">{problems[0]}</span> : undefined} />
+        ) : (<>
         <div className="kr-h">
-          <span>{open ? `Step ${at} of ${items.length} · ${KINDS[open.step.kind].name}` : `${shelf} · ${card.builtIn ? 'Built in' : 'Yours'}`}</span>
-          {open && <button type="button" className="icon-btn" onClick={() => setSelected('')} aria-label="Back to the workflow"><Icon svg={IC.x} /></button>}
+          <span>{`${shelf} · ${card.builtIn ? 'Built in' : 'Yours'}`}</span>
         </div>
-        <div className="kr-b" key={open ? `step:${open.step.id}` : 'whole'}>
-          {open ? (editable && open.mark !== 'removed'
-            ? <>
-              <h2 tabIndex={-1} className="wf-h2">{open.step.title || 'Untitled step'}</h2>
-              <StepForm step={open.step} steps={steps} books={books} workflows={others} onChange={setStep}
-                onMove={(by) => change({ steps: moved(steps, open.step.id, by) })}
-                onRemove={() => { change({ steps: without(steps, open.step.id) }); setSelected(''); }} />
-            </>
-            : <StepView marked={open} steps={items.map((m) => m.step)} books={books} workflows={others} />
-          ) : (
+        <div className="kr-b" key="whole">
+          {(
             <>
               {editable ? (
                 <div className="kform wf-form">
@@ -159,7 +157,6 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
               {editable && <p className="kr-say">Open a step to change it. Add a step from the bar under the canvas.</p>}
             </>
           )}
-          {open && problems.length > 0 && dirty && <p className="wf-note">{problems[0]}</p>}
         </div>
         <div className="kr-f">
           {card.builtIn ? (
@@ -182,6 +179,7 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
             </>
           )}
         </div>
+        </>)}
       </aside>
     </div>
   );

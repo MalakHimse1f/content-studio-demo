@@ -525,3 +525,14 @@ Where the design left a detail open, this is what was built. Each line is a choi
 - **Waiting for your OK.** Notes wait in their own section as rows. Changes an agent asks for to the brand show under the bar at the top. Changes to playbooks and workflows are decided on the Workflows page.
 - **Research runs and the research starter** moved to the Research shelf of the Workflows page.
 - **Class names.** The wireframe's styles are ported as `web/src/styles/bw.css`, scoped under `.bw`. A wireframe class that an older screen also used is prefixed `w-`.
+
+### Slice 3
+
+- A step has four new fields: `reads` (kinds of brand knowledge), `playbooks`, `writes` (what it adds and where) and `model`. The old `uses` list is still read, so a workflow saved before this keeps its playbooks.
+- A call to brand knowledge is written `{brand.voice}` in a step's words. When the step runs, the call becomes the plain words that tell the agent which tool reads it. A kind listed on the step but never called in its words is added as one line, "Also read from Brand before you start", so a chip is never a claim the agent was not given.
+- Generate ideas is now four steps: find who to learn from, find what is working, pitch ideas, keep ideas. The three agent steps run one after the other on the same thread. The research record on the Backlog follows the run from turn to turn and ends with the last one.
+- One function, `stepMessage`, builds the whole message a step sends. The runner sends it and the step panel shows it under "See exactly what the agent gets", so the two cannot drift apart. In the panel, words in braces stand for what is filled in when it runs.
+- A run keeps, on each step, the id and version of every record the step read, the version of each playbook it followed, and the agent, model and effort that ran it. A chip turns amber when what it read has changed since.
+- Model and effort on a step: "Your default", "A different agent" (one that did not make the work, used by the fresh look), or a set agent, model and effort. A model set on a step never becomes the person's default.
+- Instructions are edited as plain text with the calls written out, then shown again with chips. This is simpler and safer than chips inside an editable box. "Put one in where the cursor is" adds a call.
+- The canvas stays the app's own pan and zoom canvas. Each node gained its "Reads" chips (three, then a count) and its "Adds to" lines.

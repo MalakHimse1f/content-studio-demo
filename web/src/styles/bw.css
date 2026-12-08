@@ -482,3 +482,58 @@ tr[data-toast]:hover td{background:var(--f1)}
 .bw .w-rail button{white-space:normal}
 .bw .w-rail button i.w-dot.none{background:transparent}
 .bw .w-drawer{overflow:hidden}
+
+/* Knowledge chips and the step panel, where they sit outside a .bw page: on canvas nodes and in popovers. */
+.w-kc{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px 0 6px;border:1px solid var(--ink);border-radius:11px;background:var(--paper);color:var(--ink);font:500 11.5px var(--sans);white-space:nowrap;cursor:pointer;vertical-align:1px;transition:background-color .15s,transform .35s var(--spring)}
+.w-kc:hover{background:var(--f2)}
+.w-kc:active{transform:scale(.96)}
+.w-kc:disabled{opacity:.45;cursor:default}
+.w-kc svg{width:11px;height:11px;flex:none}
+.w-kc .icn{display:contents}
+.w-kc em{font:400 10.5px var(--mono);font-style:normal;color:var(--t2)}
+.w-kc.g{border-style:dashed;border-color:var(--t2)}
+.w-kc.on{background:var(--ink);color:var(--on-ink)}
+.w-kc.on em{color:inherit;opacity:.7}
+.w-kc.chg{border-color:var(--warn-edge);background:var(--warn-bg);color:var(--warn-text)}
+.wf-node .rd{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:5px;padding-top:7px;border-top:1px solid var(--hair)}
+.wf-node .rd>.l{font:500 10px var(--mono);color:var(--t3);margin-right:2px}
+.wf-node .rd .tag{display:inline-flex;align-items:center;height:20px;padding:0 7px;border:1px solid var(--bd);border-radius:6px;font-size:11px;font-weight:500;background:var(--paper)}
+.wf-node .wr{font-size:11.5px;color:var(--t3);display:flex;align-items:center;gap:5px;line-height:1.35}
+.wf-node .wr svg{width:10px;height:10px;flex:none}
+.wf-node .wr .icn{display:contents}
+.bw.kpop .pop-b{margin-top:0}
+.bw.kpop .pop-b .pre{white-space:pre-wrap}
+.bw.kpop .pop-b li{list-style:none}
+.bw.kpop .warnl{margin-top:10px;padding:8px 10px;border:1px solid var(--warn-edge);border-radius:9px;background:var(--warn-bg);color:var(--warn-text);font-size:12px;line-height:1.45}
+.bw.kpop .pop-w{margin-top:8px;line-height:1.5}
+.bw.kpop ul.pick{display:flex;flex-direction:column;gap:1px}
+.bw.kpop ul.pick.tall{max-height:300px;overflow:auto}
+.bw.kpop ul.pick li{list-style:none}
+.bw.kpop ul.pick li button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;padding:7px 8px;border-radius:7px;font-size:12.5px;font-weight:500;text-align:left}
+.bw.kpop ul.pick li button:hover,.bw.kpop ul.pick li.on button{background:var(--f2)}
+.bw.kpop ul.pick li small{color:var(--t3);font:400 11.5px/1.4 var(--sans)}
+.bw.kpop h5{margin:12px 0 6px}
+.bw.kpop .vers{margin-top:8px}
+.wf-side>.bw.side-in{flex:1;min-height:0;display:flex;flex-direction:column}
+.bw.side-in .side-h .w-x{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;color:var(--t2)}
+.bw.side-in .side-h .w-x:hover{background:var(--f2)}
+.bw.side-in .h2in{width:100%;font-size:17px;font-weight:600;letter-spacing:-.02em;margin-top:6px;padding:2px 6px;margin-left:-6px;border:1px solid transparent;border-radius:7px;background:none}
+.bw.side-in .sayin{width:100%;font-size:12.5px;color:var(--t2);margin-top:1px;padding:2px 6px;margin-left:-6px;border:1px solid transparent;border-radius:7px;background:none}
+.bw.side-in .h2in:hover,.bw.side-in .sayin:hover{border-color:var(--bd)}
+.bw.side-in .h2in:focus,.bw.side-in .sayin:focus{border-color:var(--ink);background:var(--paper);outline:0}
+.bw.side-in .instr{white-space:pre-wrap;overflow-wrap:anywhere}
+.bw.side-in .instr.was{opacity:.6;text-decoration:line-through;text-decoration-color:var(--bd)}
+.bw.side-in .instr-in{width:100%;height:auto;min-height:120px;padding:10px 12px;font-size:12.5px;line-height:1.6;resize:vertical;field-sizing:content}
+.bw.side-in .hint{margin-top:6px;line-height:1.6}
+.bw.side-in h5 .lk+.lk{margin-left:10px}
+.bw.side-in .pickb:disabled{cursor:default}
+.bw.side-in .writes{list-style:none}
+.bw.side-in .writes li.ed{display:grid;grid-template-columns:minmax(0,1fr) 132px 22px;gap:6px}
+.bw.side-in .writes li .w-x{width:22px;height:22px;display:grid;place-items:center;color:var(--t2)}
+.bw.side-in .side-f{flex-wrap:wrap}
+.bw.side-in .side-f .moves{display:flex;align-items:center;gap:6px;margin-left:auto}
+.bw.side-in .side-f .moves .lk{margin-left:4px}
+.bw.side-in .side-f:empty{display:none}
+.bw.side-in .wf-note{margin-top:12px}
+.run-given .kcs{display:flex;flex-wrap:wrap;gap:5px}
+.run-given h5{margin-top:12px}

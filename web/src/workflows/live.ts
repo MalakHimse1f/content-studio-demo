@@ -59,6 +59,10 @@ export type NodeLook = {
   kept: boolean;
   /** A Workflow step: the runs it started, each with how it stands. */
   children: Child[];
+  /** What the step read from Brand as it started, the playbooks it followed, and who ran it. */
+  read?: State['read'];
+  followed?: State['followed'];
+  used?: State['used'];
 };
 
 export function nodeLook(step: Step, state: State, activity: Activity | null = null, children: Child[] = []): NodeLook {
@@ -82,6 +86,7 @@ export function nodeLook(step: Step, state: State, activity: Activity | null = n
   return {
     status, word: STATUS_WORD[status], line: short(line, 220), activity: status === 'running' ? activity : null, answer: status === 'waiting' ? answerOf(step) : null, kept: Boolean(state.kept),
     children: step.kind === 'workflow' ? children : [],
+    ...(state.read ? { read: state.read } : {}), ...(state.followed ? { followed: state.followed } : {}), ...(state.used ? { used: state.used } : {}),
   };
 }
 

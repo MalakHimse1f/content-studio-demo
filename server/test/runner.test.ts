@@ -235,7 +235,7 @@ test('research starts Generate ideas: the ideas the agent saves are kept on the 
   const read = studio.store.write(person, 'Added a source', (w) => w.create('capture', {
     url: 'https://example.com/roaster/1', kind: 'post', platform: 'instagram', method: 'browser', status: 'read', capturedAt: new Date().toISOString(), account: 'roaster', title: 'By roaster',
   } as never, { workspaceId: ws })).id;
-  on(/step 1 of 2 in the workflow Generate ideas/, async (use) => {
+  on(/step 3 of 4 in the workflow Generate ideas/, async (use) => {
     const pitches = [
       { title: 'Why we roast on Mondays', topic: 'the weekly roast day', hook: 'Monday smells different in here.', angle: 'Walk through the one day a week the roaster runs.' },
       { title: 'The bean every roaster turned down', topic: 'a rejected green bean', hook: 'Six roasters passed on this sack.', angle: 'Follow one unloved lot from sack to cup.' },
@@ -248,6 +248,14 @@ test('research starts Generate ideas: the ideas the agent saves are kept on the 
   await idle();
   const run = studio.store.list('workflowRun', ws).find((r) => r.data.workflowKey === 'generate-ideas')!;
   assert.equal(studio.store.list('run', ws)[0]?.data.messageId, run.data.states.ideas!.messageId, 'the research record still follows the turn');
+  // The run keeps what each step read, at which version, the playbooks it followed and who ran it.
+  const pitched = run.data.states.ideas!;
+  assert.ok(pitched.read!.some((r) => r.key === 'sources' && r.ids.some((i) => i.id === read && i.rev >= 1)), 'the sources it read are kept with their versions');
+  assert.ok(pitched.read!.some((r) => r.key === 'strategy'));
+  assert.deepEqual(pitched.followed!.map((f) => f.key), ['writing']);
+  assert.match(pitched.followed![0]!.version, /^studio:/);
+  assert.equal(pitched.used!.provider, 'claude');
+  assert.ok(run.data.states.who!.read!.some((r) => r.key === 'competitors'));
   const ideas = run.data.states.ideas!.result!.made.filter((m) => m.kind === 'concept');
   assert.equal(ideas.length, 2);
   assert.deepEqual([runOf(run.id).data.status, runOf(run.id).data.at], ['waiting', 'keep']);
@@ -259,7 +267,7 @@ test('research starts Generate ideas: the ideas the agent saves are kept on the 
 
 test('research that pitched nothing does not ask the person to keep ideas', async () => {
   const ws = await workspace('Empty Shelf');
-  on(/step 1 of 2 in the workflow Generate ideas/);
+  on(/step 3 of 4 in the workflow Generate ideas/);
   await op('research_start', { asks: [{ type: 'carousel', count: 1, note: '' }] }, ws);
   await idle();
   const run = studio.store.list('workflowRun', ws).find((r) => r.data.workflowKey === 'generate-ideas')!;
@@ -414,8 +422,8 @@ test('Idea to post: research, keep one idea, and the piece it becomes gets the m
   const read = studio.store.write(person, 'Added a source', (w) => w.create('capture', {
     url: 'https://example.com/rope/1', kind: 'post', platform: 'linkedin', method: 'browser', status: 'read', capturedAt: new Date().toISOString(), account: 'ropemaker', title: 'By a ropemaker',
   } as never, { workspaceId: ws })).id;
-  on(/step 1 of 2 in the workflow Generate ideas/, async (use, words) => {
-    assert.match(words, /Find new ideas for Harbor: 1 text posts; 1 carousel\./);
+  on(/step 3 of 4 in the workflow Generate ideas/, async (use, words) => {
+    assert.match(words, /Pitch new ideas for Harbor: 1 text posts; 1 carousel\./);
     const pitches = [
       { platform: 'linkedin', format: 'text_post', title: 'The splice that held a mooring for ten years', topic: 'a long-lived splice', hook: 'Ten winters on one splice.', angle: 'What a decade of tide does to a good splice.', sketch: { kind: 'post', lines: [{ label: '1', text: 'Ten winters.' }] } },
       { platform: 'instagram', format: 'carousel', title: 'Five knots for the dock', topic: 'dock knots', hook: 'Five knots, one dock.', angle: 'The knots a dockhand ties every day.', sketch: { kind: 'slides', lines: [{ label: '1', text: 'Five knots.' }] } },

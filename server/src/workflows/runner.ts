@@ -2,9 +2,11 @@
 // focused agent turn in the target's place; a studio step is one of the studio's own actions; a You step waits for
 // the person; a check must end with a verdict; a workflow step runs other workflows and waits for them.
 import type { Doc, Kind, Step, WorkflowRun } from '@studio/shared/domain';
-import { fill, given, type FillContext } from '@studio/shared/fill';
+import { given, type FillContext } from '@studio/shared/fill';
+import { knowledge, readsOf } from '@studio/shared/knowledge';
+import { playbooksFor, versionOf } from '@studio/shared/playbooks';
 import type { Actor } from '@studio/shared/protocol';
-import { makingKeyFor, workflowsFor } from '@studio/shared/workflows';
+import { makingKeyFor, playbooksOf, stepMessage, workflowsFor } from '@studio/shared/workflows';
 import type { TurnEnd } from '../agents/manager.ts';
 import type { Called, OpContext, Registry, Services } from '../ops/registry.ts';
 import { lookBegun, lookWords } from '../ops/review.ts';
@@ -39,7 +41,7 @@ const FILLED = ['projectId', 'draftId', 'versionId', 'shotId', 'workspaceId'] as
 const DRIVES: ReadonlySet<string> = new Set(['board_build', 'drafts_make', 'media_make', 'review_start', 'research_start']);
 
 const stateOf = (run: Run | Data, stepId: string): State => ('data' in run ? run.data : run).states[stepId] ?? { status: 'todo', tries: 0 };
-const isFresh = (step: Step) => step.kind === 'check' && Boolean(step.uses?.includes('fresh-eyes'));
+const isFresh = (step: Step) => step.kind === 'check' && playbooksOf(step).includes('fresh-eyes');
 const short = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 
 /** Whether a run is moving this piece now, so its steps, not the old writes, say what stage it is at. */
@@ -284,14 +286,7 @@ export class Runner {
       return s.kind === 'check' && state.result?.verdict === 'back' && state.status === 'todo' && from >= 0 && from <= at
         ? [`“${s.title}” sent this back (try ${state.tries + 1} of ${(s.tries ?? 1) + 1}): ${state.result.reason ?? ''}`] : [];
     });
-    const words = fill(step.instructions ?? '', { ...this.#context(run, step), results }).trim();
-    const uses = step.uses?.length ? `Read ${step.uses.length === 1 ? 'the playbook' : 'the playbooks'} ${step.uses.map((u) => `“${u}”`).join(', ')} with playbook_get before you start.` : '';
-    const closing = `This is step ${at + 1} of ${steps.length} in the workflow ${run.data.title}: ${step.title}. Do only this step.`;
-    const verdict = step.kind !== 'check' ? ''
-      : isFresh(step) ? 'Your review_report is your verdict: it passes, or it goes back with what you found.'
-        : 'End by calling step_verdict: pass when it is right, or back with the reason in one sentence.';
-    const resultsShown = (step.instructions ?? '').includes('{results}') ? '' : results;
-    return [words, uses, ...sentBack, resultsShown, closing, verdict].filter(Boolean).join('\n\n');
+    return stepMessage(run.data.title, steps, step, this.#context(run, step), { results, sentBack });
   }
 
   // Writing ----------------------------------------------------------------------------------
@@ -409,15 +404,55 @@ export class Runner {
 
   /** One agent turn for an agent or check step. */
   #ask(runId: string, step: Step, options: { label?: string; strict?: boolean }): Sent | null {
+    const research = this.#research(this.get(runId));
     try {
       const sent = this.#turn(this.get(runId), step, options.label);
-      this.#setState(runId, step.id, 'Asked an agent', (state) => { state.messageId = sent.messageId; });
+      const record = this.#record(this.get(runId), step, sent.messageId);
+      this.#setState(runId, step.id, 'Asked an agent', (state) => { state.messageId = sent.messageId; Object.assign(state, record); });
+      if (research) this.#store.write(SYSTEM, 'Research moved on a step', (w) => w.update('run', research.id, { messageId: sent.messageId, threadId: sent.threadId }));
       return sent;
     } catch (error) {
+      if (research) this.#store.write(SYSTEM, 'Research could not go on', (w) => w.update('run', research.id, { status: 'failed', finishedAt: new Date().toISOString(), summary: short((error as Error).message, 2000) }));
       this.#settle(runId, step.id, { how: 'failed', error: (error as Error).message });
       if (options.strict) throw error;
       return null;
     }
+  }
+
+  /**
+   * What a step is given as it starts, kept on the run: each kind of brand knowledge it reads with the version of
+   * every record in it, the playbooks it follows at the version in force, and who ran it. Studio shows these, and
+   * compares the versions to say what has changed since.
+   */
+  #record(run: Run, step: Step, messageId: string): Pick<State, 'read' | 'followed' | 'used'> {
+    const ws = run.data.target.workspaceId;
+    const reads = { list: <K extends Kind>(kind: K, workspaceId: string) => (kind === 'workspace' ? [this.#store.get('workspace', workspaceId)] : this.#store.list(kind, workspaceId)) as Doc<K>[] };
+    const read = readsOf(step).map((key) => ({ key, ids: knowledge(key)!.read(reads, ws).items.slice(0, 80).map((i) => ({ id: i.id, rev: i.rev })) }));
+    const inForce = playbooksFor(this.#store.list('playbook', ws), ws);
+    const followed = playbooksOf(step).flatMap((key) => { const book = inForce.find((b) => b.key === key); return book ? [{ key, version: versionOf(book) }] : []; });
+    const use = this.#store.find('message', messageId)?.data.use;
+    return { read, followed, ...(use?.provider ? { used: { provider: use.provider, model: use.model ?? '', effort: use.effort ?? '' } } : {}) };
+  }
+
+  /** The research record a run's earlier turn was following, still open: it follows the run's next turn. */
+  #research(run: Run): Doc<'run'> | null {
+    const turns = new Set(Object.values(run.data.states).flatMap((s) => (s.messageId ? [s.messageId] : [])));
+    if (!turns.size) return null;
+    return this.#store.list('run', run.data.target.workspaceId).find((r) => r.data.status === 'running' && r.data.messageId && turns.has(r.data.messageId)) ?? null;
+  }
+
+  /** Who runs a step: the model set on it, an agent other than the one doing the making, or the run's own choice. */
+  #who(run: Run, step: Step): Choice & { own: boolean } {
+    const { agents } = this.#services();
+    const mine = { provider: run.data.provider, model: run.data.model, effort: run.data.effort };
+    if (step.model && step.model !== 'other-agent') return { provider: step.model.provider, model: step.model.model || undefined, effort: step.model.effort || undefined, own: true };
+    if (step.model === 'other-agent') {
+      const made = run.data.steps.map((s) => stateOf(run, s.id).used?.provider).findLast(Boolean) ?? mine.provider ?? agents.prefs().provider;
+      const other = agents.other(made ?? '');
+      // With one agent connected, the same one looks, in a thread that has seen none of the making.
+      return other && other !== mine.provider ? { provider: other as Choice['provider'], own: true } : { ...mine, own: false };
+    }
+    return { ...mine, own: false };
   }
 
   /** Sends a step's words to an agent in the target's place. A fresh look goes to one that has seen none of the making. */
@@ -433,11 +468,12 @@ export class Runner {
       if (!draft) throw new StoreError('invalid', 'Pick a draft for it to look at first.');
       look = { project: this.#store.get('project', target.projectId!), draft, version: ids.versionId ? this.#store.find('version', ids.versionId) : null };
     }
+    const who = this.#who(run, step);
     const attachments = Array.isArray(run.data.inputs.attachments) ? (run.data.inputs.attachments as unknown[]).filter((a): a is string => typeof a === 'string') : [];
     const sent = agents.send({
       workspaceId: target.workspaceId, place: target.projectId ? `project:${target.projectId}` : run.data.place ?? 'backlog',
       text, label: short(label ?? (look ? `Look at ${look.version?.data.label ?? `draft ${look.draft.data.label}`} with fresh eyes` : step.title), 300),
-      attachments, provider: run.data.provider, model: run.data.model, effort: run.data.effort, ...(fresh ? { aside: true } : {}),
+      attachments, provider: who.provider, model: who.model, effort: who.effort, ...(who.own ? { ownChoice: true } : {}), ...(fresh ? { aside: true } : {}),
     });
     if (look) lookBegun(this.#ctx(target.workspaceId), look.project, look.draft, look.version, sent);
     return sent;

@@ -41,9 +41,11 @@ const agent: AgentDriver = {
     return {
       alive: true, resumed: false,
       turn: async (input, emit) => {
-        lastPrompt = JSON.stringify(input);
-        const work = during;
-        during = null;
+        // Research is three turns: what they said is kept together, and the scripted work is the pitching turn's.
+        const step = /This is step ([0-9]) of 4 in the workflow Generate ideas/.exec(input.text)?.[1];
+        lastPrompt = (step && step !== '1' ? lastPrompt : '') + JSON.stringify(input);
+        const work = step && step !== '3' ? null : during;
+        if (work) during = null;
         if (!work) return { reason: 'done' };
         const { client, use } = await connect(spec.mcp.key);
         try {
@@ -60,6 +62,15 @@ const agent: AgentDriver = {
 };
 
 let studio: Studio;
+/** Research is three turns now: it is over when its record says so, not when the first turn ends. */
+const over = async (research: { id: string; threadId: string }) => {
+  for (let n = 0; n < 400; n++) {
+    await studio.agents.settled(research.threadId);
+    if (studio.store.get('run', research.id).data.status !== 'running') return;
+    await new Promise((done) => setTimeout(done, 5));
+  }
+};
+
 let base: string;
 let home: string;
 
@@ -124,7 +135,7 @@ test('research asked for text posts is told how to read them, remembers the choi
     return 'done';
   };
   const run = await must('research_start', { asks: [{ type: 'text_post' }] }, ws);
-  await studio.agents.settled(run.threadId);
+  await over(run);
   assert.deepEqual(studio.store.get('run', run.id).data.formats, ['text_post']);
   assert.deepEqual(studio.store.get('workspace', ws).data.postTypes, ['text_post']);
   assert.match(refused, /text posts only/i);

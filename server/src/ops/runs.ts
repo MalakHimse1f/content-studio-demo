@@ -23,13 +23,20 @@ export const runningRun = (ctx: OpContext, workspaceId: string) =>
 export function endRun(w: Writer, workspaceId: string | null, messageId: string, status: 'done' | 'failed' | 'stopped', summary = ''): void {
   if (!workspaceId) return;
   const run = w.list('run', workspaceId).find((r) => r.data.messageId === messageId && r.data.status === 'running');
+  // Research is several steps now: a turn that ended well with more agent steps to come is not the end of it.
+  // The runner moves the record on to the next turn, and closes it if that turn cannot start.
+  if (status === 'done' && w.list('workflowRun', workspaceId).some((r) => {
+    const at = r.data.steps.findIndex((s) => r.data.states[s.id]?.messageId === messageId);
+    return at >= 0 && r.data.steps.slice(at + 1).some((s) => s.kind === 'agent' || s.kind === 'check');
+  })) return;
   if (run) w.update('run', run.id, { status, finishedAt: now(), summary: summary.slice(0, 2000) });
 }
 
 export type { Steer, Sources } from '../workflows/context.ts';
 
-/** What a research run asks of its agent: the Generate ideas step, filled. */
-export const research = (name: string, asks: Ask[], steer: Steer, sources?: Sources): string => builtinStep('generate-ideas', 'ideas', researchContext(name, asks, steer, sources));
+/** What a research run asks of its agent: the three agent steps of Generate ideas, filled, one after the other. */
+export const research = (name: string, asks: Ask[], steer: Steer, sources?: Sources): string =>
+  ['who', 'working', 'ideas'].map((step) => builtinStep('generate-ideas', step, researchContext(name, asks, steer, sources))).join('\n\n');
 
 /** The kinds asked for this time, or what the workspace asks for. */
 export function typesAsked(ctx: OpContext, workspaceId: string) {

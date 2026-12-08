@@ -8,12 +8,15 @@ import { LiveStatus } from '../agent/Activity.tsx';
 import { op } from '../lib/api.ts';
 import { ago, span } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
-import { workflowsFor } from '@studio/shared/workflows';
+import { readsOf } from '@studio/shared/knowledge';
+import { playbooksOf, workflowsFor } from '@studio/shared/workflows';
+import { effortName, modelName } from '../lib/agents.ts';
 import { useDoc, useDocs, useStudio } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { goTo } from '../studio/piece.ts';
 import { IC, Icon } from '../ui/icons.tsx';
 import { Flow, KindMark, type Live } from '../workflows/Flow.tsx';
+import { Chips } from '../workflows/Know.tsx';
 import { KINDS } from '../workflows/layout.ts';
 import { activityFor, answerOf, childrenOf, deepWords, loopTry, madeLink, nodeLook, progressOf, RUN_WORD, stateOf, waitingIn, type Child, type Opens, type Screen } from '../workflows/live.ts';
 
@@ -101,7 +104,7 @@ function Open({ workspace, run }: { workspace: Doc<'workspace'>; run: Run }) {
   return (
     <div className="wf-page run-page">
       <div className="wf-stage">
-        <Flow id={`run:${run.id}`} items={steps.map((step) => ({ step, mark: 'same' }))} selected={selected} editable={false} onSelect={setSelected}
+        <Flow id={`run:${run.id}`} workspace={workspace} items={steps.map((step) => ({ step, mark: 'same' }))} selected={selected} editable={false} onSelect={setSelected}
           titleOf={(key) => workflows.find((w) => w.key === key)?.title ?? null} live={flowLive} />
       </div>
       <aside className="wf-side" aria-label={open ? 'Step' : 'Run'} ref={heading}>
@@ -110,7 +113,7 @@ function Open({ workspace, run }: { workspace: Doc<'workspace'>; run: Run }) {
           {open && <button type="button" className="icon-btn" onClick={() => setSelected('')} aria-label="Back to the run"><Icon svg={IC.x} /></button>}
         </div>
         <div className="kr-b" key={open ? `step:${open.id}` : 'whole'}>
-          {open ? <StepSide run={run} step={open} agent={agent} activity={looks[open.id]!.activity} kids={looks[open.id]!.children} busy={busy} setBusy={setBusy} find={find} onScreen={screen} />
+          {open ? <StepSide workspace={workspace} run={run} step={open} agent={agent} activity={looks[open.id]!.activity} kids={looks[open.id]!.children} busy={busy} setBusy={setBusy} find={find} onScreen={screen} />
             : (
               <>
                 <h2 tabIndex={-1} className="wf-h2">{run.data.title}</h2>
@@ -136,13 +139,31 @@ function Open({ workspace, run }: { workspace: Doc<'workspace'>; run: Run }) {
   );
 }
 
+/** What the step was given: the brand knowledge it read, the playbooks it followed, and who ran it. A chip turns amber when what it read has changed since. */
+function Given({ workspace, step, state }: { workspace: Doc<'workspace'>; step: Step; state: ReturnType<typeof stateOf> }) {
+  const providers = useStudio((s) => s.providers);
+  const reads = state.read?.map((r) => r.key) ?? readsOf(step);
+  const books = state.followed?.map((f) => f.key) ?? playbooksOf(step);
+  const used = state.used;
+  const ran = state.status !== 'todo' && Boolean(state.read);
+  if (!reads.length && !books.length && !used) return null;
+  const who = used ? providers.find((p) => p.id === used.provider) : undefined;
+  return (
+    <div className="run-given">
+      {reads.length > 0 && <><h5>{ran ? 'What it read' : 'Reads from Brand'}</h5><div className="kcs"><Chips workspace={workspace} brand={reads} read={state.read} /></div></>}
+      {books.length > 0 && <><h5>{ran ? 'Playbooks it followed' : 'Follows these playbooks'}</h5><div className="kcs"><Chips workspace={workspace} books={books} followed={state.followed} /></div></>}
+      {used && <><h5>Ran on</h5><p className="kr-say">{[who?.label ?? used.provider, used.model && modelName(who, used.model), used.effort && effortName(used.effort)].filter(Boolean).join(' · ')}{step.model ? ' (set on this step)' : ''}</p></>}
+    </div>
+  );
+}
+
 type SideProps = {
-  run: Run; step: Step; agent: string; activity: ReturnType<typeof nodeLook>['activity']; kids: Child[]; busy: boolean; setBusy: (busy: boolean) => void;
+  workspace: Doc<'workspace'>; run: Run; step: Step; agent: string; activity: ReturnType<typeof nodeLook>['activity']; kids: Child[]; busy: boolean; setBusy: (busy: boolean) => void;
   find: (id: string) => Doc | undefined; onScreen: (to: Screen) => void;
 };
 
 /** One step of the run: where it is, what it said and made, and what went wrong. */
-function StepSide({ run, step, agent, activity, kids, busy, setBusy, find, onScreen }: SideProps) {
+function StepSide({ workspace, run, step, agent, activity, kids, busy, setBusy, find, onScreen }: SideProps) {
   const state = stateOf(run.data, step.id);
   const look = nodeLook(step, state, activity, kids);
   const result = state.result;
@@ -164,6 +185,7 @@ function StepSide({ run, step, agent, activity, kids, busy, setBusy, find, onScr
       <p className={`run-now s-${look.status}`}>{look.status === 'running' && <i aria-hidden="true" />}{look.word}{look.kept ? ', result kept' : ''}{took ? ` · took ${took}` : state.startedAt && look.status === 'running' ? ` · since ${ago(state.startedAt)}` : ''}{state.tries > 0 && step.kind === 'check' ? ` · sent back ${state.tries} ${state.tries === 1 ? 'time' : 'times'}` : ''}</p>
       <p className="kr-t">{step.says}</p>
       <p className="kr-say wf-means"><KindMark kind={step.kind} />{KINDS[step.kind].means}</p>
+      <Given workspace={workspace} step={step} state={state} />
       {look.status === 'running' && (
         <div className="run-live">{activity ? <LiveStatus activity={activity} agent={agent} /> : <div className="live-line working" role="status"><i aria-hidden="true" /><span>{look.line}</span></div>}</div>
       )}

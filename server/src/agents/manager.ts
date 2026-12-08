@@ -48,6 +48,8 @@ export type SendInput = {
   provider?: ProviderId;
   model?: string;
   effort?: string;
+  /** The choice is a workflow step's own, not the person's: it must not become their default. */
+  ownChoice?: boolean;
   /** What the person is shown in place of `text`, which only the agent reads: a button's name, or a decision they made. */
   label?: string;
   /** What is on their screen, told to the agent beside the words. */
@@ -320,6 +322,11 @@ export class AgentManager {
     return { driver: this.#drivers.get(id)!, model: chosen.model, effort: light ? 'low' : chosen.effort };
   }
 
+  /** A connected agent other than this one, for a look by someone who made none of it. */
+  other(provider: string): ProviderId | null {
+    return [...this.#drivers.keys()].find((id) => id !== provider && this.#probes.get(id)?.state === 'ready') ?? null;
+  }
+
   /** A model and effort the provider really offers, preferring what was asked for. */
   #choice(provider: ProviderId, model?: string, effort?: string): { model: string; effort: string } {
     const probe = this.#probes.get(provider);
@@ -371,7 +378,7 @@ export class AgentManager {
       }, { workspaceId: thread.workspaceId });
       return { threadId: thread.id, messageId: message.id };
     });
-    if (!input.decision) {
+    if (!input.decision && !input.ownChoice) {
       const prefs = this.#prefs();
       // The first agent used becomes the default and stays it until the person says otherwise.
       this.#deps.store.setSetting('agentPrefs', JSON.stringify({ ...prefs, provider: prefs.provider || provider, choice: { ...prefs.choice, [provider]: { model: use.model, effort: use.effort } } }));

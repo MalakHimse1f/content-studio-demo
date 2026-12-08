@@ -2,7 +2,7 @@
   "readSite": [
     {
       "label": "Read kiln.example",
-      "text": "Read https://www.kiln.example/about. Save the facts we must always get right about Kiln to notes (topic \"facts\"), one fact per note, in plain words, starting with one that says what they do and for whom. They will wait for the person to check them. Say shortly what you could not find.",
+      "text": "Read https://www.kiln.example/about. Save the facts we must always get right about Kiln to notes (topic \"facts\"), one fact per note, in plain words, starting with one that says what they do and for whom. They will wait for the person to check them. Check the brand basics (workspace_overview: name, website, about, address and phone) and the team notes (notes_list) first so nothing is saved twice. Say shortly what you could not find.",
       "workflow": {
         "key": "read-website",
         "inputs": {
@@ -15,7 +15,7 @@
   ],
   "draftPlan": {
     "label": "Draft the strategy",
-    "text": "Draft strategy v1 for Kiln. Read workspace_overview, the team notes, concepts_list and peer_list. Where competitors haven't been studied, scan two or three of the most relevant accounts (account_scan) and read their best posts (capture_url) first. Save it with strategy_draft: one goal, three or four pillars with shares adding to 100, a cadence each account can keep up, with the reason for each line, and each account's role. If no accounts are listed, add them with account_save only from what the website or I have stated. Use no number you didn't read or that I didn't give. Finish with two sentences on what I should check before locking it.",
+    "text": "Draft strategy v1 for Kiln. Read the brand basics (workspace_overview: name, website, about, address and phone), the accounts that post and each one’s voice (workspace_overview), the team notes (notes_list), why ideas were turned down and what campaigns taught (concepts_list for the reasons, notes_list for the lessons), the competitors (peer_list) and the creators to emulate (peer_list). Where competitors haven't been studied, scan two or three of the most relevant accounts (account_scan) and read their best posts (capture_url) first. Save it with strategy_draft: one goal, three or four pillars with shares adding to 100, a cadence each account can keep up, with the reason for each line, and each account's role. If no accounts are listed, add them with account_save only from what the website or I have stated. Use no number you didn't read or that I didn't give. Finish with two sentences on what I should check before locking it.",
     "workflow": {
       "key": "draft-strategy",
       "inputs": {
@@ -25,7 +25,7 @@
   },
   "changePlan": {
     "label": "Change the strategy: More carousels",
-    "text": "I want this changed in the strategy for Kiln: More carousels\nRead strategy_get and the team notes, check what you need against real posts, then put the smallest change that does it in front of me with strategy_propose, each change with its reason. If you think it is a mistake, say why in one sentence and still propose it.",
+    "text": "I want this changed in the strategy for Kiln: More carousels\nRead the strategy (strategy_get) and the team notes (notes_list), check what you need against real posts, then put the smallest change that does it in front of me with strategy_propose, each change with its reason. If you think it is a mistake, say why in one sentence and still propose it.",
     "workflow": {
       "key": "change-strategy",
       "inputs": {
@@ -59,7 +59,7 @@
   "findAccounts": [
     {
       "label": "Find them from the website",
-      "text": "Look through https://www.kiln.example/about for the social accounts Kiln posts from, and add them with account_save: only handles the site itself links to, with follower counts only where you read them (say where in source). Say shortly what you could not find.",
+      "text": "Look through https://www.kiln.example/about for the social accounts Kiln posts from, and add them with account_save: only handles the site itself links to, with follower counts only where you read them (say where in source). Check the accounts that post and each one’s voice (workspace_overview) first so none is added twice. Say shortly what you could not find.",
       "workflow": {
         "key": "find-accounts",
         "inputs": {
@@ -72,7 +72,7 @@
   ],
   "findCompetitors": {
     "label": "Find competitors",
-    "text": "Find three real competitors of Kiln that post content, and save them with peer_save (kind competitor).\n1. Know the business first: workspace_overview, the facts notes, strategy_get and its accounts. Work out what it sells, to whom and where. Anything that says what it sells is enough to go on: the name, the about line, a fact, the strategy or an account. If it sells locally and no place is given, compare it with similar small businesses elsewhere and say the place is missing. Only when nothing says what it sells (a bare name and a placeholder website such as example.com), save nothing and ask me in one sentence what it sells and to whom, or for its real website.\n2. Search the web at least three different ways, such as \"alternatives to <brand>\", \"<brand> vs\", \"best <product> for <buyer>\", \"<product> near <place>\" for a local business, and \"brands like <a good candidate>\". Keep businesses whose main trade is selling the same kind of thing to the same buyers. Leave out marketplaces, publishers, review sites and creators: a channel whose main product is its videos is a creator, even if it sells merch.\n3. Check each candidate before you keep it: list the accounts its own website links to with site_accounts, then open them with profile_stats. If none of those shows recent posts (Instagram hides its dates), look for the business by name on TikTok, YouTube or LinkedIn, and open what you find with profile_stats, passing site (its website and the accounts it links to); it is theirs only if linksToSite comes back. Keep the candidate if one of its accounts exists and posted in the last 30 days, and use that one; a business quiet on one platform is often active on another, LinkedIn included. If none did, try the next candidate. Stop looking once three pass.\n4. Scan the account (account_scan) and read its strongest post from the last 60 days (capture_url): the one furthest above what is usual for them. Check its date before you pick it. Reading it with capture_url is enough here.\n5. Save each with url (the account page), handle, platform, follower count with audienceFrom and posting rate with basis exactly as profile_stats gave them, a one-line summary of their approach, what works for them, fit (what they sell to whom, and how that competes), and the captureIds.\nUse no number you didn't read. If fewer than three pass, save the ones that do and say what stopped the rest. Finish with one sentence on the gap they leave.",
+    "text": "Find three real competitors of Kiln that post content, and save them with peer_save (kind competitor).\n1. Know the business first: the brand basics (workspace_overview: name, website, about, address and phone), the team notes (notes_list), the strategy (strategy_get) and the accounts that post and each one’s voice (workspace_overview). Never one in the competitors and creators they removed (workspace_overview: droppedPeers). Work out what it sells, to whom and where. Anything that says what it sells is enough to go on: the name, the about line, a fact, the strategy or an account. If it sells locally and no place is given, compare it with similar small businesses elsewhere and say the place is missing. Only when nothing says what it sells (a bare name and a placeholder website such as example.com), save nothing and ask me in one sentence what it sells and to whom, or for its real website.\n2. Search the web at least three different ways, such as \"alternatives to <brand>\", \"<brand> vs\", \"best <product> for <buyer>\", \"<product> near <place>\" for a local business, and \"brands like <a good candidate>\". Keep businesses whose main trade is selling the same kind of thing to the same buyers. Leave out marketplaces, publishers, review sites and creators: a channel whose main product is its videos is a creator, even if it sells merch.\n3. Check each candidate before you keep it: list the accounts its own website links to with site_accounts, then open them with profile_stats. If none of those shows recent posts (Instagram hides its dates), look for the business by name on TikTok, YouTube or LinkedIn, and open what you find with profile_stats, passing site (its website and the accounts it links to); it is theirs only if linksToSite comes back. Keep the candidate if one of its accounts exists and posted in the last 30 days, and use that one; a business quiet on one platform is often active on another, LinkedIn included. If none did, try the next candidate. Stop looking once three pass.\n4. Scan the account (account_scan) and read its strongest post from the last 60 days (capture_url): the one furthest above what is usual for them. Check its date before you pick it. Reading it with capture_url is enough here.\n5. Save each with url (the account page), handle, platform, follower count with audienceFrom and posting rate with basis exactly as profile_stats gave them, a one-line summary of their approach, what works for them, fit (what they sell to whom, and how that competes), and the captureIds.\nUse no number you didn't read. If fewer than three pass, save the ones that do and say what stopped the rest. Finish with one sentence on the gap they leave.",
     "workflow": {
       "key": "find-competitors",
       "inputs": {
@@ -82,7 +82,7 @@
   },
   "findCreators": {
     "label": "Find creators",
-    "text": "Find three independent creators whose audience overlaps with Kiln's and whose work is worth borrowing structure from. Scan each (account_scan), read one strong post (capture_url) and save it with peer_save (kind creator): handle, platform, follower count as read with where it came from, their style, why their audience fits, and the captureIds. Say shortly what you could not check.",
+    "text": "Find three independent creators whose audience overlaps with Kiln's and whose work is worth borrowing structure from. Scan each (account_scan), read one strong post (capture_url) and save it with peer_save (kind creator): handle, platform, follower count as read with where it came from, their style, why their audience fits, and the captureIds. Read the brand basics (workspace_overview: name, website, about, address and phone) and the strategy (strategy_get) first, and skip anyone already in the creators to emulate (peer_list) or in the competitors and creators they removed (workspace_overview: droppedPeers). Say shortly what you could not check.",
     "workflow": {
       "key": "find-creators",
       "inputs": {
@@ -140,7 +140,7 @@
   },
   "learnFormat": {
     "label": "Learn a format",
-    "text": "Learn one repeatable format that is working for businesses or creators like Kiln. Find at least three posts that share a shape, from at least two accounts, each far above what is usual for its account, and one ordinary post from one of those accounts to compare. Read each with capture_url, study it with capture_frames and save a breakdown with capture_analyze. Then save the format with recipe_save: the posts that worked in captureIds, the ordinary one in contrastIds. Finish with one sentence on when to use it.",
+    "text": "Learn one repeatable format that is working for businesses or creators like Kiln. Find at least three posts that share a shape, from at least two accounts, each far above what is usual for its account, and one ordinary post from one of those accounts to compare. Read each with capture_url, study it with capture_frames and save a breakdown with capture_analyze. Then save the format with recipe_save: the posts that worked in captureIds, the ordinary one in contrastIds. Check any formats already learned (read kind recipe) first so you do not learn one twice, and start from the accounts in the competitors (peer_list) and the creators to emulate (peer_list). Finish with one sentence on when to use it.",
     "workflow": {
       "key": "learn-format",
       "inputs": {
@@ -150,7 +150,7 @@
   },
   "findSources": {
     "label": "Find posts worth learning from",
-    "text": "Find four recent posts that are working unusually well for businesses or creators like Kiln. Prefer posts far above what is usual for their account. Read each with capture_url, look at its frames, and save a breakdown with capture_analyze. Finish with the one pattern they share, in two sentences.",
+    "text": "Find four recent posts that are working unusually well for businesses or creators like Kiln. Prefer posts far above what is usual for their account. Read each with capture_url, look at its frames, and save a breakdown with capture_analyze. Start from the accounts in the competitors (peer_list) and the creators to emulate (peer_list), never one in the competitors and creators they removed (workspace_overview: droppedPeers), and skip posts already in the sources read (captures_list, then capture_get for the ones it needs). Finish with the one pattern they share, in two sentences.",
     "workflow": {
       "key": "find-sources",
       "inputs": {
@@ -171,7 +171,7 @@
   },
   "tryPlaybook": {
     "label": "Preview a sample prompt",
-    "text": "Read the playbook \"video\" (playbook_get) and look in the Library. Write the exact prompt, or the exact words for a writing playbook, that you would use for one sample piece for Kiln. Put it in your reply, then name in one line the two rules that shaped it most. Generate nothing and save nothing.",
+    "text": "Read the playbook \"video\" (playbook_get) and look at the Library sheets (library_list, then library_get for each one it needs). Write the exact prompt, or the exact words for a writing playbook, that you would use for one sample piece for Kiln. Put it in your reply, then name in one line the two rules that shaped it most. Generate nothing and save nothing.",
     "workflow": {
       "key": "try-playbook",
       "inputs": {
