@@ -2,6 +2,8 @@
 // An agent drafts and proposes. Only the person locks a strategy or changes a locked one.
 import { z } from 'zod';
 
+import { originFor } from './origin.ts';
+
 import { id, peer, strategy, type Data, type Doc } from '@studio/shared/domain';
 import { TOOL_NAMES } from '@studio/shared/labels';
 import { sameSource, wasRead } from '@studio/shared/research';
@@ -99,7 +101,7 @@ export const brandOps: Op[] = [
       humanized(ctx, ws, next, draft?.data);
       const data = { ...next, version: 1, locked: false, fromWeb: Boolean(draft?.data.fromWeb) || readWeb(ctx), ...from(ctx) };
       return ctx.store.write(ctx.actor, draft ? 'Rewrote the draft strategy' : 'Drafted a strategy', (w) =>
-        brief(draft ? w.update('strategy', draft.id, data) : w.create('strategy', data, { workspaceId: ws })));
+        brief(draft ? w.update('strategy', draft.id, data) : w.create('strategy', { ...data, origin: originFor(ctx) }, { workspaceId: ws })));
     },
   }),
   defineOp({
@@ -190,7 +192,7 @@ export const brandOps: Op[] = [
     name: 'peer_list', title: 'List competitors and creators', readOnly: true, web: true,
     description: 'Who is being watched in this field, what was read about them, and which creators the person picked as inspiration (inUse: borrow structure and pacing, never footage or words).',
     input: z.object({ ...maybeWorkspace, kind: peer.shape.kind.optional() }),
-    run: (ctx, input) => inWorkspace(ctx, 'peer', workspaceOf(ctx, input.workspaceId)).filter((p) => !input.kind || p.data.kind === input.kind).map(brief),
+    run: (ctx, input) => inWorkspace(ctx, 'peer', workspaceOf(ctx, input.workspaceId)).filter((p) => (!input.kind || p.data.kind === input.kind) && (p.data.active || ctx.actor.type === 'user')).map(brief),
   }),
   defineOp({
     name: 'peer_save', title: 'Add or change a competitor or creator',
@@ -236,7 +238,7 @@ export const brandOps: Op[] = [
       return ctx.store.write(ctx.actor, current ? `Updated ${next.name}` : `Added ${next.name}`, (w) => {
         // Added back by the person: no longer kept out.
         if (dropped) w.update('workspace', ws, { droppedPeers: workspace.data.droppedPeers.filter((d) => d !== dropped) });
-        return brief(current ? w.update('peer', current.id, next) : w.create('peer', next, { workspaceId: ws }));
+        return brief(current ? w.update('peer', current.id, next) : w.create('peer', { ...next, origin: originFor(ctx, { url: next.url }) }, { workspaceId: ws }));
       });
     },
   }),

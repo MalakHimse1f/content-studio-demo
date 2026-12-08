@@ -1,6 +1,6 @@
 // Which types of content the ideas should be: the same picker wherever ideas are asked for.
 import type { Data } from '@studio/shared/domain';
-import { POST_TYPES, TYPE_LABEL, typesFor } from '@studio/shared/posts';
+import { POST_TYPES, TYPE_LABEL, typesFor, unplanned } from '@studio/shared/posts';
 import { op } from '../lib/api.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
@@ -14,7 +14,9 @@ export function usePostTypes(workspaceId: string) {
   const strategies = useDocs('strategy', workspaceId);
   const { types, chosen } = workspace ? typesFor(workspace, accounts, strategies) : { types: [] as Format[], chosen: false };
   const set = (next: Format[]) => op('post_types_set', { workspaceId, formats: next }, workspaceId).catch(failed);
-  return { types, chosen, set };
+  /** Of a list of types, the ones the locked strategy plans no posts of. */
+  const offPlan = (list: readonly Format[]) => unplanned(list, strategies, workspaceId);
+  return { types, chosen, set, offPlan };
 }
 
 /** Chips for each type. At least one stays picked. */

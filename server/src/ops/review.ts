@@ -5,11 +5,12 @@ import { z } from 'zod';
 
 import { articleMarkdown, articleOf } from '@studio/shared/article';
 import { id, type Data, type Doc } from '@studio/shared/domain';
-import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
+import { makingKeyFor } from '@studio/shared/workflows';
 import { CUT, cutState, placesOf, slotOf, stillMissing } from '@studio/shared/media';
 import { disclosureTell, lookMark, pictureTells, postedWords, rulesFor, tellsIn, WAVED, type Tell } from '@studio/shared/tells';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { defineOp, type Op, type OpContext } from './registry.ts';
+import { stepWords, pieceContext } from '../workflows/context.ts';
 
 type Project = Doc<'project'>;
 type Draft = Doc<'draft'>;
@@ -67,18 +68,26 @@ function asPosted(ctx: OpContext, project: Project, draft: Draft, version: Versi
   return lines.join('\n');
 }
 
-function lookTask(ctx: OpContext, project: Project, draft: Draft, version: Version | null): string {
-  const account = project.data.accountId ? ctx.store.find('account', project.data.accountId)?.data.name : '';
-  const fine = project.data.waved.map((w) => `- ${w.quote}${w.why ? ` (their reason: ${w.why})` : ''}`);
-  return `You are a second pair of eyes on a ${FORMAT_LABEL[project.data.format].toLowerCase()} for ${PLATFORM_LABEL[project.data.platform]}${account ? `, posted as ${account}` : ''}. You did not make it.
+/** What a fresh look is shown: the piece as posted, and what the person already said is fine. */
+export function lookWords(ctx: OpContext, project: Project, draft: Draft, version: Version | null) {
+  const waved = project.data.waved.map((w) => `- ${w.quote}${w.why ? ` (their reason: ${w.why})` : ''}`).join('\n');
+  return { posted: asPosted(ctx, project, draft, version), waved };
+}
 
-This is what goes out:
-${asPosted(ctx, project, draft, version)}
+/** The fresh look, from the fresh-eyes step of the workflow that makes this kind of piece. */
+function lookAsk(ctx: OpContext, project: Project, draft: Draft, version: Version | null): string {
+  return stepWords(ctx, project.workspaceId, makingKeyFor(project.data.format), 'fresh-eyes', { ...pieceContext(ctx, project), ...lookWords(ctx, project, draft, version) });
+}
 
-1. First look at it as a stranger scrolling would, before knowing anything about how it was made: media_view each picture, clip_frames for a video, and read the words as posted. Note what you notice and whether you would believe it.
-2. Then check it: project_get (project ${project.id}) for what it was meant to do and what the person asked for, library_get for the sheets it uses, and look for people, products, labels or places that drift from their sheets, and for claims or numbers nothing backs. Follow playbook_get fresh-eyes, playbook_get humanizer and the team notes.
-3. Report with review_report. passes is true only if you would take it for the work of a person who knows the subject and meant it. At most six findings, most serious first; none is fine when there is nothing. For each: place (a frame or shot id, "cut", "caption", "body", or "" for the whole piece), serious (a reader would scroll past, doubt it or call it AI, or it states something unbacked), seen (what you noticed, one concrete sentence) and fix (what to change, one sentence). Plain words, no ids in the sentences.
-${fine.length ? `They have said these are fine on this piece; don't raise them again:\n${fine.join('\n')}\n` : ''}Change nothing. Then reply with one short sentence.`;
+/** A look has been asked for: it is recorded, so the agent's report has somewhere to go. Only the latest look at a thing is kept. */
+export function lookBegun(ctx: OpContext, project: Project, draft: Draft, version: Version | null, sent: { threadId: string; messageId: string }) {
+  const label = version?.data.label ?? `draft ${draft.data.label}`;
+  const earlier = ctx.store.list('review', project.workspaceId).filter((r) => r.data.draftId === draft.id && r.data.versionId === (version?.id ?? null));
+  return ctx.store.write(ctx.actor, `Asked for a fresh look at ${label}`, (w) => {
+    for (const r of earlier) w.remove(r.id);
+    const doc = w.create('review', { projectId: project.id, draftId: draft.id, versionId: version?.id ?? null, status: 'looking', mark: lookMark(draft.data, version?.data), ...sent }, { workspaceId: project.workspaceId });
+    return { id: doc.id, ...sent };
+  });
 }
 
 const finding = z.object({
@@ -104,17 +113,17 @@ export const reviewOps: Op[] = [
       const earlier = ctx.store.list('review', project.workspaceId).filter((r) => r.data.draftId === draft.id && r.data.versionId === (version?.id ?? null));
       if (earlier.some((r) => r.data.status === 'looking')) throw new StoreError('conflict', 'It is already being looked at.');
       const label = version?.data.label ?? `draft ${draft.data.label}`;
+      // The piece's run looks with its own fresh-eyes check, which records itself as this look.
+      const choice = { provider: input.provider, model: input.model, effort: input.effort };
+      const made = [{ kind: 'draft', id: draft.id }, ...(version ? [{ kind: 'version', id: version.id }] : [])];
+      const ran = ctx.runner.pieceStep(project, 'fresh-eyes', { inputs: { draftId: draft.id, versionId: version?.id ?? null }, choice, answering: 'review_start', made });
+      if (ran.sent) return { id: ctx.store.list('review', project.workspaceId).find((r) => r.data.messageId === ran.sent!.messageId)?.id ?? null, ...ran.sent };
       const sent = ctx.agents.send({
         workspaceId: project.workspaceId, place: `project:${project.id}`, aside: true,
-        label: `Look at ${label} with fresh eyes`, text: lookTask(ctx, project, draft, version),
+        label: `Look at ${label} with fresh eyes`, text: lookAsk(ctx, project, draft, version),
         attachments: [], provider: input.provider, model: input.model, effort: input.effort,
       });
-      return ctx.store.write(ctx.actor, `Asked for a fresh look at ${label}`, (w) => {
-        // Only the latest look at a thing is kept.
-        for (const r of earlier) w.remove(r.id);
-        const doc = w.create('review', { projectId: project.id, draftId: draft.id, versionId: version?.id ?? null, status: 'looking', mark: lookMark(draft.data, version?.data), ...sent }, { workspaceId: project.workspaceId });
-        return { id: doc.id, ...sent };
-      });
+      return lookBegun(ctx, project, draft, version, sent);
     },
   }),
   defineOp({
@@ -137,6 +146,9 @@ export const reviewOps: Op[] = [
           findings: [...input.findings].sort((a, b) => Number(b.serious) - Number(a.serious)).map((f) => ({ ...f, id: `f_${randomBytes(4).toString('hex')}` })),
         });
       });
+      // A look a workflow's check asked for is that check's verdict.
+      const serious = input.findings.filter((f) => f.serious).map((f) => f.seen);
+      if (ctx.actor.type === 'agent' && ctx.actor.threadId === ctx.threadId) ctx.runner.verdict({ threadId: ctx.threadId, messageId: look.data.messageId }, input.passes ? 'pass' : 'back', input.passes ? input.summary : [input.summary, ...serious].join(' '));
       return { recorded: true };
     },
   }),

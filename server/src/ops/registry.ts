@@ -12,10 +12,14 @@ import type { Making } from '../media/making.ts';
 import type { Media } from '../media/media.ts';
 import type { Research } from '../research/capture.ts';
 import { Store, StoreError } from '../store/store.ts';
+import type { Runner } from '../workflows/runner.ts';
 import { protectReviewedCut } from './finalComment.ts';
 import { suggest } from './suggest.ts';
 
-export type Services = { config: Config; store: Store; media: Media; agents: AgentManager; research: Research; making: Making; backup: Backup };
+export type Services = { config: Config; store: Store; media: Media; agents: AgentManager; research: Research; making: Making; backup: Backup; runner: Runner };
+
+/** One action that has just run, and what it returned. */
+export type Called = { name: string; input: any; result: unknown; ctx: OpContext };
 
 export type OpContext<S extends Services = Services> = S & {
   actor: Actor;
@@ -76,6 +80,13 @@ export function patchOf<S extends z.ZodRawShape>(schema: z.ZodObject<S>): Return
 
 export class Registry {
   readonly ops = new Map<string, Op>();
+  #calls = new Set<(call: Called) => void>();
+
+  /** Hears every action that has run to the end, after it is saved. */
+  onCall(listener: (call: Called) => void): () => void {
+    this.#calls.add(listener);
+    return () => this.#calls.delete(listener);
+  }
 
   add(...ops: Op[]): this {
     for (const op of ops) {
@@ -111,7 +122,15 @@ export class Registry {
     try {
       const reviewedSource = guardedReview
         ? protectReviewedCut(ctx, name, parsed.data) : undefined;
-      return await op.run(reviewedSource ? { ...ctx, reviewedSource } : ctx, parsed.data);
+      const result = await op.run(reviewedSource ? { ...ctx, reviewedSource } : ctx, parsed.data);
+      for (const listener of this.#calls) {
+        try {
+          listener({ name, input: parsed.data, result, ctx });
+        } catch (error) {
+          console.error(`[after ${name}]`, error);
+        }
+      }
+      return result;
     } finally {
       for (const file of named) ctx.backup.touch(file);
     }

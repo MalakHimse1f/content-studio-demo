@@ -123,7 +123,7 @@ export function ResearchCard({ workspace, ideas, connected }: { workspace: Doc<'
   if (!running && !connected) {
     return (
       <Card mark={IC.agents} title="Connect an agent to find ideas" line="Claude, ChatGPT or Gemini, on your own subscription. It does the research and the writing."
-        actions={<button type="button" className="btn sm pri" onClick={() => go('agents')}>Connect an agent</button>} />
+        actions={<button type="button" className="btn sm pri" onClick={() => go('settings', 'agents')}>Connect an agent</button>} />
     );
   }
 

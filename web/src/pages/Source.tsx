@@ -1,4 +1,5 @@
 // One source, as it was read: the thing itself, its numbers, what was learned, and what could not be read.
+import { useBook } from '../lib/books.ts';
 import { useRef, useState } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
@@ -45,7 +46,7 @@ function TextSource({ source }: { source: Doc<'capture'> }) {
   const c = source.data;
   const platform = c.platform === 'web' ? 'linkedin' : c.platform;
   const text = c.caption.trim();
-  const fold = foldAt(text, platform);
+  const fold = foldAt(text, platform, useBook(source.workspaceId, 'text-limits'));
   const shape = textShape(text, platform);
   return (
     <div className="src-post">
@@ -67,7 +68,7 @@ function Breakdown({ source, seek }: { source: Doc<'capture'>; seek?: (t: number
     return (
       <div className="nextup lead">
         <div><b>{task.doing(ask.label) ? 'Being broken down' : 'Not broken down yet'}</b><span>{task.doing(ask.label) ? 'It appears here as soon as it is saved.' : 'The hook, the beats and why it works.'}</span></div>
-        {task.doing(ask.label) ? <i className="bar-load wide" role="status" aria-label="Working" /> : <button type="button" className="btn pri" disabled={!task.ready || task.busy} onClick={() => task.run(ask.label, ask.text)}>{ask.label}</button>}
+        {task.doing(ask.label) ? <i className="bar-load wide" role="status" aria-label="Working" /> : <button type="button" className="btn pri" disabled={!task.ready || task.busy} onClick={() => task.run(ask)}>{ask.label}</button>}
       </div>
     );
   }
@@ -124,7 +125,7 @@ export function Source({ workspace, id }: { workspace: Doc<'workspace'>; id: str
   const [removing, setRemoving] = useState(false);
   const [retrying, setRetrying] = useState(false);
   if (!source || source.workspaceId !== workspace.id) {
-    return <div className="doc-in"><p className="empty">That source isn’t here any more.</p><button className="btn sm" onClick={() => go('research')}>Back to Research</button></div>;
+    return <div className="doc-in"><p className="empty">That source isn’t here any more.</p><button className="btn sm" onClick={() => go('brand', 'sources')}>Back to Research</button></div>;
   }
   const c = source.data;
   const reading = c.status === 'reading';
@@ -143,7 +144,7 @@ export function Source({ workspace, id }: { workspace: Doc<'workspace'>; id: str
     op('capture_retry', { id }, workspace.id).catch(failed).finally(() => setRetrying(false));
   };
   const signIn = () => op('browser_signin', { url: c.url }, workspace.id).then(() => toast('A window opened. Sign in there, close it, then read again.')).catch(failed);
-  const remove = () => op('capture_remove', { id }, workspace.id).then(() => go('research')).catch(failed);
+  const remove = () => op('capture_remove', { id }, workspace.id).then(() => go('brand', 'sources')).catch(failed);
   const linked = /^https?:/.test(c.url);
 
   return (

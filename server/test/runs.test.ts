@@ -31,9 +31,11 @@ const agent: AgentDriver = {
   async open(spec: SessionSpec) {
     return {
       alive: true, resumed: false,
-      turn: async (_input, emit) => {
-        const work = during;
-        during = null;
+      turn: async (input, emit) => {
+        // The scripted work is the pitching turn's: the two turns before it only read.
+        const reading = /This is step [12] of 4 in the workflow Generate ideas/.test(input.text);
+        const work = reading ? null : during;
+        if (work) during = null;
         if (!work) return { reason: 'done' };
         const { client, use } = await connect(spec.mcp.key);
         try {
@@ -51,6 +53,15 @@ const agent: AgentDriver = {
 };
 
 let studio: Studio;
+/** Research is three turns now: it is over when its record says so, not when the first turn ends. */
+const over = async (research: { id: string; threadId: string }) => {
+  for (let n = 0; n < 400; n++) {
+    await studio.agents.settled(research.threadId);
+    if (studio.store.get('run', research.id).data.status !== 'running') return;
+    await new Promise((done) => setTimeout(done, 5));
+  }
+};
+
 let base: string;
 let home: string;
 
@@ -99,8 +110,8 @@ test('what a run reads and pitches is kept with it, and it ends with the agentâ€
   const run = (await op('research_start', {}, ws)).result;
   // The first run is a full run like any other.
   assert.deepEqual([run.status, run.firstIdea], ['running', false]);
-  assert.match(studio.store.get('message', run.messageId).data.prompt, /Find new ideas for Fernway: 1 text posts; 1 image; 1 carousel; 1 short form video/);
-  await studio.agents.settled(run.threadId);
+  assert.match(studio.store.get('message', run.messageId).data.prompt, /settle who to learn from. They want 1 text posts; 1 image; 1 carousel; 1 short form video/);
+  await over(run);
   assert.match(again, /already running/);
   const [made] = studio.store.list('concept', ws);
   const [pattern] = studio.store.list('trend', ws);
@@ -110,15 +121,15 @@ test('what a run reads and pitches is kept with it, and it ends with the agentâ€
 
   const next = (await op('research_start', {}, ws)).result;
   assert.equal(next.firstIdea, false);
-  assert.match(studio.store.get('message', next.messageId).data.prompt, /Find new ideas for Fernway/);
-  await studio.agents.settled(next.threadId);
+  assert.match(studio.store.get('message', next.messageId).data.prompt, /Before any idea is pitched for Fernway/);
+  await over(next);
 });
 
 test('a run that fails says so, and a later request is not counted as research', async () => {
   const ws = await workspace('Loaf');
   during = async () => 'failed';
   const run = (await op('research_start', { prompt: 'Winter gifts', trigger: 'ask' }, ws)).result;
-  await studio.agents.settled(run.threadId);
+  await over(run);
   assert.equal(studio.store.get('run', run.id).data.status, 'failed');
   during = async (use) => (await use('concept_save', { idea: idea('Wrapping a loaf for a friend', 'It is still warm.') }), 'done');
   const { threadId } = (await op('agent_ask', { text: 'One more idea.', place: 'backlog', workspaceId: ws }, ws)).result;

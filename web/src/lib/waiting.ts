@@ -6,7 +6,7 @@ import { useDocs, useStudio } from './store.ts';
 /** One thing waiting on the person, said as they would say it, with where it is answered. */
 export type Waiting = { key: string; decisionId?: string; place: string; workspaceId: string | null; what: string; about: string };
 
-const PAGE: Record<string, string> = { campaign: 'New campaign', backlog: 'Backlog', brand: 'Brand', schedule: 'Schedule', research: 'Research', library: 'Library', knowledge: 'Knowledge', how: 'How things get made', style: 'How things get made', records: 'Records', deck: 'Ideas to decide' };
+const PAGE: Record<string, string> = { campaign: 'New campaign', backlog: 'Backlog', brand: 'Brand', schedule: 'Schedule', research: 'Research', library: 'Library', knowledge: 'Knowledge', how: 'Playbooks', style: 'Playbook', workflows: 'Workflows', workflow: 'Workflow', records: 'Records', deck: 'Ideas to decide' };
 const cut = (text: string, n = 70) => (text.length > n ? `${text.slice(0, n - 1).trimEnd()}…` : text);
 
 /** Things waiting on the person: a permission question, a spend to approve, or something to OK. */
@@ -22,6 +22,7 @@ export function useWaiting(): Waiting[] {
   const slots = useDocs('slot');
   const campaigns = useDocs('campaign');
   const concepts = useDocs('concept');
+  const runs = useDocs('workflowRun');
   return useMemo(() => {
     const titleOf = (id: string | null | undefined): string => {
       const doc = id ? docs.get(id) : undefined;
@@ -65,8 +66,15 @@ export function useWaiting(): Waiting[] {
       if (open) out.push({ key: `${c.id}:decide`, place: `campaign:${c.id}`, workspaceId: c.workspaceId, what: open === 1 ? 'A campaign piece to keep or turn down' : `${open} campaign pieces to keep or turn down`, about: cut(c.data.name) });
     }
     for (const p of proposals.filter((p) => p.data.status === 'open')) out.push({ key: p.id, place: p.data.origin === 'research' ? 'brand:strategy' : 'brand:proposal', workspaceId: p.workspaceId, what: 'A change to the strategy to answer', about: cut(p.data.summary) });
+    // A workflow's step that waits on the person is answered from its run.
+    for (const r of runs.filter((r) => r.data.status === 'waiting')) {
+      const step = r.data.steps.find((s) => s.id === r.data.at);
+      if (!step) continue;
+      const piece = titleOf(r.data.target.projectId);
+      out.push({ key: `${r.id}:${step.id}`, place: `run:${r.id}`, workspaceId: r.workspaceId, what: cut(step.title), about: cut(piece ? `${r.data.title} · ${piece}` : r.data.title) });
+    }
     return out;
-  }, [docs, threads, estimates, notes, suggestions, proposals, strategies, slots, checkins, campaigns, concepts]);
+  }, [docs, threads, estimates, notes, suggestions, proposals, strategies, slots, checkins, campaigns, concepts, runs]);
 }
 
 /** What is waiting, by client: the one open first, then the rest; what applies to every client last. */

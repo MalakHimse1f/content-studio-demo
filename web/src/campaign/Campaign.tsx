@@ -102,7 +102,7 @@ export function Campaign({ workspace, campaign }: { workspace: Doc<'workspace'>;
   const agent = providers.find((p) => p.id === thread?.data.provider)?.label ?? 'The agent';
   const planning = Boolean(activity);
   const today = dayIn(Date.now(), zone);
-  const plan = () => task.run(planTask(campaign, workspace.data.name).label, planTask(campaign, workspace.data.name).text);
+  const plan = () => task.run(planTask(campaign, workspace.data.name));
   const where = c.platforms.map((p) => PLATFORM_LABEL[p]).join(', ');
   const list = useRef<HTMLOListElement>(null);
   const jump = (conceptId: string) => {
@@ -143,7 +143,7 @@ export function Campaign({ workspace, campaign }: { workspace: Doc<'workspace'>;
       {!task.ready && (
         <div className="bl-note lead">
           <span><b>Connect an agent to plan it.</b> Claude, ChatGPT or Gemini, on your own subscription.</span>
-          <button type="button" className="btn sm pri" onClick={() => go('agents')}>Connect</button>
+          <button type="button" className="btn sm pri" onClick={() => go('settings', 'agents')}>Connect</button>
         </div>
       )}
 

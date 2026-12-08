@@ -12,13 +12,13 @@ import { formatIcon, Icon } from '../ui/icons.tsx';
 
 type Status = Data<'record'>['status'];
 
-export function Records() {
+export function Records({ only = '' }: { only?: string }) {
   const { all } = useWorkspace();
   const day = useDay();
   const projects = useDocs('project');
   const campaigns = useDocs('campaign');
   const records = useDocs('record');
-  const [client, setClient] = useState('');
+  const [client, setClient] = useState(only);
   const [status, setStatus] = useState<Status | ''>('');
   const [marking, setMarking] = useState('');
   const name = (id: string | null) => all.find((w) => w.id === id)?.data.name ?? 'A removed client';
@@ -33,10 +33,7 @@ export function Records() {
     : projects.find((p) => p.id === r.data.targetId)?.data.title ?? 'A removed piece');
 
   return (
-    <div className="doc-in recs">
-      <div className="pg-h">
-        <div><h1>Records</h1><p className="doc-l">For you: what has been sent, approved, turned down and posted, for every brand and client.</p></div>
-      </div>
+    <div className="recs recs-in">
       {all.length > 1 && (
         <div className="chips" role="group" aria-label="Show one client">
           <button type="button" className={`chip${client ? '' : ' on'}`} onClick={() => setClient('')} aria-pressed={!client}>Everyone</button>

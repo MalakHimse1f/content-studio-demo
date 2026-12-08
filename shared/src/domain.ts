@@ -5,6 +5,7 @@ import { z } from 'zod';
 export const id = z.string().min(1).max(80);
 const text = (max = 4000) => z.string().max(max);
 const iso = z.string().max(40);
+const workflowKeyField = z.string().regex(/^[a-z0-9-]{2,60}$/);
 
 export const PLATFORMS = ['instagram', 'tiktok', 'youtube', 'linkedin', 'x', 'facebook', 'blog', 'newsletter'] as const;
 export const platform = z.enum(PLATFORMS);
@@ -13,6 +14,32 @@ export const FORMATS = [
   'long_video', 'text_post', 'blog_post', 'newsletter', 'story', 'ad', 'tandem', 'campaign',
 ] as const;
 export const format = z.enum(FORMATS);
+
+/**
+ * Where a piece of brand knowledge came from: who saved it, how, and from which workflow run, step and page.
+ * Optional everywhere. A record saved before this existed shows a source worked out from what it already holds
+ * (see originOf in knowledge.ts).
+ */
+export const origin = z.object({
+  by: z.enum(['you', 'agent', 'studio']),
+  how: z.enum(['typed', 'link', 'file', 'website', 'workflow', 'declined-idea', 'feedback']),
+  runId: id.optional(),
+  stepId: z.string().max(40).optional(),
+  /** The workflow and step by name, as they were called when it was saved. */
+  workflow: text(160).optional(),
+  step: text(120).optional(),
+  url: text(1000).optional(),
+  model: text(120).optional(),
+  at: iso.optional(),
+});
+export type Origin = z.infer<typeof origin>;
+
+/** The brand's look: colors, type and what it should feel like. Agents read it before making a picture or graphic. */
+export const look = z.object({
+  palette: z.array(z.object({ name: text(60).default(''), hex: z.string().regex(/^#[0-9a-fA-F]{6}$/) })).max(12).default([]),
+  type: text(400).default(''),
+  notes: text(1500).default(''),
+});
 
 export const workspace = z.object({
   name: text(120),
@@ -24,12 +51,22 @@ export const workspace = z.object({
   status: z.enum(['active', 'archived']).default('active'),
   budget: z.object({ monthlyLimit: z.number().min(0).default(0), unit: text(20).default('credits') }).default({ monthlyLimit: 0, unit: 'credits' }),
   scheduling: z.enum(['agent', 'ask']).default('agent'),
+  /**
+   * Who checks finished work for this brand, on steps set to "The agent you chose for checks": '' not chosen yet,
+   * 'same' the agent that made it, or the id of a connected agent. Nothing goes to a second agent unless one is named here.
+   */
+  checkBy: text(40).default(''),
   /** The kinds of posts the person wants ideas for. Empty: what fits the accounts and strategy. */
   postTypes: z.array(format).max(12).default([]),
   /** For each chosen type: how many ideas a run brings, and what the person wants from it. */
   typeAsks: z.record(z.string(), z.object({ note: text(300).default(''), count: z.number().int().min(1).max(5).default(1) })).default({}),
   /** Competitors and creators the person removed: research never adds or cites them again. */
   droppedPeers: z.array(z.object({ name: text(120), handle: text(120).default(''), platform: platform.nullable().default(null) })).max(200).default([]),
+  address: text(300).default(''),
+  phone: text(60).default(''),
+  look: look.prefault({}),
+  /** Where each field of the basics and the look came from, by field name. */
+  origins: z.record(z.string(), origin).default({}),
 });
 
 export const account = z.object({
@@ -46,6 +83,7 @@ export const account = z.object({
   })).default([]),
   voice: text(4000).default(''),
   voiceRef: id.nullable().default(null),
+  origin: origin.optional(),
 });
 
 export const strategy = z.object({
@@ -63,6 +101,7 @@ export const strategy = z.object({
   fromWeb: z.boolean().default(false),
   threadId: id.nullable().default(null),
   threadAt: iso.default(''),
+  origin: origin.optional(),
 });
 
 export const proposal = z.object({
@@ -104,6 +143,9 @@ export const peer = z.object({
   inUse: z.boolean().default(false),
   threadId: id.nullable().default(null),
   threadAt: iso.default(''),
+  /** Turned off: kept with its history, and no step reads it. */
+  active: z.boolean().default(true),
+  origin: origin.optional(),
 });
 
 /** Evidence read from a real source. Numbers and quotes are written by the capture tools, not typed by an agent. */
@@ -208,6 +250,7 @@ export const capture = z.object({
       voice: text(400).default(''),
     }).nullable().default(null),
   }).nullable().default(null),
+  origin: origin.optional(),
 });
 
 /** A format learned from several real examples, written so it can be made again. */
@@ -233,6 +276,9 @@ export const recipe = z.object({
   contrastIds: z.array(id).max(8).default([]),
   threadId: id.nullable().default(null),
   threadAt: iso.default(''),
+  /** Turned off: kept with its history, and no step reads it. */
+  active: z.boolean().default(true),
+  origin: origin.optional(),
 });
 
 export const run = z.object({
@@ -374,6 +420,11 @@ export const project = z.object({
   finalVersionId: id.nullable().default(null),
   campaignId: id.nullable().default(null),
   boardBuilt: z.boolean().default(false),
+  /** The making workflow this piece follows, and its current run. */
+  /** Each press of Act on this piece's comments, oldest first. */
+  rounds: z.array(z.lazy(() => feedbackRound)).max(200).default([]),
+  workflowKey: workflowKeyField.optional(),
+  runId: id.nullable().optional(),
   /** Things flagged on this piece that the person said are fine. */
   waved: z.array(z.object({ key: text(300), quote: text(300).default(''), why: text(300).default(''), at: iso })).max(200).default([]),
 });
@@ -722,6 +773,35 @@ export const comment = z.object({
   })),
   sent: z.boolean().default(false),
   resolved: z.boolean().default(false),
+  /** Where it stands: saved and waiting, being acted on in a round, or closed with an outcome. A comment made
+   * before comments waited has none: it was answered when it was made. */
+  state: z.enum(['pending', 'acting', 'done']).optional(),
+  /** The Studio view it was made on. */
+  view: z.enum(['board', 'drafts', 'edit', 'final']).optional(),
+  /** The step it asks to have done again, when it was made from a step. */
+  stepId: text(60).optional(),
+  /** The round that took it. */
+  round: z.number().int().nullable().default(null),
+  outcome: z.enum(['', 'done', 'no-change']).default(''),
+  outcomeNote: text(600).default(''),
+});
+
+/** One press of Act: the comments it took, the steps done again for them, and how it ended. */
+export const feedbackRound = z.object({
+  n: z.number().int(),
+  commentIds: z.array(id).max(200),
+  /** The board changes handed over with the comments. */
+  board: z.number().int().default(0),
+  status: z.enum(['acting', 'done', 'stopped']),
+  startedAt: iso, endedAt: iso.default(''),
+  /** The planning turn. */
+  messageId: id.nullable().default(null),
+  planned: z.boolean().default(false),
+  steps: z.array(z.object({
+    stepId: text(60), title: text(160).default(''), commentIds: z.array(id).max(200), brief: text(600).default(''),
+    status: z.enum(['todo', 'running', 'done', 'failed']).default('todo'),
+  })).max(20).default([]),
+  summary: text(600).default(''),
 });
 
 export const estimate = z.object({
@@ -804,6 +884,9 @@ export const libraryItem = z.object({
   approved: z.boolean().default(false),
   threadId: id.nullable().default(null),
   threadAt: iso.default(''),
+  /** The person has named it, or accepted the name the studio suggested. Until then no step can call it. */
+  named: z.boolean().default(true),
+  origin: origin.optional(),
 });
 
 /** What the team has told agents about one brand. Read by every agent working on that brand. */
@@ -837,6 +920,7 @@ export const note = z.object({
   /** The note a proposal would change, and how it stood when the change was suggested. */
   replaces: id.nullable().default(null),
   replacesRev: z.number().int().default(0),
+  origin: origin.optional(),
 });
 
 /** The version of a note's words, which naming it in the background leaves alone. */
@@ -1067,10 +1151,135 @@ export const screenDemo = z.object({
   laidWith: z.object({ plate: id, recording: id, from: z.number() }).nullable().default(null),
 });
 
+/** The five kinds of step a workflow is made of. */
+export const STEP_KINDS = ['agent', 'studio', 'you', 'check', 'workflow'] as const;
+export const SHELVES = ['setup', 'making', 'research', 'upkeep'] as const;
+export const workflowKey = workflowKeyField;
+const stepId = z.string().regex(/^[a-z0-9-]{1,40}$/);
+const opName = z.string().regex(/^[a-z_]{2,60}$/);
+
+/** Something the studio does itself, without an agent: one of its own actions, with its settings. */
+export const studioAction = z.object({ op: opName, settings: z.record(z.string(), z.unknown()).default({}) });
+/** What the person is asked to do, and the actions of theirs that answer it. */
+export const youAsk = z.object({ asks: text(2000), answeredBy: z.array(opName).max(8).default([]) });
+/** What a run asks for when it starts. */
+export const workflowInput = z.object({
+  key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,39}$/),
+  label: text(120),
+  type: z.enum(['count', 'text', 'links', 'images', 'types', 'peer', 'account', 'source', 'version', 'sheet', 'piece']),
+  required: z.boolean().default(false),
+});
+export const step = z.object({
+  id: stepId,
+  kind: z.enum(STEP_KINDS),
+  title: text(120),
+  /** What the step does, in one line, shown on its node. */
+  says: text(300),
+  /** Agent and check: the words the agent gets, with {placeholders}. */
+  instructions: text(20000).optional(),
+  /** Kept so steps saved before playbooks and knowledge had their own lists still read: these were playbook keys. */
+  uses: z.array(z.string().regex(/^[a-z0-9-]{2,60}$/)).max(20).optional(),
+  /** The playbooks the step follows. */
+  playbooks: z.array(z.string().regex(/^[a-z0-9-]{2,60}$/)).max(20).optional(),
+  /** The brand knowledge the step reads, by key (see knowledge.ts), besides what its words call as {brand.key}. */
+  reads: z.array(z.string().regex(/^[a-z0-9-]{2,40}$/)).max(20).optional(),
+  /** What the step adds, and where it lands: 'brand:competitors', 'backlog', 'studio', 'workflows'. */
+  writes: z.array(z.object({ what: text(120), to: text(60) })).max(8).optional(),
+  /** Who runs it: a set model, an agent other than the one that made the work, or nothing for the person's default. */
+  model: z.union([z.object({ provider: z.enum(['claude', 'codex', 'antigravity']), model: text(80).default(''), effort: text(30).default('') }), z.literal('other-agent')]).nullable().optional(),
+  /** The Studio view the step belongs to. */
+  view: z.enum(['board', 'drafts', 'edit', 'final']).optional(),
+  action: studioAction.optional(),
+  ask: youAsk.optional(),
+  /** Check: the earlier step a send back returns to, and how many times it may. */
+  backTo: stepId.optional(),
+  tries: z.number().int().min(1).max(9).optional(),
+  /** Workflow: the workflow to run, or 'by-format' to pick the one that fits each piece. */
+  workflow: workflowKey.optional(),
+  /** The piece moves to this stage when the step starts. */
+  stage: z.enum(STAGES).optional(),
+  /** The result is kept, so running the workflow again skips this step. */
+  keep: z.boolean().optional(),
+});
+export const workflow = z.object({
+  key: workflowKey,
+  title: text(160),
+  purpose: text(400),
+  shelf: z.enum(SHELVES),
+  fits: z.object({ formats: z.array(format).optional(), platforms: z.array(platform).optional() }).default({}),
+  inputs: z.array(workflowInput).max(12).default([]),
+  steps: z.array(step).min(1).max(40),
+  /** What it was made from, and that one's revision then: the studio's default of the same key for a brand's own
+   * version of a default, or the workflow a copy was made of. */
+  from: z.object({ key: workflowKey, rev: z.number().int() }).nullable().default(null),
+  /** Ships with the studio: read-only, cloneable. */
+  shipped: z.boolean().default(false),
+  /** An agent's change waiting for the person: a whole new list of steps, and why. */
+  proposal: z.object({
+    steps: z.array(step).min(1).max(40), reason: text(600), by: text(160).default(''), at: iso, rev: z.number().int(), threadId: id.nullable().default(null),
+  }).nullable().default(null),
+  changeNote: text(600).default(''),
+  /** Drafted from a prompt and not saved yet: shown to the person, never in force. `learned` is what the agent
+   * took from the examples, and `marks` says of each step whether it is the same as the default it started from. */
+  draft: z.boolean().default(false),
+  learned: z.array(text(400)).max(12).default([]),
+});
+
+const stepResult = z.object({
+  text: text(20000).default(''),
+  made: z.array(z.object({ kind: text(40), id })).max(200).default([]),
+  verdict: z.enum(['pass', 'back']).optional(),
+  reason: text(600).optional(),
+});
+/** One pass of a workflow over a piece, or over the brand for research. It keeps the steps as they were when it started. */
+export const workflowRun = z.object({
+  workflowKey,
+  title: text(160),
+  steps: z.array(step).min(1).max(40),
+  target: z.object({ workspaceId: id, projectId: id.optional(), conceptId: id.optional(), peerId: id.optional(), accountId: id.optional() }),
+  inputs: z.record(z.string(), z.unknown()).default({}),
+  status: z.enum(['running', 'waiting', 'done', 'failed', 'stopped']),
+  /** The step running or waiting. */
+  at: stepId.nullable().default(null),
+  states: z.record(z.string(), z.object({
+    status: z.enum(['todo', 'running', 'waiting', 'done', 'failed', 'skipped']),
+    tries: z.number().int().min(0).default(0),
+    startedAt: z.number().optional(),
+    endedAt: z.number().optional(),
+    messageId: id.optional(),
+    /** The studio job a studio step waits on: joining the shots, laying a recording. */
+    jobId: id.optional(),
+    result: stepResult.optional(),
+    error: text(600).optional(),
+    kept: z.boolean().optional(),
+    /** What the step read from Brand when it started: each kind of knowledge, and the version of every record in it. */
+    read: z.array(z.object({ key: text(40), ids: z.array(z.object({ id, rev: z.number().int() })).max(80) })).max(20).optional(),
+    /** The playbooks it followed, each at the version in force then. */
+    followed: z.array(z.object({ key: text(60), version: text(80) })).max(20).optional(),
+    /** Who ran it. */
+    used: z.object({ provider: text(40), model: text(80).default(''), effort: text(30).default('') }).optional(),
+  })).default({}),
+  parent: z.object({ runId: id, stepId }).optional(),
+  /** Where its agent turns happen when it has no piece: the page its button is on. */
+  place: text(120).optional(),
+  provider: z.enum(['claude', 'codex', 'antigravity']).optional(),
+  model: text(80).optional(),
+  effort: text(30).optional(),
+});
+
+export type StepKind = (typeof STEP_KINDS)[number];
+export type Shelf = (typeof SHELVES)[number];
+export type StudioAction = z.infer<typeof studioAction>;
+export type YouAsk = z.infer<typeof youAsk>;
+export type Input = z.infer<typeof workflowInput>;
+export type Step = z.infer<typeof step>;
+export type Workflow = z.infer<typeof workflow>;
+export type WorkflowRun = z.infer<typeof workflowRun>;
+
 export const KINDS = {
   workspace, account, strategy, proposal, peer, capture, recipe, run, trend, concept, campaign, project,
   boardItem, connector, draft, version, comment, estimate, charge, job, libraryItem, note, suggestion, playbook, slot, checkin,
-  plan, record, review, thread, message, startPhoto, screenDemo, recordingTake, soundAsset,
+  plan, record, review, thread, message, startPhoto, screenDemo, recordingTake, soundAsset, workflow, workflowRun,
 } as const;
 
 export type Kind = keyof typeof KINDS;

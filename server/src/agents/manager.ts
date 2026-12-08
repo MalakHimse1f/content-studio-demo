@@ -10,7 +10,7 @@ import { playbooksFor, stylesByType, versionOf } from '@studio/shared/playbooks'
 import type { Activity, Actor, AgentPrefs, ProviderInfo } from '@studio/shared/protocol';
 import type { Config } from '../config.ts';
 import type { Hub } from '../http/hub.ts';
-import { INSTRUCTIONS } from '../mcp/instructions.ts';
+import { instructionsFor } from '../mcp/instructions.ts';
 import type { Tokens } from '../mcp/tokens.ts';
 import type { Media } from '../media/media.ts';
 import type { Registry } from '../ops/registry.ts';
@@ -20,7 +20,8 @@ import { endRun } from '../ops/runs.ts';
 import { endMaking } from '../ops/versions.ts';
 import { newId, StoreError, type Store } from '../store/store.ts';
 import { redact, redactAsk } from '../util/redact.js';
-import { Titles } from './titles.ts';
+import { Titles, type TitleWriter } from './titles.ts';
+import { builtinWorkflow, playbooksOf, workflowsFor } from '@studio/shared/workflows';
 import { answered, askedKey, inWords, repeatQuestion, repeatRefusal, sentBefore, turnEnded, unused, unusedNote } from './charges.ts';
 import { coversServer, isBatchTool, sameName } from './paid.ts';
 import { approvedThisMonth, monthCommitted, roomForOneMore } from '@studio/shared/spending';
@@ -48,6 +49,8 @@ export type SendInput = {
   provider?: ProviderId;
   model?: string;
   effort?: string;
+  /** The choice is a workflow step's own, not the person's: it must not become their default. */
+  ownChoice?: boolean;
   /** What the person is shown in place of `text`, which only the agent reads: a button's name, or a decision they made. */
   label?: string;
   /** What is on their screen, told to the agent beside the words. */
@@ -58,6 +61,9 @@ export type SendInput = {
   aside?: boolean;
   boardSend?: Data<'message'>['boardSend'];
 };
+
+/** How one request's turn ended, for whatever was waiting on it (a workflow step, for one). */
+export type TurnEnd = { threadId: string; messageId: string; workspaceId: string | null; how: 'done' | 'failed' | 'stopped'; text: string; error: string };
 
 type Prefs = AgentPrefs & { connectors: Partial<Record<ProviderId, string[]>> };
 
@@ -192,12 +198,29 @@ export class AgentManager {
   #naming: ReturnType<typeof setTimeout> | undefined;
   /** When each outside agent last read the web. It has no thread to remember that for it. */
   #outsideRead = new Map<string, number>();
+  #turnEnds = new Set<(end: TurnEnd) => void>();
 
   constructor(deps: ManagerDeps) {
     this.#deps = deps;
     this.#drivers = new Map(deps.drivers.map((d) => [d.id, d]));
-    this.#titles = new Titles(deps.store, deps.config.workDir, () => this.#titleWriter());
+    this.#titles = new Titles(deps.store, deps.config.workDir, (workspaceId) => this.#titleWriter(workspaceId));
     this.#recover();
+  }
+
+  /** Hears every request's turn end, however it ended, after it is saved. */
+  onTurnEnd(listener: (end: TurnEnd) => void): () => void {
+    this.#turnEnds.add(listener);
+    return () => this.#turnEnds.delete(listener);
+  }
+
+  #ended(end: TurnEnd): void {
+    for (const listener of this.#turnEnds) {
+      try {
+        listener(end);
+      } catch (error) {
+        console.error('[turn end]', error);
+      }
+    }
   }
 
   // Which agents this computer has ------------------------------------------------------------
@@ -292,12 +315,33 @@ export class AgentManager {
   }
 
   /** The person's agent if it is ready, else the first that is, at their model and the lightest effort. */
-  #titleWriter(): { driver: AgentDriver; model: string; effort: string } | null {
+  /**
+   * Who names the notes: the step of the workflow Name the notes as the brand has it. Its model is used when one
+   * is set and that agent is ready; otherwise the person's default, at low effort where the model has it.
+   */
+  #titleWriter(workspaceId: string | null): TitleWriter | null {
+    const { store } = this.#deps;
+    const shipped = builtinWorkflow('name-notes').steps[0]!;
+    const flow = workflowsFor(store.list('workflow', workspaceId), workspaceId).find((w) => w.key === 'name-notes');
+    const step = flow?.steps.find((s) => s.kind === 'agent') ?? shipped;
+    const inForce = playbooksFor(store.list('playbook', workspaceId), workspaceId);
+    const books = playbooksOf(step).flatMap((key) => inForce.find((b) => b.key === key)?.body ?? []).join('\n\n');
+    const words = step.instructions ?? shipped.instructions ?? '';
+    const set = step.model && step.model !== 'other-agent' ? step.model : null;
+    if (set && this.#probes.get(set.provider)?.state === 'ready' && this.#drivers.has(set.provider)) {
+      const fit = this.#choice(set.provider, set.model || undefined, set.effort || undefined);
+      return { driver: this.#drivers.get(set.provider)!, model: fit.model, effort: fit.effort, words, books };
+    }
     const id = [this.prefs().provider as ProviderId, ...this.#drivers.keys()].find((p) => this.#probes.get(p)?.state === 'ready');
     if (!id) return null;
     const chosen = this.#choice(id);
     const light = this.#probes.get(id)!.models.find((m) => m.id === chosen.model)?.efforts.includes('low');
-    return { driver: this.#drivers.get(id)!, model: chosen.model, effort: light ? 'low' : chosen.effort };
+    return { driver: this.#drivers.get(id)!, model: chosen.model, effort: light ? 'low' : chosen.effort, words, books };
+  }
+
+  /** The agents that are connected and ready now. */
+  ready(): ProviderId[] {
+    return [...this.#drivers.keys()].filter((id) => this.#probes.get(id)?.state === 'ready');
   }
 
   /** A model and effort the provider really offers, preferring what was asked for. */
@@ -351,7 +395,7 @@ export class AgentManager {
       }, { workspaceId: thread.workspaceId });
       return { threadId: thread.id, messageId: message.id };
     });
-    if (!input.decision) {
+    if (!input.decision && !input.ownChoice) {
       const prefs = this.#prefs();
       // The first agent used becomes the default and stays it until the person says otherwise.
       this.#deps.store.setSetting('agentPrefs', JSON.stringify({ ...prefs, provider: prefs.provider || provider, choice: { ...prefs.choice, [provider]: { model: use.model, effort: use.effort } } }));
@@ -371,6 +415,7 @@ export class AgentManager {
     const unsent: string[] = [];
     const attachments: string[] = [];
     const queued = live.queue.splice(0);
+    const takenBack: TurnEnd[] = [];
     if (queued.length) {
       this.#deps.store.write(USER, 'Took back a message', (w) => {
         for (const id of queued) {
@@ -382,6 +427,7 @@ export class AgentManager {
             continue;
           }
           endRun(w, message.workspaceId, id, 'stopped');
+          takenBack.push({ threadId, messageId: id, workspaceId: message.workspaceId, how: 'stopped', text: '', error: '' });
           endMaking(w, message.workspaceId, id);
           endReview(w, message.workspaceId, id, 'stopped');
           endCommentRequest(w, message.workspaceId, id, 'stopped');
@@ -394,6 +440,7 @@ export class AgentManager {
         }
       });
     }
+    for (const end of takenBack) this.#ended(end);
     for (const resolve of [...live.asks.values()]) resolve('expired');
     await live.session?.interrupt().catch(() => {});
     return { unsent: unsent.join('\n\n'), attachments };
@@ -620,6 +667,8 @@ export class AgentManager {
     this.#settle(live);
     reply.finish(result.reason === 'failed');
     live.reply = null;
+    const how = result.reason === 'failed' ? 'failed' as const : result.reason === 'stopped' ? 'stopped' as const : 'done' as const;
+    const lastText = reply.parts.findLast((p) => p.type === 'text');
     store.write(SYSTEM, 'Finished', (w) => {
       if (result.reason === 'stopped') w.create('message', { threadId, role: 'event', turn: reply.turn, parts: [{ type: 'text', text: 'You stopped this.' }] }, { workspaceId: thread.workspaceId });
       // A question about which style to use waits for the person, like any other ask.
@@ -634,6 +683,7 @@ export class AgentManager {
     });
     live.at = null;
     this.#setActivity(threadId, 'idle', '');
+    this.#ended({ threadId, messageId, workspaceId: thread.workspaceId, how, text: lastText?.type === 'text' ? lastText.text : '', error: result.reason === 'failed' ? result.error : '' });
   }
 
   #event(threadId: string, live: Live, reply: Reply, running: Map<string, string>, event: AgentEvent): void {
@@ -837,13 +887,13 @@ export class AgentManager {
   #instructions(thread: Doc<'thread'>, driver: AgentDriver, cwd: string, notes: Doc<'note'>[]): string {
     const workspace = thread.workspaceId ? this.#deps.store.find('workspace', thread.workspaceId) : null;
     return [
-      INSTRUCTIONS,
+      instructionsFor(this.#deps.store.list('playbook', thread.workspaceId), thread.workspaceId),
       '## Where you are',
       `You are ${driver.label}, working inside the studio app. The person asks from whatever they have on screen, and your reply shows right beside it in a narrow column, with a short line for each tool you use. Answer in a few plain sentences, don't narrate your tool calls, don't paste long work into the reply, and don't talk about chats or conversations: put the work into the studio so it appears on the page.`,
       workspace ? `Workspace: ${workspace.data.name} (id ${workspace.id}, ${workspace.data.kind}).${workspace.data.about ? ` ${workspace.data.about}` : ''}` : 'No workspace is open.',
       `Your working folder is ${cwd}. To show the user a file you made, bring it into the studio with media_import.`,
       `## Team notes (follow these; this list replaces any you saw before)\n${notes.length ? notes.map((n) => `- ${this.#told(n).line}`).join('\n') : 'None.'}`,
-      `## How things get made: styles by type (read the style you use with playbook_get; where a type has several, use the one that clearly fits and say which, and when more than one fits, ask with playbook_ask)\n${stylesByType(this.#playbooks(thread.workspaceId)).map((t) => t.styles.map((p) => `- ${p.key}${t.styles.length > 1 ? ` (${t.name})` : ''}: ${p.title}. ${p.purpose}${p.from === 'studio' ? '' : ' (changed here)'}${p.brandOnly ? ' (this brand only)' : ''}`).join('\n')).join('\n')}`,
+      `## Playbooks: styles by type (read the style you use with playbook_get; where a type has several, use the one that clearly fits and say which, and when more than one fits, ask with playbook_ask)\n${stylesByType(this.#playbooks(thread.workspaceId)).map((t) => t.styles.map((p) => `- ${p.key}${t.styles.length > 1 ? ` (${t.name})` : ''}: ${p.title}. ${p.purpose}${p.from === 'studio' ? '' : ' (changed here)'}${p.brandOnly ? ' (this brand only)' : ''}`).join('\n')).join('\n')}`,
       ...(this.#turnedDown(thread.workspaceId).length ? [`## Ideas the user turned down (don't pitch these or anything like them; learn from why)\n${this.#turnedDown(thread.workspaceId).slice(-30).map(refusal).join('\n')}`] : []),
     ].join('\n\n');
   }
@@ -896,12 +946,12 @@ export class AgentManager {
 
   #where(thread: Doc<'thread'>): string {
     const [kind, id] = thread.data.place.split(':');
-    // Styles were read under the Library before they had a page of their own.
-    const style = kind === 'how' || kind === 'style' ? id : kind === 'library' && id?.startsWith('how-') ? id.slice(4) : null;
+    // A playbook's place is still named style, as it was when playbooks were called styles; before that they were read under the Library.
+    const style = kind === 'how' || kind === 'style' || kind === 'playbook' ? id : kind === 'library' && id?.startsWith('how-') ? id.slice(4) : null;
     if (style !== null) {
       const book = style ? this.#playbooks(thread.workspaceId).find((p) => p.key === style) : undefined;
-      if (book) return `The user has the style "${book.title}" open (key ${book.key}, a style of ${book.type}). What they ask here usually means changing it: playbook_get, then playbook_save. To craft a new style from it, save one with a new key and the same type.`;
-      return 'The user is on How things get made, the library of styles. What they ask here usually means crafting a new style: from what they describe, show or link, read the type\'s existing styles (playbooks_list, playbook_get), then save one with playbook_save and a new key. Say how it differs from the others.';
+      if (book) return `The user has the playbook "${book.title}" open (key ${book.key}, a style of ${book.type}). What they ask here usually means changing it for this brand: playbook_get, then playbook_save. To write a new playbook from it, save one with a new key and the same type.`;
+      return 'The user is on the Playbooks shelf of Workflows, the shared how-to that steps read. What they ask here usually means writing a new playbook: from what they describe, show or link, read the type\'s existing styles (playbooks_list, playbook_get), then save one with playbook_save and a new key. Say how it differs from the others.';
     }
     if (id) {
       const doc = this.#deps.store.any(id);

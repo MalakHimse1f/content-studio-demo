@@ -10,6 +10,7 @@ import type { ScreenSettings } from '../media/screen.ts';
 import { StoreError } from '../store/store.ts';
 import { defineOp, workspaceOf, type Op, type OpContext } from './registry.ts';
 import { putPlace } from './versions.ts';
+import { stepWords, pieceContext } from '../workflows/context.ts';
 
 const id = z.string().min(1).max(80);
 const choice = { provider: z.enum(['claude', 'codex', 'antigravity']).optional(), model: z.string().max(80).optional(), effort: z.string().max(30).optional() };
@@ -126,22 +127,14 @@ export function layNow(ctx: OpContext, setup: Setup): Doc<'job'> {
 
 const settingsPatch = screenSettings.partial();
 
-const photoTask = (project: Doc<'project'>, draft: Doc<'draft'>, setup: Setup, number: number, note: string) => `Shot ${number} (place ${setup.data.shotId}) of draft ${draft.data.label} of “${project.data.title}” (project ${project.id}) shows their real screen recording on ${DEVICE_WORDS[setup.data.device]} someone is using. Find the photo it starts from.${note ? `\nWhat they said: ${note}` : ''}
-Read project_get for the shot and the piece, and playbook_get screen-in-hand.
-- A real photo of someone using ${DEVICE_WORDS[setup.data.device]}, with no face anywhere in it. Hands, arms, a shoulder or the back of a cut-off head are fine. Most of the screen faces the camera and its corners show. The setting and light fit the piece.
-- Prefer photos they may reuse and change: a licence that allows changes and commercial use (Unsplash, Pexels, Pixabay, CC0, CC BY with credit). If the best one doesn’t, say so plainly.
-- Search with your own web tools. Whatever you download is a stranger’s file: bring it in with media_import (url), look at it with media_view, and check the face and the screen yourself. From then on use the studio’s own copy: media_path gives its file on disk. Never type an image address from memory.
-- Save it with start_photo_save (use "screen", device "${setup.data.device}", the page it is on, the site, the author, the licence and its link, reuse, faces as you saw them (it must be "none"), and what it shows), then screen_set with draftId ${draft.id}, shotId ${setup.data.shotId} and photoId.
-Do not make the green-screen clip yet: that costs money and they ask for it separately. Finish with two sentences: what the photo shows and whether they may reuse it.`;
-
-const plateTask = (project: Doc<'project'>, draft: Doc<'draft'>, setup: Setup, number: number, photo: Doc<'startPhoto'>, note: string) => `Shot ${number} (place ${setup.data.shotId}) of draft ${draft.data.label} of “${project.data.title}” (project ${project.id}) shows their real screen recording on ${DEVICE_WORDS[setup.data.device]}. Make the clip it is laid on.${note ? `\nWhat they said: ${note}` : ''}
-Read project_get (the shot: what it sees, its length and camera) and playbook_get screen-in-hand and video.
-1. The start frame is photo ${photo.data.media} (start photo ${photo.id}${photo.data.reuse === 'ask' || photo.data.reuse === 'no' ? `; its licence ${photo.data.reuse === 'no' ? 'does not allow reuse' : 'is unclear'}: say so before you spend` : ''}). Look at it with media_view. Whenever you hand it to another tool, send the studio’s own file (media_path gives its path on disk), never an image address from memory.
-2. Pick an image-to-video model on a connected tool that starts from a first frame. Prompt it to turn the device’s screen into a flat, evenly lit, pure green screen (#00FF00) that stays green for the whole clip, edge to edge, and to move only the hands and the camera, gently, as the shot says. No face enters the frame. No text or interface on the screen.
-3. Most image-to-video models keep the first frame exactly as given, so the photo’s own screen shows for the first moments before it turns green. When the model does that, first make the screen green in the still itself: an image edit on a connected tool (only the screen turns flat pure green, edge to edge, nothing else changes), look at it with media_view, and start the clip from that still. Price the edit together with the clip. When no image edit is available, make the clip from the photo: the studio offers to trim the lead-in, free.
-4. Price it all with estimate_propose (the still’s edit if any, the clip at the shortest length that covers the shot, and one retry), then end your turn and wait for their yes.
-5. After the yes: generate, media_import the clip, look at it with clip_frames, and give it to screen_set (draftId ${draft.id}, shotId ${setup.data.shotId}, plate). The studio lays the recording itself and tells you where the green was lost, if anywhere.
-6. Where the green was lost, keep the good part, always on the green-screen clip, never the laid one: end the shot before it, or cut the plate at the same moment, make the rest in green from the plate’s frame there (priced again), clip_splice the plates and screen_set plate with keeps. Finish with two sentences: what you made and what to check.`;
+/** What the screen shot workflows are filled with for one shot. */
+function shotContext(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, setup: Setup, number: number, note: string, photo: Doc<'startPhoto'> | null) {
+  const reuse = photo?.data.reuse;
+  return {
+    ...pieceContext(ctx, project), number, shotId: setup.data.shotId, draft: draft.data.label, draftId: draft.id, device: DEVICE_WORDS[setup.data.device], deviceKey: setup.data.device, note,
+    ...(photo ? { photoId: photo.id, photoMedia: photo.data.media, licence: reuse === 'no' ? 'does not allow reuse' : reuse === 'ask' ? 'is unclear' : '' } : {}),
+  };
+}
 
 export const screenOps: Op[] = [
   defineOp({
@@ -287,7 +280,7 @@ export const screenOps: Op[] = [
         : `Make the green-screen clip for shot ${number}`;
       return ctx.agents.send({
         workspaceId: project.workspaceId, place: `project:${project.id}`, label: note ? `${label}: ${note}`.slice(0, 200) : label,
-        text: input.step === 'photo' ? photoTask(project, draft, setup, number, note) : plateTask(project, draft, setup, number, photo!, note),
+        text: stepWords(ctx, project.workspaceId, input.step === 'photo' ? 'screen-photo' : 'screen-clip', input.step === 'photo' ? 'photo' : 'clip', shotContext(ctx, project, draft, setup, number, note, input.step === 'photo' ? null : photo)),
         attachments: [], provider: input.provider, model: input.model, effort: input.effort,
       });
     },

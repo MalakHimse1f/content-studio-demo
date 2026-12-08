@@ -12,7 +12,8 @@ import { useResearch } from '../lib/research.ts';
 import { go, useRoute } from '../lib/route.ts';
 import { useDocs } from '../lib/store.ts';
 import { useTools } from '../research/useTools.ts';
-import { failed } from '../shell/Toasts.tsx';
+import { failed, toast } from '../shell/Toasts.tsx';
+import { AgentPicker } from '../agent/AgentPicker.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 import { Pop } from '../ui/Pop.tsx';
 import { TypePick, usePostTypes, type Format } from './TypePick.tsx';
@@ -28,8 +29,10 @@ type Draft = {
   images: MediaInfo[];
   unreadable: string[];
   like: Like | null;
+  /** Carry the ideas kept straight into making: Idea to post instead of Generate ideas. */
+  chain: boolean;
 };
-const fresh = (): Draft => ({ types: null, asks: {}, said: {}, text: '', link: '', images: [], unreadable: [], like: null });
+const fresh = (): Draft => ({ types: null, asks: {}, said: {}, text: '', link: '', images: [], unreadable: [], like: null, chain: false });
 
 // Choices outlive the popover (going to connect an agent and coming back keeps them) but not a start.
 const drafts = new Map<string, Draft>();
@@ -40,10 +43,14 @@ const set = (next: typeof shown) => {
   for (const l of listeners) l();
 };
 
-/** Opens Generate ideas for a brand, beside the button that asked; More like this passes the idea to start from. */
-export function openGenerate(workspaceId: string, anchor: HTMLElement | null = null, like?: Like) {
+/**
+ * Opens Generate ideas for a brand, beside the button that asked; More like this passes the idea to start from, and
+ * `chain` starts with "make the ideas I keep" chosen.
+ */
+export function openGenerate(workspaceId: string, anchor: HTMLElement | null = null, like?: Like, options: { chain?: boolean } = {}) {
   if (shown?.workspaceId === workspaceId && anchor && shown.anchor === anchor) return set(null);
   if (like) drafts.set(workspaceId, { ...(drafts.get(workspaceId) ?? fresh()), like });
+  if (options.chain !== undefined) drafts.set(workspaceId, { ...(drafts.get(workspaceId) ?? fresh()), chain: options.chain });
   set({ workspaceId, anchor });
 }
 const closeGenerate = () => set(null);
@@ -126,11 +133,12 @@ function Generate({ workspace, anchor }: { workspace: Doc<'workspace'>; anchor: 
     if (!research.ready || sending) return;
     setSending(true);
     const like = draft.like ? `More like “${draft.like.title}”, each different enough to stand as its own piece.` : '';
-    research.start({ asks, prompt: [draft.text.trim(), like].filter(Boolean).join(' ').slice(0, 600), links, images: draft.images.map((i) => i.id) })
-      .then(() => {
-        // The types stay with the brand; the steering was for this run only.
-        drafts.set(workspace.id, { ...fresh(), types: draft.types, asks: draft.asks });
+    research.start({ asks, prompt: [draft.text.trim(), like].filter(Boolean).join(' ').slice(0, 600), links, images: draft.images.map((i) => i.id), chain: draft.chain })
+      .then((started) => {
+        // The types and the choice to make what is kept stay with the brand; the steering was for this run only.
+        drafts.set(workspace.id, { ...fresh(), types: draft.types, asks: draft.asks, chain: draft.chain });
         closeGenerate();
+        if (draft.chain && started.runId) toast('Started. Keep the ideas worth making, and each one goes on to be made.', { label: 'See the run', run: () => go('run', started.runId!) });
         if (!/^#\/(backlog|deck)\b/.test(location.hash)) go('backlog');
       })
       .catch(failed)
@@ -145,7 +153,7 @@ function Generate({ workspace, anchor }: { workspace: Doc<'workspace'>; anchor: 
         .finally(() => setAdding((n) => n - 1));
     }
   };
-  const connect = () => { closeGenerate(); go('agents'); };
+  const connect = () => { closeGenerate(); go('settings', 'agents'); };
 
   // Opens toward the page from the button that asked, wherever that is.
   const align = anchor && anchor.getBoundingClientRect().left < innerWidth / 2 ? 'start' : 'end';
@@ -177,7 +185,7 @@ function Generate({ workspace, anchor }: { workspace: Doc<'workspace'>; anchor: 
           <div className="pl"><ul>
             {asks.map((a) => {
               const label = TYPE_LABEL[a.type]!;
-              const warn = tools ? cannotRead(a.type, tools) : '';
+              const warn = [saved.offPlan([a.type]).length ? 'The strategy plans none of these, so research may skip them.' : '', tools ? cannotRead(a.type, tools) : ''].filter(Boolean).join(' ');
               const open = describing.has(a.type) || a.note;
               return (
                 <li key={a.type}>
@@ -218,6 +226,11 @@ function Generate({ workspace, anchor }: { workspace: Doc<'workspace'>; anchor: 
             <li><div><b>Ideas</b><small>{asks.map((a) => `${TYPE_LABEL[a.type]}: ${a.count} ${a.count === 1 ? 'idea' : 'ideas'}${a.note ? ` (${a.note})` : ''}`).join(' · ')}</small></div></li>
             <li><div><b>Steering</b><small>{steered ? [draft.like ? `More like “${draft.like.title}”` : '', draft.text.trim() ? `“${draft.text.trim().slice(0, 160)}”` : '', ...links.filter((l) => !draft.text.includes(l)), draft.images.length ? `${draft.images.length} ${draft.images.length === 1 ? 'image' : 'images'}` : ''].filter(Boolean).join(' · ') : 'None. It starts from the brand.'}</small></div></li>
           </ul></div>
+          <label className="gi-chain">
+            <input type="checkbox" checked={draft.chain} onChange={(e) => change({ chain: e.target.checked })} />
+            <span><b>Make the ideas I keep</b><small>Each idea you keep becomes a piece, and its making starts: the board, then drafts.</small></span>
+          </label>
+          {research.ready && <div className="gi-who"><span>Who does it</span><AgentPicker choice={research.choice} onChange={research.choose} /></div>}
           {!research.ready && <p className="fly-n">Research needs an agent. Connect Claude, ChatGPT or Gemini on your own subscription; what you chose here is kept.</p>}
         </>}
         </div>

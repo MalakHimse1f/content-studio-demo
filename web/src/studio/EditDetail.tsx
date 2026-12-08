@@ -12,6 +12,7 @@ import { failed, toast } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 import { bring, changeEdit, clockWords, headOf, join, putMedia, setHead, useHead, useJoin } from './edit.ts';
 import { Said } from './CommentPop.tsx';
+import { saveComment } from './Side.tsx';
 import { Arriving } from './Place.tsx';
 import { PersonStart, ScreenSteps } from './Screen.tsx';
 import { useShotTimes } from './Preview.tsx';
@@ -147,11 +148,10 @@ function ShotDetail({ project, draft, version, shotId, locked, busy }: Props & {
     if (!remark.trim()) return;
     const head = headOf(version.id).t;
     const t = round(head >= when.start && head < when.start + when.length ? head : when.start);
-    op('comment_ask', {
-      projectId: project.id, commentId: talking?.id, anchor: talking ? undefined : { kind: 'time', targetId: shotId, x: null, y: null, t, versionId: version.id },
+    saveComment(project.workspaceId!, {
+      projectId: project.id, commentId: talking?.id, anchor: talking ? undefined : { kind: 'time', targetId: shotId, x: null, y: null, t, versionId: version.id } as never,
       about: `shot ${index + 1} of ${version.data.label}, at ${t}s`, text: remark.trim(),
-      provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined,
-    }, project.workspaceId).then(() => { setRemark(''); toast('Sent. The answer shows with the shot.'); }).catch(failed);
+    }).then(() => { setRemark(''); toast('Saved. Nothing starts until you press Act.'); }).catch(failed);
   };
   const newTake = () => void makeMedia(draft, choice, { versionId: version.id, places: [shotId], instruction: `A ${clip ? 'whole new take' : 'new take'} of shot ${index + 1}, different from the one there now.`, moving: clip });
   const full = clip && info?.durationSec ? info.durationSec - set.from : null;

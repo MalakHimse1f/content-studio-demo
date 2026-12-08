@@ -613,7 +613,7 @@ function Preset({ draft }: { draft: Draft }) {
     <Feedback {...action} />
     <div className="prod-actions">
       <button className="btn sm" type="button" onClick={() => setCreating(true)}>{shown ? 'Save a new copy' : 'New preset'}</button>
-      {current && <button className="btn sm" type="button" onClick={() => go('style', current.key)}>Edit the style</button>}
+      {current && <button className="btn sm" type="button" onClick={() => go('playbook', current.key)}>Open the playbook</button>}
       {canChange && <button className="btn sm pri" disabled={!!action.busy || Boolean(key && !current)}>
         {key ? 'Apply to this draft' : 'Remove from this draft'}
       </button>}

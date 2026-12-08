@@ -78,7 +78,17 @@ export const suggestionOps = (registry: Registry): Op[] => [
       if (asked.data.status !== 'open') throw new StoreError('conflict', 'That has already been answered.');
       const mark = (status: Data<'suggestion'>['status']) => ctx.store.write(ctx.actor, status === 'done' ? 'Said yes' : status === 'dropped' ? 'Said no' : 'Still waiting', (w) => w.update('suggestion', asked.id, { status }));
       if (!input.allow) return (mark('dropped'), { dropped: asked.id });
-      if (asked.data.targets.some((t) => ctx.store.any(t.id)?.rev !== t.rev)) throw new StoreError('conflict', 'This has changed since it was asked. Say no here, then ask again if you still want it.');
+      // A change to a brand's details names the fields it sets. It still holds when the brand changed elsewhere since
+      // (two such changes can wait at once, and setup moves on meanwhile), so long as those fields are as they were.
+      const changed = (t: { id: string; rev: number }) => {
+        const is = ctx.store.any(t.id);
+        if (!is || is.rev === t.rev) return !is;
+        if (asked.data.op !== 'workspace_update' || is.kind !== 'workspace') return true;
+        const was = ctx.store.history(t.id).find((h) => h.rev === t.rev)?.data as Record<string, unknown> | undefined;
+        const fields = Object.keys((asked.data.input.patch ?? {}) as Record<string, unknown>);
+        return !was || fields.some((k) => JSON.stringify(was[k]) !== JSON.stringify((is.data as Record<string, unknown>)[k]));
+      };
+      if (asked.data.targets.some(changed)) throw new StoreError('conflict', 'This has changed since it was asked. Say no here, then ask again if you still want it.');
       mark('done');
       try {
         await registry.call(asked.data.op, asked.data.input, { ...ctx, actor: asked.data.actor, threadId: null, workspaceId: asked.workspaceId, approved: true });

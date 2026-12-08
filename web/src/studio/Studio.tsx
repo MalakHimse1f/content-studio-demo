@@ -15,6 +15,8 @@ import { EditView } from './EditView.tsx';
 import { feedbackAnchor } from './feedbackAnchor.ts';
 import { FinalStep, finalWs, isFinalStep, useFinalVersion } from './Final.tsx';
 import { arrived, closeComment, goTo, usePiece, useView } from './piece.ts';
+import { emptyView, useMaking, useStep } from './steps.ts';
+import { ViewEmpty, ViewTabs } from './ViewTabs.tsx';
 import { buildBoard } from './send.ts';
 import { Writing } from './TextPost.tsx';
 import { WritingComments } from './WritingComments.tsx';
@@ -34,6 +36,9 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
   const versions = useVersions(workspace.id, projectId);
   const { ws: at, goal } = useView(projectId);
   const media = useStudio((s) => s.media);
+  const boardStep = useStep(workspace, project, 'board');
+  const making = useMaking(workspace, projectId);
+  const empty = emptyView(at);
   const comment = goal?.comment && piece.comments.find((c) => c.id === goal.comment?.id);
   const saved = goal?.comment?.stage === 'saved' ? comment : undefined;
   useLayoutEffect(() => {
@@ -84,8 +89,12 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
     );
   }
   return (
-    <div className="studio-page">
-      {showArticleFinal
+    <div className="studio-page has-tabs">
+      <ViewTabs workspace={workspace} projectId={projectId} />
+      <div className="studio-body">
+      {empty && !making.filled(empty)
+        ? <ViewEmpty making={making} view={empty} />
+        : showArticleFinal
         ? <ArticleFinal key={snapshot?.id ?? articleFinalDraft!.id + ':' + articleFinalDraft!.rev} workspace={workspace} project={project} draft={articleFinalDraft} snapshot={snapshot} active={Boolean(final && snapshot?.id === final.id)} posted={posted} />
         : isFinalStep(at) && drafts.length > 0
         ? <FinalStep workspace={workspace} project={project} drafts={drafts} versions={versions} />
@@ -103,7 +112,7 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
         onMade={() => {}} onClose={() => closeComment(project.id, goal.n)}
         onReview={saved.data.anchor.review ? (revision) => goTo(project.id, finalWs(revision.versionId),
           { comment: { ...goal.comment!, stage: 'final', revision: true } }) : undefined} />}
-      {nothing && !showArticleFinal && (
+      {nothing && !showArticleFinal && !empty && (
         <div className="studio-empty" role="status">
           <h2>{activity ? 'Putting the board together' : project.data.title}</h2>
           {activity ? (
@@ -116,14 +125,15 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
               <p>{idea?.data.hook ?? 'Nothing is on the board yet.'}</p>
               <div className="form-f">
                 {choice.provider
-                  ? <button type="button" className="btn pri" onClick={() => void buildBoard(workspace.id, project.id, choice)}>{project.data.boardBuilt ? 'Try again' : 'Put the board together'}</button>
-                  : <button type="button" className="btn pri" onClick={() => go('agents')}>Connect an agent</button>}
+                  ? <button type="button" className="btn pri" title={boardStep?.says} onClick={() => void buildBoard(workspace.id, project.id, choice)}>{project.data.boardBuilt ? 'Try again' : 'Put the board together'}</button>
+                  : <button type="button" className="btn pri" onClick={() => go('settings', 'agents')}>Connect an agent</button>}
               </div>
               <small>Or press S and start with your own sticky.</small>
             </>
           )}
         </div>
       )}
+      </div>
     </div>
   );
 }

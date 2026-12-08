@@ -119,7 +119,10 @@ test('an agent builds the board, answers a sticky without rewriting it, and only
   await op('board_build', { projectId: project }, ws);
   await studio.agents.settled(studio.store.list('thread', ws).find((t) => t.data.place === `project:${project}`)!.id);
   assert.match(during_build, /Put together the board/);
-  assert.equal(studio.store.get('project', project).data.stage, 'board');
+  // The piece's run goes straight on to its drafts step, then waits for a draft to be picked.
+  const run = studio.runner.runOf(studio.store.get('project', project))!;
+  assert.deepEqual([run.data.states.board?.status, run.data.states.drafts?.status, run.data.status, run.data.at], ['done', 'done', 'waiting', 'pick']);
+  assert.equal(studio.store.get('project', project).data.stage, 'draft');
   assert.equal(studio.store.list('boardItem', ws).filter((i) => i.data.projectId === project).length, 3);
   assert.equal(studio.store.list('connector', ws).filter((c) => c.data.projectId === project).length, 1);
 

@@ -22,6 +22,7 @@ import { Approved } from './Final.tsx';
 import { FinalVideoReview, type ReviewLink } from './FinalVideoReview.tsx';
 import { editOf, hasEdit, join, setHead, useJoin, useRunning } from './edit.ts';
 import { goTo, useView } from './piece.ts';
+import { saveComment } from './Side.tsx';
 import { arrived, lengthOf, Preview, useShotTimes } from './Preview.tsx';
 import { captionOf, copy, download, focusOf, makeMedia, preview, shownFiles, showVersion, stateOf, stateWords, useDrawing, usePreview, useWaiting } from './versions.ts';
 
@@ -348,11 +349,10 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
     const anchor = draft.data.video
       ? { kind: 'time', targetId: place === CUT ? draft.id : place, x: null, y: null, t, versionId: version.id }
       : { kind: 'frame', targetId: onSlide!.id, x: null, y: null, t: null, versionId: version.id };
-    op('comment_ask', {
-      projectId: project.id, anchor: { ...anchor, stage: draft.data.video ? 'final' : 'drafts' },
+    saveComment(workspace.id, {
+      projectId: project.id, anchor: { ...anchor, stage: draft.data.video ? 'final' : 'drafts' } as never,
       about: `${version.data.label} ${draft.data.video ? `at ${t}s` : remarking}`, text: remark.trim(),
-      provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined,
-    }, workspace.id).then(() => { setRemark(''); toast('Sent. The answer lands on the canvas.'); }).catch(failed);
+    }).then(() => { setRemark(''); toast('Saved. Nothing starts until you press Act.'); }).catch(failed);
   };
   const section = (title: string, body: ReactNode, more = false) => <section className={`in-sec${more ? ' lb-more' : ''}`}><h4>{title}</h4>{body}</section>;
 

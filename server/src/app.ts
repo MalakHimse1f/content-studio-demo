@@ -18,6 +18,8 @@ import type { Renderer } from './media/render.ts';
 import type { Browsing } from './research/browser.ts';
 import { Research } from './research/capture.ts';
 import { agentOps } from './ops/agents.ts';
+import { attachFeedback, feedbackOps } from './ops/feedback.ts';
+import { attachSetup, setupOps } from './ops/setup.ts';
 import { backupOps } from './ops/backup.ts';
 import { coreOps } from './ops/core.ts';
 import { formatOps } from './ops/formats.ts';
@@ -26,6 +28,7 @@ import { brandOps } from './ops/brand.ts';
 import { campaignOps } from './ops/campaigns.ts';
 import { libraryOps } from './ops/library.ts';
 import { playbookOps } from './ops/playbooks.ts';
+import { workflowOps, workflowRunOps } from './ops/workflows.ts';
 import { researchOps } from './ops/research.ts';
 import { productionOps } from './ops/production.ts';
 import { reviewOps } from './ops/review.ts';
@@ -37,6 +40,7 @@ import { suggestionOps } from './ops/suggest.ts';
 import { versionOps } from './ops/versions.ts';
 import { Registry, type Services } from './ops/registry.ts';
 import { Store } from './store/store.ts';
+import { reconcileRuns, Runner } from './workflows/runner.ts';
 
 export type Studio = Awaited<ReturnType<typeof createStudio>>;
 
@@ -46,9 +50,11 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
   const media = new Media(store, config.mediaDir);
   const hub = new Hub();
   const tokens = new Tokens(config.agentToken);
-  const registry = new Registry().add(...coreOps, ...agentOps, ...researchOps, ...ideaOps, ...campaignOps, ...formatOps, ...libraryOps, ...playbookOps, ...brandOps, ...runOps, ...studioOps, ...productionOps, ...versionOps, ...screenOps, ...scheduleOps, ...reviewOps, ...backupOps);
+  const registry = new Registry().add(...coreOps, ...agentOps, ...researchOps, ...ideaOps, ...campaignOps, ...formatOps, ...libraryOps, ...playbookOps, ...workflowOps, ...workflowRunOps, ...setupOps, ...feedbackOps, ...brandOps, ...runOps, ...studioOps, ...productionOps, ...versionOps, ...screenOps, ...scheduleOps, ...reviewOps, ...backupOps);
   registry.add(...suggestionOps(registry));
   let port = () => config.port;
+  // Steps left running when the studio closed are settled before the agents tidy their threads up.
+  reconcileRuns(store);
   const agents = new AgentManager({
     config, store, media, hub, tokens, registry,
     drivers: overrides.drivers ?? [claudeDriver, codexDriver, antigravityDriver],
@@ -57,7 +63,11 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
   const research = new Research({ config, store, media, browsing: overrides.browsing });
   const making = new Making({ config, store, media, renderer: overrides.renderer });
   const backup = new Backup(store, media, config.home, () => agents.busy() || research.busy() || making.busy());
-  const services: Services = { config, store, media, agents, research, making, backup };
+  const runner = new Runner({ registry, services: () => services });
+  const services: Services = { config, store, media, agents, research, making, backup, runner };
+  runner.attach();
+  const offFeedback = attachFeedback({ store, agents, runner });
+  const offSetup = attachSetup({ store, runner });
 
   // Knowledge belongs to one brand. Notes once shared by every brand are dropped, through the usual remove so their history stays.
   const shared = store.list('note').filter((n) => n.workspaceId === null);
@@ -79,15 +89,19 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
   port = web.port;
 
   return {
-    config, store, media, hub, tokens, registry, services, agents, research, routes,
+    config, store, media, hub, tokens, registry, services, agents, research, runner, routes,
     async listen(): Promise<number> {
       const listening = await web.listen();
       void agents.probe();
       backup.start();
+      runner.resume();
       return listening;
     },
     port: web.port,
     async close() {
+      runner.close();
+      offFeedback();
+      offSetup();
       await agents.close();
       await research.close();
       await making.close();

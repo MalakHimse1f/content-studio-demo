@@ -186,7 +186,7 @@ test('a long rewrite is compared without running out of room', () => {
 test('the agent is told what changed, and a change it wants after reading the web is shown before it counts', async () => {
   const bag = (await op('library_save', { item: { kind: 'product', name: 'Dark roast' } })).result;
   const first = await ask('Make our video light warmer.', 'style:video');
-  assert.match(prompts.at(-1)!, /has the style "[^"]+" open \(key video, a style of video\)/);
+  assert.match(prompts.at(-1)!, /has the playbook "[^"]+" open \(key video, a style of video\)/);
   assert.match(opened.at(-1)!.instructions, /- video: /);
   await op('playbook_save', { key: 'images', changeNote: 'No gradients', edits: [{ find: '', replace: 'Never put a gradient behind a product.' }] });
   assert.equal(await ask('Try again.', 'style:video'), first);

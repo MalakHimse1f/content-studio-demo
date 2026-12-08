@@ -129,7 +129,7 @@ test('a type holds several styles, shared by every brand unless one is for this 
   // The agent is told the styles by type.
   await ask('What styles are there?', 'how', a);
   assert.match(opened.at(-1)!.instructions, /- camera-demo-counter \(Demo to camera\): Behind the counter\..*\(this brand only\)/);
-  assert.match(prompts.at(-1)!, /How things get made, the library of styles/);
+  assert.match(prompts.at(-1)!, /the Playbooks shelf of Workflows/);
   // A crafted style is removed, not reset, and can be brought back.
   assert.match((await op('playbook_reset', { id: local.id }, a)).error!, /playbook_remove/);
   assert.ok((await op('playbook_remove', { key: 'camera-demo-counter' }, a)).ok);

@@ -104,7 +104,7 @@ export function Choice({ part, messageId }: { part: Extract<Part, { type: 'choic
           <b>{o.title}</b>{o.why && <span>{o.why}</span>}
         </button>
       ))}
-      <button type="button" className="lk said" onClick={() => go('how', part.options[0]!.key)}>Compare them in How things get made</button>
+      <button type="button" className="lk said" onClick={() => go('workflows', 'playbooks')}>Compare them on the Playbooks shelf</button>
     </div>
   );
 }
@@ -163,7 +163,7 @@ export function Problem({ part, agent, retry }: { part: Extract<Part, { type: 'e
       {part.text.length > 0 && <SaidInFull text={part.text} />}
       {(retry || part.kind === 'sign_in') && (
         <div className="r2">
-          {part.kind === 'sign_in' && <button type="button" className="btn sm" onClick={() => go('agents')}>Open Agents</button>}
+          {part.kind === 'sign_in' && <button type="button" className="btn sm" onClick={() => go('settings', 'agents')}>Open Agents</button>}
           {retry && <button type="button" className="btn sm pri" onClick={retry}>Try again</button>}
         </div>
       )}

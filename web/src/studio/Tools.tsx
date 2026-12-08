@@ -25,10 +25,19 @@ export function Tools({ tool, adding, zoom, onTool, onAdd, onZoom, onFit }: Prop
         <span className="icn" aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg('<path d="M8 3v10M3 8h10"/>') }} />Add
       </button>
       <span className="tl-sep" />
+      <Zoom zoom={zoom} onZoom={onZoom} onFit={onFit} />
+    </div>
+  );
+}
+
+/** Zoom out, how far, zoom in, and fit: the end of every canvas's tool bar. */
+export function Zoom({ zoom, onZoom, onFit }: { zoom: number; onZoom: (factor: number) => void; onFit: () => void }) {
+  return (
+    <>
       <button type="button" className="tl" onClick={() => onZoom(1 / 1.2)} aria-label="Zoom out">−</button>
       <span className="tl-pct">{Math.round(zoom * 100)}%</span>
       <button type="button" className="tl" onClick={() => onZoom(1.2)} aria-label="Zoom in">+</button>
       <button type="button" className="tl" onClick={onFit} title="Fit (0)">Fit</button>
-    </div>
+    </>
   );
 }

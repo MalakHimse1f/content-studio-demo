@@ -52,12 +52,24 @@ export function defaultTypes(platforms: Platform[], planned: Format[] = []): For
   return fromPlatforms.length ? fromPlatforms : ['text_post', 'image_post', 'carousel', 'short_video'];
 }
 
+const lockedOf = (strategies: Doc<'strategy'>[], ws: string) =>
+  strategies.filter((s) => s.workspaceId === ws && s.data.locked).sort((a, b) => b.data.version - a.data.version)[0];
+
+/**
+ * The types asked for that the locked strategy plans no posts of. Research keeps to the strategy, so it may pitch none
+ * of them. Empty when there is no locked strategy or it names no formats.
+ */
+export function unplanned(types: readonly Format[], strategies: Doc<'strategy'>[], ws: string): Format[] {
+  const planned = ordered(lockedOf(strategies, ws)?.data.cadence.flatMap((c) => c.formats) ?? []);
+  return planned.length ? types.filter((t) => !planned.includes(typeOf(t))) : [];
+}
+
 /** The kinds of posts this workspace asks for: the person's choice, or the default. */
 export function typesFor(workspace: Doc<'workspace'>, accounts: Doc<'account'>[], strategies: Doc<'strategy'>[]): { types: Format[]; chosen: boolean } {
   const chosen = ordered(workspace.data.postTypes ?? []);
   if (chosen.length) return { types: chosen, chosen: true };
   const ws = workspace.id;
-  const locked = strategies.filter((s) => s.workspaceId === ws && s.data.locked).sort((a, b) => b.data.version - a.data.version)[0];
+  const locked = lockedOf(strategies, ws);
   const platforms = accounts.filter((a) => a.workspaceId === ws).flatMap((a) => a.data.platforms.map((p) => p.platform));
   return { types: defaultTypes(platforms, locked?.data.cadence.flatMap((c) => c.formats) ?? []), chosen: false };
 }
@@ -99,11 +111,31 @@ export const TEXT_RULES: Partial<Record<Platform, { limit: number; foldChars: nu
   instagram: { limit: 2200, foldChars: 125, foldLines: 2, more: 'more' },
 };
 
-export const rulesOf = (platform: Platform) => TEXT_RULES[platform] ?? TEXT_RULES.linkedin!;
+const LIMIT_LINE = /^- (LinkedIn|X|Facebook|Instagram): at most (\d+) characters\. Cut after (\d+) characters or (\d+) lines, shown as “(.+?)”/gim;
+
+/**
+ * The limits as the playbook "Text limits by platform" states them. A line that is missing or no longer reads as a
+ * limit falls back to the studio's own number, so a careless edit never leaves a platform without one.
+ */
+export function textRulesFrom(body: string | undefined): typeof TEXT_RULES {
+  const rules = { ...TEXT_RULES };
+  for (const m of (body ?? '').matchAll(LIMIT_LINE)) {
+    const platform = m[1]!.toLowerCase() as Platform;
+    const [limit, foldChars, foldLines] = [Number(m[2]), Number(m[3]), Number(m[4])];
+    if (limit > 0 && foldChars > 0 && foldLines > 0) rules[platform] = { limit, foldChars, foldLines, more: m[5]! };
+  }
+  return rules;
+}
+
+/** The limits for a platform: from the playbook in force when its words are passed, else the studio's own. */
+export const rulesOf = (platform: Platform, limits?: string) => {
+  const rules = limits === undefined ? TEXT_RULES : textRulesFrom(limits);
+  return rules[platform] ?? rules.linkedin!;
+};
 
 /** Where the feed cuts the post, as a character index, or null when all of it shows. */
-export function foldAt(text: string, platform: Platform): number | null {
-  const rules = rulesOf(platform);
+export function foldAt(text: string, platform: Platform, limits?: string): number | null {
+  const rules = rulesOf(platform, limits);
   let at = Math.min(text.length, rules.foldChars);
   let lines = 0;
   for (let i = 0; i < text.length; i++) {

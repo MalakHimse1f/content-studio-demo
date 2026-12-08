@@ -1,0 +1,284 @@
+// A workflow: its steps on the canvas, and beside it the step that is open, or the workflow as a whole. Anything
+// can be changed in place. Changing one of the studio's defaults makes this brand's own version: the default is
+// kept, every save is a version, and Reset to default or History brings any of them back. An agent's proposed
+// change shows on the canvas until the person accepts or turns it down.
+import { useEffect, useRef, useState } from 'react';
+
+import type { Doc, Step } from '@studio/shared/domain';
+import { wordsOf, type Version } from '@studio/shared/knowledge';
+import { builtinWorkflow, changedSteps, isBuiltinWorkflow, workflowProblems, workflowsFor, type WorkflowInForce } from '@studio/shared/workflows';
+import { dayOf, History, whoSaved } from '../brand/History.tsx';
+import { op } from '../lib/api.ts';
+import { useBooks } from '../lib/books.ts';
+import { ago } from '../lib/format.ts';
+import { go } from '../lib/route.ts';
+import { useDocs } from '../lib/store.ts';
+import { HeadSlot } from '../shell/HeadSlot.tsx';
+import { failed, toast } from '../shell/Toasts.tsx';
+import { Changes } from '../ui/Changes.tsx';
+import { IC, Icon, W } from '../ui/icons.tsx';
+import { Pop } from '../ui/Pop.tsx';
+import { Flow, KindMark } from '../workflows/Flow.tsx';
+import { KINDS } from '../workflows/layout.ts';
+import { proposalView, type Marked } from '../workflows/proposal.ts';
+import { inserted, moved, newStep, SHELF_NAME, without } from '../workflows/shelf.ts';
+import { StartRun } from '../workflows/StartRun.tsx';
+import { StepPanel } from '../workflows/StepPanel.tsx';
+import { versionWords } from './Workflows.tsx';
+
+type Draft = { title: string; purpose: string; steps: Step[] };
+
+const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const stepWords = (step: Step | undefined) => (step ? wordsOf('workflow', { title: '', purpose: '', steps: [step] }).replace(/^1\. /, '') : '');
+
+export function Workflow({ workspace, workflowKey }: { workspace: Doc<'workspace'>; workflowKey: string }) {
+  const docs = useDocs('workflow', workspace.id);
+  const all = workflowsFor(docs, workspace.id);
+  // A draft made from a prompt is not in force, but it opens here to be changed before it is saved.
+  const drafted = docs.find((d) => d.workspaceId === workspace.id && d.data.draft && d.data.key === workflowKey);
+  const workflow: WorkflowInForce | undefined = all.find((w) => w.key === workflowKey) ?? (drafted ? { ...drafted.data, doc: drafted, rev: drafted.rev, builtIn: false, yours: true, defaultRev: 0, defaultUpdated: false } : undefined);
+  if (!workflow) {
+    return (
+      <div className="doc-in"><div className="kn-none"><h3>This workflow is gone</h3><button type="button" className="btn sm" onClick={() => go('workflows')}>Back to Workflows</button></div></div>
+    );
+  }
+  return <Open key={workflow.key} workspace={workspace} workflow={workflow} all={all} />;
+}
+
+/** The versions of one step: each save of the workflow that changed it, newest first, and the default it started from. */
+function StepHistory({ anchor, doc, stepId, shipped, onUse, onClose }: { anchor: HTMLElement; doc: Doc<'workflow'> | null; stepId: string; shipped: Step | undefined; onUse: (step: Step, from: string) => void; onClose: () => void }) {
+  const [versions, setVersions] = useState<Version[] | null>(doc ? null : []);
+  useEffect(() => {
+    if (!doc) return;
+    let live = true;
+    op<{ versions: Version[] }>('doc_history', { id: doc.id }, doc.workspaceId ?? undefined).then((r) => live && setVersions(r.versions)).catch(() => live && setVersions([]));
+    return () => { live = false; };
+  }, [doc?.id, doc?.rev]);
+  const rows: Array<{ rev: number; at: string; by: string; step: Step; before: string; words: string }> = [];
+  let last = stepWords(shipped);
+  for (const v of [...(versions ?? [])].sort((a, b) => a.rev - b.rev)) {
+    const step = (v.data as Doc<'workflow'>['data']).steps.find((s) => s.id === stepId);
+    const words = stepWords(step);
+    if (!step || words === last) continue;
+    rows.push({ rev: v.rev, at: v.at, by: v.by, step, before: last, words });
+    last = words;
+  }
+  rows.reverse();
+  return (
+    <Pop anchor={anchor} title="Step history" sub="Every change to this step is kept." onClose={onClose} width={380}>
+      <div className="bw kpop">
+        {versions === null ? <p className="pop-w">Reading its history</p> : (
+          <ul className="vers">
+            {rows.map((r, i) => (
+              <li key={r.rev}><b>v{r.rev}</b><div><Changes before={r.before} after={r.words} first={6} /><small>{whoSaved(r.by)}, {dayOf(r.at)}</small></div>
+                {i === 0 ? <span className="tag">Now</span> : <button type="button" className="btn sm" onClick={() => { onUse(r.step, `v${r.rev}`); onClose(); }}>Put back</button>}</li>
+            ))}
+            {shipped && <li><b>Default</b><div>As shipped with the studio.<small>Always kept.</small></div>
+              {rows.length === 0 ? <span className="tag">Now</span> : <button type="button" className="btn sm" onClick={() => { onUse(shipped, 'the default'); onClose(); }}>Use again</button>}</li>}
+            {!shipped && rows.length === 0 && <li><b /><div><small>Nothing has changed it yet.</small></div></li>}
+          </ul>
+        )}
+      </div>
+    </Pop>
+  );
+}
+
+function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workflow: WorkflowInForce; all: WorkflowInForce[] }) {
+  const books = useBooks(workspace.id).map((b) => ({ key: b.key, title: b.title, purpose: b.purpose }));
+  const others = all.filter((w) => w.key !== workflow.key).map((w) => ({ key: w.key, title: w.title }));
+  const brands = useDocs('workspace').filter((w) => w.id !== workspace.id);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [selected, setSelected] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [pop, setPop] = useState<{ what: 'history' | 'reset' | 'copy' | 'run' | 'step-history' | 'default'; el: HTMLElement } | null>(null);
+  const heading = useRef<HTMLElement>(null);
+  const shipped = isBuiltinWorkflow(workflow.key) ? builtinWorkflow(workflow.key) : null;
+  const proposal = workflow.proposal;
+  const editable = !proposal;
+  const steps = draft?.steps ?? workflow.steps;
+  const unsaved = workflow.draft;
+  const dirty = draft !== null && (draft.title !== workflow.title || draft.purpose !== workflow.purpose || JSON.stringify(draft.steps) !== JSON.stringify(workflow.steps));
+  const problems = editable ? workflowProblems(steps, { workflows: all.map((w) => w.key), playbooks: books.map((b) => b.key), self: workflow.key }) : [];
+  if (editable && draft && draft.title.trim().length < 2) problems.unshift('The workflow needs a title.');
+  const changed = shipped ? new Set(changedSteps({ key: workflow.key, steps })) : new Set<string>();
+
+  // What the canvas shows: the proposal marked against what is there now, or their unsaved changes marked the same way.
+  const items: Marked[] = proposal ? proposalView(workflow.steps, proposal.steps)
+    : draft ? proposalView(workflow.steps, draft.steps).filter((m) => m.mark !== 'removed')
+    : workflow.steps.map((step) => ({ step, mark: 'same' }));
+  const open = items.find((m) => m.step.id === selected);
+  useEffect(() => { if (selected && !open) setSelected(''); }, [selected, open]);
+  useEffect(() => { heading.current?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true }); }, [selected]);
+
+  const change = (next: Partial<Draft>) => setDraft({ title: workflow.title, purpose: workflow.purpose, steps: workflow.steps, ...draft, ...next });
+  const setStep = (next: Step) => change({ steps: steps.map((s) => (s.id === selected ? next : s)) });
+  const add = () => {
+    const step = newStep(steps);
+    change({ steps: inserted(steps, step, selected || undefined) });
+    setSelected(step.id);
+  };
+  const act = (name: string, input: object, said: string, then?: () => void) => {
+    setBusy(true);
+    return op(name, { workspaceId: workspace.id, key: workflow.key, ...input }, workspace.id)
+      .then(() => { toast(said); then?.(); })
+      .catch(failed)
+      .finally(() => { setBusy(false); setPop(null); });
+  };
+  const save = () => {
+    if (busy || (!draft && !unsaved)) return;
+    const now = draft ?? { title: workflow.title, purpose: workflow.purpose, steps: workflow.steps };
+    void act('workflow_save', { title: now.title.trim(), purpose: now.purpose.trim(), steps: now.steps, ...(workflow.doc ? { rev: workflow.doc.rev } : {}), changeNote: unsaved ? 'Made from a prompt' : 'Changed by hand' },
+      unsaved ? `Saved for ${workspace.data.name}. It shows in ${SHELF_NAME[workflow.shelf]}.` : shipped && !workflow.doc ? `Saved as ${workspace.data.name}’s version. The default is kept.` : 'Saved as a new version. Runs from now on follow these steps.', () => setDraft(null));
+  };
+  const resetStep = (stepId: string) => {
+    const was = shipped?.steps.find((s) => s.id === stepId);
+    if (!was) return;
+    // With changes not saved yet, the step goes back here and is kept with the rest when they save.
+    if (dirty || !workflow.doc) return change({ steps: steps.map((s) => (s.id === stepId ? was : s)) });
+    void act('workflow_reset', { stepId, rev: workflow.doc.rev }, 'Step reset to the default. Your version of it is in the history.');
+  };
+  const remove = () => {
+    setBusy(true);
+    op('workflow_remove', { workspaceId: workspace.id, key: workflow.key }, workspace.id)
+      .then(() => { toast('Workflow removed'); go('workflows', workflow.shelf); })
+      .catch((error) => { setBusy(false); setRemoving(false); failed(error); });
+  };
+
+  const diff = proposal ? { added: items.filter((m) => m.mark === 'added').length, changed: items.filter((m) => m.mark === 'changed').length, removed: items.filter((m) => m.mark === 'removed').length, moved: items.filter((m) => m.mark === 'moved').length } : null;
+  const at = open ? items.indexOf(open) + 1 : 0;
+  const version = unsaved ? 'Draft, not saved' : workflow.yours ? `Yours v${workflow.doc!.rev}` : 'Default';
+  const runs = workflow.shelf !== 'making';
+
+  return (
+    <div className="wf-page">
+      <HeadSlot>
+        <span className={`head-tag${workflow.yours ? ' ink' : ''}`}>{version}</span>
+        {workflow.yours && !unsaved && <span className="head-note">this brand only</span>}
+        {workflow.defaultUpdated && <button type="button" className="head-tag warn" onClick={(e) => setPop({ what: 'default', el: e.currentTarget })}>Default updated</button>}
+        {dirty || unsaved ? (
+          <>
+            <span className="head-note">{problems[0] ?? (unsaved ? 'Nothing is in force until you save it' : 'Changes not saved yet')}</span>
+            {unsaved && <button type="button" className="btn sm" onClick={() => go('workflows', 'new')}>Back to the draft</button>}
+            {dirty && <button type="button" className="btn sm" onClick={() => { setDraft(null); setSelected(''); }}>Put it back</button>}
+            <button type="button" className="btn sm pri" disabled={busy || problems.length > 0} onClick={save}>{unsaved ? 'Save workflow' : shipped && !workflow.doc ? 'Save as yours' : 'Save'}</button>
+          </>
+        ) : (
+          <>
+            {brands.length > 0 && <button type="button" className="btn sm" onClick={(e) => setPop({ what: 'copy', el: e.currentTarget })}>Copy to another brand</button>}
+            <button type="button" className="btn sm" onClick={(e) => setPop({ what: 'history', el: e.currentTarget })}><Icon svg={W.hist} />History</button>
+            {shipped && <button type="button" className="btn sm" disabled={!workflow.yours || busy} title={workflow.yours ? undefined : 'It is the default already'} onClick={(e) => setPop({ what: 'reset', el: e.currentTarget })}><Icon svg={W.reset} />Reset to default</button>}
+            {runs && !proposal && <button type="button" className="btn sm pri" onClick={(e) => setPop({ what: 'run', el: e.currentTarget })}><Icon svg={W.play} />Run</button>}
+          </>
+        )}
+      </HeadSlot>
+      <div className="wf-stage">
+        <Flow id={workflow.key} workspace={workspace} items={items} selected={selected} editable={editable} onSelect={setSelected} onAdd={add}
+          titleOf={(key) => all.find((w) => w.key === key)?.title ?? null}
+          banner={proposal ? <><Icon svg={IC.ai} /><span>A proposed change is shown on the canvas. Nothing changes until you accept it.</span></> : undefined} />
+      </div>
+      <aside className="wf-side" aria-label={open ? 'Step' : 'Workflow'} ref={heading}>
+        {open ? (
+          <StepPanel key={open.step.id} workspace={workspace} workflowTitle={draft?.title ?? workflow.title} marked={open} steps={items.filter((m) => m.mark !== 'removed' || m === open).map((m) => m.step)} n={at}
+            books={books} workflows={others} editable={editable} onChange={setStep} onClose={() => setSelected('')}
+            onMove={(by) => change({ steps: moved(steps, open.step.id, by) })}
+            onRemove={() => { change({ steps: without(steps, open.step.id) }); setSelected(''); }}
+            tag={changed.has(open.step.id) ? <span className="tag">{shipped?.steps.some((s) => s.id === open.step.id) ? 'Changed from default' : 'Not in the default'}</span> : undefined}
+            foot={<>
+              <button type="button" className="lk" onClick={(e) => setPop({ what: 'step-history', el: e.currentTarget })}><Icon svg={W.hist} /> Step history</button>
+              {editable && shipped?.steps.some((s) => s.id === open.step.id) && changed.has(open.step.id) && <button type="button" className="lk" disabled={busy} onClick={() => resetStep(open.step.id)}>Reset this step to default</button>}
+            </>} />
+        ) : (
+          <div className="bw side-in">
+            <div className="side-h">
+              <div className="mono">{SHELF_NAME[workflow.shelf]} · {counted(steps.length, 'step')}<span className="grow" />{workflow.doc && <span>changed {ago(workflow.doc.updatedAt)}</span>}</div>
+              {editable
+                ? <><input className="h2in" aria-label="Title" value={draft?.title ?? workflow.title} maxLength={160} onChange={(e) => change({ title: e.target.value })} />
+                  <textarea className="sayin" aria-label="What it is for" rows={2} value={draft?.purpose ?? workflow.purpose} maxLength={400} onChange={(e) => change({ purpose: e.target.value })} /></>
+                : <><h2 tabIndex={-1}>{workflow.title}</h2><p>{workflow.purpose}</p></>}
+            </div>
+            <div className="side-b">
+              <h5>Version</h5>
+              <p className="say">{versionWords(workflow, all)}. {shipped ? (workflow.yours ? 'The studio’s default is kept, and Reset to default puts it back.' : `Change anything here and it becomes ${workspace.data.name}’s own version. The default is always kept.`) : 'Every save is a version you can go back to.'}</p>
+              {workflow.defaultUpdated && (
+                <div className="warnl">The studio’s default has changed since this version was made. <button type="button" className="lk" onClick={(e) => setPop({ what: 'default', el: e.currentTarget })}>See what changed</button></div>
+              )}
+              {proposal && diff && (
+                <>
+                  <h5>Proposed change{proposal.by ? ` from ${proposal.by}` : ''} · {ago(proposal.at)}</h5>
+                  <p className="say">{proposal.reason}</p>
+                  <p className="say">{[diff.added && `adds ${counted(diff.added, 'step')}`, diff.changed && `changes ${counted(diff.changed, 'step')}`, diff.moved && `moves ${counted(diff.moved, 'step')}`, diff.removed && `takes out ${counted(diff.removed, 'step')}`].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase())}. Open a marked step to see what would change.</p>
+                  <div className="acts2">
+                    <button type="button" className="btn sm pri" disabled={busy} onClick={() => void act('workflow_decide', { accept: true }, 'Accepted. The workflow has the new steps.')}>Accept</button>
+                    <button type="button" className="btn sm" disabled={busy} onClick={() => void act('workflow_decide', { accept: false }, 'Turned down. The workflow stays as it was.')}>Turn down</button>
+                  </div>
+                </>
+              )}
+              {problems.length > 0 && (dirty || unsaved) && <><h5>Before it can be saved</h5>{problems.slice(0, 6).map((p) => <p className="say" key={p}>{p}</p>)}</>}
+              {!runs && <><h5>Run it</h5><p className="say">A making workflow runs on a piece. Open the piece in Studio: its steps show on the Board, Drafts, Edit and Final tabs.</p></>}
+              <h5>The kinds of step</h5>
+              <ul className="wf-legend">
+                {(Object.keys(KINDS) as Array<keyof typeof KINDS>).map((k) => <li key={k}><KindMark kind={k} /><b>{KINDS[k].name}</b><span>{KINDS[k].means}</span></li>)}
+              </ul>
+              <p className="say">Open a step to read or change it. Add a step from the bar under the canvas.</p>
+            </div>
+            {!shipped && !proposal && !unsaved && (
+              <div className="side-f">
+                {removing
+                  ? <><button type="button" className="btn sm" disabled={busy} onClick={remove}>Yes, remove it</button><button type="button" className="lk" onClick={() => setRemoving(false)}>Keep it</button></>
+                  : <button type="button" className="lk" onClick={() => setRemoving(true)}>Remove this workflow</button>}
+              </div>
+            )}
+          </div>
+        )}
+      </aside>
+
+      {pop?.what === 'history' && (
+        <Pop anchor={pop.el} title="History" sub="Every change is kept. Restoring makes a new version." onClose={() => setPop(null)} width={400}>
+          <div className="bw kpop">
+            {workflow.doc ? <History doc={workflow.doc} /> : null}
+            {shipped && (
+              <ul className="vers"><li><b>Default</b><div>As shipped with the studio.<small>Always kept.</small></div>
+                {workflow.yours ? <button type="button" className="btn sm" disabled={busy} onClick={() => void act('workflow_reset', {}, 'The default is in force again. Your versions stay in the history.')}>Use again</button> : <span className="tag">Now</span>}</li></ul>
+            )}
+          </div>
+        </Pop>
+      )}
+      {pop?.what === 'reset' && (
+        <Pop anchor={pop.el} title="Reset to default" sub={`Puts the studio’s default back in force for ${workspace.data.name}.`} onClose={() => setPop(null)} width={340}>
+          <div className="bw kpop">
+            <p className="pop-w">It is written as a new version, so your versions stay in History and any of them can be restored.</p>
+            <div className="w-pop-f"><button type="button" className="btn sm pri" data-first disabled={busy} onClick={() => void act('workflow_reset', {}, 'Reset to the default. Your versions stay in the history.', () => setSelected(''))}>Reset to default</button><button type="button" className="lk" onClick={() => setPop(null)}>Keep mine</button></div>
+          </div>
+        </Pop>
+      )}
+      {pop?.what === 'default' && shipped && (
+        <Pop anchor={pop.el} title="The default has changed" sub="What the studio ships now, against your version." onClose={() => setPop(null)} width={420}>
+          <div className="bw kpop">
+            <div className="pop-b"><Changes before={wordsOf('workflow', workflow)} after={wordsOf('workflow', shipped)} first={14} /></div>
+            <div className="w-pop-f">
+              <button type="button" className="btn sm pri" data-first disabled={busy} onClick={() => void act('workflow_reset', {}, 'Took the new default. Your version stays in the history.')}>Take the new default</button>
+              <button type="button" className="btn sm" disabled={busy} onClick={() => void act('workflow_keep', {}, 'Kept your version.')}>Keep mine</button>
+            </div>
+          </div>
+        </Pop>
+      )}
+      {pop?.what === 'copy' && (
+        <Pop anchor={pop.el} title="Copy to another brand" sub="It gets its own copy of this version. The two are changed apart from then on." onClose={() => setPop(null)} width={320}>
+          <div className="bw kpop"><ul className="pick">{brands.map((b, i) => (
+            <li key={b.id}><button type="button" data-first={i === 0 || undefined} disabled={busy} onClick={() => void act('workflow_copy', { toWorkspaceId: b.id }, `Copied to ${b.data.name}.`)}>{b.data.name}<small>{b.data.kind === 'client' ? 'client' : 'brand'}</small></button></li>
+          ))}</ul></div>
+        </Pop>
+      )}
+      {pop?.what === 'run' && (
+        <Pop anchor={pop.el} title={`Run “${workflow.title}”`} sub="Each step shows live on its run page." onClose={() => setPop(null)} width={380}>
+          <StartRun workspace={workspace} workflow={workflow} place="workflows" />
+        </Pop>
+      )}
+      {pop?.what === 'step-history' && open && (
+        <StepHistory anchor={pop.el} doc={workflow.doc} stepId={open.step.id} shipped={shipped?.steps.find((s) => s.id === open.step.id)} onClose={() => setPop(null)}
+          onUse={(step, from) => { change({ steps: steps.map((s) => (s.id === step.id ? step : s)) }); toast(`Put back ${from} of this step. Save to keep it.`); }} />
+      )}
+    </div>
+  );
+}

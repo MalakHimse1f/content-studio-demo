@@ -12,7 +12,7 @@ import { go } from '../lib/route.ts';
 import { openGenerate } from '../backlog/Generate.tsx';
 import { useResearch } from '../lib/research.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
-import { changePlan, draftPlan, recheckIdeas } from '../lib/tasks.ts';
+import { changePlan, draftPlan, recheckIdeas, type Task } from '../lib/tasks.ts';
 import { nameOf } from '../research/Thumb.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { Changes } from '../ui/Changes.tsx';
@@ -129,9 +129,9 @@ export function Strategy({ workspace }: { workspace: Doc<'workspace'> }) {
   const drafting = task.doing(first.label);
   const changing = task.asked.startsWith('Change the strategy');
 
-  const ask = (what: { label: string; text: string }) => {
+  const ask = (what: Task) => {
     go('brand');
-    void task.run(what.label, what.text);
+    void task.run(what);
   };
   const request = (e: FormEvent) => {
     e.preventDefault();
@@ -162,7 +162,7 @@ export function Strategy({ workspace }: { workspace: Doc<'workspace'> }) {
       <div className="nextup">
         <div><b>No strategy yet</b><span>An agent drafts v1 from your accounts, notes and what it reads. You check it and lock it.</span></div>
         <div className="nextup-a">
-          {!task.ready && <button type="button" className="lk" onClick={() => go('agents')}>Connect an agent first</button>}
+          {!task.ready && <button type="button" className="lk" onClick={() => go('settings', 'agents')}>Connect an agent first</button>}
           <button type="button" className="btn pri" disabled={!task.ready || task.busy} onClick={() => ask(first)}>{first.label}</button>
         </div>
       </div>
@@ -213,7 +213,7 @@ export function Strategy({ workspace }: { workspace: Doc<'workspace'> }) {
           ) : (
             <>
               <button type="button" className="btn sm" disabled={!task.ready || task.busy} onClick={() => setAsking(true)}>Request a change</button>
-              {!task.ready && <button type="button" className="lk" onClick={() => go('agents')}>Connect an agent first</button>}
+              {!task.ready && <button type="button" className="lk" onClick={() => go('settings', 'agents')}>Connect an agent first</button>}
               {proposal && research && !looking && <span className="sugg">1 suggestion from research · <button type="button" className="lk" onClick={() => setLooking(true)}>{proposal.data.summary}</button></span>}
             </>
           )}

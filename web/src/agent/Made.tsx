@@ -20,7 +20,7 @@ function receipt(doc: Made_, fresh: boolean): { what: string; title: string; pag
     }
     default: {
       const book = (doc as Doc<'playbook'>).data;
-      return { what: fresh ? 'Style crafted' : 'Style changed', title: book.title, page: 'how', id: book.key };
+      return { what: fresh ? 'Playbook written' : 'Playbook changed', title: book.title, page: 'playbook', id: book.key };
     }
   }
 }

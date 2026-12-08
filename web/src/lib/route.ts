@@ -23,7 +23,8 @@ export const swap = (page: string, id = '') => location.replace(id ? `#/${page}/
 
 /** The name agents know the thing on screen by, and back again. An idea is the same thing in the deck and on the backlog. */
 export const placeOf = (route: Route) => {
-  const page = route.page === 'deck' ? 'backlog' : route.page;
+  // A playbook's thread keeps the name it had when playbooks were called styles, so earlier threads stay with it.
+  const page = route.page === 'deck' ? 'backlog' : route.page === 'playbook' ? 'style' : route.page;
   // These only say where on the Brand page to look.
   if (page === 'brand' && (route.id === 'strategy' || route.id === 'proposal')) return page;
   return route.id ? `${page}:${route.id}` : page;

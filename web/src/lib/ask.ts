@@ -6,8 +6,10 @@ import type { Doc } from '@studio/shared/domain';
 import { onScreen } from '../agent/seeing.ts';
 import { choiceFor, type Choice } from './agents.ts';
 import { op } from './api.ts';
-import { useDocs, useStudio } from './store.ts';
-import { failed } from '../shell/Toasts.tsx';
+import { checkerOf } from '@studio/shared/workflows';
+import { useDoc, useDocs, useStudio } from './store.ts';
+import { failed, toast } from '../shell/Toasts.tsx';
+import { go } from './route.ts';
 
 /** What the person picked for a thing, kept while the studio is open. */
 let picks: ReadonlyMap<string, Choice> = new Map();
@@ -42,24 +44,35 @@ export function useChoice(workspaceId: string, place: string): [Choice, (c: Choi
   return [choice, (c) => pick(key, c)];
 }
 
-/** Who takes a fresh look: what was picked, else an agent other than the one that answers for the thing, when there is one. */
+/** Who takes a fresh look: what was picked here, else the agent the person chose for this brand's checks, else the one that answers for the thing. */
 export function useReader(workspaceId: string, place: string): [Choice, (c: Choice) => void] {
   const key = `${workspaceId}/${place}#look`;
   const picked = useSyncExternalStore(subscribe, () => picks.get(key));
   const [maker] = useChoice(workspaceId, place);
   const providers = useStudio((s) => s.providers);
   const prefs = useStudio((s) => s.prefs);
+  const checkBy = useDoc('workspace', workspaceId)?.data.checkBy;
   const choice = useMemo(() => {
     if (picked && providers.some((p) => p.id === picked.provider && p.state === 'ready')) return picked;
-    const other = providers.find((p) => p.state === 'ready' && p.id !== maker.provider);
+    const id = checkerOf(checkBy, maker.provider ?? '', providers.filter((p) => p.state === 'ready').map((p) => p.id));
+    const other = providers.find((p) => p.id === id);
     return other ? choiceFor(other, prefs.choice[other.id]) : maker;
-  }, [picked, maker, prefs, providers]);
+  }, [picked, maker, prefs, providers, checkBy]);
   return [choice, (c) => pick(key, c)];
 }
 
-/** Every ask carries what is on screen, so “this” means what the person is looking at. */
-export const send = (workspaceId: string, place: string, choice: Choice, ask: { text: string; label?: string; attachments?: string[]; looking?: { versionId: string; shotId: string; t: number } }) =>
-  op<{ threadId: string }>('agent_ask', { workspaceId, place, ...ask, seeing: onScreen() ?? undefined, provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined }, workspaceId);
+type Ask = { text: string; label?: string; attachments?: string[]; looking?: { versionId: string; shotId: string; t: number }; workflow?: { key: string; inputs: Record<string, unknown> } };
+
+/** Every ask carries what is on screen, so “this” means what the person is looking at. A button with a workflow starts it, and the studio runs its steps. */
+export const send = (workspaceId: string, place: string, choice: Choice, { workflow, ...ask }: Ask) => {
+  const who = { provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined };
+  if (workflow) {
+    // The run is its own page: the toast opens it, and the Research page lists it.
+    return op<{ threadId: string; id: string; title: string }>('run_start', { workspaceId, key: workflow.key, inputs: workflow.inputs, place, label: ask.label, attachments: ask.attachments ?? [], ...who }, workspaceId)
+      .then((run) => (toast(`Started “${run.title}”.`, { label: 'See the run', run: () => go('run', run.id) }), run));
+  }
+  return op<{ threadId: string }>('agent_ask', { workspaceId, place, ...ask, seeing: onScreen() ?? undefined, ...who }, workspaceId);
+};
 
 /** For a button that has the agent do something: `label` is what the person sees they asked for. */
 export function useTask(workspaceId: string, place: string) {
@@ -76,7 +89,7 @@ export function useTask(workspaceId: string, place: string) {
     asked: busy ? words : '',
     /** Whether the request being worked on is this button's, not something typed or another button. */
     doing: (label: string) => busy && Boolean(last?.data.parts.some((p) => p.type === 'text' && p.text === label)),
-    run: (label: string, text: string) => send(workspaceId, place, choice, { label, text }).catch(failed),
+    run: (task: string | Ask & { label: string }, text = '') => send(workspaceId, place, choice, typeof task === 'string' ? { label: task, text } : task).catch(failed),
   };
 }
 

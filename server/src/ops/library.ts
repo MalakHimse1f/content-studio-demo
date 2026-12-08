@@ -5,10 +5,11 @@ import { id, libraryItem, type Data, type Doc } from '@studio/shared/domain';
 import { missingViews, SHEETS, sheetOf } from '@studio/shared/sheets';
 import { now, StoreError } from '../store/store.ts';
 import { humanized } from './humanized.ts';
+import { originFor } from './origin.ts';
 import { defineOp, patchOf, workspaceOf, type Op, type OpContext } from './registry.ts';
 import { suggest } from './suggest.ts';
 
-const fields = patchOf(libraryItem.omit({ media: true, check: true, approved: true, threadId: true, threadAt: true }));
+const fields = patchOf(libraryItem.omit({ media: true, check: true, approved: true, threadId: true, threadAt: true, origin: true }));
 const WORDS = ['kind', 'name', 'description', 'promptText', 'specs', 'labelText', 'url', 'isAi'] as const;
 const EMPTY = { kind: '', name: '', description: '', promptText: '', specs: [], labelText: '', url: '', isAi: false };
 
@@ -50,6 +51,9 @@ export const libraryOps: Op[] = [
       const parsed = libraryItem.safeParse({ ...current?.data, ...given, ...from(ctx) });
       if (!parsed.success) throw new StoreError('invalid', parsed.error.issues.slice(0, 6).map((i) => `item.${i.path.join('.')}: ${i.message}`).join('; '));
       const next = parsed.data;
+      // The name is the person's: only they say it is named. A new name from them names it.
+      if (ctx.actor.type !== 'user') next.named = current?.data.named ?? true;
+      else if (current && !current.data.named && given.named === undefined && given.name !== undefined && given.name.trim() !== current.data.name) next.named = true;
       const changed = WORDS.filter((k) => given[k] !== undefined && JSON.stringify(next[k]) !== JSON.stringify(current?.data[k] ?? EMPTY[k]));
       // Writing over something already there, after reading strangers' pages, waits for the person; so does
       // any agent saying someone made with AI wasn't.
@@ -63,7 +67,7 @@ export const libraryOps: Op[] = [
       // Names and what is printed on a label are the thing's own; the description is the studio's writing.
       humanized(ctx, workspaceId, next.description, current?.data.description);
       return ctx.store.write(ctx.actor, current ? `Changed the ${next.name} sheet` : `Added a ${sheetOf(next.kind).one} sheet`, (w) =>
-        view(ctx, current ? w.update('libraryItem', current.id, next) : w.create('libraryItem', next, { workspaceId })));
+        view(ctx, current ? w.update('libraryItem', current.id, next) : w.create('libraryItem', { ...next, origin: originFor(ctx, { url: next.url }) }, { workspaceId })));
     },
   }),
   defineOp({

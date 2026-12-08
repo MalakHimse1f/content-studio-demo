@@ -9,10 +9,11 @@ import { viewable } from '../media/viewable.ts';
 import type { Registry, Services, WithImages } from '../ops/registry.ts';
 import { StoreError } from '../store/store.ts';
 import type { Caller } from './tokens.ts';
-import { INSTRUCTIONS } from './instructions.ts';
+import { instructionsFor } from './instructions.ts';
 
 export function buildMcpServer(registry: Registry, services: Services, caller: () => Caller, onCall?: (tool: string, caller: Caller) => void): McpServer {
-  const server = new McpServer({ name: 'content-studio', version: '0.1.0' }, { instructions: INSTRUCTIONS });
+  const brand = caller().workspaceId;
+  const server = new McpServer({ name: 'content-studio', version: '0.1.0' }, { instructions: instructionsFor(services.store.list('playbook', brand), brand) });
   for (const op of registry.forAgents()) {
     server.registerTool(
       op.name,

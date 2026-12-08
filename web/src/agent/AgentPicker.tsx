@@ -65,7 +65,7 @@ export function AgentPicker({ choice, onChange }: { choice: Choice; onChange: (c
             </div>
           </div>
         )}
-        <p className="pick-f">Higher effort thinks longer and uses more of your plan. <button type="button" className="lk" onClick={() => { setOpen(false); go('agents'); }}>Manage agents</button></p>
+        <p className="pick-f">Higher effort thinks longer and uses more of your plan. <button type="button" className="lk" onClick={() => { setOpen(false); go('settings', 'agents'); }}>Manage agents</button></p>
       </div>
     </div>
   );

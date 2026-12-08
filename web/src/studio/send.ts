@@ -16,10 +16,8 @@ const using = (c: Choice) => ({ provider: c.provider || undefined, model: c.mode
 export const buildBoard = (workspaceId: string, projectId: string, choice: Choice) =>
   op('board_build', { projectId, ...using(choice) }, workspaceId).catch(failed);
 
-export const sendBoard = async (workspaceId: string, projectId: string, choice: Choice) => {
-  await Promise.allSettled([...saving]);
-  await op('board_send', { projectId, ...using(choice) }, workspaceId).catch(failed);
-};
+/** Resolves once everything typed has reached the studio. */
+export const settled = () => Promise.allSettled([...saving]);
 
 export const makeDrafts = (workspaceId: string, projectId: string, choice: Choice, count: number, instruction = '') =>
   op('drafts_make', { projectId, count, instruction, ...using(choice) }, workspaceId).catch(failed);

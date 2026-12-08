@@ -36,9 +36,13 @@ const agent: AgentDriver = {
     return {
       alive: true, resumed: false,
       turn: async (input, emit) => {
-        last = { text: input.text, attachments: input.attachments.length };
-        const work = during;
-        during = null;
+        // Research is three turns: what they said is kept together, and the scripted work is the pitching turn's.
+        const step = /This is step (\d) of 4 in the workflow Generate ideas/.exec(input.text)?.[1];
+        last = { text: step && step !== '1' ? `${last.text}
+
+${input.text}` : input.text, attachments: Math.max(input.attachments.length, step && step !== '1' ? last.attachments : 0) };
+        const work = step && step !== '3' ? null : during;
+        if (work) during = null;
         if (!work) return { reason: 'done' };
         const { client, use } = await connect(spec.mcp.key);
         try {
@@ -75,7 +79,14 @@ const source = (ws: string, account: string, url = `https://example.com/${accoun
 const idea = (title: string, format: string, extra: Record<string, unknown> = {}) => ({
   platform: 'linkedin', format, title, topic: title, hook: `${title}, in one line.`, angle: 'Show the work behind the product.', sketch: { kind: 'post', lines: [{ label: '1', text: title }] }, ...extra,
 });
-const settle = async (run: { id: string; threadId: string }) => (await studio.agents.settled(run.threadId), studio.store.get('run', run.id).data);
+const settle = async (run: { id: string; threadId: string }) => {
+  for (let n = 0; n < 400; n++) {
+    await studio.agents.settled(run.threadId);
+    if (studio.store.get('run', run.id).data.status !== 'running') break;
+    await new Promise((done) => setTimeout(done, 5));
+  }
+  return studio.store.get('run', run.id).data;
+};
 
 before(async () => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-test-'));
@@ -130,9 +141,10 @@ test('types, numbers and notes are kept per brand; steering goes to the agent fo
   const run = await must('research_start', { asks, prompt: 'I like this, make ideas like it', links: ['https://example.com/liked-post'], images: [image.id] }, ws);
   assert.equal(run.firstIdea, false);
   await settle(run);
-  assert.match(last.text, /Find new ideas for Fernway: 2 text posts \(they want: “founder talking, no hashtags”\); 1 carousel/);
+  assert.match(last.text, /settle who to learn from\. They want 2 text posts \(they want: “founder talking, no hashtags”\); 1 carousel/);
+  assert.match(last.text, /Pitch new ideas for Fernway: 2 text posts \(they want: “founder talking, no hashtags”\); 1 carousel/);
   assert.match(last.text, /They said: “I like this, make ideas like it”/);
-  assert.match(last.text, /Read each with capture_url first.*cite it in inspiredBy/);
+  assert.match(last.text, /Read each with capture_url first.*cited in inspiredBy/);
   assert.match(last.text, /never a copy/);
   assert.match(last.text, /seenFormat/);
   assert.match(last.text, /playbooks_list/);
@@ -224,7 +236,7 @@ test('research finds its own sources for every type, and the list is a start, no
   assert.match(none, /peer_save .*fit: why you picked it/);
   const listed = [{ kind: 'competitor' as const, name: 'Pale Roast' }];
   const short = research('Kiln', [{ type: 'carousel', note: '', count: 2 }], { prompt: '', links: [], images: 0 }, { listed, dropped: ['Loud Beans'] });
-  assert.match(short, /competitors Pale Roast and no creators: read their recent posts\. Find the direct competitors and the creators and influencers its audience follows yourself/);
+  assert.match(short, /competitors Pale Roast and no creators\. Find the direct competitors and the creators and influencers its audience follows yourself/);
   assert.match(short, /They removed Loud Beans: never read, cite or add them again/);
   const full = research('Kiln', text, { prompt: '', links: [], images: 0 }, { listed: [...listed, { kind: 'creator', name: 'A' }, { kind: 'creator', name: 'B' }], dropped: [] });
   assert.match(full, /Also look beyond the list/);
