@@ -8,11 +8,11 @@ import { findTime } from '../schedule/tasks.ts';
 import { checkNumbers, learnVoice, readPeer, breakDown, checkSheet, describeSheet, findSources, learnFormat, makeViews, sheetsFromSite, tryPlaybook } from '../lib/tasks.ts';
 
 /** `run` asks an agent straight away; `learning` opens Knowledge. */
-export type Action = { label: string } & ({ kind: 'run'; text: string } | { kind: 'learning' } | { kind: 'research' });
+export type Action = { label: string } & ({ kind: 'run'; text: string; workflow?: { key: string; inputs: Record<string, unknown> } } | { kind: 'learning' } | { kind: 'research' });
 
 export type Context = { eyebrow: string; title: string; blurb: string; placeholder: string; actions: Action[] };
 
-const run = (task: { label: string; text: string }): Action => ({ kind: 'run', ...task });
+const run = (task: { label: string; text: string; workflow?: { key: string; inputs: Record<string, unknown> } }): Action => ({ kind: 'run', ...task });
 const remember: Action = { label: 'Teach it your taste', kind: 'learning' };
 
 type Extra = {

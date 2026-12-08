@@ -112,7 +112,7 @@ export function Research({ workspace }: { workspace: Doc<'workspace'> }) {
       {all.length === 0 && (
         <div className="nextup">
           <div><b>Nothing read yet</b><span>Paste a link above, or have an agent go looking.</span></div>
-          <button type="button" className="btn pri" disabled={!task.ready || task.busy} onClick={() => task.run(find.label, find.text)}>{find.label}</button>
+          <button type="button" className="btn pri" disabled={!task.ready || task.busy} onClick={() => task.run(find)}>{find.label}</button>
         </div>
       )}
       {sources.length > 0 && <div className="sgrid">{sources.map((s, i) => <Card key={s.id} source={s} index={Math.min(i, 12)} />)}</div>}

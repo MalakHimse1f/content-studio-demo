@@ -1,4 +1,5 @@
-// What each button asks an agent, kept word for word, so moving the prompts into workflows changes nothing.
+// What each button asks an agent, kept word for word, so moving the prompts into workflows changes nothing. Each also
+// names the workflow it starts and what it starts it with.
 // Run with CAPTURE=1 to write the record again (only when a change to a prompt is meant).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

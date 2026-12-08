@@ -101,7 +101,7 @@ export function Brand({ workspace, selected }: { workspace: Doc<'workspace'>; se
           <label className="field"><span>Name</span><input className="nin" value={now.name} onChange={(e) => edit({ name: e.target.value })} maxLength={120} required /></label>
           <Kind value={now.kind} onChange={(kind) => edit({ kind })} />
           <label className="field"><span>Website <em>optional</em></span><input className="nin" value={now.website} onChange={(e) => edit({ website: e.target.value })} maxLength={300} placeholder="No website yet is fine" inputMode="url" /></label>
-          {site && !('website' in edits) && <button type="button" className="btn sm task" disabled={!task.ready || task.busy} onClick={() => task.run(site.label, site.text)}>{site.label}</button>}
+          {site && !('website' in edits) && <button type="button" className="btn sm task" disabled={!task.ready || task.busy} onClick={() => task.run(site)}>{site.label}</button>}
           <label className="field"><span>What they do, who it’s for, what makes them different</span><textarea className="nin area" value={now.about} onChange={(e) => edit({ about: e.target.value })} maxLength={4000} rows={6} /></label>
           <label className="field short"><span>Time zone</span><input className="nin" value={now.timezone} onChange={(e) => edit({ timezone: e.target.value })} maxLength={60} /></label>
         </div>

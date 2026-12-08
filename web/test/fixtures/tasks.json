@@ -2,89 +2,238 @@
   "readSite": [
     {
       "label": "Read kiln.example",
-      "text": "Read https://www.kiln.example/about. Save the facts we must always get right about Kiln to notes (topic \"facts\"), one fact per note, in plain words, starting with one that says what they do and for whom. They will wait for the person to check them. Say shortly what you could not find."
+      "text": "Read https://www.kiln.example/about. Save the facts we must always get right about Kiln to notes (topic \"facts\"), one fact per note, in plain words, starting with one that says what they do and for whom. They will wait for the person to check them. Say shortly what you could not find.",
+      "workflow": {
+        "key": "read-website",
+        "inputs": {
+          "site": "https://www.kiln.example/about",
+          "brand": "Kiln"
+        }
+      }
     },
     null
   ],
   "draftPlan": {
     "label": "Draft the strategy",
-    "text": "Draft strategy v1 for Kiln. Read workspace_overview, the team notes, concepts_list and peer_list. Where competitors haven't been studied, scan two or three of the most relevant accounts (account_scan) and read their best posts (capture_url) first. Save it with strategy_draft: one goal, three or four pillars with shares adding to 100, a cadence each account can keep up, with the reason for each line, and each account's role. If no accounts are listed, add them with account_save only from what the website or I have stated. Use no number you didn't read or that I didn't give. Finish with two sentences on what I should check before locking it."
+    "text": "Draft strategy v1 for Kiln. Read workspace_overview, the team notes, concepts_list and peer_list. Where competitors haven't been studied, scan two or three of the most relevant accounts (account_scan) and read their best posts (capture_url) first. Save it with strategy_draft: one goal, three or four pillars with shares adding to 100, a cadence each account can keep up, with the reason for each line, and each account's role. If no accounts are listed, add them with account_save only from what the website or I have stated. Use no number you didn't read or that I didn't give. Finish with two sentences on what I should check before locking it.",
+    "workflow": {
+      "key": "draft-strategy",
+      "inputs": {
+        "brand": "Kiln"
+      }
+    }
   },
   "changePlan": {
     "label": "Change the strategy: More carousels",
-    "text": "I want this changed in the strategy for Kiln: More carousels\nRead strategy_get and the team notes, check what you need against real posts, then put the smallest change that does it in front of me with strategy_propose, each change with its reason. If you think it is a mistake, say why in one sentence and still propose it."
+    "text": "I want this changed in the strategy for Kiln: More carousels\nRead strategy_get and the team notes, check what you need against real posts, then put the smallest change that does it in front of me with strategy_propose, each change with its reason. If you think it is a mistake, say why in one sentence and still propose it.",
+    "workflow": {
+      "key": "change-strategy",
+      "inputs": {
+        "brand": "Kiln",
+        "instruction": "More carousels"
+      }
+    }
   },
   "recheckIdeas": [
     {
       "label": "Check the waiting idea against v3",
-      "text": "Strategy v3 was just applied. Read it with strategy_get, then go through the ideas still waiting for a decision (concepts_list, status new). Where one fits less well now, or better, revise its strength and risks with concept_save and say why in its risks. Don't decide any of them. Finish with one sentence on which fit best."
+      "text": "Strategy v3 was just applied. Read it with strategy_get, then go through the ideas still waiting for a decision (concepts_list, status new). Where one fits less well now, or better, revise its strength and risks with concept_save and say why in its risks. Don't decide any of them. Finish with one sentence on which fit best.",
+      "workflow": {
+        "key": "recheck-ideas",
+        "inputs": {
+          "version": 3
+        }
+      }
     },
     {
       "label": "Check the 5 waiting ideas against v4",
-      "text": "Strategy v4 was just applied. Read it with strategy_get, then go through the ideas still waiting for a decision (concepts_list, status new). Where one fits less well now, or better, revise its strength and risks with concept_save and say why in its risks. Don't decide any of them. Finish with one sentence on which fit best."
+      "text": "Strategy v4 was just applied. Read it with strategy_get, then go through the ideas still waiting for a decision (concepts_list, status new). Where one fits less well now, or better, revise its strength and risks with concept_save and say why in its risks. Don't decide any of them. Finish with one sentence on which fit best.",
+      "workflow": {
+        "key": "recheck-ideas",
+        "inputs": {
+          "version": 4
+        }
+      }
     }
   ],
   "findAccounts": [
     {
       "label": "Find them from the website",
-      "text": "Look through https://www.kiln.example/about for the social accounts Kiln posts from, and add them with account_save: only handles the site itself links to, with follower counts only where you read them (say where in source). Say shortly what you could not find."
+      "text": "Look through https://www.kiln.example/about for the social accounts Kiln posts from, and add them with account_save: only handles the site itself links to, with follower counts only where you read them (say where in source). Say shortly what you could not find.",
+      "workflow": {
+        "key": "find-accounts",
+        "inputs": {
+          "site": "https://www.kiln.example/about",
+          "brand": "Kiln"
+        }
+      }
     },
     null
   ],
   "findCompetitors": {
     "label": "Find competitors",
-    "text": "Find three real competitors of Kiln that post content, and save them with peer_save (kind competitor).\n1. Know the business first: workspace_overview, the facts notes, strategy_get and its accounts. Work out what it sells, to whom and where. Anything that says what it sells is enough to go on: the name, the about line, a fact, the strategy or an account. If it sells locally and no place is given, compare it with similar small businesses elsewhere and say the place is missing. Only when nothing says what it sells (a bare name and a placeholder website such as example.com), save nothing and ask me in one sentence what it sells and to whom, or for its real website.\n2. Search the web at least three different ways, such as \"alternatives to <brand>\", \"<brand> vs\", \"best <product> for <buyer>\", \"<product> near <place>\" for a local business, and \"brands like <a good candidate>\". Keep businesses whose main trade is selling the same kind of thing to the same buyers. Leave out marketplaces, publishers, review sites and creators: a channel whose main product is its videos is a creator, even if it sells merch.\n3. Check each candidate before you keep it: list the accounts its own website links to with site_accounts, then open them with profile_stats. If none of those shows recent posts (Instagram hides its dates), look for the business by name on TikTok, YouTube or LinkedIn, and open what you find with profile_stats, passing site (its website and the accounts it links to); it is theirs only if linksToSite comes back. Keep the candidate if one of its accounts exists and posted in the last 30 days, and use that one; a business quiet on one platform is often active on another, LinkedIn included. If none did, try the next candidate. Stop looking once three pass.\n4. Scan the account (account_scan) and read its strongest post from the last 60 days (capture_url): the one furthest above what is usual for them. Check its date before you pick it. Reading it with capture_url is enough here.\n5. Save each with url (the account page), handle, platform, follower count with audienceFrom and posting rate with basis exactly as profile_stats gave them, a one-line summary of their approach, what works for them, fit (what they sell to whom, and how that competes), and the captureIds.\nUse no number you didn't read. If fewer than three pass, save the ones that do and say what stopped the rest. Finish with one sentence on the gap they leave."
+    "text": "Find three real competitors of Kiln that post content, and save them with peer_save (kind competitor).\n1. Know the business first: workspace_overview, the facts notes, strategy_get and its accounts. Work out what it sells, to whom and where. Anything that says what it sells is enough to go on: the name, the about line, a fact, the strategy or an account. If it sells locally and no place is given, compare it with similar small businesses elsewhere and say the place is missing. Only when nothing says what it sells (a bare name and a placeholder website such as example.com), save nothing and ask me in one sentence what it sells and to whom, or for its real website.\n2. Search the web at least three different ways, such as \"alternatives to <brand>\", \"<brand> vs\", \"best <product> for <buyer>\", \"<product> near <place>\" for a local business, and \"brands like <a good candidate>\". Keep businesses whose main trade is selling the same kind of thing to the same buyers. Leave out marketplaces, publishers, review sites and creators: a channel whose main product is its videos is a creator, even if it sells merch.\n3. Check each candidate before you keep it: list the accounts its own website links to with site_accounts, then open them with profile_stats. If none of those shows recent posts (Instagram hides its dates), look for the business by name on TikTok, YouTube or LinkedIn, and open what you find with profile_stats, passing site (its website and the accounts it links to); it is theirs only if linksToSite comes back. Keep the candidate if one of its accounts exists and posted in the last 30 days, and use that one; a business quiet on one platform is often active on another, LinkedIn included. If none did, try the next candidate. Stop looking once three pass.\n4. Scan the account (account_scan) and read its strongest post from the last 60 days (capture_url): the one furthest above what is usual for them. Check its date before you pick it. Reading it with capture_url is enough here.\n5. Save each with url (the account page), handle, platform, follower count with audienceFrom and posting rate with basis exactly as profile_stats gave them, a one-line summary of their approach, what works for them, fit (what they sell to whom, and how that competes), and the captureIds.\nUse no number you didn't read. If fewer than three pass, save the ones that do and say what stopped the rest. Finish with one sentence on the gap they leave.",
+    "workflow": {
+      "key": "find-competitors",
+      "inputs": {
+        "brand": "Kiln"
+      }
+    }
   },
   "findCreators": {
     "label": "Find creators",
-    "text": "Find three independent creators whose audience overlaps with Kiln's and whose work is worth borrowing structure from. Scan each (account_scan), read one strong post (capture_url) and save it with peer_save (kind creator): handle, platform, follower count as read with where it came from, their style, why their audience fits, and the captureIds. Say shortly what you could not check."
+    "text": "Find three independent creators whose audience overlaps with Kiln's and whose work is worth borrowing structure from. Scan each (account_scan), read one strong post (capture_url) and save it with peer_save (kind creator): handle, platform, follower count as read with where it came from, their style, why their audience fits, and the captureIds. Say shortly what you could not check.",
+    "workflow": {
+      "key": "find-creators",
+      "inputs": {
+        "brand": "Kiln"
+      }
+    }
   },
   "readPeer": {
     "label": "Read Pale Roast’s latest posts",
-    "text": "Study Pale Roast (peer peer_1): scan the account (account_scan), read its two strongest recent posts (capture_url, capture_frames, capture_analyze), and update it with peer_save: what works for them, a one-line summary, posting rate and follower count only as read, and the captureIds. Finish with the one thing worth learning from them."
+    "text": "Study Pale Roast (peer peer_1): scan the account (account_scan), read its two strongest recent posts (capture_url, capture_frames, capture_analyze), and update it with peer_save: what works for them, a one-line summary, posting rate and follower count only as read, and the captureIds. Finish with the one thing worth learning from them.",
+    "workflow": {
+      "key": "read-peer",
+      "inputs": {
+        "peer": "Pale Roast",
+        "peerId": "peer_1"
+      }
+    }
   },
   "learnVoice": [
     {
       "label": "Learn their voice from their posts",
-      "text": "Learn how Mara Kiln (account acc_1) really writes. First read the posts marked as their own writing (captures_list shows ownWritingOf acc_1; open each with capture_get). Then read more of their recent posts where you can: account_scan for a YouTube, TikTok or LinkedIn company page; for a person on LinkedIn, find their public post addresses with your own web search and read each with capture_url, then mark the ones they wrote with capture_own. Write how they sound in a few specific sentences into the account's voice with account_save: how they open, how long their lines and posts run, the words they reach for, what they never do, quoting only lines you read. Save any rule that should hold with note_save (voiceKind, accountId acc_1). If you can't read enough of their own writing, say so and change nothing."
+      "text": "Learn how Mara Kiln (account acc_1) really writes. First read the posts marked as their own writing (captures_list shows ownWritingOf acc_1; open each with capture_get). Then read more of their recent posts where you can: account_scan for a YouTube, TikTok or LinkedIn company page; for a person on LinkedIn, find their public post addresses with your own web search and read each with capture_url, then mark the ones they wrote with capture_own. Write how they sound in a few specific sentences into the account's voice with account_save: how they open, how long their lines and posts run, the words they reach for, what they never do, quoting only lines you read. Save any rule that should hold with note_save (voiceKind, accountId acc_1). If you can't read enough of their own writing, say so and change nothing.",
+      "workflow": {
+        "key": "learn-voice",
+        "inputs": {
+          "account": "Mara Kiln",
+          "accountId": "acc_1",
+          "person": true
+        }
+      }
     },
     {
       "label": "Learn the voice from its posts",
-      "text": "Learn how Kiln Studio (account acc_2) really writes. First read the posts marked as their own writing (captures_list shows ownWritingOf acc_2; open each with capture_get). Then read more of their recent posts where you can: account_scan for a YouTube, TikTok or LinkedIn company page; for a person on LinkedIn, find their public post addresses with your own web search and read each with capture_url, then mark the ones they wrote with capture_own. Write how it sounds in a few specific sentences into the account's voice with account_save: how they open, how long their lines and posts run, the words they reach for, what they never do, quoting only lines you read. Save any rule that should hold with note_save (voiceKind, accountId acc_2). If you can't read enough of their own writing, say so and change nothing."
+      "text": "Learn how Kiln Studio (account acc_2) really writes. First read the posts marked as their own writing (captures_list shows ownWritingOf acc_2; open each with capture_get). Then read more of their recent posts where you can: account_scan for a YouTube, TikTok or LinkedIn company page; for a person on LinkedIn, find their public post addresses with your own web search and read each with capture_url, then mark the ones they wrote with capture_own. Write how it sounds in a few specific sentences into the account's voice with account_save: how they open, how long their lines and posts run, the words they reach for, what they never do, quoting only lines you read. Save any rule that should hold with note_save (voiceKind, accountId acc_2). If you can't read enough of their own writing, say so and change nothing.",
+      "workflow": {
+        "key": "learn-voice",
+        "inputs": {
+          "account": "Kiln Studio",
+          "accountId": "acc_2",
+          "person": false
+        }
+      }
     }
   ],
   "checkNumbers": {
     "label": "Check follower counts",
-    "text": "Look up the current follower counts for Mara Kiln (account acc_1) on each platform listed and update them with account_save, saying in source where and when each was read. Leave any you can't read as they are and say which."
+    "text": "Look up the current follower counts for Mara Kiln (account acc_1) on each platform listed and update them with account_save, saying in source where and when each was read. Leave any you can't read as they are and say which.",
+    "workflow": {
+      "key": "check-numbers",
+      "inputs": {
+        "account": "Mara Kiln",
+        "accountId": "acc_1"
+      }
+    }
   },
   "learnFormat": {
     "label": "Learn a format",
-    "text": "Learn one repeatable format that is working for businesses or creators like Kiln. Find at least three posts that share a shape, from at least two accounts, each far above what is usual for its account, and one ordinary post from one of those accounts to compare. Read each with capture_url, study it with capture_frames and save a breakdown with capture_analyze. Then save the format with recipe_save: the posts that worked in captureIds, the ordinary one in contrastIds. Finish with one sentence on when to use it."
+    "text": "Learn one repeatable format that is working for businesses or creators like Kiln. Find at least three posts that share a shape, from at least two accounts, each far above what is usual for its account, and one ordinary post from one of those accounts to compare. Read each with capture_url, study it with capture_frames and save a breakdown with capture_analyze. Then save the format with recipe_save: the posts that worked in captureIds, the ordinary one in contrastIds. Finish with one sentence on when to use it.",
+    "workflow": {
+      "key": "learn-format",
+      "inputs": {
+        "brand": "Kiln"
+      }
+    }
   },
   "findSources": {
     "label": "Find posts worth learning from",
-    "text": "Find four recent posts that are working unusually well for businesses or creators like Kiln. Prefer posts far above what is usual for their account. Read each with capture_url, look at its frames, and save a breakdown with capture_analyze. Finish with the one pattern they share, in two sentences."
+    "text": "Find four recent posts that are working unusually well for businesses or creators like Kiln. Prefer posts far above what is usual for their account. Read each with capture_url, look at its frames, and save a breakdown with capture_analyze. Finish with the one pattern they share, in two sentences.",
+    "workflow": {
+      "key": "find-sources",
+      "inputs": {
+        "brand": "Kiln"
+      }
+    }
   },
   "breakDown": {
     "label": "Break this one down",
-    "text": "Study source cap_1. Read it with capture_get and look at it with capture_frames (look at more moments with `at` if the opening or a transition is unclear; for a video, also show: \"movement\" and show: \"sound\", and use its `movement` and `sound` measurements for camera, pacing and sound). Save your reading with capture_analyze: the hook, the beats with times, framing, light, sound, pacing, on-screen text, what commenters keep saying, and why it works. Then say in two sentences what is worth borrowing."
+    "text": "Study source cap_1. Read it with capture_get and look at it with capture_frames (look at more moments with `at` if the opening or a transition is unclear; for a video, also show: \"movement\" and show: \"sound\", and use its `movement` and `sound` measurements for camera, pacing and sound). Save your reading with capture_analyze: the hook, the beats with times, framing, light, sound, pacing, on-screen text, what commenters keep saying, and why it works. Then say in two sentences what is worth borrowing.",
+    "workflow": {
+      "key": "break-down",
+      "inputs": {
+        "source": "cap_1",
+        "sourceId": "cap_1"
+      }
+    }
   },
   "tryPlaybook": {
     "label": "Preview a sample prompt",
-    "text": "Read the playbook \"video\" (playbook_get) and look in the Library. Write the exact prompt, or the exact words for a writing playbook, that you would use for one sample piece for Kiln. Put it in your reply, then name in one line the two rules that shaped it most. Generate nothing and save nothing."
+    "text": "Read the playbook \"video\" (playbook_get) and look in the Library. Write the exact prompt, or the exact words for a writing playbook, that you would use for one sample piece for Kiln. Put it in your reply, then name in one line the two rules that shaped it most. Generate nothing and save nothing.",
+    "workflow": {
+      "key": "try-playbook",
+      "inputs": {
+        "playbook": "video",
+        "brand": "Kiln"
+      }
+    }
   },
   "styleFromExample": [
     {
       "label": "Make a style from an example",
-      "text": "Study https://a.example/1 and craft a new style from it, so another agent could make something like it for Kiln. Read a link with capture_url and look at it with capture_frames (movement and sound for a video). Look at an attached picture or video with media_view. Pick the type from playbooks_list that it fits best, or name a new one if none does. Read the styles of that type first (playbook_get), then save one with playbook_save: a new key, the type, a title that says how it differs, what it covers, and a body that covers the shape beat by beat, pacing, framing, light, sound and words. It is for every brand. Then say in two sentences what it captured and what you could not read."
+      "text": "Study https://a.example/1 and craft a new style from it, so another agent could make something like it for Kiln. Read a link with capture_url and look at it with capture_frames (movement and sound for a video). Look at an attached picture or video with media_view. Pick the type from playbooks_list that it fits best, or name a new one if none does. Read the styles of that type first (playbook_get), then save one with playbook_save: a new key, the type, a title that says how it differs, what it covers, and a body that covers the shape beat by beat, pacing, framing, light, sound and words. It is for every brand. Then say in two sentences what it captured and what you could not read.",
+      "workflow": {
+        "key": "style-from-example",
+        "inputs": {
+          "brand": "Kiln",
+          "links": "https://a.example/1",
+          "both": false,
+          "files": 0,
+          "oneFile": false,
+          "type": "",
+          "typeName": "",
+          "note": "",
+          "brandOnly": false
+        }
+      }
     },
     {
       "label": "Make a style from these examples: Demo to camera",
-      "text": "Study https://a.example/1 and https://a.example/2 and the 2 files attached and craft a new style from it, so another agent could make something like it for Kiln. Read a link with capture_url and look at it with capture_frames (movement and sound for a video). Look at an attached picture or video with media_view. It is a style of camera-demo (Demo to camera). Read the styles of that type first (playbook_get), then save one with playbook_save: a new key, the type, a title that says how it differs, what it covers, and a body that covers the shape beat by beat, pacing, framing, light, sound and words. It is for Kiln only (scope \"workspace\"). What they want from it: calmer Then say in two sentences what it captured and what you could not read."
+      "text": "Study https://a.example/1 and https://a.example/2 and the 2 files attached and craft a new style from it, so another agent could make something like it for Kiln. Read a link with capture_url and look at it with capture_frames (movement and sound for a video). Look at an attached picture or video with media_view. It is a style of camera-demo (Demo to camera). Read the styles of that type first (playbook_get), then save one with playbook_save: a new key, the type, a title that says how it differs, what it covers, and a body that covers the shape beat by beat, pacing, framing, light, sound and words. It is for Kiln only (scope \"workspace\"). What they want from it: calmer Then say in two sentences what it captured and what you could not read.",
+      "workflow": {
+        "key": "style-from-example",
+        "inputs": {
+          "brand": "Kiln",
+          "links": "https://a.example/1 and https://a.example/2",
+          "both": true,
+          "files": 2,
+          "oneFile": false,
+          "type": "camera-demo",
+          "typeName": "Demo to camera",
+          "note": "calmer",
+          "brandOnly": true
+        }
+      }
     },
     {
       "label": "Make a style from an example: UGC",
-      "text": "Study the file attached and craft a new style from it, so another agent could make something like it for Kiln. Read a link with capture_url and look at it with capture_frames (movement and sound for a video). Look at an attached picture or video with media_view. It is a style of ugc (UGC). Read the styles of that type first (playbook_get), then save one with playbook_save: a new key, the type, a title that says how it differs, what it covers, and a body that covers the shape beat by beat, pacing, framing, light, sound and words. It is for every brand. Then say in two sentences what it captured and what you could not read."
+      "text": "Study the file attached and craft a new style from it, so another agent could make something like it for Kiln. Read a link with capture_url and look at it with capture_frames (movement and sound for a video). Look at an attached picture or video with media_view. It is a style of ugc (UGC). Read the styles of that type first (playbook_get), then save one with playbook_save: a new key, the type, a title that says how it differs, what it covers, and a body that covers the shape beat by beat, pacing, framing, light, sound and words. It is for every brand. Then say in two sentences what it captured and what you could not read.",
+      "workflow": {
+        "key": "style-from-example",
+        "inputs": {
+          "brand": "Kiln",
+          "links": "",
+          "both": false,
+          "files": 1,
+          "oneFile": true,
+          "type": "ugc",
+          "typeName": "UGC",
+          "note": "",
+          "brandOnly": false
+        }
+      }
     }
   ]
 }

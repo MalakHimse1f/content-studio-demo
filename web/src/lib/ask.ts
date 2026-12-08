@@ -57,9 +57,14 @@ export function useReader(workspaceId: string, place: string): [Choice, (c: Choi
   return [choice, (c) => pick(key, c)];
 }
 
-/** Every ask carries what is on screen, so “this” means what the person is looking at. */
-export const send = (workspaceId: string, place: string, choice: Choice, ask: { text: string; label?: string; attachments?: string[]; looking?: { versionId: string; shotId: string; t: number } }) =>
-  op<{ threadId: string }>('agent_ask', { workspaceId, place, ...ask, seeing: onScreen() ?? undefined, provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined }, workspaceId);
+type Ask = { text: string; label?: string; attachments?: string[]; looking?: { versionId: string; shotId: string; t: number }; workflow?: { key: string; inputs: Record<string, unknown> } };
+
+/** Every ask carries what is on screen, so “this” means what the person is looking at. A button with a workflow starts it, and the studio runs its steps. */
+export const send = (workspaceId: string, place: string, choice: Choice, { workflow, ...ask }: Ask) => {
+  const who = { provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined };
+  if (workflow) return op<{ threadId: string }>('run_start', { workspaceId, key: workflow.key, inputs: workflow.inputs, place, label: ask.label, attachments: ask.attachments ?? [], ...who }, workspaceId);
+  return op<{ threadId: string }>('agent_ask', { workspaceId, place, ...ask, seeing: onScreen() ?? undefined, ...who }, workspaceId);
+};
 
 /** For a button that has the agent do something: `label` is what the person sees they asked for. */
 export function useTask(workspaceId: string, place: string) {
@@ -76,7 +81,7 @@ export function useTask(workspaceId: string, place: string) {
     asked: busy ? words : '',
     /** Whether the request being worked on is this button's, not something typed or another button. */
     doing: (label: string) => busy && Boolean(last?.data.parts.some((p) => p.type === 'text' && p.text === label)),
-    run: (label: string, text: string) => send(workspaceId, place, choice, { label, text }).catch(failed),
+    run: (task: string | Ask & { label: string }, text = '') => send(workspaceId, place, choice, typeof task === 'string' ? { label: task, text } : task).catch(failed),
   };
 }
 

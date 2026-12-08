@@ -1,54 +1,55 @@
 // Things a button asks an agent to do, so the same request reads the same wherever the button is. A research or
-// making button reads its words from its built-in workflow; the Library sheet jobs keep theirs here for now.
+// making button starts its workflow (run_start, with `workflow`); `text` is the built-in's words, for a label or a
+// look at what it asks. The Library sheet jobs keep theirs here for now.
 import type { Doc } from '@studio/shared/domain';
 import type { FillContext } from '@studio/shared/fill';
 import type { Playbook } from '@studio/shared/playbooks';
 import { missingViews, sheetOf } from '@studio/shared/sheets';
 import { builtinWorkflow, workflowText } from '@studio/shared/workflows';
 
-/** The words of a built-in workflow, filled, still asked for in one request until runs carry it step by step. */
+/** The words of a built-in workflow, filled and run together. */
 const asked = (key: string, context: FillContext) => workflowText(builtinWorkflow(key), context);
+
+/** A button that starts a workflow, and what it starts it with. */
+export type Task = { label: string; text: string; workflow?: { key: string; inputs: FillContext } };
+const task = (label: string, key: string, inputs: FillContext): Task => ({ label, text: asked(key, inputs), workflow: { key, inputs } });
 
 export function readSite(workspace: Doc<'workspace'>) {
   const site = workspace.data.website.trim();
   if (!site) return null;
   const host = site.replace(/^https?:\/\//i, '').replace(/^www\./i, '').split('/')[0]!;
-  return { label: `Read ${host}`, text: asked('read-website', { site, brand: workspace.data.name }) };
+  return task(`Read ${host}`, 'read-website', { site, brand: workspace.data.name });
 }
 
-export const draftPlan = (workspace: Doc<'workspace'>) => ({ label: 'Draft the strategy', text: asked('draft-strategy', { brand: workspace.data.name }) });
+export const draftPlan = (workspace: Doc<'workspace'>) => task('Draft the strategy', 'draft-strategy', { brand: workspace.data.name });
 
-export const changePlan = (workspace: Doc<'workspace'>, wanted: string) => ({
-  label: `Change the strategy: ${wanted}`, text: asked('change-strategy', { brand: workspace.data.name, instruction: wanted }),
-});
+export const changePlan = (workspace: Doc<'workspace'>, wanted: string) => task(`Change the strategy: ${wanted}`, 'change-strategy', { brand: workspace.data.name, instruction: wanted });
 
-export const recheckIdeas = (version: number, count: number) => ({
-  label: `Check ${count === 1 ? 'the waiting idea' : `the ${count} waiting ideas`} against v${version}`, text: asked('recheck-ideas', { version }),
-});
+export const recheckIdeas = (version: number, count: number) => task(`Check ${count === 1 ? 'the waiting idea' : `the ${count} waiting ideas`} against v${version}`, 'recheck-ideas', { version });
 
 export const findAccounts = (workspace: Doc<'workspace'>) => {
   const site = workspace.data.website.trim();
-  return site ? { label: 'Find them from the website', text: asked('find-accounts', { site, brand: workspace.data.name }) } : null;
+  return site ? task('Find them from the website', 'find-accounts', { site, brand: workspace.data.name }) : null;
 };
 
-export const findCompetitors = (workspace: Doc<'workspace'>) => ({ label: 'Find competitors', text: asked('find-competitors', { brand: workspace.data.name }) });
+export const findCompetitors = (workspace: Doc<'workspace'>) => task('Find competitors', 'find-competitors', { brand: workspace.data.name });
 
-export const findCreators = (workspace: Doc<'workspace'>) => ({ label: 'Find creators', text: asked('find-creators', { brand: workspace.data.name }) });
+export const findCreators = (workspace: Doc<'workspace'>) => task('Find creators', 'find-creators', { brand: workspace.data.name });
 
-export const readPeer = (peer: Doc<'peer'>) => ({ label: `Read ${peer.data.name}’s latest posts`, text: asked('read-peer', { peer: peer.data.name, peerId: peer.id }) });
+export const readPeer = (peer: Doc<'peer'>) => task(`Read ${peer.data.name}’s latest posts`, 'read-peer', { peer: peer.data.name, peerId: peer.id });
 
-export const learnVoice = (account: Doc<'account'>) => ({
-  label: account.data.type === 'person' ? 'Learn their voice from their posts' : 'Learn the voice from its posts',
-  text: asked('learn-voice', { account: account.data.name, accountId: account.id, person: account.data.type === 'person' }),
-});
+export const learnVoice = (account: Doc<'account'>) => task(
+  account.data.type === 'person' ? 'Learn their voice from their posts' : 'Learn the voice from its posts',
+  'learn-voice', { account: account.data.name, accountId: account.id, person: account.data.type === 'person' },
+);
 
-export const checkNumbers = (account: Doc<'account'>) => ({ label: 'Check follower counts', text: asked('check-numbers', { account: account.data.name, accountId: account.id }) });
+export const checkNumbers = (account: Doc<'account'>) => task('Check follower counts', 'check-numbers', { account: account.data.name, accountId: account.id });
 
-export const learnFormat = (workspace: Doc<'workspace'>) => ({ label: 'Learn a format', text: asked('learn-format', { brand: workspace.data.name }) });
+export const learnFormat = (workspace: Doc<'workspace'>) => task('Learn a format', 'learn-format', { brand: workspace.data.name });
 
-export const findSources = (workspace: Doc<'workspace'>) => ({ label: 'Find posts worth learning from', text: asked('find-sources', { brand: workspace.data.name }) });
+export const findSources = (workspace: Doc<'workspace'>) => task('Find posts worth learning from', 'find-sources', { brand: workspace.data.name });
 
-export const breakDown = (source: Doc<'capture'>) => ({ label: 'Break this one down', text: asked('break-down', { sourceId: source.id }) });
+export const breakDown = (source: Doc<'capture'>) => task('Break this one down', 'break-down', { source: source.id, sourceId: source.id });
 
 export const makeViews = (item: Doc<'libraryItem'>, canDraw: boolean) => {
   const missing = missingViews(item.data).join(', ');
@@ -78,15 +79,13 @@ export function sheetsFromSite(workspace: Doc<'workspace'>) {
 }
 
 
-export const tryPlaybook = (workspace: Doc<'workspace'>, book: Playbook) => ({
-  label: 'Preview a sample prompt', text: asked('try-playbook', { playbook: book.key, brand: workspace.data.name }),
-});
+export const tryPlaybook = (workspace: Doc<'workspace'>, book: Playbook) => task('Preview a sample prompt', 'try-playbook', { playbook: book.key, brand: workspace.data.name });
 
 /** Has an agent study an example (links, pictures, video) and craft a style of a type from it. CS-021 tunes the wording. */
-export const styleFromExample = (workspace: Doc<'workspace'>, ask: { links: string[]; files: number; type: string; typeName: string; note: string; brandOnly: boolean }) => ({
-  label: `Make a style from ${ask.links.length + ask.files === 1 ? 'an example' : 'these examples'}${ask.type ? `: ${ask.typeName}` : ''}`,
-  text: asked('style-from-example', {
+export const styleFromExample = (workspace: Doc<'workspace'>, ask: { links: string[]; files: number; type: string; typeName: string; note: string; brandOnly: boolean }) => task(
+  `Make a style from ${ask.links.length + ask.files === 1 ? 'an example' : 'these examples'}${ask.type ? `: ${ask.typeName}` : ''}`,
+  'style-from-example', {
     brand: workspace.data.name, links: ask.links.join(' and '), both: ask.links.length > 0 && ask.files > 0, files: ask.files, oneFile: ask.files === 1,
     type: ask.type, typeName: ask.typeName, note: ask.note, brandOnly: ask.brandOnly,
-  }),
-});
+  },
+);
