@@ -76,7 +76,7 @@ test('a proposal that only reorders marks the steps that moved, and a removed fi
 });
 
 test('changed fields read as words', () => {
-  assert.deepEqual(changedFields(step('a'), step('a', { says: 'new', instructions: 'Other.' })), ['what it says', 'instructions']);
+  assert.deepEqual(changedFields(step('a'), step('a', { says: 'new', instructions: 'Other.' })), ['one-line summary', 'instructions']);
   assert.equal(joined(['title']), 'title');
   assert.equal(joined(['title', 'instructions', 'tries']), 'title, instructions and tries');
 });

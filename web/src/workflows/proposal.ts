@@ -33,12 +33,12 @@ export function proposalView(before: Step[], after: Step[]): Marked[] {
 }
 
 const FIELDS: Array<[keyof Step, string]> = [
-  ['kind', 'kind'], ['title', 'title'], ['says', 'what it says'], ['instructions', 'instructions'], ['uses', 'the styles it uses'],
-  ['action', 'what the studio does'], ['ask', 'what you are asked'], ['backTo', 'where it sends back to'], ['tries', 'tries'],
-  ['workflow', 'the workflow it runs'], ['stage', 'stage'], ['keep', 'whether its result is kept'],
+  ['kind', 'kind'], ['title', 'title'], ['says', 'one-line summary'], ['instructions', 'instructions'], ['uses', 'styles'],
+  ['action', 'studio action'], ['ask', 'question for you'], ['backTo', 'send-back step'], ['tries', 'number of tries'],
+  ['workflow', 'workflow it runs'], ['stage', 'stage'], ['keep', 'kept result'],
 ];
 
-/** What changed in a step, in words: "title and instructions". */
+/** What changed in a step, in words that follow "its": "title and instructions". */
 export function changedFields(was: Step, now: Step): string[] {
   return FIELDS.filter(([key]) => JSON.stringify(was[key] ?? null) !== JSON.stringify(now[key] ?? null)).map(([, name]) => name);
 }
