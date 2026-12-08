@@ -104,7 +104,8 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
     <div className="wf-page">
       <div className="wf-stage">
         <Flow id={workflow.key} items={items} selected={selected} editable={editable} onSelect={setSelected} onAdd={add}
-          titleOf={(key) => all.find((w) => w.key === key)?.title ?? null} />
+          titleOf={(key) => all.find((w) => w.key === key)?.title ?? null}
+          banner={proposal ? <><Icon svg={IC.ai} /><span>A proposed change is shown on the canvas. Nothing changes until you accept it.</span></> : undefined} />
       </div>
       <aside className="wf-side" aria-label={open ? 'Step' : 'Workflow'} ref={heading}>
         <div className="kr-h">

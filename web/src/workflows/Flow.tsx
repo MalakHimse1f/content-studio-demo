@@ -1,15 +1,17 @@
 // A workflow on its canvas: the steps top to bottom, joined by hand-drawn wires, and a loop around the steps each
 // check can send the work back through. It pans and zooms like the piece canvas.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 
 import type { StepKind } from '@studio/shared/domain';
 import { STAGE_LABEL } from '@studio/shared/labels';
+import { LiveStatus } from '../agent/Activity.tsx';
 import { go } from '../lib/route.ts';
 import { clamp, follow, gridOf, MIN, useWheel, zoomedAt, type Cam } from '../studio/camera.ts';
 import { handPath, wireBetween } from '../studio/hand.ts';
 import { Zoom } from '../studio/Tools.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
-import { backLine, KINDS, loopBox, loopsOf, reachOf, roomOf, triesLabel } from './layout.ts';
+import { backLine, KINDS, loopBox, loopsOf, reachOf, roomOf, triesLabel, type Loop } from './layout.ts';
+import type { NodeLook, Screen } from './live.ts';
 import { MARK_LABEL, type Marked } from './proposal.ts';
 
 type Box = { x: number; y: number; w: number; h: number };
@@ -23,6 +25,8 @@ const READABLE = 0.8;
 /** What the tool bar covers along the bottom. */
 const TOOLBAR = 76;
 const TOP = 40;
+/** Space kept between a banner over the canvas and the first step. */
+const UNDER_BANNER = 18;
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
 /** The small mark that says what kind of step it is. */
@@ -30,14 +34,27 @@ export function KindMark({ kind }: { kind: StepKind }) {
   return <span className={`wf-mk k-${kind}`} aria-hidden="true"><Icon svg={KIND_ICON[kind]} /></span>;
 }
 
+/** A run on the canvas: where each step is, the try each loop is on, and what a node's action does. */
+export type Live = {
+  looks: Record<string, NodeLook>;
+  /** Who is doing the agent steps, for the live line. */
+  agent: string;
+  loopLabel: (loop: Loop) => string | null;
+  /** A step waiting on the person: open the screen that answers it, or the step itself to answer in words. */
+  onAnswer: (stepId: string, screen: Screen | null) => void;
+};
+
 type Props = {
   id: string; items: Marked[]; selected: string; editable: boolean;
   /** The title of the workflow a Workflow step runs. */
   titleOf: (key: string) => string | null;
   onSelect: (id: string) => void; onAdd?: () => void;
+  live?: Live;
+  /** A note over the top of the canvas. The steps start below it. */
+  banner?: ReactNode;
 };
 
-export function Flow({ id, items, selected, editable, titleOf, onSelect, onAdd }: Props) {
+export function Flow({ id, items, selected, editable, titleOf, onSelect, onAdd, live, banner }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const [cam, setCamState] = useState<Cam | null>(() => kept.get(id) ?? null);
@@ -46,6 +63,8 @@ export function Flow({ id, items, selected, editable, titleOf, onSelect, onAdd }
   const held = useRef(kept.has(id));
   const [nodes, setNodes] = useState<Box[]>([]);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  const bannerRef = useRef<HTMLDivElement>(null);
+  const [top, setTop] = useState(TOP);
 
   const setCam = useCallback((next: Cam) => {
     kept.set(id, next);
@@ -66,6 +85,9 @@ export function Flow({ id, items, selected, editable, titleOf, onSelect, onAdd }
     const w = column.current?.offsetWidth ?? 0;
     const h = column.current?.offsetHeight ?? 0;
     if (w !== size.w || h !== size.h) setSize({ w, h });
+    const b = bannerRef.current;
+    const nextTop = b ? Math.max(TOP, b.offsetTop + b.offsetHeight + UNDER_BANNER) : TOP;
+    if (nextTop !== top) setTop(nextTop);
   });
 
   /** `whole` shows all of it however small; otherwise it stays readable and starts at the top. */
@@ -73,15 +95,15 @@ export function Flow({ id, items, selected, editable, titleOf, onSelect, onAdd }
     const el = wrap.current;
     if (!el || !size.w) return;
     const W = el.clientWidth;
-    const room = el.clientHeight - TOP - TOOLBAR;
+    const room = el.clientHeight - top - TOOLBAR;
     const across = (W - 80) / size.w;
     const down = room / size.h;
     const k = clamp(Math.min(across, down, 1), whole ? MIN : Math.min(READABLE, across), 1);
-    setCam({ x: (W - size.w * k) / 2, y: TOP + Math.max((room - size.h * k) / 2, 0), k, anim });
+    setCam({ x: (W - size.w * k) / 2, y: top + Math.max((room - size.h * k) / 2, 0), k, anim });
   };
   useEffect(() => {
     if (size.w && !held.current) fit(camera.current !== null);
-  }, [size.w, size.h]);
+  }, [size.w, size.h, top]);
   useEffect(() => {
     const el = wrap.current!;
     const seen = new ResizeObserver(() => { if (!held.current) fit(false); });
@@ -125,9 +147,9 @@ export function Flow({ id, items, selected, editable, titleOf, onSelect, onAdd }
     el.scrollLeft = el.scrollTop = 0;
     const r = node.getBoundingClientRect();
     const area = el.getBoundingClientRect();
-    if (r.top >= area.top && r.bottom <= area.bottom - TOOLBAR && r.left >= area.left && r.right <= area.right) return;
+    if (r.top >= area.top + top && r.bottom <= area.bottom - TOOLBAR && r.left >= area.left && r.right <= area.right) return;
     held.current = true;
-    setCam({ ...c, x: c.x + (area.left + area.width / 2 - (r.left + r.width / 2)), y: c.y + (area.top + TOP + (area.height - TOP - TOOLBAR) / 2 - (r.top + r.height / 2)), anim: true });
+    setCam({ ...c, x: c.x + (area.left + area.width / 2 - (r.left + r.width / 2)), y: c.y + (area.top + top + (area.height - top - TOOLBAR) / 2 - (r.top + r.height / 2)), anim: true });
   };
 
   useEffect(() => {
@@ -144,14 +166,14 @@ export function Flow({ id, items, selected, editable, titleOf, onSelect, onAdd }
 
   const ready = nodes.length === items.length;
   return (
-    <div ref={wrap} className={`canvas flow${cam?.anim ? ' cam' : ''}`} style={gridOf(cam)} onPointerDown={down} onFocusCapture={reveal}
+    <div ref={wrap} className={`canvas flow${live ? ' live' : ''}${cam?.anim ? ' cam' : ''}`} style={gridOf(cam)} onPointerDown={down} onFocusCapture={reveal}
       onDoubleClick={(e) => { if (e.target === wrap.current) { held.current = true; fit(true, true); } }}>
       <div className={`world on${cam?.anim ? ' cam' : ''}`} style={{ transform: cam ? `translate(${cam.x}px,${cam.y}px) scale(${cam.k})` : undefined, opacity: cam ? 1 : 0 }}>
         {ready && loops.map((loop) => {
           const box = loopBox(loop, loops, nodes);
           return [
             <div className="wsec wf-loop" key={`box${loop.check}`} style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />,
-            <span className="wf-loop-l" key={`lab${loop.check}`} style={{ left: box.x + 14, top: box.y + 5 }}>{triesLabel(loop.tries)}</span>,
+            <span className="wf-loop-l" key={`lab${loop.check}`} style={{ left: box.x + 14, top: box.y + 5 }}>{live?.loopLabel(loop) ?? triesLabel(loop.tries)}</span>,
           ];
         })}
         <svg className="hwires" aria-hidden="true">
@@ -169,10 +191,12 @@ export function Flow({ id, items, selected, editable, titleOf, onSelect, onAdd }
         <div ref={column} className="wf-col" style={{ paddingLeft: reach.left + 24, paddingRight: reach.right + 24 }}>
           {items.map((m, i) => (
             <Node key={m.step.id} marked={m} n={i + 1} selected={selected === m.step.id} titleOf={titleOf} onSelect={() => onSelect(m.step.id)}
+              look={live?.looks[m.step.id]} agent={live?.agent ?? ''} onAnswer={live ? (screen) => live.onAnswer(m.step.id, screen) : undefined}
               style={{ marginTop: room[i]!.above, marginBottom: room[i]!.below, '--at': `${Math.min(i, 12) * 35}ms` } as CSSProperties} />
           ))}
         </div>
       </div>
+      {banner && <div ref={bannerRef} className="wf-banner" role="status">{banner}</div>}
       <div className="tools" role="toolbar" aria-label="Canvas tools">
         {editable && onAdd && <><button type="button" className="tl" onClick={onAdd} title="Add a step after the one selected">
           <span className="icn" aria-hidden="true"><Icon svg={IC.plus} /></span>Add a step
@@ -183,14 +207,33 @@ export function Flow({ id, items, selected, editable, titleOf, onSelect, onAdd }
   );
 }
 
-function Node({ marked, n, selected, titleOf, onSelect, style }: { marked: Marked; n: number; selected: boolean; titleOf: (key: string) => string | null; onSelect: () => void; style: CSSProperties }) {
+type NodeProps = {
+  marked: Marked; n: number; selected: boolean; titleOf: (key: string) => string | null; onSelect: () => void; style: CSSProperties;
+  look?: NodeLook; agent: string; onAnswer?: (screen: Screen | null) => void;
+};
+
+/** Where a step is in a run, in its top row. */
+function StateChip({ look }: { look: NodeLook }) {
+  return (
+    <span key={look.status} className={`wf-st s-${look.status}`}>
+      {look.status === 'done' && <Icon svg={IC.ok} />}
+      {look.status === 'running' && <i aria-hidden="true" />}
+      {look.word}{look.kept ? ', kept' : ''}
+    </span>
+  );
+}
+
+function Node({ marked, n, selected, titleOf, onSelect, style, look, agent, onAnswer }: NodeProps) {
   const { step, mark } = marked;
   const runs = step.kind === 'workflow' && step.workflow ? (step.workflow === 'by-format' ? null : titleOf(step.workflow)) : null;
+  const state = look ? ` s-${look.status}` : '';
   return (
-    <article className={`bcard wf-node k-${step.kind}${selected ? ' sel' : ''}${mark !== 'same' ? ` m-${mark}` : ''}`} data-step={step.id} style={style} aria-label={`Step ${n}, ${KINDS[step.kind].name}: ${step.title}`}>
+    <article className={`bcard wf-node k-${step.kind}${selected ? ' sel' : ''}${mark !== 'same' ? ` m-${mark}` : ''}${state}`} data-step={step.id} style={style}
+      aria-label={`Step ${n}, ${KINDS[step.kind].name}: ${step.title}${look ? `, ${look.word}` : ''}`}>
       <div className="bk">
         <span className="wf-kind"><KindMark kind={step.kind} /><b>{KINDS[step.kind].name}</b></span>
         {mark !== 'same' && <span className={`tag${mark === 'added' ? ' f' : mark === 'removed' ? ' d' : ''}`}>{MARK_LABEL[mark]}</span>}
+        {look && <StateChip look={look} />}
         <span className="wf-n">{n}</span>
       </div>
       <div className="bb">
@@ -199,9 +242,35 @@ function Node({ marked, n, selected, titleOf, onSelect, style }: { marked: Marke
         {step.kind === 'workflow' && (step.workflow === 'by-format'
           ? <small className="wf-runs">Runs the making workflow that fits each piece</small>
           : step.workflow && <button type="button" className="lk wf-runs" onClick={() => go('workflow', step.workflow!)}>Runs {runs ? `“${runs}”` : step.workflow}</button>)}
-        {step.stage && <small className="wf-moves">Moves the piece to {STAGE_LABEL[step.stage]}</small>}
+        {step.stage && !look && <small className="wf-moves">Moves the piece to {STAGE_LABEL[step.stage]}</small>}
+        {look && <NodeLive look={look} title={step.title} agent={agent} onAnswer={onAnswer} />}
       </div>
     </article>
   );
 }
 
+
+/** The live part of a node: the agent's line while it runs, the reason it failed, what it waits for and the way to answer. */
+function NodeLive({ look, title, agent, onAnswer }: { look: NodeLook; title: string; agent: string; onAnswer?: (screen: Screen | null) => void }) {
+  if (look.status === 'running') {
+    if (look.activity?.state === 'thinking') return <div className="wf-live"><LiveStatus activity={look.activity} agent={agent} /></div>;
+    return <div className="wf-live"><div className={`live-line ${look.activity?.state ?? 'working'}`} role="status"><i aria-hidden="true" /><span>{look.line}</span></div></div>;
+  }
+  if (look.status === 'waiting') {
+    const answer = look.answer;
+    return (
+      <div className="wf-wait">
+        <small>{look.line}</small>
+        {onAnswer && (
+          <div className="wf-wait-a">
+            {answer?.screen && <button type="button" className="btn sm pri" onClick={() => onAnswer(answer.screen)}>{title}<Icon svg={IC.ar} /></button>}
+            {answer?.words && <button type="button" className={`btn sm${answer.screen ? '' : ' pri'}`} onClick={() => onAnswer(null)}>{answer.screen ? 'Answer here' : 'Answer'}</button>}
+          </div>
+        )}
+      </div>
+    );
+  }
+  if (look.status === 'failed') return <p className="wf-why">{look.line}</p>;
+  if (look.line) return <small className={`wf-res s-${look.status}`}>{look.line}</small>;
+  return null;
+}
