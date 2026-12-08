@@ -2,13 +2,15 @@
 // are never written to. Changing one makes this brand's own version under the same key, with every save kept as a
 // version; resetting writes the default back as a new one. An agent's change waits as a proposal until the person
 // accepts or turns it down.
+import { copyFormat, findFormat } from './contentFormats.ts';
 import { carryRecord, passLook } from './modes.ts';
 import { z } from 'zod';
 
-import { format, id, platform, SHELVES, step, workflowInput, workflowKey, type Data, type Doc, type Step } from '@studio/shared/domain';
+import { FORMAT_KINDS, format, id, platform, SHELVES, step, workflowInput, workflowKey, type Data, type Doc, type Step } from '@studio/shared/domain';
+import { GENERAL_WORKFLOWS, isShippedFormat, POSTS_OF } from '@studio/shared/formats';
 import { isShippedMode } from '@studio/shared/modes';
 import { playbooksFor } from '@studio/shared/playbooks';
-import { builtinWorkflow, changedSteps, fitsPiece, isBuiltinWorkflow, onShelves, proposalDiff, stepsRev, workflowProblems, workflowReads, workflowsFor, type WorkflowInForce } from '@studio/shared/workflows';
+import { builtinWorkflow, changedSteps, isBuiltinWorkflow, onShelves, proposalDiff, stepsRev, workflowProblems, workflowReads, workflowsFor, type WorkflowInForce } from '@studio/shared/workflows';
 import { now, StoreError } from '../store/store.ts';
 import { defineOp, workspaceOf, type Op, type OpContext } from './registry.ts';
 
@@ -43,6 +45,8 @@ function checked(ctx: OpContext, workspaceId: string, key: string, list: Step[])
 /** The modes the studio ships are the same for everyone and are never changed: a person works on a copy. */
 function notShipped(key: string): void {
   if (isShippedMode(key)) throw new StoreError('invalid', 'The studio ships this mode and it stays as it is. Make a copy of it (mode_new) and change the copy.');
+  if (isShippedFormat(key)) throw new StoreError('invalid', 'The studio ships this format and it stays as it is. Make a copy of it (format_copy) and change the copy: the copy keeps its own versions.');
+  if (GENERAL_WORKFLOWS.includes(key)) throw new StoreError('invalid', 'No piece is put on this workflow any more: its steps live on in the formats. Make a copy of the format you want to change (format_copy).');
 }
 
 const listed = (w: WorkflowInForce, all: WorkflowInForce[]) => {
@@ -102,6 +106,8 @@ export const workflowOps: Op[] = [
       const flow = inForce(ctx, workspaceId).find((w) => w.key === input.key);
       if (doc && input.rev !== undefined && input.rev !== doc.rev) throw new StoreError('conflict', 'This workflow changed in the meantime. Read it again.');
       if (!doc && !flow && !(input.title && input.purpose !== undefined && input.shelf && input.steps)) throw new StoreError('invalid', 'A new workflow needs a title, a purpose, a shelf and its steps.');
+      // A way of making a whole piece is a format, and a format is never typed in: a study saves it, both halves together.
+      if (!doc && !flow && input.shelf === 'making' && !(input.inputs ?? []).some((i) => i.required)) throw new StoreError('invalid', 'A new way of making a whole piece is a format, and a format is saved by a study, with what makes it work. Start one from Study, or make a copy of a format to change.');
       const standing: Data<'workflow'> | null = doc?.data ?? (flow ? versionOf(flow) : null);
       const list = checked(ctx, workspaceId, input.key, input.steps ?? standing!.steps);
       const builtIn = isBuiltinWorkflow(input.key);
@@ -169,6 +175,7 @@ export const workflowOps: Op[] = [
       const workspaceId = workspaceOf(ctx, input.workspaceId);
       if (input.toWorkspaceId === workspaceId) throw new StoreError('invalid', 'Pick another brand to copy it to.');
       if (isShippedMode(input.key)) throw new StoreError('invalid', 'Every brand has the modes the studio ships already. Make a copy of it here, then copy that across.');
+      if (isShippedFormat(input.key) || GENERAL_WORKFLOWS.includes(input.key)) throw new StoreError('invalid', 'Every brand has the formats the studio ships already. Make a copy of it here (format_copy), then copy that across.');
       const to = ctx.store.get('workspace', input.toWorkspaceId);
       const flow = found(ctx, workspaceId, input.key);
       const list = checked(ctx, to.id, input.key, flow.steps);
@@ -176,6 +183,16 @@ export const workflowOps: Op[] = [
       const data: Data<'workflow'> = { ...versionOf(flow), steps: list, changeNote: `Copied from ${ctx.store.get('workspace', workspaceId).data.name}` };
       const copied = ctx.store.write(ctx.actor, `Copied the workflow “${flow.title}” to ${to.data.name}`, (w) => {
         const saved = theirs ? w.update('workflow', theirs.id, data) : w.create('workflow', data, { workspaceId: to.id });
+        // A format goes across as a pair. The posts it was studied from belong to the brand that read them, so the
+        // copy says where it came from and rests on none until that brand studies its own.
+        const half = findFormat(ctx.store, workspaceId, flow.key);
+        if (half && !w.list('contentFormat', to.id).some((d) => d.workspaceId === to.id && d.data.key === flow.key)) {
+          const from = ctx.store.get('workspace', workspaceId).data.name;
+          w.create('contentFormat', {
+            key: flow.key, name: half.name, kind: half.kind, works: half.works, why: half.why, worked: '', shape: half.shape, counts: half.counts, origin: 'described', captureIds: [], contrastIds: [],
+            breakdownId: null, from: null, active: true, note: `Copied from ${from}${half.captureIds.length ? `, where it was studied from ${half.captureIds.length} ${half.captureIds.length === 1 ? 'post' : 'posts'}` : ''}`,
+          }, { workspaceId: to.id });
+        }
         return { id: saved.id, rev: saved.rev, key: flow.key, to: to.data.name, saved };
       });
       const { saved, ...result } = copied;
@@ -191,6 +208,13 @@ export const workflowOps: Op[] = [
     run: (ctx, input) => {
       const workspaceId = workspaceOf(ctx, input.workspaceId);
       const source = found(ctx, workspaceId, input.key);
+      // A format is copied as a pair: its workflow and what makes it work, together.
+      const asFormat = findFormat(ctx.store, workspaceId, input.key);
+      if (asFormat) {
+        const copy = copyFormat(ctx, workspaceId, asFormat, { name: input.title });
+        return { id: copy.id, key: copy.key, title: input.title ?? `${asFormat.name} (copy)`, from: { key: source.key, rev: source.rev }, format: true };
+      }
+      if (GENERAL_WORKFLOWS.includes(input.key)) throw new StoreError('invalid', 'No piece is put on this workflow any more. Make a copy of a format instead (format_copy).');
       const taken = inForce(ctx, workspaceId).map((w) => w.key).concat(ctx.store.list('workflow', workspaceId).map((d) => d.data.key));
       if (input.newKey && taken.includes(input.newKey)) throw new StoreError('conflict', `There is already a workflow called ${input.newKey}. Pick another key.`);
       const key = input.newKey ?? freeKey(taken, source.key);
@@ -210,6 +234,10 @@ export const workflowOps: Op[] = [
     input: z.object({
       workspaceId: id.optional(), key: workflowKey, title: z.string().min(2).max(160), purpose: z.string().min(3).max(400), shelf: z.enum(SHELVES),
       fits: fits.optional(), inputs: z.array(workflowInput).max(12).optional(), steps, learned: z.array(z.string().min(2).max(400)).max(12).default([]), from: workflowKey.optional(),
+      format: z.object({
+        name: z.string().max(160).default(''), kind: z.enum(FORMAT_KINDS).optional(), works: z.string().max(800).default(''), why: z.string().max(1500).default(''),
+        shape: z.array(z.object({ when: z.string().max(60).default(''), what: z.string().min(1).max(400) })).max(14).default([]),
+      }).optional().describe('For a making workflow: the other half of the format. What it is called, the kind of post it makes, what makes it work, why, and how it unfolds.'),
     }),
     run: (ctx, input) => {
       const workspaceId = workspaceOf(ctx, input.workspaceId);
@@ -218,8 +246,14 @@ export const workflowOps: Op[] = [
       if (doc && !doc.data.draft) throw new StoreError('invalid', `There is already a workflow called ${input.key}. Give the draft a key of its own, or propose a change to that one with workflow_propose.`);
       const source = input.from ? found(ctx, workspaceId, input.from) : null;
       const list = checked(ctx, workspaceId, input.key, input.steps);
+      const inputs = input.inputs ?? source?.inputs ?? [];
+      const whole = input.shelf === 'making' && !inputs.some((i) => i.required);
+      // Bug 4: a workflow that makes a whole piece says the kind of post it fits. One that says nothing used to fit everything.
+      const fitted = input.fits?.formats?.length ? input.fits : input.format?.kind ? { ...input.fits, formats: [...POSTS_OF[input.format.kind]] } : source?.fits.formats?.length ? source.fits : input.fits ?? {};
+      if (whole && ctx.actor.type !== 'user' && !fitted.formats?.length) throw new StoreError('invalid', 'Say what kind of post this makes: pass `format` with its `kind` (short_video, long_video, image, carousel, text_post or article), its `name`, `works`, `why` and `shape`. A format is saved as a pair: the steps, and what makes it work.');
+      if (whole && ctx.actor.type !== 'user' && !input.format?.works.trim()) throw new StoreError('invalid', 'A format is a pair. Pass `format` with `works`: what makes it work, in a sentence or two, from the items marked format on the canvas.');
       const next: Data<'workflow'> = {
-        key: input.key, title: input.title, purpose: input.purpose, shelf: input.shelf, fits: input.fits ?? {}, inputs: input.inputs ?? source?.inputs ?? [], steps: list,
+        key: input.key, title: input.title, purpose: input.purpose, shelf: input.shelf, fits: fitted, inputs: inputs, steps: list,
         from: source ? { key: source.key, rev: source.rev } : null, shipped: false, proposal: null, changeNote: 'Drafted from a prompt', draft: true, learned: input.learned,
       };
       return ctx.store.write(ctx.actor, `Drafted the workflow “${next.title}”`, (w) => {
@@ -240,7 +274,12 @@ export const workflowOps: Op[] = [
       if (!doc) throw new StoreError('not_found', `There is no workflow called ${input.key} here. See workflows_list.`);
       const users = inForce(ctx, workspaceId).filter((w) => w.key !== input.key && w.steps.some((s) => s.kind === 'workflow' && s.workflow === input.key));
       if (users.length) throw new StoreError('invalid', `${users.map((w) => `“${w.title}”`).join(' and ')} runs it as a step. Take that step out first.`);
+      const pieces = ctx.store.list('project', workspaceId).filter((p) => p.workspaceId === workspaceId && p.data.workflowKey === input.key && p.data.stage !== 'done');
+      if (pieces.length && !doc.data.draft) throw new StoreError('invalid', `${pieces.length === 1 ? `“${pieces[0]!.data.title}” is` : `${pieces.length} pieces are`} made in this format. Change ${pieces.length === 1 ? 'its' : 'their'} format first, or switch this format off instead: it is kept, and no new idea is matched to it.`);
       return ctx.store.write(ctx.actor, `Removed the workflow “${doc.data.title}”`, (w) => {
+        // A format is a pair: what makes it work goes with its workflow. Ideas in it have no format settled again.
+        for (const half of w.list('contentFormat', workspaceId).filter((d) => d.workspaceId === workspaceId && d.data.key === input.key)) w.remove(half.id);
+        if (!doc.data.draft) for (const idea of w.list('concept', workspaceId).filter((c) => c.workspaceId === workspaceId && c.data.formatKey === input.key && c.data.status !== 'rejected')) w.update('concept', idea.id, { formatKey: null, formatWhy: '', formatBy: '' });
         w.remove(doc.id);
         return { removed: input.key };
       });
@@ -333,25 +372,6 @@ export const workflowRunOps: Op[] = [
       const inputs = input.attachments.length ? { ...input.inputs, attachments: input.attachments } : input.inputs;
       const { run, sent } = ctx.runner.start(input.key, target, inputs, { provider: input.provider, model: input.model, effort: input.effort }, { place: input.place, label: input.label, strict: true });
       return { ...runBrief(run), ...(sent ?? {}) };
-    },
-  }),
-  defineOp({
-    name: 'piece_workflow', title: 'Change how a piece gets made', personOnly: true,
-    description: 'Changes the making workflow a piece follows, to one that fits its format and platform. Not while a run is making it: stop that first.',
-    input: z.object({ projectId: id, key: workflowKey }),
-    run: (ctx, input) => {
-      const project = ctx.store.get('project', input.projectId);
-      if (ctx.workspaceId && project.workspaceId !== ctx.workspaceId) throw new StoreError('invalid', 'That piece belongs to another brand.');
-      const workflow = found(ctx, project.workspaceId, input.key);
-      if (!fitsPiece(workflow, project.data)) throw new StoreError('invalid', `“${workflow.title}” doesn’t make a piece like this one. Pick one that fits it.`);
-      const running = ctx.runner.runOf(project);
-      if (running && (running.data.status === 'running' || running.data.status === 'waiting') && running.data.workflowKey !== workflow.key) {
-        throw new StoreError('conflict', `“${project.data.title}” is going through “${running.data.title}” now. Stop it first.`);
-      }
-      return ctx.store.write(ctx.actor, `“${project.data.title}” now follows “${workflow.title}”`, (w) => {
-        w.update('project', project.id, { workflowKey: workflow.key });
-        return { projectId: project.id, key: workflow.key, title: workflow.title };
-      });
     },
   }),
   defineOp({

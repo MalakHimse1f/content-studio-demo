@@ -17,7 +17,7 @@ import { unschedule } from './schedule.ts';
 import { humanized } from './humanized.ts';
 import { defineOp, type Op, type OpContext } from './registry.ts';
 import { defaultBook } from '@studio/shared/playbooks';
-import { stepWords, pieceContext } from '../workflows/context.ts';
+import { noStep, pieceContext, pieceSteps, stepWords } from '../workflows/context.ts';
 import { driven } from '../workflows/runner.ts';
 
 const id = z.string().min(1).max(80);
@@ -169,32 +169,44 @@ export { madeWithWords };
 function mediaAsk(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, places: Place[], instruction: string, moving: boolean) {
   const video = draft.data.video;
   const size = PIXELS[aspectOf(project.data, draft.data)];
-  const [key, step] = !video ? ['carousel', 'pictures'] : video.style === 'motion' ? ['motion-video', 'motion'] : moving ? ['short-video', 'clips'] : ['short-video', 'stills'];
+  // The step of this piece's own workflow that makes it: never another workflow's words. A format whose shots are all
+  // made by one step calls it `make`.
+  const steps = pieceSteps(ctx, project);
+  const wanted = !video ? 'pictures' : video.style === 'motion' ? 'motion' : moving ? 'clips' : 'stills';
+  const step = steps.some((s) => s.id === wanted) ? wanted : video && steps.some((s) => s.id === 'make') ? 'make' : null;
+  if (!step) throw noStep(ctx, project, !video ? 'makes pictures' : wanted === 'motion' ? 'draws the video' : moving ? 'makes clips' : 'makes stills', video ? 'Its footage is your own takes and clips: add them in Production.' : '');
   const inputs = {
     version: version.data.label, versionId: version.id, draft: draft.data.label, draftId: draft.id,
     size: `${size.w}×${size.h}`, seconds: video?.durationSec ?? '', cut: CUT, places: describe(version, places), instruction,
   };
-  return { step: { id: step!, inputs }, text: stepWords(ctx, project.workspaceId, key!, step!, { ...pieceContext(ctx, project), ...inputs }) };
+  return { step: { id: step, inputs } };
 }
 
 type Patch = { number: number; shot: string; seconds: number; from: number; at: number; need: number; note: string } & ({ media: string } | { plate: string });
 /** Asking for one shot's clip to be put right from a moment on, keeping what comes before. A screen-recording shot is mended on its green-screen clip. */
 const patchAsk = (ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, patch: Patch) =>
-  stepWords(ctx, project.workspaceId, 'plate' in patch ? 'mend-screen-clip' : 'mend-clip', 'mend', { ...pieceContext(ctx, project), version: version.data.label, versionId: version.id, draft: draft.data.label, draftId: draft.id, ...patch });
+  ({ key: 'plate' in patch ? 'mend-screen-clip' : 'mend-clip', stepId: 'mend', text: stepWords(ctx, project.workspaceId, 'plate' in patch ? 'mend-screen-clip' : 'mend-clip', 'mend', { ...pieceContext(ctx, project), version: version.data.label, versionId: version.id, draft: draft.data.label, draftId: draft.id, ...patch }) });
 
 const placeNames = (places: Place[], draft: Data<'draft'>) => (places.length === 1 ? places[0]!.label.toLowerCase() : draft.video ? 'the video' : 'the pictures');
 
 /** Sends the request a version waits on. Nothing is left behind when it can't be sent. */
-function askFor(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, created: boolean, ask: { label: string; text: string; step?: { id: string; inputs: Record<string, unknown> }; provider?: 'claude' | 'codex' | 'antigravity' | undefined; model?: string | undefined; effort?: string | undefined }) {
+function askFor(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, created: boolean, ask: { label: string; text?: string; part?: { key: string; stepId: string }; step?: { id: string; inputs: Record<string, unknown> }; provider?: 'claude' | 'codex' | 'antigravity' | undefined; model?: string | undefined; effort?: string | undefined }) {
   let sent: { threadId: string; messageId: string };
   try {
-    // The media step of the piece's run, answering the step that waited for it; the old way when its workflow has no such step.
+    // The media step of the piece's run, answering the step that waited for it. There is no other way: a workflow with no such step makes none.
     const choice = { provider: ask.provider, model: ask.model, effort: ask.effort };
-    const ran = ask.step ? ctx.runner.pieceStep(project, ask.step.id, { inputs: ask.step.inputs, choice, label: ask.label, answering: 'media_make', made: [{ kind: 'draft', id: draft.id }, { kind: 'version', id: version.id }] }) : null;
-    sent = ran?.sent ?? ctx.agents.send({
-      workspaceId: project.workspaceId, place: `project:${project.id}`, label: ask.label, text: ask.text,
-      attachments: [], provider: ask.provider, model: ask.model, effort: ask.effort,
-    });
+    if (ask.step) {
+      const ran = ctx.runner.pieceStep(project, ask.step.id, { inputs: ask.step.inputs, choice, label: ask.label, answering: 'media_make', made: [{ kind: 'draft', id: draft.id }, { kind: 'version', id: version.id }] });
+      if (!ran.ran || !ran.sent) throw noStep(ctx, project, 'makes this');
+      sent = ran.sent;
+    } else {
+      // A part of the making (mending one clip): the named step of that workflow, run on this piece.
+      sent = ctx.agents.send({
+        workspaceId: project.workspaceId, place: `project:${project.id}`, label: ask.label, text: ask.text ?? '',
+        attachments: [], provider: ask.provider, model: ask.model, effort: ask.effort,
+      });
+      if (ask.part) ctx.runner.asStep(sent.messageId, { projectId: project.id, workflowKey: ask.part.key, stepId: ask.part.stepId });
+    }
   } catch (error) {
     if (created) ctx.store.write(ctx.actor, 'Nothing could be asked', (w) => {
       w.update('draft', draft.id, { showing: draft.data.showing });
@@ -551,9 +563,9 @@ export const versionOps: Op[] = [
       const plate = screen ? ctx.media.get(screen.data.plate!) : null;
       return askFor(ctx, project, draft, version, true, {
         label: `Remake shot ${number} from ${round(input.at - set.from)}s, keeping what comes before${note ? `: ${note}` : ''}`.slice(0, 200),
-        text: screen && plate
+        ...(({ key, stepId, text }) => ({ text, part: { key, stepId } }))(screen && plate
           ? patchAsk(ctx, project, draft, version, { number, shot: input.shotId, plate: plate.id, seconds: round(plate.durationSec ?? info.durationSec ?? 0), from: set.from, at: round(input.at), need, note })
-          : patchAsk(ctx, project, draft, version, { number, shot: input.shotId, media: media!, seconds: round(info.durationSec ?? 0), from: set.from, at: round(input.at), need, note }),
+          : patchAsk(ctx, project, draft, version, { number, shot: input.shotId, media: media!, seconds: round(info.durationSec ?? 0), from: set.from, at: round(input.at), need, note })),
         provider: input.provider, model: input.model, effort: input.effort,
       });
     },

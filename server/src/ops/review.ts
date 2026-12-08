@@ -5,12 +5,11 @@ import { z } from 'zod';
 
 import { articleMarkdown, articleOf } from '@studio/shared/article';
 import { id, type Data, type Doc } from '@studio/shared/domain';
-import { makingKeyFor } from '@studio/shared/workflows';
 import { CUT, cutState, placesOf, slotOf, stillMissing } from '@studio/shared/media';
 import { disclosureTell, lookMark, pictureTells, postedWords, rulesFor, tellsIn, WAVED, type Tell } from '@studio/shared/tells';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { defineOp, type Op, type OpContext } from './registry.ts';
-import { stepWords, pieceContext } from '../workflows/context.ts';
+import { pieceContext, pieceStepWords } from '../workflows/context.ts';
 
 type Project = Doc<'project'>;
 type Draft = Doc<'draft'>;
@@ -76,7 +75,8 @@ export function lookWords(ctx: OpContext, project: Project, draft: Draft, versio
 
 /** The fresh look, from the fresh-eyes step of the workflow that makes this kind of piece. */
 function lookAsk(ctx: OpContext, project: Project, draft: Draft, version: Version | null): string {
-  return stepWords(ctx, project.workspaceId, makingKeyFor(project.data.format), 'fresh-eyes', { ...pieceContext(ctx, project), ...lookWords(ctx, project, draft, version) });
+  // Bug 2: the look is the piece's own workflow's, as this brand has it, not the default for the kind of post.
+  return pieceStepWords(ctx, project, 'fresh-eyes', { ...pieceContext(ctx, project), ...lookWords(ctx, project, draft, version) }, 'looks at it with fresh eyes');
 }
 
 /** A look has been asked for: it is recorded, so the agent's report has somewhere to go. Only the latest look at a thing is kept. */

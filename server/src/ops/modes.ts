@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 
-import { BASES, id, workflowKey, type Breakdown, type BreakdownItem, type BreakdownSource, type Doc } from '@studio/shared/domain';
+import { BASES, id, workflowKey, type Breakdown, type BreakdownItem, type BreakdownSource, type Data, type Doc } from '@studio/shared/domain';
+import { formatKindOf, formatsFor, POSTS_OF, type FormatKind } from '@studio/shared/formats';
 import { KNOWLEDGE, knowledge } from '@studio/shared/knowledge';
 import { blankMode, isShippedMode, lookStep, modeMissing, partsNotice, reviseStep } from '@studio/shared/modes';
 import { timesUsual } from '@studio/shared/research';
@@ -15,6 +16,7 @@ import { frameAt } from '../research/video.ts';
 import { now, StoreError, type Store } from '../store/store.ts';
 import type { Runner } from '../workflows/runner.ts';
 import { defineOp, workspaceOf, type Op, type OpContext, type Registry } from './registry.ts';
+import { releaseStudy } from './contentFormats.ts';
 
 type Session = Doc<'breakdown'>;
 const SYSTEM = { type: 'system' as const };
@@ -103,7 +105,40 @@ function keep(store: Store, session: Session, workflow: Doc<'workflow'>, from = 
     if (!data.mode) data.mode = { version: isShippedMode(data.modeKey) ? 'Shipped' : '', rev: null, shipped: isShippedMode(data.modeKey), steps: run?.data.steps ?? [] };
     else if (!data.mode.steps.length && run) data.mode.steps = run.data.steps;
   });
+  try { pairUp(store, session, workflow); } catch (error) { console.error('[formats]', error); }
 }
+
+const MODE_KIND: Record<string, FormatKind> = { 'mode-video': 'short_video', 'mode-carousel': 'carousel', 'mode-image': 'image', 'mode-post': 'text_post' };
+
+/**
+ * Save format saves the pair. The workflow a study led to gets its other half here, in the same breath: what makes it
+ * work, from what the draft step wrote and the canvas, with the posts it rests on. It is "studied" when real posts are
+ * behind it and "described by you" when it came from words alone. Ideas that waited on the study become ready, and
+ * the kept ones become pieces.
+ */
+function pairUp(store: Store, session: Session, workflow: Doc<'workflow'>): void {
+  const workspaceId = workflow.workspaceId;
+  if (!workspaceId || workflow.data.shelf !== 'making' || workflow.data.inputs.some((i) => i.required)) return;
+  const b = store.get('breakdown', session.id).data;
+  const posts = b.sources.filter((s) => store.find('capture', s)?.workspaceId === workspaceId);
+  const study = b.studyId ? store.find('formatStudy', b.studyId) : null;
+  const kind: FormatKind | '' = b.format?.kind || (workflow.data.fits.formats?.length ? formatKindOf(workflow.data.fits.formats[0]!) : study ? formatKindOf(study.data.format) : MODE_KIND[b.modeKey] ?? '');
+  store.write(SYSTEM, `Saved the format “${workflow.data.title}” with its workflow`, (w) => {
+    const have = w.list('contentFormat', workspaceId).find((d) => d.workspaceId === workspaceId && d.data.key === workflow.data.key);
+    const data: Data<'contentFormat'> = {
+      key: workflow.data.key, name: b.format?.name || workflow.data.title, kind, works: b.format?.works || workflow.data.purpose, why: b.format?.why || b.summary, worked: '', shape: b.format?.shape ?? [], counts: have?.data.counts ?? [],
+      origin: posts.length ? 'studied' : 'described', captureIds: [...new Set([...posts, ...(study?.data.captureIds ?? [])])].slice(0, 40), contrastIds: have?.data.contrastIds ?? [], breakdownId: session.id,
+      from: b.formatFrom ?? (workflow.data.from && workflow.data.from.key !== workflow.data.key ? workflow.data.from.key : null), active: true, note: '',
+    };
+    if (have) w.update('contentFormat', have.id, data); else w.create('contentFormat', data, { workspaceId });
+    // Bug 4: the workflow says the kind of post it fits, so it is never offered for another.
+    if (kind && !workflow.data.fits.formats?.length) w.update('workflow', workflow.id, { fits: { ...workflow.data.fits, formats: [...POSTS_OF[kind]] } });
+    if (study && study.data.status === 'open') releaseStudy(w, workspaceId, study.id, workflow.data.key);
+  });
+}
+
+/** The formats a brand has, for a study to check against first. */
+export const formatsHere = (store: Store, workspaceId: string) => formatsFor(workflowsFor(store.list('workflow', workspaceId), workspaceId), store.list('contentFormat', workspaceId), workspaceId);
 
 /**
  * Breakdowns saved before records were kept get theirs: the workflow they led to, their sources, the mode's steps
@@ -255,6 +290,9 @@ export function attachModes(deps: { store: Store; runner: Runner; registry: Regi
       const at = runner.stepFor(ctx.threadId);
       const from = at ? store.list('breakdown', at.run.workspaceId).find((b) => b.data.runId === at.run.id) : null;
       if (from && from.data.draftKey !== input.key) change(store, from.id, 'Linked the draft to its breakdown', (data) => { data.draftKey = input.key as string; });
+      // The other half of the pair, as the draft step wrote it: kept with the study until the person saves.
+      const said = input.format as Breakdown['format'] | undefined;
+      if (from && said) change(store, from.id, 'Kept what makes the format work', (data) => { data.format = { name: said.name ?? '', kind: said.kind ?? '', works: said.works ?? '', why: said.why ?? '', shape: said.shape ?? [] }; });
       return;
     }
     if (ctx.actor.type !== 'user' || (name !== 'workflow_save' && name !== 'workflow_remove') || typeof input.key !== 'string') return;
@@ -264,6 +302,8 @@ export function attachModes(deps: { store: Store; runner: Runner; registry: Regi
     const made = name === 'workflow_save' ? store.list('workflow', workspaceId!).find((d) => d.workspaceId === workspaceId && d.data.key === input.key && !d.data.draft) : undefined;
     if (made) keep(store, session, made);
     else change(store, session.id, name === 'workflow_save' ? 'The draft was saved as a workflow' : 'The draft was thrown away', (data) => { data.outcome = name === 'workflow_save' ? 'saved' : 'dropped'; });
+    // Thrown away: nothing is saved, and the ideas that waited still need the study.
+    if (!made && session.data.studyId && store.find('formatStudy', session.data.studyId)?.data.breakdownId === session.id) store.write(SYSTEM, 'The study was thrown away', (w) => w.update('formatStudy', session.data.studyId!, { breakdownId: null }));
     const run = session.data.runId ? store.find('workflowRun', session.data.runId) : null;
     const waiting = run?.data.steps.find((s) => s.kind === 'you' && run.data.states[s.id]?.status === 'waiting' && s.ask?.answeredBy.includes(name));
     if (run && waiting) runner.answer(run.id, waiting.id, { text: name === 'workflow_save' ? 'Saved the workflow.' : 'Threw the draft away.' });
@@ -299,21 +339,32 @@ export const modeOps: Op[] = [
       workspaceId: id.optional(), key: workflowKey, text: z.record(z.string().max(40), z.string().max(4000)).default({}), links: z.array(z.string().min(4).max(1000)).max(8).default([]),
       media: z.array(id).max(10).default([]), knowledge: z.array(z.string().max(40)).max(14).default([]), from: z.union([workflowKey, z.literal('')]).default(''),
       shelf: z.enum(['making', 'research', 'upkeep']).default('making'), ...choice,
+      studyId: id.optional().describe('The format to study this is a study of. Its posts go in as examples, and the ideas waiting on it become pieces when the format is saved.'),
+      conceptId: id.optional().describe('The idea the study was started from, so the person lands back on it.'),
+      ground: workflowKey.optional().describe('Study a post in this format: the format it grounds, or starts from.'),
     }),
     run: (ctx, input) => {
       const workspaceId = workspaceOf(ctx, input.workspaceId);
       const all = workflowsFor(ctx.store.list('workflow', workspaceId), workspaceId);
       const mode = modesFor(all).find((w) => w.key === input.key);
       if (!mode) throw new StoreError('not_found', `There is no mode called ${input.key} here.`);
-      const start = input.from ? all.find((w) => w.key === input.from && w.shelf !== 'modes') : undefined;
-      if (input.from && !start) throw new StoreError('not_found', `There is no workflow called ${input.from} to start from.`);
+      const study = input.studyId ? ctx.store.get('formatStudy', input.studyId) : null;
+      if (study && (study.workspaceId !== workspaceId || study.data.status !== 'open')) throw new StoreError('invalid', 'That format to study is no longer waiting to be studied.');
+      const going = study?.data.breakdownId ? ctx.store.find('breakdown', study.data.breakdownId) : null;
+      if (going && !going.data.outcome) throw new StoreError('conflict', `“${study!.data.name}” is being studied already. Open that study, or throw it away first.`);
+      const fromKey = input.ground || input.from;
+      const start = fromKey ? all.find((w) => w.key === fromKey && w.shelf !== 'modes') : undefined;
+      if (fromKey && !start) throw new StoreError('not_found', `There is no workflow called ${fromKey} to start from.`);
       const files = input.media.map((m) => ctx.media.get(m));
       const stray = files.find((f) => !f.mime.startsWith('image/') && !f.mime.startsWith('video/'));
       if (stray) throw new StoreError('invalid', `${stray.name} is not a picture or a video.`);
       const images = files.filter((f) => f.mime.startsWith('image/')).length;
       const videos = files.length - images;
       const typed = Object.values(input.text).join('\n');
-      const links = [...new Set([...input.links.map((l) => l.trim()), ...(typed.match(LINKS) ?? [])])].slice(0, 8);
+      // A study of a format to study opens with its posts already in it: the one the idea came from first, then the rest.
+      const lead = input.conceptId ? ctx.store.find('concept', input.conceptId)?.data.inspiredBy.map((i) => i.captureId) ?? [] : [];
+      const held = study ? [...new Set([...lead.filter((c) => study.data.captureIds.includes(c)), ...study.data.captureIds])].flatMap((c) => ctx.store.find('capture', c)?.data.url || []) : [];
+      const links = [...new Set([...input.links.map((l) => l.trim()), ...(typed.match(LINKS) ?? []), ...held])].slice(0, 8);
       const missing = modeMissing(mode.inputs, { text: input.text, links, images, videos });
       if (missing) throw new StoreError('invalid', missing);
       const wanted = (input.text.wanted ?? Object.values(input.text).find((t) => t.trim()) ?? '').trim();
@@ -326,12 +377,15 @@ export const modeOps: Op[] = [
         mode: { version: isShippedMode(mode.key) ? 'Shipped' : `Yours v${mode.rev}`, rev: mode.doc ? mode.rev : null, shipped: isShippedMode(mode.key), steps: mode.steps },
         parts: partsUnit ? { unit: partsUnit, total: null, read: 0, declared: false, uploads: images, held: images } : null,
         title: '', summary: '', sources: [], groups: [], items: [], comments: [], rounds: [], laid: 0, approvedAt: '', outcome: '', workflowId: null, kept: null,
+        studyId: study?.id ?? null, formatFrom: start && formatsHere(ctx.store, workspaceId).some((f) => f.key === start.key) ? start.key : null, format: null,
       }, { workspaceId }));
+      if (study) ctx.store.write(SYSTEM, 'Started the study', (w) => w.update('formatStudy', study.id, { breakdownId: session.id, fromConceptId: input.conceptId ?? null }));
       const inputs: Record<string, unknown> = {
         ...Object.fromEntries(Object.entries(input.text).map(([k, v]) => [k, v.trim()])), wanted, links, images, videos, files: files.length, oneFile: files.length === 1,
         media: files.map((f) => `${f.id} (${f.mime.startsWith('video/') ? `video${f.durationSec ? `, ${Math.round(f.durationSec)}s` : ''}` : 'picture'}, ${f.name})`).join('; '),
         knowledge: reads.map((k) => knowledge(k)!.call).join('; '), kinds: KNOWLEDGE.map((k) => `${k.key} (${k.name})`).join(', '),
         from: start?.key ?? '', shelf: start?.shelf ?? input.shelf, making: (start?.shelf ?? input.shelf) === 'making', draftKey, breakdownId: session.id,
+        studyName: study?.data.name ?? '', studySays: study?.data.says ?? '', posts: held.length,
         ...(files.length ? { attachments: input.media } : {}),
       };
       try {
@@ -339,7 +393,7 @@ export const modeOps: Op[] = [
         change(ctx.store, session.id, 'Started the mode', (data) => { data.runId = run.id; });
         return { id: session.id, runId: run.id, mode: mode.title, draftKey, ...(sent ?? {}) };
       } catch (error) {
-        ctx.store.write(SYSTEM, 'The mode could not start', (w) => w.remove(session.id));
+        ctx.store.write(SYSTEM, 'The mode could not start', (w) => { w.remove(session.id); if (study) w.update('formatStudy', study.id, { breakdownId: null }); });
         throw error;
       }
     },
@@ -606,6 +660,9 @@ export const modeOps: Op[] = [
       }
       const draft = session.data.draftKey ? ctx.store.list('workflow', session.workspaceId).find((d) => d.workspaceId === session.workspaceId && d.data.key === session.data.draftKey && d.data.draft) : null;
       return ctx.store.write(ctx.actor, 'Threw a breakdown away', (w) => {
+        // Throw away: nothing is saved, and the ideas still need study.
+        const study = session.data.studyId ? w.list('formatStudy', session.workspaceId).find((x) => x.id === session.data.studyId) : null;
+        if (study?.data.breakdownId === session.id) w.update('formatStudy', study.id, { breakdownId: null });
         if (draft) w.remove(draft.id);
         w.remove(session.id);
         return { removed: session.id };

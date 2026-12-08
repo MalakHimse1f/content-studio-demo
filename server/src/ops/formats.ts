@@ -19,6 +19,8 @@ export const formatOps: Op[] = [
     run: (ctx, input) => {
       const current = input.id ? ctx.store.get('recipe', input.id) : null;
       const workspaceId = current?.workspaceId ?? workspaceOf(ctx, input.workspaceId);
+      // A format is a pair with its workflow now, and only a study saves one. Formats learned before stay, and can still be revised.
+      if (!current) throw new StoreError('invalid', 'A format is no longer written down here: a format is saved by a study, with its workflow. When you find a shape that keeps working and is none of the formats in formats_list, note it as a format to study (study_save) with the posts that show it. The person studies it when they want to make it.');
       const parsed = recipe.safeParse({ ...current?.data, ...input.format, ...(ctx.threadId ? { threadId: ctx.threadId, threadAt: now() } : {}) });
       if (!parsed.success) throw new StoreError('invalid', parsed.error.issues.slice(0, 6).map((i) => `format.${i.path.join('.')}: ${i.message}`).join('; '));
       const next = parsed.data;

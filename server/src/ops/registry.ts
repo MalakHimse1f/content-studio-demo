@@ -15,6 +15,7 @@ import { Store, StoreError } from '../store/store.ts';
 import type { Runner } from '../workflows/runner.ts';
 import { protectReviewedCut } from './finalComment.ts';
 import { suggest } from './suggest.ts';
+import { guardPieceWrite } from './stepGuard.ts';
 
 export type Services = { config: Config; store: Store; media: Media; agents: AgentManager; research: Research; making: Making; backup: Backup; runner: Runner };
 
@@ -109,6 +110,7 @@ export class Registry {
     if (!parsed.success) {
       throw new StoreError('invalid', parsed.error.issues.slice(0, 6).map((i) => `${i.path.join('.') || name}: ${i.message}`).join('; '));
     }
+    guardPieceWrite(ctx, name, parsed.data);
     const guardedReview = !op.readOnly && ctx.actor.type === 'agent' && (parsed.data.versionId || parsed.data.draftId || parsed.data.id);
     const waits = (op.asksPerson && ctx.actor.type !== 'user') || (op.guarded && ctx.agents.hasReadWeb(ctx));
     if (waits && !ctx.approved) {

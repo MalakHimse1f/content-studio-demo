@@ -278,11 +278,15 @@ export const screenOps: Op[] = [
       const label = input.step === 'photo'
         ? `Find a photo of someone using ${DEVICE_WORDS[setup.data.device]}, no face, for shot ${number}`
         : `Make the green-screen clip for shot ${number}`;
-      return ctx.agents.send({
+      // A part of the making, run as the named step of its own workflow on this piece.
+      const part = input.step === 'photo' ? { workflowKey: 'screen-photo', stepId: 'photo' } : { workflowKey: 'screen-clip', stepId: 'clip' };
+      const sent = ctx.agents.send({
         workspaceId: project.workspaceId, place: `project:${project.id}`, label: note ? `${label}: ${note}`.slice(0, 200) : label,
         text: stepWords(ctx, project.workspaceId, input.step === 'photo' ? 'screen-photo' : 'screen-clip', input.step === 'photo' ? 'photo' : 'clip', shotContext(ctx, project, draft, setup, number, note, input.step === 'photo' ? null : photo)),
         attachments: [], provider: input.provider, model: input.model, effort: input.effort,
       });
+      ctx.runner.asStep(sent.messageId, { projectId: project.id, ...part });
+      return sent;
     },
   }),
 ];

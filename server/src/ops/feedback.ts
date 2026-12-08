@@ -6,7 +6,8 @@
 import { z } from 'zod';
 
 import { comment, id, type Data, type Doc } from '@studio/shared/domain';
-import { makingKeyFor, pieceName, viewsOf, workflowsFor } from '@studio/shared/workflows';
+import { pieceName, viewsOf, workflowsFor } from '@studio/shared/workflows';
+import { sameMaking } from '../workflows/runner.ts';
 import type { AgentManager } from '../agents/manager.ts';
 import { now, StoreError, type Store } from '../store/store.ts';
 import type { Runner } from '../workflows/runner.ts';
@@ -26,8 +27,9 @@ const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? 
 /** The steps of how this piece is made that an agent can do again, with the view each shows under. */
 function stepsOf(store: Store, project: Doc<'project'>) {
   const run = project.data.runId ? store.find('workflowRun', project.data.runId) : null;
-  const key = project.data.workflowKey ?? makingKeyFor(project.data.format);
-  const steps = run && run.data.workflowKey === key ? run.data.steps : workflowsFor(store.list('workflow', project.workspaceId), project.workspaceId).find((w) => w.key === key)?.steps ?? [];
+  const key = project.data.workflowKey;
+  // The piece's own run while it is still how the piece is made, else its format's workflow as the brand has it.
+  const steps = run && sameMaking(run.data.workflowKey, project) ? run.data.steps : workflowsFor(store.list('workflow', project.workspaceId), project.workspaceId).find((w) => w.key === key)?.steps ?? [];
   const views = viewsOf(steps);
   return steps.map((s, i) => ({ step: s, n: i + 1, view: views[s.id] ?? 'edit' }));
 }

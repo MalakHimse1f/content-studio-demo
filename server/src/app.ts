@@ -24,6 +24,7 @@ import { attachModes, keepSaved, modeOps } from './ops/modes.ts';
 import { backupOps } from './ops/backup.ts';
 import { coreOps } from './ops/core.ts';
 import { formatOps } from './ops/formats.ts';
+import { contentFormatOps, formatsArrived } from './ops/contentFormats.ts';
 import { ideaOps } from './ops/ideas.ts';
 import { brandOps } from './ops/brand.ts';
 import { campaignOps } from './ops/campaigns.ts';
@@ -60,7 +61,7 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
   const media = new Media(store, config.mediaDir);
   const hub = new Hub();
   const tokens = new Tokens(config.agentToken);
-  const registry = new Registry().add(...coreOps, ...agentOps, ...researchOps, ...ideaOps, ...campaignOps, ...formatOps, ...libraryOps, ...playbookOps, ...workflowOps, ...workflowRunOps, ...setupOps, ...feedbackOps, ...modeOps, ...brandOps, ...runOps, ...studioOps, ...productionOps, ...versionOps, ...screenOps, ...scheduleOps, ...reviewOps, ...backupOps);
+  const registry = new Registry().add(...coreOps, ...agentOps, ...researchOps, ...ideaOps, ...campaignOps, ...formatOps, ...contentFormatOps, ...libraryOps, ...playbookOps, ...workflowOps, ...workflowRunOps, ...setupOps, ...feedbackOps, ...modeOps, ...brandOps, ...runOps, ...studioOps, ...productionOps, ...versionOps, ...screenOps, ...scheduleOps, ...reviewOps, ...backupOps);
   registry.add(...suggestionOps(registry));
   let port = () => config.port;
   // Steps left running when the studio closed are settled before the agents tidy their threads up.
@@ -79,6 +80,8 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
   const offFeedback = attachFeedback({ store, agents, runner });
   const offSetup = attachSetup({ store, runner });
   const offModes = attachModes({ store, runner, registry });
+  // Formats arrived: every piece and idea a brand already has gets its format, once, written down and undoable.
+  try { formatsArrived(store); } catch (error) { console.error('[formats]', error); }
   try { keepSaved(store); } catch (error) { console.error('[modes]', error); }
 
   // Knowledge belongs to one brand. Notes once shared by every brand are dropped, through the usual remove so their history stays.
