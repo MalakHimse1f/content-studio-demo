@@ -11,6 +11,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { piecesOf, planTask, replaceTask, resultsOf, unreplaced } from '@studio/shared/campaign';
 import type { AgentDriver } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
+import { inFormat } from './inFormat.ts';
 
 const prompts: string[] = [];
 const agent: AgentDriver = {
@@ -71,16 +72,16 @@ test('an agent plans the thread and the pieces; nothing outside the campaign or 
   const { id: campaignId } = (await op('campaigns_list', {})).result[0];
   assert.ok((await call('campaign_frame', { id: campaignId, thread: 'The longest night, in one cup.', why: 'Seasonal blends that tell one story across posts did best for roasters we read.' })).ok);
 
-  const early = await call('campaign_piece_save', { campaignId, day: '2026-12-01', role: 'Tease', why: 'Before it opens.', idea: idea('The dark cherry note', 'You have never tasted December like this.') });
+  const early = await call('campaign_piece_save', inFormat({ campaignId, day: '2026-12-01', role: 'Tease', why: 'Before it opens.', idea: idea('The dark cherry note', 'You have never tasted December like this.') }));
   assert.equal(early.ok, false);
   assert.match(early.text, /outside the campaign/);
-  const elsewhere = await call('campaign_piece_save', { campaignId, day: '2026-12-06', idea: idea('A LinkedIn note on sourcing', 'Where our cherries come from.', { platform: 'linkedin', format: 'text_post' }) });
+  const elsewhere = await call('campaign_piece_save', inFormat({ campaignId, day: '2026-12-06', idea: idea('A LinkedIn note on sourcing', 'Where our cherries come from.', { platform: 'linkedin', format: 'text_post' }) }));
   assert.equal(elsewhere.ok, false);
   assert.match(elsewhere.text, /posts on instagram, tiktok/);
 
   // Something pitched on the backlog already can't come back dressed as a campaign piece.
-  assert.ok((await op('concept_save', { idea: idea('Roasting the solstice blend at dawn', 'The roaster at 5 a.m., the shortest day.') })).ok);
-  const repeat = await call('campaign_piece_save', { campaignId, day: '2026-12-08', idea: idea('Roasting the solstice blend at dawn', 'The roaster at 5 a.m., the shortest day.') });
+  assert.ok((await op('concept_save', inFormat({ idea: idea('Roasting the solstice blend at dawn', 'The roaster at 5 a.m., the shortest day.') }))).ok);
+  const repeat = await call('campaign_piece_save', inFormat({ campaignId, day: '2026-12-08', idea: idea('Roasting the solstice blend at dawn', 'The roaster at 5 a.m., the shortest day.') }));
   assert.equal(repeat.ok, false);
   assert.match(repeat.text, /already been pitched/);
 
@@ -89,7 +90,7 @@ test('an agent plans the thread and the pieces; nothing outside the campaign or 
     ['2026-12-09', 'Launch', 'Six hundred bags, numbered', 'Bag 001 is on the scale right now.'],
     ['2026-12-15', 'Last call', 'Three days to the ship date', 'The last numbered bags go Friday.'],
   ]) {
-    const saved = await call('campaign_piece_save', { campaignId, day, role, why: `The ${role!.toLowerCase()} beat.`, idea: idea(title!, hook!) });
+    const saved = await call('campaign_piece_save', inFormat({ campaignId, day, role, why: `The ${role!.toLowerCase()} beat.`, idea: idea(title!, hook!) }));
     assert.ok(saved.ok, saved.text);
   }
   const c = studio.store.get('campaign', campaignId);
@@ -120,8 +121,8 @@ test('kept pieces become pieces of work linked to the campaign; turned-down ones
 
   const ask = replaceTask(studio.store.get('campaign', c.id), unreplaced(piecesOf(studio.store.get('campaign', c.id), docs())));
   assert.match(ask.text, /Too vague\. Say the price\./);
-  assert.match((await call('campaign_piece_save', { campaignId: c.id, day: '2026-12-06', replaces: last!.conceptId, idea: idea('Twenty-two dollars of December', 'Twelve ounces, $22, gone by the 18th.') })).text, /Only a piece the person turned down/);
-  assert.ok((await call('campaign_piece_save', { campaignId: c.id, day: '2026-12-06', role: 'Tease', replaces: tease!.conceptId, idea: idea('Twenty-two dollars of December', 'Twelve ounces, $22, gone by the 18th.') })).ok);
+  assert.match((await call('campaign_piece_save', inFormat({ campaignId: c.id, day: '2026-12-06', replaces: last!.conceptId, idea: idea('Twenty-two dollars of December', 'Twelve ounces, $22, gone by the 18th.') }))).text, /Only a piece the person turned down/);
+  assert.ok((await call('campaign_piece_save', inFormat({ campaignId: c.id, day: '2026-12-06', role: 'Tease', replaces: tease!.conceptId, idea: idea('Twenty-two dollars of December', 'Twelve ounces, $22, gone by the 18th.') }))).ok);
   assert.deepEqual(unreplaced(piecesOf(studio.store.get('campaign', c.id), docs())), []);
 
   assert.ok((await call('campaign_piece_remove', { campaignId: c.id, conceptId: last!.conceptId })).ok);
@@ -171,17 +172,17 @@ test('new dates carry the pieces that have no time with them, and leave a posted
   const day = now.find((p) => p.conceptId === other.conceptId)!.day;
   assert.ok(day >= '2026-12-15' && day <= '2026-12-18', day);
   // The posted piece keeps its earlier day and can still be marked.
-  assert.ok((await call('campaign_piece_save', { campaignId: c.id, conceptId: posted.conceptId, day: posted.day, paid: true })).ok);
+  assert.ok((await call('campaign_piece_save', inFormat({ campaignId: c.id, conceptId: posted.conceptId, day: posted.day, paid: true }))).ok);
   assert.equal(studio.store.get('campaign', c.id).data.pieces.find((p) => p.conceptId === posted.conceptId)!.paid, true);
-  assert.match((await call('campaign_piece_save', { campaignId: c.id, conceptId: other.conceptId, day: '2026-12-02' })).text, /outside the campaign/);
+  assert.match((await call('campaign_piece_save', inFormat({ campaignId: c.id, conceptId: other.conceptId, day: '2026-12-02' }))).text, /outside the campaign/);
 });
 
 test('an idea the person already has can join a plan, and taking it out never deletes it', async () => {
   const c = studio.store.list('campaign', ws)[0]!;
-  const made = await call('concept_save', { workspaceId: ws, idea: idea('The grinder that never gets cleaned', 'Open it and look.') });
+  const made = await call('concept_save', inFormat({ workspaceId: ws, idea: idea('The grinder that never gets cleaned', 'Open it and look.') }));
   assert.ok(made.ok, made.text);
   const mine = studio.store.list('concept', ws).find((x) => x.data.title === 'The grinder that never gets cleaned')!;
-  assert.ok((await call('campaign_piece_save', { campaignId: c.id, conceptId: mine.id, day: '2026-12-16' })).ok);
+  assert.ok((await call('campaign_piece_save', inFormat({ campaignId: c.id, conceptId: mine.id, day: '2026-12-16' }))).ok);
   assert.equal(studio.store.get('concept', mine.id).data.campaignId, c.id);
   assert.equal(studio.store.get('campaign', c.id).data.pieces.find((p) => p.conceptId === mine.id)!.joined, true);
   assert.ok((await call('campaign_piece_remove', { campaignId: c.id, conceptId: mine.id })).ok);

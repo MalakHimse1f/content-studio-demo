@@ -18,6 +18,7 @@ import { Browsing } from '../src/research/browser.ts';
 import { activityOf, linkedinListable, postIn } from '../src/research/capture.ts';
 import { browserPath } from '../src/research/tools.ts';
 import { Egress, resolvePublic } from '../src/util/egress.ts';
+import { inFormat } from './inFormat.ts';
 
 type Use = (name: string, args: Record<string, unknown>) => Promise<{ ok: boolean; text: string; result: any }>;
 let during: ((use: Use) => Promise<'done'>) | null = null;
@@ -129,9 +130,9 @@ test('research asked for text posts is told how to read them, remembers the choi
   let refused = '';
   let kept = false;
   during = async (use) => {
-    refused = (await use('concept_save', { idea: idea('A carousel on hiring', 'carousel') })).text;
+    refused = (await use('concept_save', inFormat({ idea: idea('A carousel on hiring', 'carousel') }))).text;
     const inspiredBy = [{ captureId: reference.id, borrow: 'Use a specific hiring mistake to introduce the improved process.' }];
-    kept = (await use('concept_save', { idea: idea('What I got wrong about hiring', 'text_post', { inspiredBy, seenFormat: 'Founder lesson post' }) })).ok;
+    kept = (await use('concept_save', inFormat({ idea: idea('What I got wrong about hiring', 'text_post', { inspiredBy, seenFormat: 'Founder lesson post' }) }))).ok;
     return 'done';
   };
   const run = await must('research_start', { asks: [{ type: 'text_post' }] }, ws);
@@ -156,8 +157,8 @@ test('a campaign planned in text posts takes no other kind from an agent', async
   let refused = '';
   let planned = false;
   during = async (use) => {
-    refused = (await use('campaign_piece_save', { campaignId: c.id, day: '2027-01-06', idea: idea('Slides about the team', 'carousel') })).text;
-    planned = (await use('campaign_piece_save', { campaignId: c.id, day: '2027-01-07', idea: idea('Why we hire slowly', 'text_post') })).ok;
+    refused = (await use('campaign_piece_save', inFormat({ campaignId: c.id, day: '2027-01-06', idea: idea('Slides about the team', 'carousel') }))).text;
+    planned = (await use('campaign_piece_save', inFormat({ campaignId: c.id, day: '2027-01-07', idea: idea('Why we hire slowly', 'text_post') }))).ok;
     return 'done';
   };
   const { threadId } = await must('agent_ask', { text: 'Plan it.', place: `campaign:${c.id}`, workspaceId: ws }, ws);
@@ -168,7 +169,7 @@ test('a campaign planned in text posts takes no other kind from an agent', async
 
 test('a text post is drafted as words for its platform: three takes, no pictures, inside the limit', async () => {
   const ws = await workspace('Drafting words');
-  const kept = await must('concept_save', { idea: idea('The meeting I cancelled', 'text_post') }, ws);
+  const kept = await must('concept_save', inFormat({ idea: idea('The meeting I cancelled', 'text_post') }), ws);
   await must('concept_decide', { id: kept.id, decision: 'keep' }, ws);
   const project = studio.store.list('project', ws).find((p) => p.data.conceptId === kept.id)!;
   let pictured = '';
@@ -198,7 +199,7 @@ test('a text post is drafted as words for its platform: three takes, no pictures
 
 test('a comment on part of a text tells the agent the words it is about', async () => {
   const ws = await workspace('Quoted');
-  const kept = await must('concept_save', { idea: idea('A note on pricing', 'text_post') }, ws);
+  const kept = await must('concept_save', inFormat({ idea: idea('A note on pricing', 'text_post') }), ws);
   await must('concept_decide', { id: kept.id, decision: 'keep' }, ws);
   const project = studio.store.list('project', ws).find((p) => p.data.conceptId === kept.id)!;
   const draft = await must('draft_save', { projectId: project.id, draft: { caption: 'We raised prices once. It went fine.' } }, ws);

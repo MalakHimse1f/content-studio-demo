@@ -11,6 +11,7 @@ import { approvedThisMonth, monthCommitted } from '@studio/shared/spending';
 import { coversServer } from '../src/agents/paid.ts';
 import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
+import { inFormat } from './inFormat.ts';
 
 const opened: SessionSpec[] = [];
 const prompts: string[] = [];
@@ -66,16 +67,16 @@ after(async () => {
 });
 
 test('the same idea is not pitched twice, and strong needs real evidence', async () => {
-  const first = await op('concept_save', { idea: idea('Why our cedar boards rest a whole summer', 'These boards have not been touched since May.') });
+  const first = await op('concept_save', inFormat({ idea: idea('Why our cedar boards rest a whole summer', 'These boards have not been touched since May.') }));
   assert.ok(first.ok, first.error);
-  const again = await op('concept_save', { idea: idea('Why cedar boards rest all summer', 'Nobody has touched these boards since May.') });
+  const again = await op('concept_save', inFormat({ idea: idea('Why cedar boards rest all summer', 'Nobody has touched these boards since May.') }));
   assert.equal(again.ok, false);
   assert.match(again.error!, /too close/);
-  assert.ok((await op('concept_save', { idea: idea('Why cedar boards rest all summer', 'Nobody has touched these boards since May.', { distinctFrom: 'Filmed as a time-lapse of one board.' }) })).ok);
-  const boast = await op('concept_save', { idea: idea('A loud claim about paddles', 'This paddle weighs less than a loaf.', { strength: 'strong' }) });
+  assert.ok((await op('concept_save', inFormat({ idea: idea('Why cedar boards rest all summer', 'Nobody has touched these boards since May.', { distinctFrom: 'Filmed as a time-lapse of one board.' }) }))).ok);
+  const boast = await op('concept_save', inFormat({ idea: idea('A loud claim about paddles', 'This paddle weighs less than a loaf.', { strength: 'strong' }) }));
   assert.equal(boast.ok, false);
   assert.match(boast.error!, /two real sources/);
-  assert.equal((await op('concept_save', { idea: idea('Borrowing from nowhere', 'We copied a thing that is not there.', { inspiredBy: [{ captureId: 'nothing', borrow: 'x' }] }) })).ok, false);
+  assert.equal((await op('concept_save', inFormat({ idea: idea('Borrowing from nowhere', 'We copied a thing that is not there.', { inspiredBy: [{ captureId: 'nothing', borrow: 'x' }] }) }))).ok, false);
 });
 
 /** A source as the studio would have saved it, without reading the web in a test. */
@@ -90,35 +91,35 @@ const studied = (account: string, views: number | null = 5000) => source(account
 test('an idea is only as strong as what was read and broken down', async () => {
   const unread = source('ana');
   const cite = (captureId: string) => [{ captureId, borrow: 'Open on the damage.' }];
-  const skipped = await call('concept_save', { workspaceId: ws, idea: idea('Mending a split gunwale at home', 'That crack is not the end of it.', { inspiredBy: cite(unread) }) });
+  const skipped = await call('concept_save', inFormat({ workspaceId: ws, idea: idea('Mending a split gunwale at home', 'That crack is not the end of it.', { inspiredBy: cite(unread) }) }));
   assert.equal(skipped.ok, false);
   assert.match(skipped.text, /capture_analyze/);
 
-  const guess = (await call('concept_save', { workspaceId: ws, idea: idea('Drying wet maps on the car dash', 'Do not do this with your only map.') })).result;
+  const guess = (await call('concept_save', inFormat({ workspaceId: ws, idea: idea('Drying wet maps on the car dash', 'Do not do this with your only map.') }))).result;
   assert.equal(guess.strength, 'thin');
 
   const [a, b, c] = [studied('ana'), studied('ana'), studied('ben')];
-  const sameMaker = await call('concept_save', { workspaceId: ws, idea: idea('Repacking a throw bag fast', 'Twelve seconds, and it never knots.', { strength: 'strong', inspiredBy: [...cite(a), ...cite(b)] }) });
+  const sameMaker = await call('concept_save', inFormat({ workspaceId: ws, idea: idea('Repacking a throw bag fast', 'Twelve seconds, and it never knots.', { strength: 'strong', inspiredBy: [...cite(a), ...cite(b)] }) }));
   assert.equal(sameMaker.ok, false);
-  const flat = await call('concept_save', { workspaceId: ws, idea: idea('Coiling a bow line one handed', 'One hand, no tangle.', { strength: 'strong', inspiredBy: [...cite(studied('gil', null)), ...cite(studied('hal', 900))] }) });
+  const flat = await call('concept_save', inFormat({ workspaceId: ws, idea: idea('Coiling a bow line one handed', 'One hand, no tangle.', { strength: 'strong', inspiredBy: [...cite(studied('gil', null)), ...cite(studied('hal', 900))] }) }));
   assert.equal(flat.ok, false);
   assert.match(flat.text, /twice what is usual/);
-  const proven = (await call('concept_save', { workspaceId: ws, idea: idea('Repacking a throw bag fast', 'Twelve seconds, and it never knots.', { strength: 'strong', inspiredBy: [...cite(a), ...cite(c)] }) })).result;
+  const proven = (await call('concept_save', inFormat({ workspaceId: ws, idea: idea('Repacking a throw bag fast', 'Twelve seconds, and it never knots.', { strength: 'strong', inspiredBy: [...cite(a), ...cite(c)] }) }))).result;
   assert.equal(proven.strength, 'strong');
 
   await op('capture_remove', { id: c });
   assert.equal(studio.store.get('concept', proven.id).data.strength, 'promising');
-  const revised = await call('concept_save', { id: proven.id, idea: { angle: 'Show one repack in real time.' } });
+  const revised = await call('concept_save', inFormat({ id: proven.id, idea: { angle: 'Show one repack in real time.' } }));
   assert.ok(revised.ok, revised.text);
 });
 
 test('revising an idea into one already pitched is refused', async () => {
-  const first = (await call('concept_save', { workspaceId: ws, idea: idea('Waxing zippers before the cold', 'The zipper froze at the worst moment.', { topic: 'winter zipper care' }) })).result;
-  const other = (await call('concept_save', { workspaceId: ws, idea: idea('Sharpening a hatchet on a river stone', 'This edge came from a rock.') })).result;
-  const copy = await call('concept_save', { id: other.id, idea: { hook: 'The zipper froze at the worst moment.', distinctFrom: 'A completely different camera angle on it.' } });
+  const first = (await call('concept_save', inFormat({ workspaceId: ws, idea: idea('Waxing zippers before the cold', 'The zipper froze at the worst moment.', { topic: 'winter zipper care' }) }))).result;
+  const other = (await call('concept_save', inFormat({ workspaceId: ws, idea: idea('Sharpening a hatchet on a river stone', 'This edge came from a rock.') }))).result;
+  const copy = await call('concept_save', inFormat({ id: other.id, idea: { hook: 'The zipper froze at the worst moment.', distinctFrom: 'A completely different camera angle on it.' } }));
   assert.equal(copy.ok, false);
   assert.match(copy.text, /repeats/);
-  const reworded = await call('concept_save', { workspaceId: ws, idea: idea('Stop your tent seizing up in January', 'Cold metal sticks.', { topic: 'zipper care for winter' }) });
+  const reworded = await call('concept_save', inFormat({ workspaceId: ws, idea: idea('Stop your tent seizing up in January', 'Cold metal sticks.', { topic: 'zipper care for winter' }) }));
   assert.equal(reworded.ok, false);
   assert.ok(studio.store.get('concept', first.id));
 });
@@ -130,26 +131,27 @@ test('a format needs several posts that worked and an ordinary one to compare', 
     skeleton: [{ when: '0–3 s', what: 'The damage.' }, { when: '3–20 s', what: 'The fix.' }], fixed: ['Opens on damage'],
     contrast: 'Their ordinary posts open on a talking head and never test the repair.', captureIds, contrastIds: [usual], ...extra,
   } });
-  assert.match((await format([a, b])).text, /captureIds/);
-  assert.match((await format([a, b, studied('cora')])).text, /second account/);
-  assert.equal((await format([a, b, c], { contrast: 'n/a' })).ok, false);
-  assert.match((await format([a, b, c], { contrastIds: [] })).text, /ordinary post/);
-  assert.match((await format([a, b, usual], { contrastIds: [c] })).text, /worse than usual/);
-  assert.match((await format([a, b, c], { contrastIds: [studied('dev', 9000)] })).text, /isn't an ordinary post/);
-  const saved = await format([a, b, c]);
-  assert.ok(saved.ok, saved.text);
-  const made = await call('concept_save', { workspaceId: ws, idea: idea('Mending a torn spray skirt', 'It split on the first rapid.', { recipeId: saved.result.id }) });
+  // A format is a pair with its workflow now, and only a study saves one: research notes a format to study instead.
+  assert.match((await format([a, b, c])).text, /a format is saved by a study, with its workflow/);
+  // One learned before formats arrived is kept, and an idea can still say it rests on it.
+  const old = studio.store.write({ type: 'user' }, 'Learned a format', (w) => w.create('recipe', {
+    name: 'Break, mend, test', platform: 'tiktok', format: 'short_video', summary: 'Show the damage, fix it, load it.',
+    skeleton: [{ when: '0–3 s', what: 'The damage.' }, { when: '3–20 s', what: 'The fix.' }], fixed: ['Opens on damage'],
+    contrast: 'Their ordinary posts open on a talking head and never test the repair.', captureIds: [a, b, c], contrastIds: [usual],
+  } as never, { workspaceId: ws }));
+  const saved = { result: { id: old.id } };
+  const made = await call('concept_save', inFormat({ workspaceId: ws, idea: idea('Mending a torn spray skirt', 'It split on the first rapid.', { recipeId: saved.result.id }) }));
   assert.ok(made.ok, made.text);
   await op('capture_remove', { id: usual });
-  const unsupported = await call('concept_save', { workspaceId: ws, idea: idea('Splicing a frayed painter line', 'Three strands, no knot.', { recipeId: saved.result.id }) });
+  const unsupported = await call('concept_save', inFormat({ workspaceId: ws, idea: idea('Splicing a frayed painter line', 'Three strands, no knot.', { recipeId: saved.result.id }) }));
   assert.equal(unsupported.ok, false);
   assert.match(unsupported.text, /ordinary post/);
   // What was already pitched in it can still be worked on.
-  assert.ok((await call('concept_save', { id: made.result.id, idea: { angle: 'Show the split before anything else.' } })).ok);
+  assert.ok((await call('concept_save', inFormat({ id: made.result.id, idea: { angle: 'Show the split before anything else.' } }))).ok);
 });
 
 test('what was learned from the web waits for the person before every agent follows it', async () => {
-  const doomed = (await op('concept_save', { idea: idea('Lacing a canvas deck by hand', 'Forty holes, one cord.') })).result;
+  const doomed = (await op('concept_save', inFormat({ idea: idea('Lacing a canvas deck by hand', 'Forty holes, one cord.') }))).result;
   const threadId = (await op('agent_ask', { text: 'Read their site. And keep our captions short, always.', place: 'brand' })).result.threadId as string;
   await studio.agents.settled(threadId);
   const key = opened.at(-1)!.mcp.key;
@@ -205,7 +207,7 @@ test('what was learned from the web waits for the person before every agent foll
 });
 
 test('keeping an idea starts a piece, turning it down removes it, and the reason reaches agents', async () => {
-  const made = (await op('concept_save', { idea: idea('Five knots every paddler gets wrong', 'You are tying this one backwards.') })).result;
+  const made = (await op('concept_save', inFormat({ idea: idea('Five knots every paddler gets wrong', 'You are tying this one backwards.') }))).result;
   await op('concept_decide', { id: made.id, decision: 'keep' });
   const piece = () => studio.store.list('project', ws).find((p) => p.data.conceptId === made.id);
   assert.equal(piece()?.data.stage, 'todo');
@@ -214,7 +216,7 @@ test('keeping an idea starts a piece, turning it down removes it, and the reason
 
   const threadId = await ask('Anything new?');
   assert.match(opened.at(-1)!.instructions, /Five knots every paddler gets wrong[\s\S]*never talk down/);
-  const later = (await op('concept_save', { idea: idea('Unboxing the winter repair kit', 'Everything a cracked hull needs fits in here.') })).result;
+  const later = (await op('concept_save', inFormat({ idea: idea('Unboxing the winter repair kit', 'Everything a cracked hull needs fits in here.') }))).result;
   await op('concept_decide', { id: later.id, decision: 'reject', reason: 'Unboxings feel like ads.' });
   assert.equal(await ask('And now?'), threadId);
   assert.match(prompts.at(-1)!, /Unboxings feel like ads/);

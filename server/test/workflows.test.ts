@@ -56,42 +56,45 @@ test('the list shows the built-ins on both shelves, and a built-in reads in full
 });
 
 test('changing a default makes this brand’s own version; the default is kept and can always be gone back to', async () => {
-  const shipped = BUILTIN_WORKFLOWS.find((w) => w.key === 'article')!;
-  const before = (await asPerson('workflows_list', {})).find((w: any) => w.key === 'article');
+  const shipped = BUILTIN_WORKFLOWS.find((w) => w.key === 'generate-ideas')!;
+  const before = (await asPerson('workflows_list', {})).find((w: any) => w.key === 'generate-ideas');
   assert.deepEqual([before.version, before.builtIn, before.yours], ['default', true, false]);
   assert.ok(before.reads.includes('voice'), 'a card says which brand knowledge the workflow reads');
   // Saving a default needs no copy first: it becomes this brand's version under the same key.
   const steps = shipped.steps.map((s, i) => (i === 0 ? { ...s, instructions: `${s.instructions} Keep it short.` } : s));
-  const saved = await asPerson('workflow_save', { key: 'article', steps, changeNote: 'Shorter boards' });
+  const saved = await asPerson('workflow_save', { key: 'generate-ideas', steps, changeNote: 'Shorter boards' });
   assert.equal(saved.version, `yours v${saved.rev}`);
-  const mine = await asPerson('workflow_get', { key: 'article' });
-  assert.deepEqual([mine.yours, mine.builtIn, mine.shelf], [true, true, 'making']);
+  const mine = await asPerson('workflow_get', { key: 'generate-ideas' });
+  assert.deepEqual([mine.yours, mine.builtIn, mine.shelf], [true, true, 'research']);
   assert.deepEqual(mine.changedFromDefault, [shipped.steps[0]!.id]);
   assert.match(mine.steps[0].instructions, /Keep it short\.$/);
-  assert.deepEqual(studio.store.get('workflow', saved.id).data.from, { key: 'article', rev: before.rev }, 'it remembers the default it was made from');
-  assert.equal((await asPerson('workflows_list', {}, other)).find((w: any) => w.key === 'article').version, 'default', 'another brand keeps the default');
+  assert.deepEqual(studio.store.get('workflow', saved.id).data.from, { key: 'generate-ideas', rev: before.rev }, 'it remembers the default it was made from');
+  assert.equal((await asPerson('workflows_list', {}, other)).find((w: any) => w.key === 'generate-ideas').version, 'default', 'another brand keeps the default');
   // A second change is a second version of the same doc, and both stay in its history.
-  const again = await asPerson('workflow_save', { key: 'article', steps: steps.map((s, i) => (i === 1 ? { ...s, says: 'Writes them tighter.' } : s)), rev: saved.rev });
+  const again = await asPerson('workflow_save', { key: 'generate-ideas', steps: steps.map((s, i) => (i === 1 ? { ...s, says: 'Writes them tighter.' } : s)), rev: saved.rev });
   assert.equal(again.id, saved.id);
   const history = await asPerson('doc_history', { id: saved.id });
   assert.ok(history.versions.length >= 2);
   // One step goes back to the default; the other change stays.
-  const one = await asPerson('workflow_reset', { key: 'article', stepId: shipped.steps[0]!.id });
-  const after = await asPerson('workflow_get', { key: 'article' });
+  const one = await asPerson('workflow_reset', { key: 'generate-ideas', stepId: shipped.steps[0]!.id });
+  const after = await asPerson('workflow_get', { key: 'generate-ideas' });
   assert.equal(after.steps[0].instructions, shipped.steps[0]!.instructions);
   assert.deepEqual(after.changedFromDefault, [shipped.steps[1]!.id]);
   // The whole workflow goes back: written as a new version, so nothing is lost.
-  const reset = await asPerson('workflow_reset', { key: 'article' });
+  const reset = await asPerson('workflow_reset', { key: 'generate-ideas' });
   assert.ok(reset.rev > one.rev);
-  const back = await asPerson('workflow_get', { key: 'article' });
+  const back = await asPerson('workflow_get', { key: 'generate-ideas' });
   assert.deepEqual([back.version, back.yours], ['default', false]);
   assert.deepEqual(back.steps, JSON.parse(JSON.stringify(shipped.steps)));
   // An earlier version is restored from history, as a new version.
   await asPerson('doc_restore', { id: saved.id, rev: saved.rev });
-  assert.match((await asPerson('workflow_get', { key: 'article' })).steps[0].instructions, /Keep it short\.$/);
-  await asPerson('workflow_reset', { key: 'article' });
+  assert.match((await asPerson('workflow_get', { key: 'generate-ideas' })).steps[0].instructions, /Keep it short\.$/);
+  await asPerson('workflow_reset', { key: 'generate-ideas' });
+  // A shipped format is never changed in place: it is copied, and the copy is changed.
+  await assert.rejects(asPerson('workflow_save', { key: 'how-to-guide', steps: BUILTIN_WORKFLOWS.find((w) => w.key === 'how-to-guide')!.steps, changeNote: 'x' }), /Make a copy of it \(format_copy\)/);
+  await assert.rejects(asPerson('workflow_save', { key: 'article', steps: BUILTIN_WORKFLOWS.find((w) => w.key === 'article')!.steps, changeNote: 'x' }), /No piece is put on this workflow any more/);
   // The studio's own are never removed.
-  await assert.rejects(asPerson('workflow_remove', { key: 'article' }), /studio ships article/);
+  await assert.rejects(asPerson('workflow_remove', { key: 'generate-ideas' }), /studio ships generate-ideas/);
 });
 
 test('a newer default is flagged on a version made from an older one, and the person takes it or keeps theirs', async () => {
@@ -136,19 +139,19 @@ test('an agent proposes a change to a default; accepting makes the brand’s ver
 });
 
 test('a copy under a new key is a workflow of the brand’s own, which remembers what it came from', async () => {
-  const mine = await asPerson('workflow_clone', { key: 'text-post' });
-  assert.equal(mine.key, 'text-post-mine');
-  assert.equal(mine.title, 'Text post (copy)');
-  const builtin = (await asPerson('workflows_list', {})).find((w: any) => w.key === 'text-post');
-  assert.deepEqual(mine.from, { key: 'text-post', rev: builtin.rev });
-  const theirs = await asAgent('workflow_clone', { key: 'text-post', title: 'Text post, LinkedIn' });
-  assert.equal(theirs.key, 'text-post-mine-2');
-  const listed = (await asPerson('workflows_list', {})).find((w: any) => w.key === 'text-post-mine');
+  const mine = await asPerson('workflow_clone', { key: 'find-creators' });
+  assert.equal(mine.key, 'find-creators-mine');
+  assert.equal(mine.title, 'Find creators (copy)');
+  const builtin = (await asPerson('workflows_list', {})).find((w: any) => w.key === 'find-creators');
+  assert.deepEqual(mine.from, { key: 'find-creators', rev: builtin.rev });
+  const theirs = await asAgent('workflow_clone', { key: 'find-creators', title: 'Find creators, LinkedIn' });
+  assert.equal(theirs.key, 'find-creators-mine-2');
+  const listed = (await asPerson('workflows_list', {})).find((w: any) => w.key === 'find-creators-mine');
   assert.equal(listed.builtIn, false);
-  assert.deepEqual(listed.from, { key: 'text-post', title: 'Text post' });
+  assert.deepEqual(listed.from, { key: 'find-creators', title: 'Find creators' });
   assert.equal(listed.updatesAvailable, false);
-  await assert.rejects(asPerson('workflow_clone', { key: 'text-post', newKey: 'text-post-mine' }), /already a workflow called text-post-mine/);
-  assert.equal((await asPerson('workflows_list', {}, other)).some((w: any) => w.key === 'text-post-mine'), false, 'another brand does not see it');
+  await assert.rejects(asPerson('workflow_clone', { key: 'find-creators', newKey: 'find-creators-mine' }), /already a workflow called find-creators-mine/);
+  assert.equal((await asPerson('workflows_list', {}, other)).some((w: any) => w.key === 'find-creators-mine'), false, 'another brand does not see it');
 });
 
 test('saving checks the steps: unique ids, a check sends back to an earlier step, the workflows and playbooks it names exist', async () => {
@@ -172,31 +175,32 @@ test('saving checks the steps: unique ids, a check sends back to an earlier step
 });
 
 test('an agent proposes, the person sees the difference and accepts or turns it down', async () => {
-  await asPerson('workflow_clone', { key: 'article', newKey: 'article-ours' });
-  const now = (await asPerson('workflow_get', { key: 'article-ours' })).steps as Step[];
+  const copied = await asPerson('format_copy', { key: 'how-to-guide' });
+  assert.equal(copied.key, 'how-to-guide-mine');
+  const now = (await asPerson('workflow_get', { key: 'how-to-guide-mine' })).steps as Step[];
   const proposed = [...now.filter((s) => s.id !== 'notes'), { id: 'facts', kind: 'you' as const, title: 'Check the facts', says: 'You check every figure.', ask: { asks: 'Check every figure.', answeredBy: [] } }];
-  const answer = await asAgent('workflow_propose', { key: 'article-ours', steps: proposed, reason: 'They always add the facts themselves.' });
+  const answer = await asAgent('workflow_propose', { key: 'how-to-guide-mine', steps: proposed, reason: 'They always add the facts themselves.' });
   assert.deepEqual([answer.added, answer.changed, answer.removed], [['facts'], [], ['notes']]);
-  const read = await asPerson('workflow_get', { key: 'article-ours' });
+  const read = await asPerson('workflow_get', { key: 'how-to-guide-mine' });
   assert.deepEqual(read.steps.map((s: Step) => s.id), now.map((s) => s.id), 'nothing changes until the person says so');
   assert.equal(read.proposal.reason, 'They always add the facts themselves.');
   assert.deepEqual(read.proposal.added, ['facts']);
-  assert.equal((await asPerson('workflows_list', {})).find((w: any) => w.key === 'article-ours').proposal, true);
-  await assert.rejects(asAgent('workflow_decide', { key: 'article-ours', accept: true }), /Only the user can/);
+  assert.equal((await asPerson('workflows_list', {})).find((w: any) => w.key === 'how-to-guide-mine').proposal, true);
+  await assert.rejects(asAgent('workflow_decide', { key: 'how-to-guide-mine', accept: true }), /Only the user can/);
 
-  const turned = await asPerson('workflow_decide', { key: 'article-ours', accept: false });
+  const turned = await asPerson('workflow_decide', { key: 'how-to-guide-mine', accept: false });
   assert.equal(turned.accepted, false);
-  assert.equal((await asPerson('workflow_get', { key: 'article-ours' })).proposal, null);
-  await assert.rejects(asPerson('workflow_decide', { key: 'article-ours', accept: true }), /no proposed change/);
+  assert.equal((await asPerson('workflow_get', { key: 'how-to-guide-mine' })).proposal, null);
+  await assert.rejects(asPerson('workflow_decide', { key: 'how-to-guide-mine', accept: true }), /no proposed change/);
 
-  await asAgent('workflow_propose', { key: 'article-ours', steps: proposed, reason: 'Again, with reason.' });
-  const accepted = await asPerson('workflow_decide', { key: 'article-ours', accept: true });
+  await asAgent('workflow_propose', { key: 'how-to-guide-mine', steps: proposed, reason: 'Again, with reason.' });
+  const accepted = await asPerson('workflow_decide', { key: 'how-to-guide-mine', accept: true });
   assert.equal(accepted.accepted, true);
-  const after = await asPerson('workflow_get', { key: 'article-ours' });
+  const after = await asPerson('workflow_get', { key: 'how-to-guide-mine' });
   assert.ok(after.steps.some((s: Step) => s.id === 'facts'));
   assert.equal(after.changeNote, 'Again, with reason.');
-  await assert.rejects(asAgent('workflow_propose', { key: 'article-ours', steps: after.steps, reason: 'Nothing new.' }), /Nothing would change/);
-  await assert.rejects(asAgent('workflow_propose', { key: 'article-ours', steps: [{ id: 'x', kind: 'check', title: 'Look', says: 'x', instructions: 'Look.' }], reason: 'Bad.' }), /needs the step a send back returns to/);
+  await assert.rejects(asAgent('workflow_propose', { key: 'how-to-guide-mine', steps: after.steps, reason: 'Nothing new.' }), /Nothing would change/);
+  await assert.rejects(asAgent('workflow_propose', { key: 'how-to-guide-mine', steps: [{ id: 'x', kind: 'check', title: 'Look', says: 'x', instructions: 'Look.' }], reason: 'Bad.' }), /needs the step a send back returns to/);
 });
 
 test('a proposal made before the person changed the steps can only be turned down', async () => {
@@ -234,25 +238,28 @@ test('agents see the workflow tools they may use, and not the person’s', async
 });
 
 test('a workflow drafted from a prompt is shown, never in force, until the person saves it', async () => {
-  const shipped = BUILTIN_WORKFLOWS.find((w) => w.key === 'text-post')!;
+  const shipped = BUILTIN_WORKFLOWS.find((w) => w.key === 'story-lesson')!;
+  const FORMAT = { name: 'Counted posts', kind: 'text_post', works: 'Every post opens on a number and counts its points.', why: 'A number promises an end, so people read to it.', shape: [{ when: 'Line 1', what: 'The number.' }] };
   const steps = [
     ...shipped.steps.map((s, i) => (i === 2 ? { ...s, says: 'Writes them as a counted list.' } : s)),
     { id: 'film', kind: 'you', title: 'Film the pour', says: 'You film it on your phone.', ask: { asks: 'Add the clip when it is filmed.' } },
   ];
-  await assert.rejects(asAgent('workflow_draft', { key: 'text-post', title: 'Xx', purpose: 'xxx', shelf: 'making', steps }), /key of its own/);
-  const drafted = await asAgent('workflow_draft', { key: 'counted-posts', title: 'Counted posts', purpose: 'Text posts that count their points.', shelf: 'making', steps, learned: ['Every example opens on a number.'], from: 'text-post' });
+  // A making draft is a format: it says the kind of post it makes and what makes it work, or it is not saved.
+  await assert.rejects(asAgent('workflow_draft', { key: 'counted-posts', title: 'Counted posts', purpose: 'Text posts that count their points.', shelf: 'making', steps }), /Say what kind of post this makes/);
+  await assert.rejects(asAgent('workflow_draft', { key: 'story-lesson', title: 'Xx', purpose: 'xxx', shelf: 'making', steps }), /key of its own/);
+  const drafted = await asAgent('workflow_draft', { key: 'counted-posts', title: 'Counted posts', purpose: 'Text posts that count their points.', shelf: 'making', steps, learned: ['Every example opens on a number.'], from: 'story-lesson', format: FORMAT });
   assert.deepEqual([drafted.draft, drafted.added, drafted.changed], [true, ['film'], [shipped.steps[2]!.id]]);
   assert.equal((await asPerson('workflows_list', {})).some((w: any) => w.key === 'counted-posts'), false, 'a draft is on no shelf');
   await assert.rejects(asPerson('run_start', { key: 'counted-posts', inputs: {} }), /no workflow called counted-posts/);
   const doc = studio.store.get('workflow', drafted.id);
-  assert.deepEqual([doc.data.draft, doc.data.learned, doc.data.from?.key, doc.data.inputs.length], [true, ['Every example opens on a number.'], 'text-post', shipped.inputs.length]);
+  assert.deepEqual([doc.data.draft, doc.data.learned, doc.data.from?.key, doc.data.inputs.length], [true, ['Every example opens on a number.'], 'story-lesson', shipped.inputs.length]);
   // Drafting again replaces the draft.
-  const again = await asAgent('workflow_draft', { key: 'counted-posts', title: 'Counted posts', purpose: 'Text posts that count their points.', shelf: 'making', steps, learned: ['Opens on a number.', 'Three points at most.'], from: 'text-post' });
+  const again = await asAgent('workflow_draft', { key: 'counted-posts', title: 'Counted posts', purpose: 'Text posts that count their points.', shelf: 'making', steps, learned: ['Opens on a number.', 'Three points at most.'], from: 'story-lesson', format: FORMAT });
   assert.equal(again.id, drafted.id);
   // The person saves it: now it is theirs and in force.
   const saved = await asPerson('workflow_save', { key: 'counted-posts' });
   const mine = await asPerson('workflow_get', { key: 'counted-posts' });
-  assert.deepEqual([mine.yours, mine.builtIn, mine.shelf, mine.steps.length, mine.from?.key], [true, false, 'making', steps.length, 'text-post']);
+  assert.deepEqual([mine.yours, mine.builtIn, mine.shelf, mine.steps.length, mine.from?.key], [true, false, 'making', steps.length, 'story-lesson']);
   assert.equal(studio.store.get('workflow', saved.id).data.changeNote, 'Made from a prompt');
   await assert.rejects(asAgent('workflow_draft', { key: 'counted-posts', title: 'Xx', purpose: 'xxx', shelf: 'making', steps }), /already a workflow called counted-posts/);
   // A draft that is not wanted is thrown away.

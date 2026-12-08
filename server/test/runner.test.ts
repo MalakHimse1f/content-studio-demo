@@ -13,6 +13,7 @@ import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
 import { defineOp } from '../src/ops/registry.ts';
 import { NO_VERDICT, RESTARTED } from '../src/workflows/runner.ts';
+import { inFormat } from './inFormat.ts';
 
 type Use = (name: string, args: Record<string, unknown>) => Promise<{ ok: boolean; text: string; result: any }>;
 type Work = (use: Use, asked: string) => Promise<void | { fail: string }>;
@@ -80,7 +81,7 @@ async function workspace(name: string) {
 
 /** A kept idea and the piece it became. */
 async function piece(ws: string, format: string, platform: string) {
-  const idea = await op('concept_save', { idea: { platform, format, title: `A piece in ${format}`, topic: 'repairs', hook: 'That crack is not the end of it.', angle: 'Show the repair.', sketch: { kind: 'post', lines: [{ label: '1', text: 'The crack' }] } } }, ws);
+  const idea = await op('concept_save', inFormat({ idea: { platform, format, title: `A piece in ${format}`, topic: 'repairs', hook: 'That crack is not the end of it.', angle: 'Show the repair.', sketch: { kind: 'post', lines: [{ label: '1', text: 'The crack' }] } } }), ws);
   await op('concept_decide', { id: idea.id, decision: 'keep' }, ws);
   return studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!;
 }
@@ -108,9 +109,9 @@ after(async () => {
 test('a text post runs from the board to the final, each step its own turn, with old buttons answering what waits', async () => {
   const ws = await workspace('Fernway');
   const project = await piece(ws, 'text_post', 'linkedin');
-  assert.equal(project.data.workflowKey, 'text-post', 'a piece knows its making workflow from its format');
+  assert.equal(project.data.workflowKey, 'story-lesson', 'a piece knows its making workflow from its format');
 
-  on(/step 1 of 6 in the workflow Text post: Put the board together/, async (use) => {
+  on(/step 1 of 6 in the workflow A story with a lesson: Put the board together/, async (use) => {
     assert.ok((await use('board_add', { projectId: project.id, items: [{ kind: 'brief', title: 'The repair', text: 'For owners who think a crack ends a canoe.' }] })).ok);
   });
   await op('board_build', { projectId: project.id }, ws);
@@ -126,7 +127,7 @@ test('a text post runs from the board to the final, each step its own turn, with
   const brief = studio.store.list('boardItem', ws).find((i) => i.data.projectId === project.id)!;
   await op('board_add', { projectId: project.id, items: [{ kind: 'sticky', text: 'We used epoxy, not glue.', about: brief.id }] }, ws);
   let draftId = '';
-  on(/step 3 of 6 in the workflow Text post: Write drafts/, async (use, words) => {
+  on(/step 3 of 6 in the workflow A story with a lesson: Write drafts/, async (use, words) => {
     assert.match(words, /What the steps before this one did:\n- Put the board together:/);
     draftId = (await use('draft_save', { projectId: project.id, draft: { caption: 'A crack in a gunwale looks like the end. It is a weekend of epoxy and clamps.' } })).result.id;
   });
@@ -241,7 +242,7 @@ test('research starts Generate ideas: the ideas the agent saves are kept on the 
       { title: 'The bean every roaster turned down', topic: 'a rejected green bean', hook: 'Six roasters passed on this sack.', angle: 'Follow one unloved lot from sack to cup.' },
     ];
     for (const pitch of pitches) {
-      assert.ok((await use('concept_save', { idea: { platform: 'instagram', format: 'carousel', ...pitch, sketch: { kind: 'slides', lines: [{ label: '1', text: pitch.hook }] }, inspiredBy: [{ captureId: read, borrow: 'The close crop.' }], seenFormat: 'photo carousel' } })).ok);
+      assert.ok((await use('concept_save', inFormat({ idea: { platform: 'instagram', format: 'carousel', ...pitch, sketch: { kind: 'slides', lines: [{ label: '1', text: pitch.hook }] }, inspiredBy: [{ captureId: read, borrow: 'The close crop.' }], seenFormat: 'photo carousel' } }))).ok);
     }
   });
   await op('research_start', { asks: [{ type: 'carousel', count: 2, note: '' }] }, ws);
@@ -384,7 +385,7 @@ test('a by-format step starts the making workflow that fits the piece, and the p
   const started = await op('run_start', { key: 'make-it', projectId: project.id }, ws);
   await idle();
   const child = studio.store.list('workflowRun', ws).find((r) => r.data.parent?.runId === started.id)!;
-  assert.deepEqual([child.data.workflowKey, child.data.status, child.data.at], ['carousel', 'waiting', 'pick']);
+  assert.deepEqual([child.data.workflowKey, child.data.status, child.data.at], ['step-by-step', 'waiting', 'pick']);
   assert.equal(studio.store.get('project', project.id).data.runId, child.id);
   assert.deepEqual([runOf(started.id).data.status, statuses(started.id).make], ['running', 'running'], 'the parent waits on its child');
 });
@@ -397,24 +398,25 @@ test('a piece no run is moving still moves along when the person works on it by 
   assert.equal(studio.store.get('project', project.id).data.runId, undefined);
 });
 
-test('a piece can follow another making workflow that fits it, and its next step starts a run of that one', async () => {
+test('a piece can change to another format that makes it, and its next step starts a run of that one', async () => {
   const ws = await workspace('Larch');
   const project = await piece(ws, 'text_post', 'linkedin');
   await op('board_build', { projectId: project.id }, ws);
   await idle();
   const first = studio.runner.runOf(studio.store.get('project', project.id))!;
-  assert.equal(first.data.workflowKey, 'text-post');
-  await op('workflow_clone', { workspaceId: ws, key: 'text-post', newKey: 'text-post-short', title: 'Short text post' }, ws);
-  await assert.rejects(op('piece_workflow', { projectId: project.id, key: 'text-post-short' }, ws), /Stop it first/, 'not while a run is making it');
-  await assert.rejects(op('piece_workflow', { projectId: project.id, key: 'short-video' }, ws), /doesn’t make a piece like this one/);
+  assert.equal(first.data.workflowKey, 'story-lesson');
+  const copy = await op('format_copy', { workspaceId: ws, key: 'story-lesson', name: 'Short story post' }, ws) as { key: string };
+  assert.equal(copy.key, 'story-lesson-mine');
+  await assert.rejects(op('piece_format', { projectId: project.id, key: 'story-lesson-mine' }, ws), /Stop it first/, 'not while a run is making it');
+  await assert.rejects(op('piece_format', { projectId: project.id, key: 'short-video' }, ws), /makes short video pieces, and this one is a text post/);
   await op('run_stop', { id: first.id }, ws);
-  await op('piece_workflow', { projectId: project.id, key: 'text-post-short' }, ws);
-  assert.equal(studio.store.get('project', project.id).data.workflowKey, 'text-post-short');
+  await op('piece_format', { projectId: project.id, key: 'story-lesson-mine' }, ws);
+  assert.equal(studio.store.get('project', project.id).data.workflowKey, 'story-lesson-mine');
   await op('board_build', { projectId: project.id }, ws);
   await idle();
   const next = studio.runner.runOf(studio.store.get('project', project.id))!;
   assert.notEqual(next.id, first.id);
-  assert.deepEqual([next.data.workflowKey, next.data.status, next.data.at], ['text-post-short', 'waiting', 'notes']);
+  assert.deepEqual([next.data.workflowKey, next.data.status, next.data.at], ['story-lesson-mine', 'waiting', 'notes']);
   // A run follows its steps as they were when it started. Once stopped, the piece can follow the workflow as it is now.
   await assert.rejects(op('piece_restart', { projectId: project.id }, ws), /Stop it first/);
   await op('run_stop', { id: next.id }, ws);
@@ -423,7 +425,7 @@ test('a piece can follow another making workflow that fits it, and its next step
   await idle();
   const third = studio.runner.runOf(studio.store.get('project', project.id))!;
   assert.notEqual(third.id, next.id);
-  assert.equal(third.data.workflowKey, 'text-post-short');
+  assert.equal(third.data.workflowKey, 'story-lesson-mine');
   assert.equal(studio.store.get('workflowRun', next.id).data.status, 'stopped', 'the old run is kept');
 });
 
@@ -438,9 +440,9 @@ test('Idea to post: research, keep one idea, and the piece it becomes gets the m
       { platform: 'linkedin', format: 'text_post', title: 'The splice that held a mooring for ten years', topic: 'a long-lived splice', hook: 'Ten winters on one splice.', angle: 'What a decade of tide does to a good splice.', sketch: { kind: 'post', lines: [{ label: '1', text: 'Ten winters.' }] } },
       { platform: 'instagram', format: 'carousel', title: 'Five knots for the dock', topic: 'dock knots', hook: 'Five knots, one dock.', angle: 'The knots a dockhand ties every day.', sketch: { kind: 'slides', lines: [{ label: '1', text: 'Five knots.' }] } },
     ];
-    for (const pitch of pitches) assert.ok((await use('concept_save', { idea: { ...pitch, inspiredBy: [{ captureId: read, borrow: 'The plain opening.' }], seenFormat: 'a plain story post' } })).ok);
+    for (const pitch of pitches) assert.ok((await use('concept_save', inFormat({ idea: { ...pitch, inspiredBy: [{ captureId: read, borrow: 'The plain opening.' }], seenFormat: 'a plain story post' } }))).ok);
   });
-  on(/step 1 of 6 in the workflow Text post: Put the board together/, async (use, words) => {
+  on(/step 1 of 6 in the workflow A story with a lesson: Put the board together/, async (use, words) => {
     assert.match(words, /The splice that held a mooring/);
     const project = studio.store.list('project', ws).find((p) => p.data.title.startsWith('The splice'))!;
     assert.ok((await use('board_add', { projectId: project.id, items: [{ kind: 'brief', title: 'Ten winters', text: 'For boat owners who doubt a splice.' }] })).ok);
@@ -462,7 +464,7 @@ test('Idea to post: research, keep one idea, and the piece it becomes gets the m
   const piece = studio.store.list('project', ws).find((p) => p.data.conceptId === kept.id)!;
   const making = studio.runner.runOf(piece)!;
   assert.equal(runOf(research.id).data.status, 'done');
-  assert.deepEqual([making.data.workflowKey, making.data.parent, making.data.provider, making.data.status, making.data.at], ['text-post', { runId: parent.id, stepId: 'make' }, 'claude', 'waiting', 'notes']);
+  assert.deepEqual([making.data.workflowKey, making.data.parent, making.data.provider, making.data.status, making.data.at], ['story-lesson', { runId: parent.id, stepId: 'make' }, 'claude', 'waiting', 'notes']);
   assert.deepEqual(runOf(parent.id).data.states.make!.result!.made, [{ kind: 'workflowRun', id: making.id }], 'the parent step links to the run it started');
   assert.deepEqual([runOf(parent.id).data.status, statuses(parent.id)], ['running', { ideas: 'done', make: 'running' }], 'the parent waits on the making run');
   assert.equal(studio.store.list('workflowRun', ws).filter((r) => r.data.parent?.runId === parent.id).length, 2, 'one research run, one making run: the turned-down idea makes nothing');

@@ -9,6 +9,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 
 import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
+import { inFormat } from './inFormat.ts';
 
 type Use = (name: string, args: Record<string, unknown>) => Promise<{ ok: boolean; text: string; result: any }>;
 /** What the pretend agent does during its next turn. */
@@ -100,11 +101,11 @@ test('what a run reads and pitches is kept with it, and it ends with the agentâ€
     const corrected = (await use('trend_save', { id: trend.id, name: 'Damage first', direction: 'steady', note: 'Both open on the damage.', captureIds: [a, b] })).result;
     assert.deepEqual([corrected.id, corrected.name], [trend.id, 'Damage first']);
     await use('trend_save', { id: trend.id, name: 'Repairs', direction: 'steady', note: 'Both open on the damage.', captureIds: [a, b] });
-    assert.match((await use('concept_save', { idea: idea('A rambling opening', 'And another thing about it. '.repeat(8)) })).text, /under 160/);
-    assert.match((await use('concept_save', { idea: idea('Labelled angle', 'Short hook here.', { angle: 'Pillar: Teach. Show it.' }) })).text, /in `pillar`/);
-    assert.match((await use('concept_save', { idea: idea('Mending a split gunwale', 'That crack is not the end of it.') })).text, /without a real example/);
+    assert.match((await use('concept_save', inFormat({ idea: idea('A rambling opening', 'And another thing about it. '.repeat(8)) }))).text, /under 160/);
+    assert.match((await use('concept_save', inFormat({ idea: idea('Labelled angle', 'Short hook here.', { angle: 'Pillar: Teach. Show it.' }) }))).text, /in `pillar`/);
+    assert.match((await use('concept_save', inFormat({ idea: idea('Mending a split gunwale', 'That crack is not the end of it.') }))).text, /without a real example/);
     const inspiredBy = [{ captureId: a, borrow: 'Show the damaged section before showing the repair.' }];
-    assert.ok((await use('concept_save', { idea: idea('Mending a split gunwale', 'That crack is not the end of it.', { trendId: trend.id, inspiredBy, seenFormat: 'Before and after carousel' }) })).ok);
+    assert.ok((await use('concept_save', inFormat({ idea: idea('Mending a split gunwale', 'That crack is not the end of it.', { trendId: trend.id, inspiredBy, seenFormat: 'Before and after carousel' }) }))).ok);
     return 'done';
   };
   const run = (await op('research_start', {}, ws)).result;
@@ -131,7 +132,7 @@ test('a run that fails says so, and a later request is not counted as research',
   const run = (await op('research_start', { prompt: 'Winter gifts', trigger: 'ask' }, ws)).result;
   await over(run);
   assert.equal(studio.store.get('run', run.id).data.status, 'failed');
-  during = async (use) => (await use('concept_save', { idea: idea('Wrapping a loaf for a friend', 'It is still warm.') }), 'done');
+  during = async (use) => (await use('concept_save', inFormat({ idea: idea('Wrapping a loaf for a friend', 'It is still warm.') })), 'done');
   const { threadId } = (await op('agent_ask', { text: 'One more idea.', place: 'backlog', workspaceId: ws }, ws)).result;
   await studio.agents.settled(threadId);
   assert.equal(studio.store.list('concept', ws).find((c) => c.workspaceId === ws)!.data.runId, null);

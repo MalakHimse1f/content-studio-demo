@@ -11,6 +11,7 @@ import { draft as draftSchema, version as versionSchema, type Data } from '@stud
 import { cutMark, cutSettings, cutState, gapsIn, postedGaps, screenWords, shotTimes, slotOf, stillShots, wordsHtml } from '@studio/shared/media';
 import type { AgentDriver } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
+import { inFormat } from './inFormat.ts';
 
 const agent: AgentDriver = {
   id: 'claude', label: 'Claude',
@@ -81,7 +82,7 @@ after(async () => {
 
 test('shots are joined with their words and one soundtrack, and a later change shows', { timeout: 180_000 }, async () => {
   const ws = (await must('workspace_create', { name: 'Joins' }, null)).id as string;
-  const idea = await must('concept_save', { idea: { platform: 'instagram', format: 'short_video', title: 'Mending a split gunwale', topic: 'repairs', hook: 'That crack is not the end of it.', angle: 'Show the repair.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'The crack' }] } } }, ws);
+  const idea = await must('concept_save', inFormat({ idea: { platform: 'instagram', format: 'short_video', title: 'Mending a split gunwale', topic: 'repairs', hook: 'That crack is not the end of it.', angle: 'Show the repair.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'The crack' }] } } }), ws);
   await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
   const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
   const draft = await must('draft_save', { projectId: project, draft: { caption: 'Mended.', video: { durationSec: 6, style: 'brand', continuity: {}, shots: [
@@ -203,7 +204,7 @@ test('the good part of a clip is kept and only the rest replaced', { timeout: 18
   assert.ok(studio.media.get(done.check).mime.startsWith('image/'));
 
   // The person marks where it goes wrong: a new version keeps the clip and asks for only what is missing.
-  const idea = await must('concept_save', { idea: { platform: 'tiktok', format: 'short_video', title: 'Pour', topic: 'brew', hook: 'Watch the bloom.', angle: 'One pour.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'The pour' }] } } }, ws);
+  const idea = await must('concept_save', inFormat({ idea: { platform: 'tiktok', format: 'short_video', title: 'Pour', topic: 'brew', hook: 'Watch the bloom.', angle: 'One pour.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'The pour' }] } } }), ws);
   await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
   const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
   const draft = await must('draft_save', { projectId: project, draft: { video: { durationSec: 4, style: 'ugc', continuity: {}, shots: [{ part: 'Pour', from: 0, to: 4, sees: 'The pour' }] } } }, ws);
@@ -252,7 +253,7 @@ test('footage made for one shot stays made, with who it shows, wherever it is cu
   const mine = await make('my-own.mp4', ['-f', 'lavfi', '-i', 'color=c=green:size=360x640:rate=30:duration=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p']);
   const theirs = await make('made-with-bea.mp4', ['-f', 'lavfi', '-i', 'color=c=yellow:size=360x640:rate=30:duration=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p']);
   const bea = (await must('library_save', { workspaceId: ws, item: { kind: 'character', name: 'Bea', isAi: true } }, ws)).id as string;
-  const idea = await must('concept_save', { idea: { platform: 'tiktok', format: 'short_video', title: 'Two shots', topic: 'brew', hook: 'Look.', angle: 'Two shots.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'Pour' }] } } }, ws);
+  const idea = await must('concept_save', inFormat({ idea: { platform: 'tiktok', format: 'short_video', title: 'Two shots', topic: 'brew', hook: 'Look.', angle: 'Two shots.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'Pour' }] } } }), ws);
   await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
   const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
   const draft = await must('draft_save', { projectId: project, draft: { video: { durationSec: 4, style: 'ugc', continuity: {}, shots: [{ part: 'Me', from: 0, to: 2, sees: 'Me' }, { part: 'Bea', from: 2, to: 4, sees: 'Bea' }] } } }, ws);
@@ -280,7 +281,7 @@ test('footage made for one shot stays made, with who it shows, wherever it is cu
 test('a joined clip asks again after trimming or replacing footage and keeps the answer after a word edit', { timeout: 180_000 }, async () => {
   const ws = (await must('workspace_create', { name: 'Answers' }, null)).id as string;
   const clip = (colour: string) => make(`${colour}.mp4`, ['-f', 'lavfi', '-i', `color=c=${colour}:size=360x640:rate=30:duration=2`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p']);
-  const idea = await must('concept_save', { idea: { platform: 'tiktok', format: 'short_video', title: 'One shot', topic: 'brew', hook: 'Look.', angle: 'One shot.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'Pour' }] } } }, ws);
+  const idea = await must('concept_save', inFormat({ idea: { platform: 'tiktok', format: 'short_video', title: 'One shot', topic: 'brew', hook: 'Look.', angle: 'One shot.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'Pour' }] } } }), ws);
   await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
   const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
   const draft = await must('draft_save', { projectId: project, draft: { video: { durationSec: 2, style: 'ugc', continuity: {}, shots: [{ part: 'Pour', from: 0, to: 2, sees: 'A pour' }] } } }, ws);
@@ -389,7 +390,7 @@ test('joined footage and its extracted frames keep a known AI person when reused
 
 test('a whole finished video is asked about on its own and unused AI shots are ignored', { timeout: 120_000 }, async () => {
   const ws = (await must('workspace_create', { name: 'Whole' }, null)).id as string;
-  const idea = await must('concept_save', { idea: { platform: 'instagram', format: 'short_video', title: 'In one', topic: 'brew', hook: 'Meet us.', angle: 'One take.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'Hello' }] } } }, ws);
+  const idea = await must('concept_save', inFormat({ idea: { platform: 'instagram', format: 'short_video', title: 'In one', topic: 'brew', hook: 'Meet us.', angle: 'One take.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'Hello' }] } } }), ws);
   await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
   const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
   const draft = await must('draft_save', { projectId: project, draft: { video: { durationSec: 2, style: 'brand', continuity: {}, shots: [{ part: 'Hello', from: 0, to: 2, sees: 'A presenter' }] } } }, ws);
@@ -480,8 +481,8 @@ test('a length is counted in whole frames, as the join cuts it', () => {
 
 test('a reaction exports the original source range with a separately timed host take and one clip audible', { timeout: 120_000 }, async () => {
   const ws = (await must('workspace_create', { name: 'Reaction export' }, null)).id as string;
-  const idea = await must('concept_save', { idea: { platform: 'instagram', format: 'short_video', title: 'What the repair clip shows',
-    angle: 'Explain the repair over the replay.', hook: 'Watch the edge.', sketch: { kind: 'shots', lines: [{ text: 'Show the edge, then explain it.' }] } } }, ws);
+  const idea = await must('concept_save', inFormat({ idea: { platform: 'instagram', format: 'short_video', title: 'What the repair clip shows',
+    angle: 'Explain the repair over the replay.', hook: 'Watch the edge.', sketch: { kind: 'shots', lines: [{ text: 'Show the edge, then explain it.' }] } } }), ws);
   await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
   const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
   const draft = await must('draft_save', { projectId: project, draft: { video: {
@@ -599,8 +600,8 @@ test('a reaction exports the original source range with a separately timed host 
 
 test('a captioned silent meme joins and can be approved without any recordings', { timeout: 60_000 }, async () => {
   const ws = (await must('workspace_create', { name: 'Silent meme export' }, null)).id as string;
-  const idea = await must('concept_save', { idea: { platform: 'instagram', format: 'short_video', title: 'Waiting for the kettle',
-    angle: 'A held picture with a late punchline.', hook: 'Any minute now.', sketch: { kind: 'shots', lines: [{ text: 'Wait for the punchline.' }] } } }, ws);
+  const idea = await must('concept_save', inFormat({ idea: { platform: 'instagram', format: 'short_video', title: 'Waiting for the kettle',
+    angle: 'A held picture with a late punchline.', hook: 'Any minute now.', sketch: { kind: 'shots', lines: [{ text: 'Wait for the punchline.' }] } } }), ws);
   await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
   const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
   const draft = await must('draft_save', { projectId: project, draft: { video: {

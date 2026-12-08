@@ -12,6 +12,7 @@ import { disclosureTell } from '@studio/shared/tells';
 import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
 import type { Renderer } from '../src/media/render.ts';
+import { inFormat } from './inFormat.ts';
 
 type Use = (name: string, args: Record<string, unknown>) => Promise<{ ok: boolean; text: string; result: any }>;
 let during: ((use: Use) => Promise<void>) | null = null;
@@ -113,7 +114,7 @@ const upload = async (bytes: Buffer, name: string) => {
 async function piece(name: string, format = 'carousel', draftExtra: Record<string, unknown> = { frames: [{ headline: 'The crack', sub: 'Where it starts' }, { headline: 'The fix' }], caption: 'Mended.' }) {
   const ws = (await must('workspace_create', { name }, null)).id as string;
   const sketch = format.endsWith('video') || format === 'motion_graphic' ? { kind: 'shots', lines: [{ label: '0s', text: 'The crack' }] } : { kind: 'slides', lines: [{ label: '1', text: 'The crack' }] };
-  const idea = await must('concept_save', { idea: { platform: 'instagram', format, title: `${name}: mending a split gunwale`, topic: 'repairs', hook: 'That crack is not the end of it.', angle: 'Show the repair.', sketch } }, ws);
+  const idea = await must('concept_save', inFormat({ idea: { platform: 'instagram', format, title: `${name}: mending a split gunwale`, topic: 'repairs', hook: 'That crack is not the end of it.', angle: 'Show the repair.', sketch } }), ws);
   await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
   const id = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
   const draft = await must('draft_save', { projectId: id, draft: draftExtra }, ws);

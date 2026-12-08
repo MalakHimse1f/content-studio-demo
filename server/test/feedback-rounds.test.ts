@@ -9,6 +9,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 
 import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
+import { inFormat } from './inFormat.ts';
 
 type Use = (name: string, args: Record<string, unknown>) => Promise<{ ok: boolean; text: string; result: any }>;
 type Work = (use: Use, asked: string) => Promise<void>;
@@ -71,10 +72,10 @@ before(async () => {
   studio = await createStudio({ home, port: 0, drivers: [agent] });
   base = `http://127.0.0.1:${await studio.listen()}`;
   ws = (await studio.registry.call('workspace_create', { name: 'Fernway' }, { ...studio.services, actor: person, workspaceId: null, threadId: null }) as any).id;
-  const idea = await op('concept_save', { idea: { platform: 'linkedin', format: 'text_post', title: 'A cracked canoe', topic: 'repairs', hook: 'That crack is not the end of it.', angle: 'Show the repair.', sketch: { kind: 'post', lines: [{ label: '1', text: 'The crack' }] } } });
+  const idea = await op('concept_save', inFormat({ idea: { platform: 'linkedin', format: 'text_post', title: 'A cracked canoe', topic: 'repairs', hook: 'That crack is not the end of it.', angle: 'Show the repair.', sketch: { kind: 'post', lines: [{ label: '1', text: 'The crack' }] } } }));
   await op('concept_decide', { id: idea.id, decision: 'keep' });
   projectId = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
-  on(/step 1 of 6 in the workflow Text post: Put the board together/, async (use) => {
+  on(/step 1 of 6 in the workflow A story with a lesson: Put the board together/, async (use) => {
     assert.ok((await use('board_add', { projectId, items: [{ kind: 'brief', title: 'The repair', text: 'For owners who think a crack ends a canoe.' }] })).ok);
   });
   await op('board_build', { projectId });
@@ -115,7 +116,7 @@ test('Act hands every waiting comment over at once: a plan, each step done again
     assert.ok((await use('comment_outcome', { commentId: second!.id, outcome: 'no-change', note: 'Text posts here run short on purpose, so the drafts stay as they are.' })).ok);
   });
   on(/You are doing this step again because of 1 comment/, async (use, words) => {
-    assert.match(words, /step 1 of 6 in the workflow Text post: Put the board together/);
+    assert.match(words, /step 1 of 6 in the workflow A story with a lesson: Put the board together/);
     assert.match(words, /Do not start it over/);
     assert.match(words, /The plan: Reword the brief card\./);
     const round = project().data.rounds[0]!;

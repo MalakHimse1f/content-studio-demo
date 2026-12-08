@@ -10,6 +10,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
 import { placeFor, sizeOf } from '../src/ops/studio.ts';
+import { inFormat } from './inFormat.ts';
 
 type Use = (name: string, args: Record<string, unknown>) => Promise<{ ok: boolean; text: string; result: any }>;
 /** What the pretend agent does during its next turn, and what it was asked. */
@@ -64,16 +65,18 @@ const op = async (name: string, input: unknown, workspaceId: string | null) => {
 /** A workspace with one kept carousel idea, and the piece it became. */
 async function piece(name: string) {
   const ws = (await op('workspace_create', { name }, null)).result.id as string;
-  const idea = (await op('concept_save', { idea: { platform: 'instagram', format: 'carousel', title: `${name}: mending a split gunwale`, topic: 'repairs', hook: 'That crack is not the end of it.', angle: 'Show the repair.', sketch: { kind: 'slides', lines: [{ label: '1', text: 'The crack' }] } } }, ws)).result;
+  const idea = (await op('concept_save', inFormat({ idea: { platform: 'instagram', format: 'carousel', title: `${name}: mending a split gunwale`, topic: 'repairs', hook: 'That crack is not the end of it.', angle: 'Show the repair.', sketch: { kind: 'slides', lines: [{ label: '1', text: 'The crack' }] } } }), ws)).result;
   await op('concept_decide', { id: idea.id, decision: 'keep' }, ws);
   const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!;
   return { ws, project: project.id };
 }
 
 /** Runs one agent turn in a piece's place, doing `work` with the studio's tools. */
-async function turn(ws: string, project: string, work: (use: Use) => Promise<void>) {
+async function turn(ws: string, project: string, work: (use: Use) => Promise<void>, step = true) {
   during = work;
-  const { threadId } = (await op('agent_ask', { text: 'Go on.', place: `project:${project}`, workspaceId: ws }, ws)).result;
+  const { threadId, messageId } = (await op('agent_ask', { text: 'Go on.', place: `project:${project}`, workspaceId: ws }, ws)).result;
+  // An agent writes to a piece only as a step of its workflow: these turns stand for the step that owns the work.
+  if (step) studio.runner.asStep(messageId, { projectId: project, workflowKey: studio.store.get('project', project).data.workflowKey!, stepId: 'drafts' });
   await studio.agents.settled(threadId);
   assert.equal(during, null);
 }
@@ -417,7 +420,7 @@ test('a scoped comment follows its field and becomes saved when the quote is amb
 test('article comments use the words rendered by GitHub-flavored Markdown', async () => {
   const ws = (await op('workspace_create', { name: 'Article comments' }, null)).result.id as string;
   const project = studio.store.write({ type: 'user' }, 'Create article', (w) =>
-    w.create('project', { title: 'Updating a caption', format: 'blog_post', platform: 'blog' }, { workspaceId: ws }));
+    w.create('project', { title: 'Updating a caption', format: 'blog_post', platform: 'blog', workflowKey: 'how-to-guide' }, { workspaceId: ws }));
   const body = 'Keep ~~the old caption~~ for comparison.\n\n| Source | Claim |\n| --- | --- |\n| Field notes | Checked last week |';
   const saved = await op('draft_save', { projectId: project.id, draft: { body } }, ws);
   assert.equal(saved.ok, true, saved.error);
@@ -437,7 +440,7 @@ test('article comments use the words rendered by GitHub-flavored Markdown', asyn
 test('legacy article artwork feedback stays with the displayed file', async () => {
   const ws = (await op('workspace_create', { name: 'Legacy figures' }, null)).result.id as string;
   const [project, draft, original, same, replacement] = studio.store.write({ type: 'user' }, 'Seed legacy figures', (w) => {
-    const project = w.create('project', { title: 'An illustrated article', format: 'blog_post', platform: 'blog' }, { workspaceId: ws });
+    const project = w.create('project', { title: 'An illustrated article', format: 'blog_post', platform: 'blog', workflowKey: 'how-to-guide' }, { workspaceId: ws });
     const draft = w.create('draft', { projectId: project.id, label: 'A', body: 'An illustrated note.', frames: [{ id: 'figure' }] }, { workspaceId: ws });
     const make = (label: string, media: string) => w.create('version', {
       projectId: project.id, draftId: draft.id, label, items: [{ frameId: 'figure', media }],

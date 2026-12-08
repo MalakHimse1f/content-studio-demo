@@ -154,11 +154,12 @@ test('a mode runs end to end: breakdown, comments that wait, Act, another look, 
   assert.deepEqual([after.rounds[0]!.status, after.rounds[0]!.summary], ['done', '1 done, 1 no change.']);
   await assert.rejects(op('breakdown_act', { breakdownId: id }), /no comments or answers waiting/);
 
-  on(/Draft the workflow/, async (use, words) => {
+  on(/Draft the format/, async (use, words) => {
     assert.match(words, new RegExp(started.draftKey));
     const drafted = await use('workflow_draft', {
       key: started.draftKey, title: 'Canoe repair post', purpose: 'Writes a short repair post.', shelf: 'making',
       steps: [{ id: 'write', kind: 'agent', title: 'Write the post', says: 'An agent writes it.', instructions: 'Write a short post that opens on the repair.' }],
+      format: { name: 'Canoe repair post', kind: 'text_post', works: 'It opens on the repair, so the reader sees the result before the story.', why: 'My reading: the finished repair is the proof, and proof first earns the read.', shape: [{ when: 'Line 1', what: 'The repair, finished.' }, { when: 'Then', what: 'How it was done.' }] },
     });
     assert.ok(drafted.ok, drafted.text);
   });
