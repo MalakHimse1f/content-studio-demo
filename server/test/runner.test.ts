@@ -257,6 +257,15 @@ test('research starts Generate ideas: the ideas the agent saves are kept on the 
   assert.deepEqual([runOf(run.id).data.status, runOf(run.id).data.states.keep!.result!.made.map((m) => m.kind)], ['done', ['concept']]);
 });
 
+test('research that pitched nothing does not ask the person to keep ideas', async () => {
+  const ws = await workspace('Empty Shelf');
+  on(/step 1 of 2 in the workflow Generate ideas/);
+  await op('research_start', { asks: [{ type: 'carousel', count: 1, note: '' }] }, ws);
+  await idle();
+  const run = studio.store.list('workflowRun', ws).find((r) => r.data.workflowKey === 'generate-ideas')!;
+  assert.deepEqual([run.data.status, run.data.states.keep!.status, run.data.states.keep!.result!.text], ['done', 'skipped', 'No ideas came out of this run, so there is nothing to keep.']);
+});
+
 test('a studio step runs the studio action as the studio, and one that starts a job ends with it', async () => {
   const ws = await workspace('Elm');
   await own(ws, 'studio-steps', [

@@ -395,7 +395,10 @@ export class Runner {
       });
       if (project && step.stage && project.data.stage !== step.stage) w.update('project', project.id, { stage: step.stage });
     });
-    if (step.kind === 'you') return null;
+    if (step.kind === 'you') {
+      if (step.ask?.answeredBy.includes('concept_decide') && !this.#waitingIdeas(this.get(runId))) this.#noIdeas(runId, step);
+      return null;
+    }
     if (step.kind === 'studio') {
       void this.#studio(runId, step).catch((error) => this.#safely(() => this.#settle(runId, step.id, { how: 'failed', error: (error as Error).message })));
       return null;
@@ -662,6 +665,21 @@ export class Runner {
       const title = this.#registry.ops.get(name)?.title ?? name;
       this.#safely(() => this.answer(run.id, step.id, { text: `${title}.`, made: this.#namedIn(name, input, result) }));
     }
+  }
+
+  #waitingIdeas(run: Run): boolean {
+    return this.#madeDeep(run).some((m) => m.kind === 'concept' && this.#store.find('concept', m.id)?.data.status === 'new');
+  }
+
+  /** Asking someone to keep ideas when there are none would only show them older ones. */
+  #noIdeas(runId: string, step: Step): void {
+    this.#setState(runId, step.id, `Skipped “${step.title}”`, (state, data) => {
+      state.status = 'skipped';
+      state.endedAt = Date.now();
+      state.result = { text: 'No ideas came out of this run, so there is nothing to keep.', made: [] };
+      data.status = 'running';
+    });
+    this.#safely(() => this.advance(runId));
   }
 
   /** Keeping ideas is answered once none of the ideas the run pitched still waits. */
