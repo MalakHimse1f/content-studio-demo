@@ -136,7 +136,7 @@ test('a Workflow step shows the runs it started, each with its piece and how it 
   const first = childrenOf(stateOf(parent.data, 'ideas'), find);
   assert.deepEqual(first, [{ id: 'r1', title: 'Generate ideas', status: 'waiting', words: 'Waiting for you: Keep ideas' }]);
   const node = nodeLook(ideaToPost.steps[0]!, stateOf(parent.data, 'ideas'), null, first);
-  assert.deepEqual([node.word, node.line, node.children.length], ['Running', 'Waiting for you: Keep ideas', 1], 'one run says where it is');
+  assert.deepEqual([node.word, node.line, node.children.length], ['Running', 'Waiting for the run it started', 1], 'one run is listed with where it is');
   assert.equal(deepStatus(parent, find), 'waiting', 'a run waits on you when a run it started does');
   assert.equal(deepWords(parent, find), 'Waiting for you: Keep ideas');
   assert.equal(waitingIn(parent, find)?.id, 'r1', 'the run to open');

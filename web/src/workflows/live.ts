@@ -69,7 +69,8 @@ export function nodeLook(step: Step, state: State, activity: Activity | null = n
     if (step.kind === 'check' && result?.verdict === 'pass') line = `Passed. ${result.reason ?? ''}`.trim();
     else line = firstLine(result?.text ?? '') || (result?.made.length ? `Made ${result.made.length} ${result.made.length === 1 ? 'thing' : 'things'}` : 'Done');
   } else if (status === 'running') {
-    line = activity?.label || (step.kind === 'studio' ? 'The studio is on it' : step.kind === 'workflow' ? rollup(children) || 'Waiting for the runs it started' : 'Starting');
+    // One run started is listed under the step with where it is, so the line only says the step waits on it.
+    line = activity?.label || (step.kind === 'studio' ? 'The studio is on it' : step.kind === 'workflow' ? (children.length > 1 ? rollup(children) : 'Waiting for the run it started') : 'Starting');
   } else if (status === 'waiting') {
     line = firstLine(step.ask?.asks ?? step.says, 120);
   } else if (status === 'failed') {

@@ -8,7 +8,8 @@ import { LiveStatus } from '../agent/Activity.tsx';
 import { op } from '../lib/api.ts';
 import { ago, span } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
-import { useDoc, useStudio } from '../lib/store.ts';
+import { workflowsFor } from '@studio/shared/workflows';
+import { useDoc, useDocs, useStudio } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { goTo } from '../studio/piece.ts';
 import { IC, Icon } from '../ui/icons.tsx';
@@ -47,6 +48,7 @@ function Open({ workspace, run }: { workspace: Doc<'workspace'>; run: Run }) {
   const activities = useStudio((s) => s.activity);
   const docs = useStudio((s) => s.docs);
   const provider = useStudio((s) => s.providers.find((p) => p.id === run.data.provider));
+  const workflows = workflowsFor(useDocs('workflow', workspace.id), workspace.id);
   const [selected, setSelected] = useState(() => {
     const wanted = wantedStep.get(run.id);
     wantedStep.delete(run.id);
@@ -100,7 +102,7 @@ function Open({ workspace, run }: { workspace: Doc<'workspace'>; run: Run }) {
     <div className="wf-page run-page">
       <div className="wf-stage">
         <Flow id={`run:${run.id}`} items={steps.map((step) => ({ step, mark: 'same' }))} selected={selected} editable={false} onSelect={setSelected}
-          titleOf={() => null} live={flowLive} />
+          titleOf={(key) => workflows.find((w) => w.key === key)?.title ?? null} live={flowLive} />
       </div>
       <aside className="wf-side" aria-label={open ? 'Step' : 'Run'} ref={heading}>
         <div className="kr-h">
