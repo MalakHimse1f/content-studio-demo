@@ -25,6 +25,7 @@ import { SetupPage } from './pages/Setup.tsx';
 import { Welcome } from './pages/Welcome.tsx';
 import { Watch } from './research/Watch.tsx';
 import { RunPage } from './pages/Run.tsx';
+import { Breakdown } from './pages/Breakdown.tsx';
 import { NewWorkflow } from './pages/NewWorkflow.tsx';
 import { Workflow } from './pages/Workflow.tsx';
 import { Workflows } from './pages/Workflows.tsx';
@@ -135,6 +136,7 @@ export function App() {
     : route.page === 'workflows' && route.id === 'new' ? <NewWorkflow workspace={current} />
     : route.page === 'workflows' ? <Workflows workspace={current} tab={route.id} />
     : route.page === 'workflow' ? <Workflow workspace={current} workflowKey={route.id} />
+    : route.page === 'breakdown' ? <Breakdown workspace={current} breakdownId={route.id} />
     : route.page === 'run' ? <RunPage workspace={current} runId={route.id} />
     : route.page === 'setup' ? <SetupPage key={`${current.id}/${route.id}`} workspace={current} sub={route.id} />
     : route.page === 'library' ? (
@@ -168,8 +170,8 @@ export function App() {
   // Opening an idea selects it on the backlog, so the list stays where it was. The schedule does the same.
   const screen = ['backlog', 'brand', 'deck', 'schedule', 'settings'].includes(route.page) || (route.page === 'workflows' && route.id !== 'new') ? route.page : `${route.page}/${route.id}`;
   // Brand, Workflows and Settings have no pane to ask from: the right side is what is being read, or nothing.
-  const alone = ['settings', 'agents', 'backup', 'brand', 'workflows', 'workflow', 'run', 'how', 'style', 'setup'].includes(route.page);
-  const paneless = ['settings', 'agents', 'backup', 'brand', 'how', 'style', 'workflows', 'workflow', 'run', 'setup'].includes(route.page);
+  const alone = ['settings', 'agents', 'backup', 'brand', 'workflows', 'workflow', 'breakdown', 'run', 'how', 'style', 'setup'].includes(route.page);
+  const paneless = ['settings', 'agents', 'backup', 'brand', 'how', 'style', 'workflows', 'workflow', 'breakdown', 'run', 'setup'].includes(route.page);
   return (
     <div className="app">
       <div className={`shell live${alone ? ' solo' : ''}${route.page === 'deck' ? ' deciding' : ''}${route.page === 'project' ? ' making' : ''}${sidebar.folded ? ' navc' : ''}${sidebar.over ? ' navo' : ''}${paneOpen ? ' paneo' : ''}`}>

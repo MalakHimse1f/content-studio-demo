@@ -21,7 +21,8 @@ export function cardOf(w: WorkflowInForce, all: WorkflowInForce[]): Card {
 /** The five shelves of the Workflows page: four hold workflows, the last holds playbooks. */
 export const SHELF_TABS = ['setup', 'making', 'research', 'upkeep', 'playbooks'] as const;
 export type ShelfTab = (typeof SHELF_TABS)[number];
-export const SHELF_NAME: Record<ShelfTab, string> = { setup: 'Setup', making: 'Making', research: 'Research', upkeep: 'Upkeep', playbooks: 'Playbooks' };
+/** Modes have a name and no tab: they live under New workflow. */
+export const SHELF_NAME: Record<ShelfTab | 'modes', string> = { setup: 'Setup', making: 'Making', research: 'Research', upkeep: 'Upkeep', playbooks: 'Playbooks', modes: 'Modes' };
 export const SHELF_SAYS: Record<ShelfTab, string> = {
   setup: 'Onboarding. What runs when a brand or client is new, and what tops it up later.',
   making: 'From a kept idea to a finished, polished piece.',

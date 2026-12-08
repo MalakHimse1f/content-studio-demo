@@ -2476,7 +2476,8 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 @container app (max-width:1000px){.rs-sum{display:none}.rs-step:not(.at) .rs-t{display:none}.rs-step:not(.at){padding-right:5px}}
 @media (prefers-reduced-motion:reduce){.run-strip,.rs-dot,.wf-st,.wf-banner{animation:none}}
 
-@container wfpage (max-width:760px){
+/* A container is never styled by a query on itself, so this asks the app: 992px leaves the page 760px beside the sidebar. */
+@container app (max-width:992px){
   .wf-page{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,46%)}
   .wf-side{border-left:0;border-top:1px solid var(--bd)}
 }

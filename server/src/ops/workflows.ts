@@ -2,11 +2,13 @@
 // are never written to. Changing one makes this brand's own version under the same key, with every save kept as a
 // version; resetting writes the default back as a new one. An agent's change waits as a proposal until the person
 // accepts or turns it down.
+import { carryRecord, passLook } from './modes.ts';
 import { z } from 'zod';
 
 import { format, id, platform, SHELVES, step, workflowInput, workflowKey, type Data, type Doc, type Step } from '@studio/shared/domain';
+import { isShippedMode } from '@studio/shared/modes';
 import { playbooksFor } from '@studio/shared/playbooks';
-import { builtinWorkflow, changedSteps, fitsPiece, isBuiltinWorkflow, proposalDiff, stepsRev, workflowProblems, workflowReads, workflowsFor, type WorkflowInForce } from '@studio/shared/workflows';
+import { builtinWorkflow, changedSteps, fitsPiece, isBuiltinWorkflow, onShelves, proposalDiff, stepsRev, workflowProblems, workflowReads, workflowsFor, type WorkflowInForce } from '@studio/shared/workflows';
 import { now, StoreError } from '../store/store.ts';
 import { defineOp, workspaceOf, type Op, type OpContext } from './registry.ts';
 
@@ -38,6 +40,11 @@ function checked(ctx: OpContext, workspaceId: string, key: string, list: Step[])
   return list;
 }
 
+/** The modes the studio ships are the same for everyone and are never changed: a person works on a copy. */
+function notShipped(key: string): void {
+  if (isShippedMode(key)) throw new StoreError('invalid', 'The studio ships this mode and it stays as it is. Make a copy of it (mode_new) and change the copy.');
+}
+
 const listed = (w: WorkflowInForce, all: WorkflowInForce[]) => {
   const source = w.from && w.from.key !== w.key ? all.find((s) => s.key === w.from!.key) : undefined;
   return {
@@ -65,7 +72,8 @@ export const workflowOps: Op[] = [
     input: z.object({ workspaceId: id.optional(), shelf: z.enum(SHELVES).optional() }),
     run: (ctx, input) => {
       const all = inForce(ctx, input.workspaceId ?? ctx.workspaceId);
-      return all.filter((w) => !input.shelf || w.shelf === input.shelf).map((w) => listed(w, all));
+      // Modes are how a new workflow is made: they are listed when asked for, and stay off the four shelves.
+      return all.filter((w) => (input.shelf ? w.shelf === input.shelf : onShelves(w))).map((w) => listed(w, all));
     },
   }),
   defineOp({
@@ -89,6 +97,7 @@ export const workflowOps: Op[] = [
     }),
     run: (ctx, input) => {
       const workspaceId = workspaceOf(ctx, input.workspaceId);
+      notShipped(input.key);
       const doc = docOf(ctx, workspaceId, input.key);
       const flow = inForce(ctx, workspaceId).find((w) => w.key === input.key);
       if (doc && input.rev !== undefined && input.rev !== doc.rev) throw new StoreError('conflict', 'This workflow changed in the meantime. Read it again.');
@@ -159,15 +168,20 @@ export const workflowOps: Op[] = [
     run: (ctx, input) => {
       const workspaceId = workspaceOf(ctx, input.workspaceId);
       if (input.toWorkspaceId === workspaceId) throw new StoreError('invalid', 'Pick another brand to copy it to.');
+      if (isShippedMode(input.key)) throw new StoreError('invalid', 'Every brand has the modes the studio ships already. Make a copy of it here, then copy that across.');
       const to = ctx.store.get('workspace', input.toWorkspaceId);
       const flow = found(ctx, workspaceId, input.key);
       const list = checked(ctx, to.id, input.key, flow.steps);
       const theirs = docOf(ctx, to.id, input.key);
       const data: Data<'workflow'> = { ...versionOf(flow), steps: list, changeNote: `Copied from ${ctx.store.get('workspace', workspaceId).data.name}` };
-      return ctx.store.write(ctx.actor, `Copied the workflow “${flow.title}” to ${to.data.name}`, (w) => {
+      const copied = ctx.store.write(ctx.actor, `Copied the workflow “${flow.title}” to ${to.data.name}`, (w) => {
         const saved = theirs ? w.update('workflow', theirs.id, data) : w.create('workflow', data, { workspaceId: to.id });
-        return { id: saved.id, rev: saved.rev, key: flow.key, to: to.data.name };
+        return { id: saved.id, rev: saved.rev, key: flow.key, to: to.data.name, saved };
       });
+      const { saved, ...result } = copied;
+      // The record of how it was made goes with it.
+      if (flow.doc) carryRecord(ctx.store, flow.doc.id, saved, `Copied from ${ctx.store.get('workspace', workspaceId).data.name}`);
+      return result;
     },
   }),
   defineOp({
@@ -185,10 +199,9 @@ export const workflowOps: Op[] = [
         key, title, purpose: source.purpose, shelf: source.shelf, fits: source.fits, inputs: source.inputs, steps: source.steps,
         from: { key: source.key, rev: source.rev }, shipped: false, proposal: null, changeNote: `Made from “${source.title}”`, draft: false, learned: [],
       };
-      return ctx.store.write(ctx.actor, `Made a copy of “${source.title}”`, (w) => {
-        const saved = w.create('workflow', data, { workspaceId });
-        return { id: saved.id, rev: saved.rev, key, title, from: data.from };
-      });
+      const saved = ctx.store.write(ctx.actor, `Made a copy of “${source.title}”`, (w) => w.create('workflow', data, { workspaceId }));
+      if (source.doc) carryRecord(ctx.store, source.doc.id, saved, `Copied from “${source.title}”`);
+      return { id: saved.id, rev: saved.rev, key, title, from: data.from };
     },
   }),
   defineOp({
@@ -239,6 +252,7 @@ export const workflowOps: Op[] = [
     input: z.object({ workspaceId: id.optional(), key: workflowKey, steps, reason: z.string().min(3).max(600) }),
     run: (ctx, input) => {
       const workspaceId = workspaceOf(ctx, input.workspaceId);
+      notShipped(input.key);
       const flow = found(ctx, workspaceId, input.key);
       const doc = flow.doc;
       const list = checked(ctx, workspaceId, input.key, input.steps);
@@ -412,7 +426,7 @@ export const workflowRunOps: Op[] = [
     name: 'step_skip', title: 'Skip a step', personOnly: true,
     description: 'Leaves a step out of this run and goes on with the next.',
     input: stepIn,
-    run: (ctx, input) => runBrief(ctx.runner.skip(runIn(ctx, input.runId).id, input.stepId)),
+    run: (ctx, input) => { const run = runIn(ctx, input.runId); passLook(ctx, run.id, input.stepId); return runBrief(ctx.runner.skip(run.id, input.stepId)); },
   }),
   defineOp({
     name: 'step_keep', title: 'Keep this result', personOnly: true,
@@ -424,7 +438,7 @@ export const workflowRunOps: Op[] = [
     name: 'step_answer', title: 'Answer a step', personOnly: true,
     description: 'The person\'s answer to a step waiting for them. The run goes on with the next step.',
     input: stepIn.extend({ answer: z.string().max(4000).default('') }),
-    run: (ctx, input) => runBrief(ctx.runner.answer(runIn(ctx, input.runId).id, input.stepId, { text: input.answer.trim() || 'Done.' })),
+    run: (ctx, input) => { const run = runIn(ctx, input.runId); passLook(ctx, run.id, input.stepId); return runBrief(ctx.runner.answer(run.id, input.stepId, { text: input.answer.trim() || 'Done.' })); },
   }),
   defineOp({
     name: 'step_verdict', title: 'Give a check\'s verdict', agentOnly: true, looking: true,

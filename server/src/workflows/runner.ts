@@ -38,7 +38,7 @@ const NAMED: Record<string, string> = { draftId: 'draft', versionId: 'version', 
 /** The ids a studio action can be handed from the run. */
 const FILLED = ['projectId', 'draftId', 'versionId', 'shotId', 'workspaceId'] as const;
 /** Entry points that move the piece's run themselves. */
-const DRIVES: ReadonlySet<string> = new Set(['board_build', 'drafts_make', 'media_make', 'review_start', 'research_start']);
+const DRIVES: ReadonlySet<string> = new Set(['board_build', 'drafts_make', 'media_make', 'review_start', 'research_start', 'breakdown_approve', 'workflow_save', 'workflow_remove']);
 
 const stateOf = (run: Run | Data, stepId: string): State => ('data' in run ? run.data : run).states[stepId] ?? { status: 'todo', tries: 0 };
 const isFresh = (step: Step) => step.kind === 'check' && playbooksOf(step).includes('fresh-eyes');
@@ -107,19 +107,22 @@ export function reconcileRuns(store: Store): void {
 /** Settles one step's state in place. Returns what the run should do next. */
 function settleState(data: Data, step: Step, state: State, end: Outcome): 'advance' | 'stop' | 'fail' {
   state.endedAt = Date.now();
+  // A step that runs on the person's comments is off the line: when it fails or is stopped, the run is still where it waited.
+  const waited = step.on ? data.steps.find((s) => !s.on && data.states[s.id]?.status === 'waiting') : undefined;
   const fail = (error: string) => {
     state.status = 'failed';
     state.error = short(error || 'Something went wrong.', 600);
-    data.status = 'failed';
-    data.at = step.id;
+    data.status = waited ? 'waiting' : 'failed';
+    data.at = waited?.id ?? step.id;
     return 'fail' as const;
   };
   if (end.how === 'failed') return fail(end.error ?? '');
   if (end.how === 'stopped') {
     state.status = 'failed';
     state.error = STOPPED;
-    if (LIVE.has(data.status)) data.status = 'stopped';
-    data.at = step.id;
+    if (waited) data.status = 'waiting';
+    else if (LIVE.has(data.status)) data.status = 'stopped';
+    data.at = waited?.id ?? step.id;
     return 'stop';
   }
   const result = { text: '', made: [], ...state.result };
@@ -373,7 +376,8 @@ export class Runner {
       if (run.data.status !== 'running') this.#change(runId, 'Running', (d) => { d.status = 'running'; });
       return null;
     }
-    const next = run.data.steps.find((s) => !OVER.has(stateOf(run, s.id).status));
+    // A step that runs on the person's comments is not in the line.
+    const next = run.data.steps.find((s) => !s.on && !OVER.has(stateOf(run, s.id).status));
     if (!next) {
       this.#finish(runId, 'done');
       return null;
@@ -890,6 +894,33 @@ export class Runner {
     } finally {
       this.#feedback.delete(`${run.id}:${stepId}`);
     }
+  }
+
+  /**
+   * Runs a step that is off the line (one that runs on the person's comments) once, now. The run stays where it
+   * waited: when the step ends, however it ends, the person is still at the step they were at.
+   */
+  side(runId: string, stepId: string, options: { label?: string } = {}): Sent | null {
+    const run = this.get(runId);
+    const step = run.data.steps.find((s) => s.id === stepId);
+    if (!step?.on || (step.kind !== 'agent' && step.kind !== 'check')) throw new StoreError('invalid', `There is no step called ${stepId} that runs on comments.`);
+    if (!LIVE.has(run.data.status)) throw new StoreError('conflict', 'This run is not going.');
+    if (run.data.steps.some((s) => stateOf(run, s.id).status === 'running')) throw new StoreError('conflict', 'A step is running now. Wait for it, or stop it first.');
+    this.#change(runId, `Running “${step.title}”`, (data) => {
+      data.states[stepId] = { status: 'todo', tries: stateOf(data, stepId).tries + 1 };
+    });
+    return this.#begin(runId, step, { label: options.label, strict: true });
+  }
+
+  /** Stops one running step, leaving the rest of the run as it is. */
+  stopStep(runId: string, stepId: string): void {
+    const run = this.get(runId);
+    const state = stateOf(run, stepId);
+    if (state.status !== 'running') return;
+    const { agents } = this.#services();
+    const thread = state.messageId ? this.#store.find('message', state.messageId)?.data.threadId : null;
+    this.#settle(runId, stepId, { how: 'stopped' });
+    if (thread && agents.current(thread) === state.messageId) void agents.stop(thread).catch(() => {});
   }
 
   /** Runs from this step on again. Steps whose result was kept stay as they are. */

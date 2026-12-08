@@ -50,7 +50,7 @@ export const IC = {
   trash:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg>',
 };
 
-const FIC = {
+export const FIC = {
   car:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="4.5" y="3" width="7" height="10" rx="1.4"/><path d="M2.5 4.5v7M13.5 4.5v7"/></svg>',
   short:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="4.5" y="1.8" width="7" height="12.4" rx="1.6"/><path d="M7.2 6.2v3.6L10 8z" fill="currentColor"/></svg>',
   text:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3 4h10M3 7h10M3 10h7M3 13h5"/></svg>',

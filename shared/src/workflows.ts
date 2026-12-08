@@ -5,6 +5,7 @@ import { workflow as workflowSchema, type Data, type Doc, type Step, type Workfl
 import { fill, type FillContext } from './fill.ts';
 import { isKnowledge, knowledge, knowledgeCalls, readsOf } from './knowledge.ts';
 import { FORMAT_LABEL, isVideoFormat, PLATFORM_LABEL } from './labels.ts';
+import { isShippedMode, MODE_WORKFLOWS, RETIRED_WORKFLOWS } from './modes.ts';
 
 type Format = Data<'project'>['format'];
 type Draft = Omit<Workflow, 'fits' | 'inputs' | 'from' | 'shipped' | 'proposal' | 'changeNote' | 'steps' | 'draft' | 'learned'> & {
@@ -565,7 +566,7 @@ Save it with workflow_draft: key "{draftKey}", a title, the purpose in one sente
 
 // ---- The built-ins and how they are found -------------------------------------------------------------------
 
-export const BUILTIN_WORKFLOWS: Workflow[] = [...setup, ...making, ...research, ...upkeep].map((w) => workflowSchema.parse({ ...w, shipped: true }));
+export const BUILTIN_WORKFLOWS: Workflow[] = [...setup, ...making, ...research, ...upkeep, ...MODE_WORKFLOWS].map((w) => workflowSchema.parse({ ...w, shipped: true }));
 
 export const isBuiltinWorkflow = (key: string) => BUILTIN_WORKFLOWS.some((w) => w.key === key);
 export const builtinWorkflow = (key: string): Workflow => {
@@ -624,13 +625,26 @@ export function workflowsFor(docs: Doc<'workflow'>[], workspaceId: string | null
   return [
     ...BUILTIN_WORKFLOWS.map((w) => {
       const defaultRev = stepsRev(w.steps);
-      const doc = mine.find((d) => d.data.key === w.key) ?? null;
+      // A shipped mode is never changed: a brand copies it under a key of its own.
+      const doc = isShippedMode(w.key) ? null : mine.find((d) => d.data.key === w.key) ?? null;
       if (!doc) return { ...w, doc: null, rev: defaultRev, builtIn: true, yours: false, defaultRev, defaultUpdated: false };
       const yours = !sameAsDefault(doc.data, w);
       return { ...doc.data, shelf: w.shelf, fits: w.fits, shipped: false, doc, rev: doc.rev, builtIn: true, yours, defaultRev, defaultUpdated: yours && doc.data.from?.key === w.key && doc.data.from.rev !== defaultRev };
     }),
     ...mine.filter((d) => !isBuiltinWorkflow(d.data.key)).map((d) => ({ ...d.data, shipped: false, doc: d, rev: d.rev, builtIn: false, yours: true, defaultRev: 0, defaultUpdated: false })),
   ];
+}
+
+/** A workflow that shows on a shelf of the Workflows page. Modes live under New workflow, and a retired default is on no shelf. */
+export const onShelves = (w: Pick<WorkflowInForce, 'key' | 'shelf'>): boolean => w.shelf !== 'modes' && !RETIRED_WORKFLOWS.includes(w.key);
+
+/**
+ * The modes a brand can make a new workflow with: the ones the studio ships, then its own. A brand that changed the
+ * old drafting workflow keeps its version as a mode of its own.
+ */
+export function modesFor(all: WorkflowInForce[]): WorkflowInForce[] {
+  return [...all.filter((w) => w.shelf === 'modes'), ...all.filter((w) => RETIRED_WORKFLOWS.includes(w.key) && w.yours)]
+    .sort((a, b) => Number(isShippedMode(b.key)) - Number(isShippedMode(a.key)));
 }
 
 /** Each step of a brand's version that differs from the default's step of the same id, or that the default does not have. */

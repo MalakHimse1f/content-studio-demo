@@ -59,6 +59,8 @@ test('every placeholder the built-ins use is one the studio fills', () => {
     'addedFiles', 'addedCompetitors', 'addedCreators', 'addedSources',
     // Drafting a workflow from a prompt.
     'wanted', 'knowledge', 'kinds', 'making', 'draftKey', 'shelf',
+    // A mode: what was shown, and the breakdown it is laid out on.
+    'breakdownId', 'videos', 'comments', 'answers', 'startFrom',
   ]);
   for (const w of BUILTIN_WORKFLOWS) for (const s of w.steps) for (const name of placeholdersIn(`${s.instructions ?? ''} ${s.ask?.asks ?? ''}`)) assert.ok(filled.has(name) || name in knowledgeCalls(), `${w.key}/${s.id}: {${name}}`);
 });
