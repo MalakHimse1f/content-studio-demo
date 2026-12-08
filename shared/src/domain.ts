@@ -266,7 +266,7 @@ export const recipe = z.object({
   avoid: z.array(text(400)).max(12).default([]),
   needs: z.array(text(400)).max(12).default([]),
   /** The examples: posts that worked and share the shape. */
-  captureIds: z.array(id).min(1).max(20),
+  captureIds: z.array(id).min(3).max(20),
   /** Ordinary posts read to compare against, so a habit isn't mistaken for the cause. */
   contrastIds: z.array(id).max(8).default([]),
   threadId: id.nullable().default(null),
