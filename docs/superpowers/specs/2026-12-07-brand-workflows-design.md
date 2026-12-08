@@ -1,6 +1,6 @@
 # Brand, Workflows and Studio: one place for what we know, one place for how we make it
 
-Status: stage 1, wireframes, revised twice after Lane's review. Nothing here is built yet.
+Status: stage 1, wireframes, revised three times after Lane's review. Nothing here is built yet.
 Branch: `feat/brand-workflows`
 Wireframes: `docs/wireframes/2026-12-07-brand-workflows.html` (open the file, no server needed)
 Builds on: `feat/workflows` (draft PR #4) and its spec `docs/superpowers/specs/2026-12-07-workflows-design.md`
@@ -162,14 +162,70 @@ cut. And they certainly should be able to comment on aspects they see, as they c
 - **Looking and inspecting.** Clicking a tab name shows the view. Clicking a dot also opens that step in the
   right panel: what it read from Brand, the playbooks it followed, its model, what it made, the exact
   instructions it got.
-- **Comments as today.** A comment is pinned to anything on a view, or added in the panel. The tab shows the
-  count. Each comment says whether a step has used it yet.
-- **One place starts work: the step.** The top right button is always the current step. A done step offers
-  "Run again", which takes the unused comments on its view with it. A comment never starts work by itself.
-  "Send to agent", "Make drafts" and "Start" are removed.
+- **Comments and feedback.** See Revision 4. A comment is saved and waits. One button acts on all of them.
+- **One place starts work: the action slot at the top right.** It holds the next step and, when comments
+  wait, "Act on N comments". "Send to agent", "Make drafts", "Start" and a per-step "Run again" are removed.
 - **Approving the final cut** is the last step, a You step on the Final view.
 - A workflow made from a prompt gets a view for each step when it is drafted. A step with no view shows under
   Edit.
+
+## Revision 4: feedback, new brands, naming assets
+
+Where this section and another differ, this section wins.
+
+### Feedback in Studio
+
+Lane: "The user writes a comment, saves it. Nothing should happen immediately, but the agent should
+acknowledge it as saved. The user may have multiple comments so the agent shouldn't start working until all
+feedback is in. Then the user should have a button to have the agent act on the feedback."
+
+The right panel has two tabs: **Feedback** and **Step**. Feedback lists every comment on the piece, across
+all four views.
+
+| State | What the person sees |
+| --- | --- |
+| Just saved | The comment, tagged Saved, with a line from the agent: "Saved. I have 1 comment from you now. I will not start until you ask." The button "Act on 1 comment" appears at the top right. |
+| Several pending | Each comment tagged "Saved, waiting", with Edit and Delete. The count shows on the Feedback tab, on each view tab and on the button: "Act on 3 comments". A pin sits on the thing each comment is about. |
+| Being acted on | The button reads "Acting on 3 comments", with Stop beside it. Each comment is tagged "Being acted on". The step that is running again pulses on its tab. A comment saved now waits for the next round. |
+| Done | Each comment says what happened: **Done** with what changed and where to see it, or **No change** with the agent's reason. A summary line counts them. Finished rounds move under "Earlier rounds". |
+
+Rules:
+
+- **Saving never starts work and never spends an agent turn.** The acknowledgement is written by the studio
+  at once, in the agent's voice, with the running count. A real agent turn here would cost money and time for
+  a fixed sentence, and could tempt the agent to start.
+- **One button acts on everything pending**, whatever views the comments are on. It sits in the action slot,
+  beside the next step. While comments wait it is the primary button.
+- **Acting is one agent turn that plans, then the step runs it picks.** The agent gets all pending comments
+  together, each with what it is pinned to. It decides which steps to run again and runs each once, with every
+  comment that concerns it. Paid steps still wait for an approved price.
+- **Every comment gets an outcome.** The agent must close each one as done or no change, with a reason.
+  Nothing is silently skipped.
+- **"Ask for this step again"** on a done step adds a pending comment. There is no second way to start a rerun.
+- Stop ends the round, changes nothing, and leaves the comments saved.
+
+Data: a comment is a `comment` doc on the piece with `view`, `target` (the card, draft or frame),
+`text`, `state` (pending, acting, done), `round`, `outcome` (done or none) and `outcomeNote`.
+Acting creates a `feedbackRound` on the run: the comments taken, the steps it ran again, when it finished.
+
+### New brands
+
+A new brand always starts from the shipped defaults, never from another brand's edits. "Copy to another
+brand" on a workflow or playbook is the only way an edit moves between brands.
+
+### Assets: one group, named by the user
+
+Lane agreed to one Assets group "provided the user can name them". Read here as: the person names and renames
+each asset. The kinds (product, place, person, brand kit, file, reference) stay fixed and work as filter chips,
+not as separate rail sections.
+
+- Every asset has a name the person owns. A pencil on the card renames it in place. The drawer title renames
+  it too.
+- A new file arrives with a name the studio suggests from what it shows ("Gooseneck kettle", not
+  "IMG_4412.jpg"). The person accepts or changes it. Until then it is marked "needs a name" and steps cannot
+  call it.
+- Steps and prompts call an asset by its name. A rename is a new version. Old names stay in history, and
+  links by id do not break.
 
 ## Information architecture
 
@@ -419,7 +475,9 @@ Each slice ends with tests, typecheck and `node work/check.mjs` passing. Any in-
    Default updated. Playbooks shelf. Hidden texts become playbooks and upkeep workflows. Remove How things get made.
 5. **New workflow from a prompt**: the form, attachments, the drafting workflow, the draft view, save.
 6. **Studio**: step dots on the four view tabs, the step panel with what it read, one current-step button.
-   The stage tabs stay and carry the step dots (`Step.view`). Comments stay. Remove the start buttons.
+   The stage tabs stay and carry the step dots (`Step.view`). Remove the start buttons. Feedback: comments
+   save and wait, the Feedback tab, "Act on N comments", the round, and an outcome on every comment.
+   Assets get the rename control and the suggested name on new files (with slice 2 if it lands first).
 7. **Setup**: the default workflows "Set up a brand" and "Fill what is missing", the setup screen (steps,
    step detail, the brand so far), the "Add what you know" tray and its routing, the single review step.
    Replaces the Welcome form and the New brand modal. Uses `workspace.setupStep`.
