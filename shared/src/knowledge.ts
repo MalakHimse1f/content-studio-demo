@@ -245,7 +245,8 @@ export function brandParts(reads: Reads, workspaceId: string): Array<{ section: 
     some('accounts', count('accounts'), 1, 'no account that posts yet'),
     part('strategy', lockedStrategy(strategies) ? 'full' : strategies.length ? 'ask' : 'empty', strategies.length ? 'the strategy is not locked yet' : 'no strategy yet'),
     some('voice', count('voice'), 3, 'fewer than three voice notes', asks(['voice'])),
-    some('look', count('look'), 2, 'no colors, type or look notes yet', asks(LOOK_TOPICS)),
+    // Colors and type both read is a full look; a note on the look they like does it too.
+    some('look', count('look') + (w?.data.look.palette.length && w.data.look.type ? 1 : 0), 2, count('look') ? 'colors or type still to read' : 'no colors, type or look notes yet', asks(LOOK_TOPICS)),
     part('assets', assets.some((a) => !a.data.named || a.data.check) ? 'ask' : assets.some((a) => a.data.kind === 'character') && assets.some((a) => a.data.kind === 'product') ? 'full' : assets.length ? 'half' : 'empty',
       !assets.length ? 'no assets yet' : !assets.some((a) => a.data.kind === 'character') ? 'nobody to put on camera yet' : !assets.some((a) => a.data.kind === 'product') ? 'no product sheet yet' : ''),
     some('competitors', count('competitors'), 3, 'fewer than three competitors'),

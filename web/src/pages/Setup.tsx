@@ -7,7 +7,9 @@ import type { Doc, Step } from '@studio/shared/domain';
 import { playbooksOf, workflowsFor } from '@studio/shared/workflows';
 import { AgentPicker } from '../agent/AgentPicker.tsx';
 import { LiveStatus } from '../agent/Activity.tsx';
+import { Ask } from '../agent/Parts.tsx';
 import { Markdown } from '../agent/Markdown.tsx';
+import { Suggested } from '../agent/Suggested.tsx';
 import { choiceFor, type Choice } from '../lib/agents.ts';
 import { op, upload } from '../lib/api.ts';
 import { send, useChoice } from '../lib/ask.ts';
@@ -213,37 +215,70 @@ function Review({ workspace, run, found }: { workspace: Doc<'workspace'>; run: R
       : m.kind === 'capture' ? op('capture_remove', { id: m.id }, workspace.id)
       : m.kind === 'account' ? op('account_remove', { id: m.id }, workspace.id)
       : Promise.resolve();
-    act.then(() => op('setup_decide', { runId: run.id, docId: m.id, keep }, workspace.id))
+    const label = madeLink(m, find).title;
+    act.then(() => op('setup_decide', { runId: run.id, docId: m.id, keep, label }, workspace.id))
       .then(() => toast(keep ? 'Kept. It is in Brand with its source.' : 'Dropped. It stays in history.')).catch(failed).finally(() => setBusy(''));
   };
   const left = found.filter((m) => !reviewed[m.id]).length;
-  const done = () => { setBusy('all'); op('setup_reviewed', { runId: run.id }, workspace.id).then(() => toast('Setup goes on.')).catch(failed).finally(() => setBusy('')); };
+  const asks = useDocs('suggestion').filter((d) => d.workspaceId === workspace.id && d.data.status === 'open');
+  // Going on keeps everything not dropped. A note an agent read on the web only counts once it is kept, so each
+  // one still waiting is kept here, by this press.
+  const done = async () => {
+    setBusy('all');
+    try {
+      for (const m of found) {
+        const doc = find(m.id);
+        if (m.kind === 'note' && !reviewed[m.id] && doc && (doc.data as { proposed?: boolean }).proposed) await op('note_decide', { id: m.id, rev: doc.rev, keep: true }, workspace.id);
+      }
+      await op('setup_reviewed', { runId: run.id }, workspace.id);
+      toast('Setup goes on.');
+    } catch (e) { failed(e); } finally { setBusy(''); }
+  };
+  const names = (run.data.inputs.droppedNames ?? {}) as Record<string, string>;
+  const row = (m: { kind: string; id: string }) => {
+    const link = madeLink(m, find);
+    const said = reviewed[m.id];
+    return (
+      <div key={m.id} className={`krow flat${said === 'dropped' ? ' dropped' : ''}`}>
+        <b>{find(m.id) ? link.title : names[m.id] ?? link.title}</b>
+        <span className="w-src">{link.what}, {FOUND_WORD[m.kind] ?? 'found by an agent'}{link.opens && said !== 'dropped' && <button type="button" className="lk" onClick={() => reach(link.opens!)}>Open</button>}</span>
+        <span className="w-rt">
+          {said ? <span className={`tag${said === 'kept' ? ' ink' : ''}`}>{said === 'kept' ? 'Kept' : 'Dropped'}</span> : (
+            <>
+              <button type="button" className="btn sm pri" disabled={Boolean(busy)} onClick={() => decide(m, true)}>Keep</button>
+              <button type="button" className="btn sm" disabled={Boolean(busy)} onClick={() => decide(m, false)}>No</button>
+            </>
+          )}
+        </span>
+      </div>
+    );
+  };
+  // What matters most comes first. The posts that were read are many, so they fold away under the rest.
+  const ORDER = ['account', 'note', 'libraryItem', 'peer', 'recipe'];
+  const main = found.filter((m) => m.kind !== 'capture').sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
+  const sources = found.filter((m) => m.kind === 'capture');
   return (
     <>
+      {asks.length > 0 && (
+        <>
+          <h5>Changes that wait for your OK<span className="mono" style={{ marginLeft: 'auto' }}>{asks.length}</span></h5>
+          <p className="w-live">An agent that has read the web cannot change the basics or the accounts by itself. Say yes or no to each.</p>
+          <div className="su-asks">{asks.map((a) => <Suggested key={a.id} asked={a} />)}</div>
+        </>
+      )}
       <h5>What was found<span className="mono" style={{ marginLeft: 'auto' }}>{left ? `${left} to look at` : 'all looked at'}</span></h5>
       {found.length === 0 ? <p className="mono">The agents found nothing to keep or drop.</p> : (
-        <div className="krows">
-          {found.map((m) => {
-            const link = madeLink(m, find);
-            const said = reviewed[m.id];
-            return (
-              <div key={m.id} className={`krow flat${said === 'dropped' ? ' dropped' : ''}`}>
-                <b>{link.title}</b>
-                <span className="w-src">{link.what}, {FOUND_WORD[m.kind] ?? 'found by an agent'}{link.opens && said !== 'dropped' && <button type="button" className="lk" onClick={() => reach(link.opens!)}>Open</button>}</span>
-                <span className="w-rt">
-                  {said ? <span className={`tag${said === 'kept' ? ' ink' : ''}`}>{said === 'kept' ? 'Kept' : 'Dropped'}</span> : (
-                    <>
-                      <button type="button" className="btn sm pri" disabled={Boolean(busy)} onClick={() => decide(m, true)}>Keep</button>
-                      <button type="button" className="btn sm" disabled={Boolean(busy)} onClick={() => decide(m, false)}>No</button>
-                    </>
-                  )}
-                </span>
-              </div>
-            );
-          })}
-        </div>
+        <>
+          <div className="krows">{main.map(row)}</div>
+          {sources.length > 0 && (
+            <details className="su-more">
+              <summary>{counted(sources.length, 'post')} and pages that were read<span className="mono">kept unless you drop one</span></summary>
+              <div className="krows">{sources.map(row)}</div>
+            </details>
+          )}
+        </>
       )}
-      <div className="addrow"><button type="button" className="btn pri" disabled={Boolean(busy)} onClick={done}>{left ? `Keep the other ${left} and go on` : 'Done looking, go on'}</button><span className="mono">Then the strategy is drafted from what you kept.</span></div>
+      <div className="addrow"><button type="button" className="btn pri" disabled={Boolean(busy)} onClick={() => void done()}>{left ? `Keep the other ${left} and go on` : 'Done looking, go on'}</button><span className="mono">{run.data.steps.some((x) => x.id === 'strategy') ? 'Then the strategy is drafted from what you kept.' : 'What you kept stays in Brand.'}</span></div>
     </>
   );
 }
@@ -265,12 +300,16 @@ function Detail({ workspace, run, step, n, found }: { workspace: Doc<'workspace'
   const books = playbooksOf(step);
   const act = (name: string, said: string) => { setBusy(true); op(name, { runId: run.id, stepId: step.id }, workspace.id).then(() => toast(said)).catch(failed).finally(() => setBusy(false)); };
   const names = added.map((a) => a.label).join(', ');
+  // An agent that needs an OK (to run a command, say) asks here, so setup never waits where nobody is looking.
+  const asks = state.status !== 'running' ? [] : ([...docs.values()].filter((d) => d.kind === 'message' && d.workspaceId === workspace.id) as Array<Doc<'message'>>).filter((m) => m.data.role === 'agent')
+    .flatMap((m) => m.data.parts.filter((part): part is Extract<typeof part, { type: 'ask' }> => part.type === 'ask' && part.state === 'waiting'));
   return (
     <div className="su-main" key={step.id}>
       <div className="stepk" style={{ marginTop: 0 }}><KindMark kind={step.kind} />Step {n} of {run.data.steps.length} · {KINDS[step.kind].name}{tag}</div>
       <h1>{step.title}</h1>
       <p className="w-sub">{step.says}</p>
-      {added.length > 0 && <div className="fromyou"><Icon svg={W.user} />{state.status === 'todo' ? `Will start from what you added: ${names}.` : `Started from what you added: ${names}.`}</div>}
+      {added.length > 0 && <div className="fromyou"><Icon svg={W.user} />{state.status === 'todo' ? `Will start from what you added: ${names}.` : `Uses what you added: ${names}.`}</div>}
+      {state.status === 'running' && asks.map((part) => <div className="su-ask" key={part.askId}><Ask part={part} /></div>)}
       {state.status === 'running' && <div className="su-live">{activity ? <LiveStatus activity={activity} agent={provider?.label ?? 'The agent'} /> : <div className="w-live"><i />Working</div>}</div>}
       {state.status === 'failed' && <><h5>Why it failed</h5><p className="wf-why">{state.error}</p><div className="addrow"><button type="button" className="btn sm pri" disabled={busy} onClick={() => act('step_run', `Running “${step.title}” again.`)}>Try again</button><button type="button" className="btn sm" disabled={busy} onClick={() => act('step_skip', 'Skipped. Setup goes on.')}>Skip it</button></div></>}
       {step.id === 'review' && state.status === 'waiting' && <Review workspace={workspace} run={run} found={found} />}
@@ -372,7 +411,7 @@ export function SetupPage({ workspace, sub }: { workspace: Doc<'workspace'>; sub
   return (
     <div className="bw su-page">
       <HeadSlot>
-        <span className="head-tag">{workspace.data.name}</span><span className="head-note">{run.data.workflowKey === 'fill-missing' ? 'filling what is missing' : live ? 'being set up' : run.data.status === 'done' ? 'set up' : 'setup stopped'}</span>
+        <span className="head-tag">{workspace.data.name}</span><span className="head-note">{run.data.status === 'done' ? (run.data.workflowKey === 'fill-missing' ? 'filled what was missing' : 'set up') : !live ? 'setup stopped' : run.data.workflowKey === 'fill-missing' ? 'filling what is missing' : 'being set up'}</span>
         {live && <button type="button" className="lk" disabled={busy} onClick={stop}>Stop setup</button>}
         {!live && run.data.status !== 'done' && <button type="button" className="btn sm" disabled={busy} onClick={() => { setBusy(true); op('step_run_from', { runId: run.id, stepId: (steps.find((s) => !['done', 'skipped'].includes(stateOf(run.data, s.id).status)) ?? steps[0]!).id }, workspace.id).then(() => toast('Setup goes on from where it stopped.')).catch(failed).finally(() => setBusy(false)); }}>Carry on with setup</button>}
         <button type="button" className="btn sm" onClick={() => go('workflow', run.data.workflowKey)}><Icon svg={W.workflows} />Open the workflow</button>

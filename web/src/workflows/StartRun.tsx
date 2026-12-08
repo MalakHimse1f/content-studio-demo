@@ -83,6 +83,15 @@ export function StartRun({ workspace, workflow, place = 'research' }: { workspac
     e.preventDefault();
     if (busy || missing.length || !choice.provider) return;
     setBusy(true);
+    // Setup runs on its own page, where what you know can be added while it runs.
+    if (workflow.key === 'set-up-brand' || workflow.key === 'fill-missing') {
+      const site = String(inputs().site ?? '').trim();
+      op('setup_start', { workspaceId: workspace.id, key: workflow.key, ...(site ? { website: site } : {}), provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined }, workspace.id)
+        .then(() => { setValues({}); toast(`Started “${workflow.title}”.`); go('setup'); })
+        .catch(failed)
+        .finally(() => setBusy(false));
+      return;
+    }
     op<{ id: string }>('run_start', {
       workspaceId: workspace.id, key: workflow.key, inputs: inputs(), place, label: workflow.title,
       provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined,

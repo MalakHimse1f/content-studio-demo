@@ -103,6 +103,8 @@ export function Nav({ workspace, route, folded, onFold, onWaiting }: { workspace
   const slots = useDocs('slot', workspace.id);
   const checkins = useDocs('checkin', workspace.id);
   const workflows = useDocs('workflow', workspace.id);
+  // Setup waits for the person at its review and at locking the strategy. Read from the run, not kept on the brand.
+  const setupWaits = useDocs('workflowRun', workspace.id).some((r) => (r.data.workflowKey === 'set-up-brand' || r.data.workflowKey === 'fill-missing') && r.data.status === 'waiting');
   const providers = useStudio((s) => s.providers);
   const busy = useBusyPlaces(workspace.id);
   const waiting = useWaiting();
@@ -131,7 +133,7 @@ export function Nav({ workspace, route, folded, onFold, onWaiting }: { workspace
         <Item folded={folded} icon={IC.brand} label="Brand" on={['brand', 'library', 'research', 'knowledge'].includes(route.page)} count={waitingOk} busy={reading || working('brand') || working('research') || working('library')} onClick={() => go('brand')} />
         <Item folded={folded} icon={IC.flow} label="Workflows" on={['workflows', 'workflow', 'how', 'style', 'playbook'].includes(route.page)} count={workflows.filter((w) => w.workspaceId === workspace.id && w.data.proposal).length} busy={working('workflows') || working('workflow') || working('how') || working('style') || working('playbook')} onClick={() => go('workflows')} />
         {(route.page === 'setup' || workspace.data.setupStep === 'researching' || workspace.data.setupStep === 'review') && (
-          <Item folded={folded} icon={IC.spark} label="Setup" on={route.page === 'setup'} count={workspace.data.setupStep === 'review' ? 1 : 0} busy={working('setup')} onClick={() => go('setup')} />
+          <Item folded={folded} icon={IC.spark} label="Setup" on={route.page === 'setup'} count={setupWaits ? 1 : 0} busy={working('setup')} onClick={() => go('setup')} />
         )}
         <div className="nav-sep" />
         <div className="nav-g"><span>In studio</span><span>{inStudio.length || ''}</span></div>

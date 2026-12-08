@@ -123,13 +123,28 @@ test('a name and a website start setup, and what is added goes to the step that 
   await idle();
 
   // One review pass, then the strategy.
-  assert.deepEqual([run().status, run().at, studio.store.get('workspace', ws).data.setupStep], ['waiting', 'review', 'review']);
+  assert.deepEqual([run().status, run().at, studio.store.get('workspace', ws).data.setupStep], ['waiting', 'review', 'researching']);
   await call('setup_decide', { runId: started.runId, docId: north.id, keep: false }, ws);
   const reviewed = await call('setup_reviewed', { runId: started.runId }, ws);
   assert.equal(reviewed.dropped, 1);
   await idle();
   assert.deepEqual([run().states.review!.status, run().states.strategy!.status, run().at, studio.store.get('workspace', ws).data.setupStep], ['done', 'done', 'lock', 'researching']);
   assert.ok(asked.some((a) => /step 9 of 11 in the workflow Set up a brand: Draft the strategy/.test(a)));
+});
+
+test('two changes to a brand’s details can wait at once, and each still takes its OK', async () => {
+  const brand = await call('workspace_create', { name: 'Tidewater' }, null);
+  const actor = { type: 'agent' as const, provider: 'claude', model: 'm1', threadId: null };
+  const ask = (patch: Record<string, unknown>) => studio.store.write(actor, 'Asked for your OK', (w) => w.create('suggestion', {
+    op: 'workspace_update', input: { id: brand.id, patch }, summary: 'Change the details of Tidewater', targets: [{ id: brand.id, rev: studio.store.get('workspace', brand.id).rev }], actor,
+  }, { workspaceId: brand.id }));
+  const about = ask({ about: 'Roasts coffee by the harbor.' }), address = ask({ address: '1 Quay St' }), late = ask({ about: 'Sells tea.' });
+  await call('suggestion_decide', { id: about.id, allow: true }, brand.id);
+  // The brand has changed since, but not where this one writes.
+  await call('suggestion_decide', { id: address.id, allow: true }, brand.id);
+  assert.deepEqual([studio.store.get('workspace', brand.id).data.about, studio.store.get('workspace', brand.id).data.address], ['Roasts coffee by the harbor.', '1 Quay St']);
+  // This one would overwrite what was just agreed, so it is refused as before.
+  await assert.rejects(() => call('suggestion_decide', { id: late.id, allow: true }, brand.id), /changed since it was asked/);
 });
 
 test('"Fill what is missing" runs the same steps, each only where Brand is thin', async () => {

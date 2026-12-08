@@ -109,10 +109,14 @@ export const setupOps: Op[] = [
   defineOp({
     name: 'setup_decide', title: 'Keep or drop something setup found', personOnly: true,
     description: 'Records the person\'s keep or drop on one thing setup found, in the review step. The thing itself is kept, turned off or removed by its own op.',
-    input: z.object({ runId: id, docId: id, keep: z.boolean() }),
+    input: z.object({ runId: id, docId: id, keep: z.boolean(), label: z.string().max(300).optional() }),
     run: (ctx, input) => {
       const run = setupRun(ctx, input.runId);
-      ctx.runner.give(run.id, input.keep ? 'Kept something setup found' : 'Dropped something setup found', (inputs) => ({ ...inputs, reviewed: { ...(inputs.reviewed as Record<string, string> | undefined), [input.docId]: input.keep ? 'kept' : 'dropped' } }));
+      ctx.runner.give(run.id, input.keep ? 'Kept something setup found' : 'Dropped something setup found', (inputs) => ({
+        ...inputs, reviewed: { ...(inputs.reviewed as Record<string, string> | undefined), [input.docId]: input.keep ? 'kept' : 'dropped' },
+        // What a dropped thing was called, so the review can still say what was dropped once it is gone.
+        ...(input.label && !input.keep ? { droppedNames: { ...(inputs.droppedNames as Record<string, string> | undefined), [input.docId]: input.label } } : {}),
+      }));
       return { docId: input.docId, keep: input.keep };
     },
   }),
@@ -126,20 +130,22 @@ export const setupOps: Op[] = [
       const reviewed = Object.values((run.data.inputs.reviewed ?? {}) as Record<string, string>);
       const dropped = reviewed.filter((r) => r === 'dropped').length;
       const next = ctx.runner.answer(run.id, 'review', { text: dropped ? `Looked it over. Dropped ${dropped}, kept the rest.` : 'Looked it over. Kept everything.' });
-      if (run.data.workflowKey === 'set-up-brand') ctx.store.write(SYSTEM, 'Setup goes on', (w) => w.update('workspace', run.workspaceId!, { setupStep: 'researching' }));
       return { runId: next.id, status: next.data.status, dropped };
     },
   }),
 ];
 
-/** Keeps a brand's setup step in line with its setup run: researching, waiting for the review, or ready. */
+/**
+ * Marks a brand ready when its setup run is done. The brand is written only at the start and the end of setup:
+ * a change an agent asked for after reading the web is held against the brand as it was when asked, so touching the
+ * brand in between would make the person's OK fail. Where setup stands in between is read from the run.
+ */
 export function attachSetup(deps: { store: Store; runner: Runner }): () => void {
   const { store, runner } = deps;
   return runner.onSettled((run) => {
     if (run.data.workflowKey !== 'set-up-brand' || !run.workspaceId) return;
     const brand = store.find('workspace', run.workspaceId);
     if (!brand) return;
-    const next = run.data.status === 'done' ? 'ready' : statusOf(run, 'review') === 'waiting' ? 'review' : brand.data.setupStep === 'ready' ? 'ready' : 'researching';
-    if (brand.data.setupStep !== next) store.write(SYSTEM, next === 'ready' ? 'Setup is done' : 'Setup moved on', (w) => w.update('workspace', brand.id, { setupStep: next }));
+    if (run.data.status === 'done' && brand.data.setupStep !== 'ready') store.write(SYSTEM, 'Setup is done', (w) => w.update('workspace', brand.id, { setupStep: 'ready' }));
   });
 }

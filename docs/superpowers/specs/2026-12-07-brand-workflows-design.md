@@ -593,5 +593,20 @@ Where the design left a detail open, this is what was built. Each line is a choi
 - **What was added shows where it went**: "Waiting for step 6", "Step 5 started from it", "Handed to step 5 while it ran", "Read on its own".
 - **One review.** Step 8 lists what the setup steps made, and what the things added late turned up. Things the person added are not listed: they are theirs. Keep leaves it in Brand. No turns a competitor, creator or format off, discards a suggested note, and removes a sheet, source or account. All of it stays in history. "Keep the other N and go on" ends the pass (`setup_reviewed`).
 - **Before the review**, the only steps left are the strategy, the lock and first ideas, so nothing found on the web is used until the person has looked.
-- **`workspace.setupStep`** follows the run: researching, review while step 8 waits, ready when the run is done. Topping up with "Fill what is missing" does not change it.
+- **`workspace.setupStep`** is written only when setup starts (researching) and when it is done (ready). Where setup stands in between is read from the run. Topping up with "Fill what is missing" does not change it. The brand is left alone mid-run on purpose: see the next point.
 - **Brands made before this** keep working. Their setup step stays as stored, and Setup can be run for them from `#/setup` at any time.
+
+### Slice 8: what the proof runs changed
+
+Found by setting up two real brands on Sonnet, effort Low, and fixed in the same branch.
+
+- **Changes that wait for an OK are part of the review.** An agent that has read the web cannot change the basics or an account by itself: it asks, as everywhere else in the studio. Setup does not get around that. The review step lists those asks first, each with Yes and No, above what was found.
+- **Two asks about the same brand both hold.** A change to a brand's details names the fields it sets. Saying yes to it still works when the brand changed elsewhere since it was asked, so long as those fields are as they were. Before, the second of two asks always failed and had to be asked again.
+- **The voice step runs before the accounts are approved**, so it saves the voice rules but cannot write an account's own voice yet. "Fill what is missing" picks that up afterwards. Moving the review earlier would mean two review passes, so it stays as one.
+- **"Keep the other N and go on" keeps the notes.** A note read on the web counts only once it is kept, so going on keeps each one still waiting. A dropped thing keeps its name in the review.
+- **The review puts what matters first**: notes, assets, competitors, creators and formats, then the posts and pages that were read, folded away, since there are many.
+- **A command an agent wants to run asks on the setup step**, not only in the chat, so setup never waits where nobody is looking. The site step is told to read the stylesheet with the web reader and to run a command only if nothing else can.
+- **Run on a setup workflow opens the setup screen**, from the workflow page and from "Fill what is missing" on Brand, so the tray is there while it runs.
+- **Colors and type both read is a filled look** on the Brand meter.
+- **For anyone working on the studio:** `pnpm dev` restarts the server when a file under `server/src` or `shared/src` is read on Windows, which stops running agent turns. Run `pnpm start` for a long run.
+
