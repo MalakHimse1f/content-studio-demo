@@ -6,7 +6,7 @@ import { useDocs, useStudio } from './store.ts';
 /** One thing waiting on the person, said as they would say it, with where it is answered. */
 export type Waiting = { key: string; decisionId?: string; place: string; workspaceId: string | null; what: string; about: string };
 
-const PAGE: Record<string, string> = { campaign: 'New campaign', backlog: 'Backlog', brand: 'Brand', schedule: 'Schedule', research: 'Research', library: 'Library', knowledge: 'Knowledge', how: 'How things get made', style: 'How things get made', records: 'Records', deck: 'Ideas to decide' };
+const PAGE: Record<string, string> = { campaign: 'New campaign', backlog: 'Backlog', brand: 'Brand', schedule: 'Schedule', research: 'Research', library: 'Library', knowledge: 'Knowledge', how: 'Playbooks', style: 'Playbook', workflows: 'Workflows', workflow: 'Workflow', records: 'Records', deck: 'Ideas to decide' };
 const cut = (text: string, n = 70) => (text.length > n ? `${text.slice(0, n - 1).trimEnd()}…` : text);
 
 /** Things waiting on the person: a permission question, a spend to approve, or something to OK. */

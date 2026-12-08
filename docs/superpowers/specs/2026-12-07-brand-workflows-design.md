@@ -536,3 +536,20 @@ Where the design left a detail open, this is what was built. Each line is a choi
 - Model and effort on a step: "Your default", "A different agent" (one that did not make the work, used by the fresh look), or a set agent, model and effort. A model set on a step never becomes the person's default.
 - Instructions are edited as plain text with the calls written out, then shown again with chips. This is simpler and safer than chips inside an editable box. "Put one in where the cursor is" adds a call.
 - The canvas stays the app's own pan and zoom canvas. Each node gained its "Reads" chips (three, then a count) and its "Adds to" lines.
+
+### Slice 4: the Workflows page
+
+- Workflows has five shelves as tabs: Setup, Making, Research, Upkeep and Playbooks. The address keeps the shelf (`#/workflows/upkeep`). Each card says Default or Yours, how many steps, the brand knowledge it reads and where its version came from.
+- There is no copy step. A workflow is changed in place: saving a default writes this brand's own version under the same key, with the default it was made from. The top bar shows Default or "Yours vN, this brand only", Copy to another brand, History, Reset to default and Run.
+- Reset to default writes a new version equal to the default, so earlier versions stay in History and can be restored. History always lists the default with "Use again". A version that ends up the same as the default reads as Default again.
+- A step that differs from the default is tagged "Changed from default". Its panel has Step history (each save that changed that step, shown as words, with "Put back") and "Reset this step to default". Putting a step back changes it on the page; Save keeps it.
+- When the studio ships a newer default than the one a version was made from, the card and the page say "Default updated". The person sees what changed and takes the new default or keeps theirs.
+- An agent can propose a change to a default. It waits on the canvas; accepting it makes the brand's version.
+- Hidden texts are now playbooks: "What every agent is told", "Safety rules" (locked), "Text limits by platform", "Reading a video" and "Drawing a page" (locked, because the studio's renderer depends on it). The two that go with every agent step show as chips on every agent step and cannot be taken off.
+- Text limits are read from their playbook. A line that no longer reads as a limit falls back to the studio's number, so a typo cannot remove a limit.
+- Sheet jobs, naming notes and checking a piece against the brand are upkeep workflows. The buttons that used to send fixed words now start these workflows, so their words can be read and changed.
+- A playbook has its own page (`#/playbook/<key>`): Default, Yours or Locked, the steps that follow it, Edit, Reset to default, Copy to another brand, and every earlier version. An edit is for this brand only. Playbooks saved for every brand before this keep working.
+- How things get made is removed. Its old addresses (`#/how`, `#/how/<key>`, `#/style/<key>`, `#/library/how-<key>`) redirect to the Playbooks shelf or the playbook. A playbook's agent thread keeps its old place name (`style:<key>`), so earlier threads stay with it.
+- "Make a style from an example" is replaced by New workflow (slice 5). An agent asked on a playbook's page can still write a new playbook.
+- Making workflows have no Run button on their page: they run on a piece, in Studio.
+

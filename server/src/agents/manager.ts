@@ -893,7 +893,7 @@ export class AgentManager {
       workspace ? `Workspace: ${workspace.data.name} (id ${workspace.id}, ${workspace.data.kind}).${workspace.data.about ? ` ${workspace.data.about}` : ''}` : 'No workspace is open.',
       `Your working folder is ${cwd}. To show the user a file you made, bring it into the studio with media_import.`,
       `## Team notes (follow these; this list replaces any you saw before)\n${notes.length ? notes.map((n) => `- ${this.#told(n).line}`).join('\n') : 'None.'}`,
-      `## How things get made: styles by type (read the style you use with playbook_get; where a type has several, use the one that clearly fits and say which, and when more than one fits, ask with playbook_ask)\n${stylesByType(this.#playbooks(thread.workspaceId)).map((t) => t.styles.map((p) => `- ${p.key}${t.styles.length > 1 ? ` (${t.name})` : ''}: ${p.title}. ${p.purpose}${p.from === 'studio' ? '' : ' (changed here)'}${p.brandOnly ? ' (this brand only)' : ''}`).join('\n')).join('\n')}`,
+      `## Playbooks: styles by type (read the style you use with playbook_get; where a type has several, use the one that clearly fits and say which, and when more than one fits, ask with playbook_ask)\n${stylesByType(this.#playbooks(thread.workspaceId)).map((t) => t.styles.map((p) => `- ${p.key}${t.styles.length > 1 ? ` (${t.name})` : ''}: ${p.title}. ${p.purpose}${p.from === 'studio' ? '' : ' (changed here)'}${p.brandOnly ? ' (this brand only)' : ''}`).join('\n')).join('\n')}`,
       ...(this.#turnedDown(thread.workspaceId).length ? [`## Ideas the user turned down (don't pitch these or anything like them; learn from why)\n${this.#turnedDown(thread.workspaceId).slice(-30).map(refusal).join('\n')}`] : []),
     ].join('\n\n');
   }
@@ -946,12 +946,12 @@ export class AgentManager {
 
   #where(thread: Doc<'thread'>): string {
     const [kind, id] = thread.data.place.split(':');
-    // Styles were read under the Library before they had a page of their own.
-    const style = kind === 'how' || kind === 'style' ? id : kind === 'library' && id?.startsWith('how-') ? id.slice(4) : null;
+    // A playbook's place is still named style, as it was when playbooks were called styles; before that they were read under the Library.
+    const style = kind === 'how' || kind === 'style' || kind === 'playbook' ? id : kind === 'library' && id?.startsWith('how-') ? id.slice(4) : null;
     if (style !== null) {
       const book = style ? this.#playbooks(thread.workspaceId).find((p) => p.key === style) : undefined;
-      if (book) return `The user has the style "${book.title}" open (key ${book.key}, a style of ${book.type}). What they ask here usually means changing it: playbook_get, then playbook_save. To craft a new style from it, save one with a new key and the same type.`;
-      return 'The user is on How things get made, the library of styles. What they ask here usually means crafting a new style: from what they describe, show or link, read the type\'s existing styles (playbooks_list, playbook_get), then save one with playbook_save and a new key. Say how it differs from the others.';
+      if (book) return `The user has the playbook "${book.title}" open (key ${book.key}, a style of ${book.type}). What they ask here usually means changing it for this brand: playbook_get, then playbook_save. To write a new playbook from it, save one with a new key and the same type.`;
+      return 'The user is on the Playbooks shelf of Workflows, the shared how-to that steps read. What they ask here usually means writing a new playbook: from what they describe, show or link, read the type\'s existing styles (playbooks_list, playbook_get), then save one with playbook_save and a new key. Say how it differs from the others.';
     }
     if (id) {
       const doc = this.#deps.store.any(id);

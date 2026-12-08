@@ -1,9 +1,10 @@
-// Starting a research workflow by hand: from the Research page, or from the workflow's own page. It asks for what the
+// Starting a workflow by hand: from the Research shelf, or from the workflow's own page. It asks for what the
 // workflow needs (a peer, an account, a source, a few words), and who does it. Generate ideas and Idea to post open
 // the Generate ideas popover instead, where the kinds of posts and the steering are chosen.
 import { useState, type FormEvent } from 'react';
 
 import type { Doc, Input } from '@studio/shared/domain';
+import { missingViews, sheetOf } from '@studio/shared/sheets';
 import type { WorkflowInForce } from '@studio/shared/workflows';
 import { AgentPicker } from '../agent/AgentPicker.tsx';
 import { openGenerate } from '../backlog/Generate.tsx';
@@ -16,11 +17,13 @@ import { Combobox } from '../ui/Combobox.tsx';
 
 /** Research workflows that start from the thing they work on, with words only that place has. */
 const ELSEWHERE: Record<string, string> = {
-  'try-playbook': 'a style, on How things get made', 'recheck-ideas': 'the strategy, once a change is applied', 'style-from-example': 'How things get made, with the example',
+  'try-playbook': 'It starts from a playbook: open one on the Playbooks shelf.', 'recheck-ideas': 'It starts from the strategy, once a change is applied.',
+  'style-from-example': 'It starts from New workflow, with the example.', 'name-notes': 'It runs by itself whenever a note is saved without a title.',
+  'set-up-brand': 'It starts when a brand is added, and shows on the setup screen.',
 };
 /** The workflows that start with Generate ideas, chosen in its popover. */
 const IDEAS = new Set(['generate-ideas', 'idea-to-post']);
-const ASKED: ReadonlySet<Input['type']> = new Set(['text', 'count', 'peer', 'account', 'source']);
+const ASKED: ReadonlySet<Input['type']> = new Set(['text', 'count', 'peer', 'account', 'source', 'sheet', 'piece']);
 
 /** Whether a research workflow can be started here, and where it starts otherwise. */
 export const startsElsewhere = (key: string) => ELSEWHERE[key] ?? null;
@@ -29,12 +32,14 @@ export function StartRun({ workspace, workflow, place = 'research' }: { workspac
   const [choice, setChoice] = useChoice(workspace.id, place);
   const peers = useDocs('peer', workspace.id).filter((p) => p.workspaceId === workspace.id);
   const accounts = useDocs('account', workspace.id).filter((a) => a.workspaceId === workspace.id);
+  const sheets = useDocs('libraryItem', workspace.id).filter((l) => l.workspaceId === workspace.id);
+  const pieces = useDocs('project', workspace.id).filter((p) => p.workspaceId === workspace.id);
   const sources = useDocs('capture', workspace.id).filter((c) => c.workspaceId === workspace.id && c.data.status !== 'blocked');
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const elsewhere = startsElsewhere(workflow.key);
-  if (workflow.shelf !== 'research') return null;
-  if (elsewhere) return <p className="kr-say">Start it from {elsewhere}.</p>;
+  if (workflow.shelf === 'making') return null;
+  if (elsewhere) return <p className="kr-say">{elsewhere}</p>;
 
   if (IDEAS.has(workflow.key)) {
     return (
@@ -62,6 +67,13 @@ export function StartRun({ workspace, workflow, place = 'research' }: { workspac
         const account = accounts.find((a) => a.id === value);
         Object.assign(out, { account: account?.data.name ?? '', accountId: value, person: account?.data.type === 'person' });
       } else if (i.type === 'source') Object.assign(out, { source: value, sourceId: value });
+      else if (i.type === 'sheet') {
+        const sheet = sheets.find((l) => l.id === value);
+        Object.assign(out, { sheet: sheet?.data.name ?? '', sheetId: value, one: sheet ? sheetOf(sheet.data.kind).one : 'thing', missing: sheet ? missingViews(sheet.data).join(', ') : '', canDraw: false });
+      } else if (i.type === 'piece') {
+        const piece = pieces.find((p) => p.id === value);
+        Object.assign(out, { piece: `the piece “${piece?.data.title ?? ''}” (project ${value})`, pieceId: value });
+      }
       else out[i.key] = i.type === 'count' ? Number(value) : value;
     }
     return { brand: workspace.data.name, site: workspace.data.website.trim(), ...out };
@@ -89,6 +101,8 @@ export function StartRun({ workspace, workflow, place = 'research' }: { workspac
       {asked.map((i) => {
         if (i.type === 'peer') return pick(i, peers.map((p) => ({ value: p.id, label: p.data.name })), 'No competitors or creators saved yet.');
         if (i.type === 'account') return pick(i, accounts.map((a) => ({ value: a.id, label: a.data.name })), 'No accounts saved yet.');
+        if (i.type === 'sheet') return pick(i, sheets.map((l) => ({ value: l.id, label: l.data.name })), 'No sheets yet. Add one under Brand, Assets.');
+        if (i.type === 'piece') return pick(i, pieces.map((p) => ({ value: p.id, label: p.data.title })), 'No pieces yet.');
         if (i.type === 'source') return pick(i, sources.map((c) => ({ value: c.id, label: c.data.title || c.data.url })), 'Nothing read yet.');
         return (
           <label key={i.key}><span>{i.label}{i.required ? '' : ', optional'}</span>

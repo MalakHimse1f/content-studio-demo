@@ -1,102 +1,115 @@
-// Workflows: how every piece and every piece of research gets made here, step by step, on two shelves. The studio
-// ships its own; a person makes a version of one, or a new one, and changes it on its canvas.
-import { useState, type FormEvent } from 'react';
-
-import type { Doc, Shelf } from '@studio/shared/domain';
-import { workflowsFor } from '@studio/shared/workflows';
+// Workflows: how the studio works, step by step, on five shelves. Setup, Making, Research and Upkeep hold
+// workflows; Playbooks holds the shared how-to that many steps read. Every card says whether it is the studio's
+// default or this brand's own version, and which brand knowledge it reads.
+import type { Doc } from '@studio/shared/domain';
+import { knowledge, usedBy } from '@studio/shared/knowledge';
+import { ALWAYS_BOOKS, type Playbook } from '@studio/shared/playbooks';
+import { playbooksOf, workflowReads, workflowsFor, type WorkflowInForce } from '@studio/shared/workflows';
+import { Suggested } from '../agent/Suggested.tsx';
 import { op } from '../lib/api.ts';
+import { useBooks } from '../lib/books.ts';
 import { go } from '../lib/route.ts';
-import { arrived, useDocs } from '../lib/store.ts';
+import { useDocs } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
-import { Combobox } from '../ui/Combobox.tsx';
-import { IC, Icon } from '../ui/icons.tsx';
-import { Menu, type Item } from '../ui/Menu.tsx';
-import { keyFor, newStep, shelvesOf, type Card } from '../workflows/shelf.ts';
+import { Icon, W } from '../ui/icons.tsx';
+import { SHELF_NAME, SHELF_SAYS, SHELF_TABS, type ShelfTab } from '../workflows/shelf.ts';
 import { Runs, Starter } from './Research.tsx';
-import { cloneWorkflow } from './Workflow.tsx';
 
-/** A title, what it is for and its shelf: saved with one step to start from, then opened. */
-function NewWorkflow({ workspace, taken, shelf: start, onDone }: { workspace: Doc<'workspace'>; taken: string[]; shelf: Shelf; onDone: () => void }) {
-  const [title, setTitle] = useState('');
-  const [purpose, setPurpose] = useState('');
-  const [shelf, setShelf] = useState<Shelf>(start);
-  const [sending, setSending] = useState(false);
-  const ready = title.trim().length >= 2 && !sending;
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!ready) return;
-    setSending(true);
-    const key = keyFor(title, taken);
-    op<{ id: string }>('workflow_save', { workspaceId: workspace.id, key, title: title.trim(), purpose: purpose.trim(), shelf, steps: [newStep([])], changeNote: 'Made by hand' }, workspace.id)
-      .then((made) => arrived(made.id))
-      .then(() => { go('workflow', key); toast('Made. Add its steps on the canvas.'); })
-      .catch((error) => { setSending(false); failed(error); });
-  };
-  return (
-    <form className="kform add" onSubmit={submit} aria-label="New workflow">
-      <div className="hm-make-h"><b>New workflow</b><span>Give it a name and say what it is for. You add its steps on the canvas.</span></div>
-      <div className="kf-2">
-        <label><span>Title</span><input className="nin" value={title} maxLength={160} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Launch week post" autoFocus /></label>
-        <label><span>Shelf</span><Combobox label="Shelf" value={shelf} onChange={(v) => setShelf(v as Shelf)} choices={[{ value: 'making', label: 'Making' }, { value: 'research', label: 'Research' }]} /></label>
-      </div>
-      <label><span>What it is for <i>optional</i></span><textarea className="nin" rows={2} value={purpose} maxLength={400} onChange={(e) => setPurpose(e.target.value)} placeholder="e.g. A post for launch week, checked twice before it goes out" /></label>
-      <div className="kf-a">
-        <button type="button" className="btn sm" onClick={onDone}>Cancel</button>
-        <button className="btn sm pri" disabled={!ready}>Make it</button>
-      </div>
-    </form>
-  );
+const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** Where a workflow's version came from, in the words under its card. */
+export function versionWords(w: WorkflowInForce, all: WorkflowInForce[]): string {
+  if (w.builtIn) return w.yours ? `Yours v${w.doc!.rev}, from the default` : 'As shipped';
+  const source = w.from ? all.find((s) => s.key === w.from!.key) : undefined;
+  return `Yours v${w.doc!.rev}${source ? `, made from “${source.title}”` : ', made here'}`;
 }
 
-function WorkflowCard({ card, onClone }: { card: Card; onClone: () => void }) {
-  const open = () => go('workflow', card.key);
-  const items: Item[] = [
-    { label: 'Open', icon: IC.chev, run: open },
-    { label: 'Make a version', icon: IC.copy, run: onClone },
-  ];
+function WorkflowCard({ flow, all }: { flow: WorkflowInForce; all: WorkflowInForce[] }) {
+  const reads = workflowReads(flow).flatMap((k) => knowledge(k)?.name ?? []);
+  const open = () => go('workflow', flow.key);
   return (
-    <article className="ncard wf-card" data-workflow={card.key} aria-label={card.title}>
-      <div className="ncard-h">
-        <span className="ncard-t">{card.steps} {card.steps === 1 ? 'step' : 'steps'}</span>
-        {card.proposal ? <span className="ncard-s"><Icon svg={IC.ai} />A change is proposed</span>
-          : card.updatesAvailable ? <span className="ncard-s"><Icon svg={IC.spark} />Updates available</span> : null}
-        <Menu about={card.title} items={items} />
+    <article className="w-ncard" data-workflow={flow.key} onClick={open}>
+      <div className="w-ncard-t">
+        {flow.yours ? <span className="tag ink">Yours</span> : <span className="tag">Default</span>}
+        {flow.defaultUpdated && <span className="tag warn">Default updated</span>}
+        {flow.proposal && <span className="tag warn"><Icon svg={W.spark} />A change is proposed</span>}
+        <span className="grow" /><span className="mono">{counted(flow.steps.length, 'step')}</span>
       </div>
-      <h3><button type="button" onClick={open}>{card.title}</button></h3>
-      <p>{card.purpose}</p>
-      <div className="ncard-f">
-        <small><Icon svg={card.builtIn ? IC.lock : IC.copy} /><span>{card.builtIn ? 'Built in' : card.from ? `From: ${card.from.title}` : 'Made here'}</span></small>
-        <button type="button" className="ncard-open" onClick={open}>Open<Icon svg={IC.chev} /></button>
-      </div>
+      <h3><button type="button" onClick={(e) => { e.stopPropagation(); open(); }}>{flow.title}</button></h3>
+      <p>{flow.purpose}</p>
+      {reads.length ? <div className="reads">{reads.slice(0, 4).map((r) => <span key={r}>{r}</span>)}{reads.length > 4 && <span>+{reads.length - 4}</span>}</div> : <span className="grow" />}
+      <div className="w-ncard-f">{versionWords(flow, all)}<b>Open</b></div>
     </article>
   );
 }
 
-export function Workflows({ workspace }: { workspace: Doc<'workspace'> }) {
-  const all = workflowsFor(useDocs('workflow', workspace.id), workspace.id);
-  const shelves = shelvesOf(all);
-  const [making, setMaking] = useState<Shelf | null>(null);
+function BookCard({ book, steps }: { book: Playbook; steps: number }) {
+  const open = () => go('playbook', book.key);
+  const always = (ALWAYS_BOOKS as readonly string[]).includes(book.key);
   return (
-    <div className="doc-in kn">
-      <div className="kn-in">
-        <div className="kn-h">
-          <div><h1>Workflows</h1><p>How every piece and every piece of research gets made, step by step. The studio ships these. Make a version of one to change it for {workspace.data.name}, or start a new one.</p></div>
-          <button type="button" className="btn pri" disabled={making !== null} onClick={() => setMaking('making')}><Icon svg={IC.plus} />New workflow</button>
+    <article className="w-ncard" data-playbook={book.key} onClick={open}>
+      <div className="w-ncard-t">
+        {book.locked ? <span className="tag"><Icon svg={W.lock} />Locked</span> : book.doc ? <span className="tag ink">Yours</span> : <span className="tag">Default</span>}
+        <span className="grow" /><span className="mono">{always ? 'every agent step' : steps ? `read by ${counted(steps, 'step')}` : 'read when it fits'}</span>
+      </div>
+      <h3><button type="button" onClick={(e) => { e.stopPropagation(); open(); }}>{book.title}</button></h3>
+      <p>{book.purpose}</p>
+      <span className="grow" />
+      <div className="w-ncard-f">{book.locked ? 'The same for every brand' : book.doc ? `Yours v${book.doc.rev}${book.shipped ? ', from the default' : book.brandOnly ? ', made here' : ', for every brand'}` : 'As shipped'}<b>{book.locked ? 'Read' : 'Open'}</b></div>
+    </article>
+  );
+}
+
+export function Workflows({ workspace, tab }: { workspace: Doc<'workspace'>; tab: string }) {
+  const all = workflowsFor(useDocs('workflow', workspace.id), workspace.id);
+  const books = useBooks(workspace.id);
+  const docs = useDocs('playbook', workspace.id);
+  const asked = useDocs('suggestion', workspace.id).filter((s) => s.data.status === 'open' && /^(playbook|workflow)_/.test(s.data.op));
+  const at: ShelfTab = (SHELF_TABS as readonly string[]).includes(tab) ? tab as ShelfTab : 'making';
+  const onShelf = (shelf: ShelfTab) => all.filter((w) => w.shelf === shelf).sort((a, b) => Number(b.builtIn) - Number(a.builtIn));
+  const count = (shelf: ShelfTab) => (shelf === 'playbooks' ? books.length : onShelf(shelf).length);
+  const readBy = (key: string) => all.reduce((n, w) => n + w.steps.filter((s) => playbooksOf(s).includes(key)).length, 0);
+  // Crafted playbooks that were removed keep their versions, and can come back.
+  const gone = docs.filter((d) => d.data.off && (d.data.scope === 'everyone' || d.workspaceId === workspace.id) && !books.some((b) => b.key === d.data.key))
+    .filter((d, i, list) => list.findIndex((x) => x.data.key === d.data.key) === i);
+  const bring = (d: Doc<'playbook'>) => op('playbook_save', { key: d.data.key, workspaceId: workspace.id, scope: d.data.scope, type: d.data.type || undefined, title: d.data.title, purpose: d.data.purpose, body: d.data.before || d.data.body, changeNote: 'Brought back' }, workspace.id)
+    .then(() => toast('Playbook brought back')).catch(failed);
+  const flows = at === 'playbooks' ? [] : onShelf(at);
+  return (
+    <div className="bw fill wfs">
+      <div className="lpage">
+        <div className="pg-h">
+          <div><h1>Workflows</h1><p className="w-sub">How the studio works, step by step. Every step shows what it reads from Brand, its instructions, its playbooks and its model. Change anything: the shipped default is always kept.</p></div>
+          <span className="grow" />
+          <button type="button" className="btn pri" onClick={() => go('workflows', 'new')}><Icon svg={W.plus} />New workflow</button>
         </div>
-        {making && <NewWorkflow workspace={workspace} taken={all.map((w) => w.key)} shelf={making} onDone={() => setMaking(null)} />}
-        {shelves.map((s) => (
-          <section key={s.shelf} className="wf-shelf" aria-labelledby={`shelf-${s.shelf}`}>
-            <div className="kn-tabs wf-shelf-h">
-              <h2 id={`shelf-${s.shelf}`}>{s.name}</h2>
-              <span>{s.cards.length} {s.cards.length === 1 ? 'workflow' : 'workflows'}</span>
-            </div>
-            <div className="kn-grid">
-              {s.cards.map((c) => <WorkflowCard key={c.key} card={c} onClone={() => void cloneWorkflow(workspace, c.key)} />)}
-            </div>
-            {s.shelf === 'research' && <><Starter workspace={workspace} /><Runs workspace={workspace} /></>}
-          </section>
-        ))}
+        <div className="w-bar">
+          <div className="seg" role="tablist" aria-label="Shelves">
+            {SHELF_TABS.map((k) => <button type="button" key={k} role="tab" aria-selected={at === k} className={at === k ? 'on' : ''} onClick={() => go('workflows', k)}>{SHELF_NAME[k]}<em>{count(k)}</em></button>)}
+          </div>
+          <span className="grow" /><span className="mono">Yours: for {workspace.data.name} only.</span>
+        </div>
+        {asked.length > 0 && <div className="seclist offers">{asked.map((s) => <Suggested key={s.id} asked={s} />)}</div>}
+        <div className="shelf-h"><h2>{SHELF_NAME[at]}</h2><span>{SHELF_SAYS[at]}</span></div>
+        {at === 'playbooks' ? (
+          <>
+            <div className="cards">{books.map((b) => <BookCard key={b.key} book={b} steps={readBy(b.key)} />)}</div>
+            {gone.length > 0 && (
+              <>
+                <div className="shelf-h"><h2>Removed</h2><span>Playbooks made here and taken away. Their versions are kept.</span></div>
+                <div className="krows">{gone.map((d) => (
+                  <div className="krow" key={d.id}><div><b>{d.data.title}</b><small>{d.data.purpose}</small></div><button type="button" className="btn sm" onClick={() => void bring(d)}>Bring back</button></div>
+                ))}</div>
+              </>
+            )}
+          </>
+        ) : flows.length ? <div className="cards">{flows.map((w) => <WorkflowCard key={w.key} flow={w} all={all} />)}</div>
+          : <p className="mono">Nothing on this shelf yet.</p>}
+        {at === 'research' && <div className="wfs-runs"><Starter workspace={workspace} /><Runs workspace={workspace} /></div>}
       </div>
     </div>
   );
 }
+
+/** The steps that read a kind of brand knowledge, for links from Brand. */
+export const stepsReading = (key: string, all: WorkflowInForce[]) => usedBy(key, all);

@@ -537,3 +537,32 @@ tr[data-toast]:hover td{background:var(--f1)}
 .bw.side-in .wf-note{margin-top:12px}
 .run-given .kcs{display:flex;flex-wrap:wrap;gap:5px}
 .run-given h5{margin-top:12px}
+/* The workflow page's top bar, the playbook page, and the Workflows shelves. */
+#head-slot .head-tag{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border:1px solid var(--bd);border-radius:6px;font-size:11px;font-weight:500;white-space:nowrap;background:var(--paper);color:var(--ink)}
+#head-slot .head-tag.ink{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+#head-slot .head-tag.warn{background:var(--warn-bg);border-color:var(--warn-edge);color:var(--warn-text);cursor:pointer}
+#head-slot .head-note{font:400 11px var(--mono);color:var(--t2);white-space:nowrap;margin-right:6px}
+#head-slot .btn .ico,#head-slot .btn svg{width:13px;height:13px}
+.bw.side-in .say{font-size:12.5px;line-height:1.55;color:var(--t2)}
+.bw.side-in .say+.say{margin-top:6px}
+.bw.side-in .warnl{margin-top:8px;padding:8px 10px;border:1px solid var(--warn-edge);background:var(--warn-bg);color:var(--warn-text);border-radius:8px;font-size:12.5px;line-height:1.5}
+.bw.side-in .acts2{display:flex;gap:8px;margin-top:10px}
+.bw.side-in .wf-legend{margin-top:4px;margin-bottom:10px}
+.bw.side-in .side-f .lk{display:inline-flex;align-items:center;gap:5px}
+.bw.wfs .seg em{font:400 10.5px var(--mono);color:var(--t3);margin-left:6px;font-style:normal}
+.bw.wfs .seg .on em{color:inherit;opacity:.7}
+.bw.wfs .w-ncard{cursor:pointer}
+.bw.wfs .w-ncard h3 button{font:inherit;text-align:left;color:inherit}
+.bw.wfs .offers{margin-bottom:18px}
+.bw.wfs .wfs-runs{margin-top:28px;display:flex;flex-direction:column;gap:18px}
+.playbook .pb-tags{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font:400 11.5px var(--mono);color:var(--t2);margin:-4px 0 14px}
+.playbook .pb-tags .tag{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:6px;font:500 11px var(--sans);color:var(--ink);background:var(--paper)}
+.playbook .pb-tags .tag.ink{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+.playbook .pb-tags .tag svg,.playbook .pb-lock svg{width:12px;height:12px}
+.playbook .pb-lock{display:flex;gap:8px;align-items:flex-start;max-width:640px;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--f1);font-size:12.5px;line-height:1.5;color:var(--t2);margin-bottom:14px}
+.playbook .pb-lock svg{flex:none;margin-top:3px}
+.playbook .pb-used{max-width:640px;margin-bottom:18px;font-size:12.5px;color:var(--t2);display:flex;flex-direction:column;gap:5px}
+.playbook .pb-used b{font-weight:500;color:var(--ink)}
+.playbook .pb-used div{display:flex;flex-wrap:wrap;gap:4px 14px}
+.playbook .acts .btn svg{width:13px;height:13px}
+.bw.kpop .vers li{grid-template-columns:52px minmax(0,1fr) auto}

@@ -14,12 +14,12 @@ export type Seeing = z.input<typeof seeingSchema>;
 
 export const PAGES: Record<string, string> = {
   campaign: 'Campaign', backlog: 'Backlog', deck: 'Ideas to decide', research: 'Research', library: 'Library', brand: 'Brand',
-  agents: 'Agents', schedule: 'Schedule', records: 'Records', knowledge: 'Knowledge', how: 'How things get made', style: 'Style', backup: 'Backup', project: 'Studio',
+  agents: 'Agents', schedule: 'Schedule', records: 'Records', knowledge: 'Knowledge', how: 'Playbooks', style: 'Playbook', playbook: 'Playbook', workflows: 'Workflows', workflow: 'Workflow', backup: 'Backup', project: 'Studio',
 };
 export const STEPS: Record<string, string> = { board: 'Board', draft: 'Drafts', edit: 'Edit', final: 'Final' };
 const KINDS: Record<string, string> = {
   project: 'piece', concept: 'idea', draft: 'draft', version: 'version', boardItem: 'card', comment: 'comment', slot: 'scheduled post',
-  campaign: 'campaign', recipe: 'format', libraryItem: 'sheet', capture: 'source', account: 'account', peer: 'peer', note: 'note', playbook: 'style',
+  campaign: 'campaign', recipe: 'format', libraryItem: 'sheet', capture: 'source', account: 'account', peer: 'peer', note: 'note', playbook: 'playbook',
 };
 
 type Found = { id: string; kind: string; workspaceId: string | null; data: object } | null | undefined;

@@ -132,7 +132,7 @@ export function Nav({ workspace, route, folded, onFold, onWaiting }: { workspace
         <Item folded={folded} icon={IC.bl} label="Backlog" on={route.page === 'backlog' || route.page === 'deck' || route.page === 'campaign'} count={undecided} busy={working('backlog') || working('campaign')} onClick={() => go('backlog')} />
         <Item folded={folded} icon={IC.sch} label="Schedule" on={route.page === 'schedule'} count={asking} busy={working('schedule')} onClick={() => go('schedule')} />
         <Item folded={folded} icon={IC.brand} label="Brand" on={['brand', 'library', 'research', 'knowledge'].includes(route.page)} count={waitingOk} busy={reading || working('brand') || working('research') || working('library')} onClick={() => go('brand')} />
-        <Item folded={folded} icon={IC.flow} label="Workflows" on={['workflows', 'workflow', 'how', 'style', 'playbook'].includes(route.page)} count={workflows.filter((w) => w.workspaceId === workspace.id && w.data.proposal).length} busy={working('workflows') || working('workflow') || working('how') || working('style')} onClick={() => go('workflows')} />
+        <Item folded={folded} icon={IC.flow} label="Workflows" on={['workflows', 'workflow', 'how', 'style', 'playbook'].includes(route.page)} count={workflows.filter((w) => w.workspaceId === workspace.id && w.data.proposal).length} busy={working('workflows') || working('workflow') || working('how') || working('style') || working('playbook')} onClick={() => go('workflows')} />
         <div className="nav-sep" />
         <div className="nav-g"><span>In studio</span><span>{inStudio.length || ''}</span></div>
         {inStudio.length ? inStudio.map((p) => (

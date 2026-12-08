@@ -75,9 +75,9 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
   }
   if (book) {
     return {
-      eyebrow: book.shipped ? 'Style · shipped with the studio' : book.brandOnly ? `Style · ${name} only` : 'Style · every brand',
+      eyebrow: book.locked ? 'Playbook · locked' : book.doc ? `Playbook · ${name}’s version` : 'Playbook · default',
       title: book.title,
-      blurb: `Say what should be different, or attach an example. It changes ${name} only, unless you say every brand.`,
+      blurb: book.locked ? 'This one is read only. Ask what it means or how it is applied.' : `Say what should be different, or attach an example. It changes ${name} only, and the default is kept.`,
       placeholder: ASKS[book.key] ?? 'Say what should be different',
       actions: [run(tryPlaybook(workspace, book))],
     };

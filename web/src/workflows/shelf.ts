@@ -3,26 +3,38 @@ import type { Shelf, Step, StepKind } from '@studio/shared/domain';
 import type { WorkflowInForce } from '@studio/shared/workflows';
 
 export type Card = {
-  key: string; title: string; purpose: string; shelf: Shelf; steps: number; builtIn: boolean;
+  key: string; title: string; purpose: string; shelf: Shelf; steps: number; builtIn: boolean; yours: boolean;
   from: { key: string; title: string } | null; updatesAvailable: boolean; proposal: boolean;
 };
 
-/** What a workflow's card says: how many steps, built in or what it came from, and whether that one has moved on. */
+/** What a workflow's card says: how many steps, the default or this brand's version, what a copy came from, and whether that has moved on. */
 export function cardOf(w: WorkflowInForce, all: WorkflowInForce[]): Card {
-  const source = w.from ? all.find((s) => s.key === w.from!.key) : undefined;
+  const source = w.from && w.from.key !== w.key ? all.find((s) => s.key === w.from!.key) : undefined;
   return {
-    key: w.key, title: w.title, purpose: w.purpose, shelf: w.shelf, steps: w.steps.length, builtIn: w.shipped,
-    from: w.from ? { key: w.from.key, title: source?.title ?? w.from.key } : null,
-    updatesAvailable: Boolean(w.from && source && source.rev !== w.from.rev),
+    key: w.key, title: w.title, purpose: w.purpose, shelf: w.shelf, steps: w.steps.length, builtIn: w.builtIn, yours: w.yours,
+    from: source ? { key: source.key, title: source.title } : null,
+    updatesAvailable: w.defaultUpdated || Boolean(source && source.rev !== w.from!.rev),
     proposal: Boolean(w.proposal),
   };
 }
 
-/** The two shelves, research first, each with the person's own workflows after the built-in ones they sit beside. */
+/** The five shelves of the Workflows page: four hold workflows, the last holds playbooks. */
+export const SHELF_TABS = ['setup', 'making', 'research', 'upkeep', 'playbooks'] as const;
+export type ShelfTab = (typeof SHELF_TABS)[number];
+export const SHELF_NAME: Record<ShelfTab, string> = { setup: 'Setup', making: 'Making', research: 'Research', upkeep: 'Upkeep', playbooks: 'Playbooks' };
+export const SHELF_SAYS: Record<ShelfTab, string> = {
+  setup: 'Onboarding. What runs when a brand or client is new, and what tops it up later.',
+  making: 'From a kept idea to a finished, polished piece.',
+  research: 'Jobs that find things out and add to what the brand knows.',
+  upkeep: 'Small jobs that keep assets and notes in order. Each was a hidden prompt before.',
+  playbooks: 'Shared how-to that many steps read, so it is written once.',
+};
+
+/** The four shelves of workflows, each with the brand's own after the studio's they sit beside. */
 export function shelvesOf(all: WorkflowInForce[]): Array<{ shelf: Shelf; name: string; cards: Card[] }> {
   const cards = all.map((w) => cardOf(w, all));
-  return (['research', 'making'] as const).map((shelf) => ({
-    shelf, name: shelf === 'research' ? 'Research' : 'Making',
+  return (['setup', 'making', 'research', 'upkeep'] as const).map((shelf) => ({
+    shelf, name: SHELF_NAME[shelf],
     cards: cards.filter((c) => c.shelf === shelf).sort((a, b) => Number(b.builtIn) - Number(a.builtIn)),
   }));
 }

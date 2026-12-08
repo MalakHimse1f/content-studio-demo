@@ -17,7 +17,6 @@ import { NewCampaign } from './campaign/NewCampaign.tsx';
 import { Deck } from './pages/Deck.tsx';
 import { Format } from './pages/Format.tsx';
 import { Playbook } from './pages/Playbook.tsx';
-import { HowMade, StyleReader } from './pages/HowMade.tsx';
 import { Schedule } from './pages/Schedule.tsx';
 import { Sheet } from './pages/Sheet.tsx';
 import { Source } from './pages/Source.tsx';
@@ -94,7 +93,9 @@ export function App() {
     if (ofCampaign) swap('campaign', ofCampaign);
     else if (undecided) swap('deck', route.id);
     // Styles used to be read inside the Library.
-    else if (route.page === 'library' && route.id.startsWith('how-')) swap('style', route.id.slice(4));
+    else if (route.page === 'library' && route.id.startsWith('how-')) swap('playbook', route.id.slice(4));
+    // How things get made is the Playbooks shelf of Workflows now.
+    else if (route.page === 'how' || route.page === 'style' || (route.page === 'playbook' && !route.id)) route.id ? swap('playbook', route.id) : swap('workflows', 'playbooks');
     // Pages that moved. Old links and bookmarks land where the thing lives now.
     else if (route.page === 'library' && !route.id) swap('brand', 'assets');
     else if (route.page === 'research' && !route.id) swap('brand', 'sources');
@@ -122,13 +123,14 @@ export function App() {
   };
 
   const books = playbooksFor(playbooks, current.id);
-  const book = route.page === 'style' || route.page === 'how' ? books.find((b) => b.key === route.id) : undefined;
+  const book = route.page === 'playbook' ? books.find((b) => b.key === route.id) : undefined;
   const page =
     elsewhere && found ? <Elsewhere thing={found} owner={elsewhere} back={route.page} />
     : route.page === 'settings' || route.page === 'agents' || route.page === 'backup' ? <Settings tab={route.page === 'settings' ? route.id : route.page} />
-    : route.page === 'style' ? (book ? <Playbook key={book.key} workspace={current} book={book} /> : <HowMade workspace={current} selected="" />)
-    : route.page === 'how' ? <HowMade workspace={current} selected={book?.key ?? ''} />
-    : route.page === 'workflows' ? <Workflows workspace={current} />
+    : route.page === 'how' || route.page === 'style' ? null
+    : route.page === 'playbook' ? (book ? <Playbook key={book.key} workspace={current} book={book} />
+      : <div className="doc-in"><div className="kn-none"><h3>This playbook is gone</h3><button type="button" className="btn sm" onClick={() => go('workflows', 'playbooks')}>Back to Playbooks</button></div></div>)
+    : route.page === 'workflows' ? <Workflows workspace={current} tab={route.id} />
     : route.page === 'workflow' ? <Workflow workspace={current} workflowKey={route.id} />
     : route.page === 'run' ? <RunPage workspace={current} runId={route.id} />
     : route.page === 'library' ? (
@@ -160,14 +162,13 @@ export function App() {
     setDecision({ ...waiting });
   };
   // Opening an idea selects it on the backlog, so the list stays where it was. The schedule does the same.
-  const screen = ['backlog', 'brand', 'deck', 'how', 'schedule', 'settings'].includes(route.page) ? route.page : `${route.page}/${route.id}`;
+  const screen = ['backlog', 'brand', 'deck', 'workflows', 'schedule', 'settings'].includes(route.page) ? route.page : `${route.page}/${route.id}`;
   // Brand, Workflows and Settings have no pane to ask from: the right side is what is being read, or nothing.
-  const reading = route.page === 'how' && book ? book : null;
-  const alone = ['settings', 'agents', 'backup', 'brand', 'workflows', 'workflow', 'run'].includes(route.page) || (route.page === 'how' && !reading);
-  const paneless = ['settings', 'agents', 'backup', 'brand', 'how', 'workflows', 'workflow', 'run'].includes(route.page);
+  const alone = ['settings', 'agents', 'backup', 'brand', 'workflows', 'workflow', 'run', 'how', 'style'].includes(route.page);
+  const paneless = ['settings', 'agents', 'backup', 'brand', 'how', 'style', 'workflows', 'workflow', 'run'].includes(route.page);
   return (
     <div className="app">
-      <div className={`shell live${alone ? ' solo' : ''}${reading ? ' reading' : ''}${route.page === 'deck' ? ' deciding' : ''}${route.page === 'project' ? ' making' : ''}${sidebar.folded ? ' navc' : ''}${sidebar.over ? ' navo' : ''}${paneOpen ? ' paneo' : ''}`}>
+      <div className={`shell live${alone ? ' solo' : ''}${route.page === 'deck' ? ' deciding' : ''}${route.page === 'project' ? ' making' : ''}${sidebar.folded ? ' navc' : ''}${sidebar.over ? ' navo' : ''}${paneOpen ? ' paneo' : ''}`}>
         <Nav workspace={current} route={route} folded={sidebar.folded} onFold={sidebar.toggle} onWaiting={openWaiting} />
         {sidebar.over && <div className="nav-veil" aria-hidden="true" />}
         <main className="mainc">
@@ -177,7 +178,6 @@ export function App() {
             <Toasts />
           </div>
         </main>
-        {reading && <StyleReader book={reading} workspace={current} />}
         {!paneless && (
           <aside className="right ctxpane" aria-label={paneName}
             role={articleModal ? 'dialog' : undefined} aria-modal={articleModal || undefined}

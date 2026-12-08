@@ -228,7 +228,7 @@ export function madeLink(made: { kind: string; id: string }, find: (id: string) 
     case 'note': return { what, title: named || 'A note', opens: { page: 'knowledge', id: made.id } };
     case 'capture': case 'recipe': return { what, title: named || 'A source', opens: { page: 'research', id: made.id } };
     case 'libraryItem': return { what, title: named, opens: { page: 'library', id: made.id } };
-    case 'playbook': return { what, title: named, opens: { page: 'how', id: str('key') } };
+    case 'playbook': return { what, title: named, opens: { page: 'playbook', id: str('key') } };
     case 'strategy': case 'proposal': case 'account': return { what, title: named || what, opens: { page: 'brand', id: '' } };
     case 'workflowRun': return { what, title: named, opens: { page: 'run', id: made.id } };
     default: return { what, title: named || what, opens: null };

@@ -81,7 +81,7 @@ test('changed fields read as words', () => {
   assert.equal(joined(['title', 'instructions', 'tries']), 'title, instructions and tries');
 });
 
-test('a card says how many steps, built in or what it came from, and when that one moved on', () => {
+test('a card says how many steps, the default or the brand’s version, what a copy came from, and when that moved on', () => {
   const source = builtinWorkflow('text-post');
   const doc = (data: object, rev = 1) => ({ id: 'w1', kind: 'workflow', workspaceId: 'ws', rev, createdAt: '', updatedAt: '', createdBy: '', updatedBy: '', data }) as never;
   const clone = { ...source, key: 'text-post-mine', title: 'Text post (my version)', shipped: false, from: { key: 'text-post', rev: 1 }, proposal: null };
@@ -91,9 +91,14 @@ test('a card says how many steps, built in or what it came from, and when that o
   const current = workflowsFor([doc({ ...clone, from: { key: 'text-post', rev: all.find((w) => w.key === 'text-post')!.rev } })], 'ws');
   assert.equal(cardOf(current.find((w) => w.key === 'text-post-mine')!, current).updatesAvailable, false);
   const shelves = shelvesOf(all);
-  assert.deepEqual(shelves.map((s) => s.name), ['Research', 'Making']);
-  assert.equal(shelves[1]!.cards.at(-1)!.key, 'text-post-mine', 'their own come after the built-in ones');
-  assert.ok(shelves[0]!.cards.every((c) => c.shelf === 'research'));
+  assert.deepEqual(shelves.map((s) => s.name), ['Setup', 'Making', 'Research', 'Upkeep']);
+  assert.equal(shelves[1]!.cards.at(-1)!.key, 'text-post-mine', 'their own come after the studio’s');
+  assert.ok(shelves[2]!.cards.every((c) => c.shelf === 'research'));
+  // A brand's version of a default sits where the default sat, and says it is theirs.
+  const changed = workflowsFor([doc({ ...source, shipped: false, title: 'Text post, shorter', from: { key: 'text-post', rev: all.find((w) => w.key === 'text-post')!.rev }, proposal: null })], 'ws');
+  const mine = cardOf(changed.find((w) => w.key === 'text-post')!, changed);
+  assert.deepEqual([mine.builtIn, mine.yours, mine.title, mine.updatesAvailable], [true, true, 'Text post, shorter', false]);
+  assert.equal(changed.filter((w) => w.key === 'text-post').length, 1, 'the default and the version are one card');
 });
 
 test('new keys and step ids come from the words, and never repeat one already there', () => {

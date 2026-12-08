@@ -104,7 +104,7 @@ export function Choice({ part, messageId }: { part: Extract<Part, { type: 'choic
           <b>{o.title}</b>{o.why && <span>{o.why}</span>}
         </button>
       ))}
-      <button type="button" className="lk said" onClick={() => go('how', part.options[0]!.key)}>Compare them in How things get made</button>
+      <button type="button" className="lk said" onClick={() => go('workflows', 'playbooks')}>Compare them on the Playbooks shelf</button>
     </div>
   );
 }

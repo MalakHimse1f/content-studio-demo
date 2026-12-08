@@ -3,6 +3,7 @@
 // changed in place. Nothing is kept until the person saves the workflow.
 import { useRef, useState, type ReactNode } from 'react';
 
+import { ALWAYS_BOOKS } from '@studio/shared/playbooks';
 import type { Doc, Step, StepKind } from '@studio/shared/domain';
 import { STAGES } from '@studio/shared/domain';
 import { placeholdersIn } from '@studio/shared/fill';
@@ -180,7 +181,8 @@ export function StepPanel({ workspace, workflowTitle, marked, steps, n, books, w
         {(agent || follows.length > 0) && (
           <>
             <h5>Follows these playbooks{editable && <button type="button" className="lk" onClick={(e) => setAdding({ what: 'book', el: e.currentTarget })}>Add</button>}</h5>
-            <div className="kcs"><Chips workspace={workspace} books={follows} onRemove={editable ? take : undefined} empty="None." /></div>
+            <div className="kcs"><Chips workspace={workspace} books={agent ? [...follows, ...ALWAYS_BOOKS.filter((k) => !follows.includes(k))] : follows} onRemove={editable ? take : undefined} empty="None." /></div>
+            {agent && <p className="mono hint">The last two are sent with every agent step and cannot be taken off.</p>}
           </>
         )}
         {agent && (

@@ -352,7 +352,12 @@ export function wordsOf(kind: Kind, data: unknown, fields?: string[]): string {
       return lines(...(fields ?? Object.keys(all)).map((f) => all[f]));
     }
     case 'playbook': return lines(d.title, d.purpose, d.body);
-    case 'workflow': return lines(d.title, d.says, ...(d.steps ?? []).map((s: { title: string; says: string; instructions?: string }, i: number) => lines(`${i + 1}. ${s.title}`, s.says, s.instructions)));
+    case 'workflow': return lines(d.title, d.purpose, ...(d.steps ?? []).map((s: Record<string, any>, i: number) => lines(
+      `${i + 1}. ${s.title} (${s.kind})`, s.says, s.instructions, s.ask?.asks && `Asks: ${s.ask.asks}`,
+      (s.reads ?? []).length > 0 && `Reads: ${s.reads.join(', ')}`, (s.playbooks ?? s.uses ?? []).length > 0 && `Playbooks: ${(s.playbooks ?? s.uses).join(', ')}`,
+      s.model && `Model: ${s.model === 'other-agent' ? 'a different agent' : [s.model.provider, s.model.model, s.model.effort].filter(Boolean).join(' ')}`,
+      ...(s.writes ?? []).map((w: { what: string; to: string }) => `Adds: ${w.what} (${w.to})`), s.workflow && `Runs: ${s.workflow}`, s.backTo && `Sends back to: ${s.backTo}`,
+    )));
     default: return JSON.stringify(d, null, 1);
   }
 }

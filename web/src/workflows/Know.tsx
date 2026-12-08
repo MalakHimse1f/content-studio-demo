@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
 import { knowledge, originOf, originWords, SECTION_NAME, WORKSPACE_FIELDS } from '@studio/shared/knowledge';
-import { playbooksFor, type Playbook } from '@studio/shared/playbooks';
+import { playbooksFor, type Playbook, ALWAYS_BOOKS } from '@studio/shared/playbooks';
 import { History } from '../brand/History.tsx';
 import { useReads } from '../brand/reads.ts';
 import { go } from '../lib/route.ts';
@@ -123,7 +123,8 @@ export function Chips({ workspace, brand = [], books = [], read, followed, max, 
   const [open, setOpen] = useState<Open>(null);
   const known = brand.filter((k) => knowledge(k));
   const shown = max ? known.slice(0, max) : known;
-  const remove = open && onRemove ? <button type="button" className="btn sm" onClick={() => { onRemove(open.kind, open.key); setOpen(null); }}>Take off this step</button> : undefined;
+  const fixed = open?.kind === 'book' && (ALWAYS_BOOKS as readonly string[]).includes(open.key);
+  const remove = open && onRemove && !fixed ? <button type="button" className="btn sm" onClick={() => { onRemove(open.kind, open.key); setOpen(null); }}>Take off this step</button> : undefined;
   return (
     <>
       {shown.map((k) => {
@@ -136,7 +137,7 @@ export function Chips({ workspace, brand = [], books = [], read, followed, max, 
       {max !== undefined && known.length > shown.length && <span className="tag">+{known.length - shown.length}</span>}
       {books.map((key) => {
         const book = all.find((b) => b.key === key);
-        return <Chip key={key} dashed icon={book && 'locked' in book && book.locked ? W.lock : W.book} name={book?.title ?? key}
+        return <Chip key={key} dashed icon={book?.locked ? W.lock : W.book} name={book?.title ?? key}
           on={open?.kind === 'book' && open.key === key} onClick={(el) => setOpen({ kind: 'book', key, el })} />;
       })}
       {!shown.length && !books.length && empty && <span className="mono">{empty}</span>}
