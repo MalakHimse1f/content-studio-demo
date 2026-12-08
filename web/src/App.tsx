@@ -16,6 +16,7 @@ import { Campaign } from './campaign/Campaign.tsx';
 import { NewCampaign } from './campaign/NewCampaign.tsx';
 import { Deck } from './pages/Deck.tsx';
 import { Format } from './pages/Format.tsx';
+import { FormatPage } from './pages/FormatPage.tsx';
 import { Playbook } from './pages/Playbook.tsx';
 import { Schedule } from './pages/Schedule.tsx';
 import { Sheet } from './pages/Sheet.tsx';
@@ -136,6 +137,7 @@ export function App() {
     : route.page === 'workflows' && route.id === 'new' ? <NewWorkflow workspace={current} />
     : route.page === 'workflows' ? <Workflows workspace={current} tab={route.id} />
     : route.page === 'workflow' ? <Workflow workspace={current} workflowKey={route.id} />
+    : route.page === 'format' ? <FormatPage key={route.id} workspace={current} formatKey={route.id} />
     : route.page === 'breakdown' ? <Breakdown workspace={current} breakdownId={route.id} />
     : route.page === 'run' ? <RunPage workspace={current} runId={route.id} />
     : route.page === 'setup' ? <SetupPage key={`${current.id}/${route.id}`} workspace={current} sub={route.id} />

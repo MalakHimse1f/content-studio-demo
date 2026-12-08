@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { Doc, Step, Workflow as WorkflowData } from '@studio/shared/domain';
+import { GENERAL_WORKFLOWS, isShippedFormat, makesWholePiece } from '@studio/shared/formats';
 import { GIVES, isShippedMode, type ModeInput } from '@studio/shared/modes';
 import { wordsOf, type Version } from '@studio/shared/knowledge';
 import { builtinWorkflow, changedSteps, isBuiltinWorkflow, workflowProblems, workflowsFor, type WorkflowInForce } from '@studio/shared/workflows';
@@ -133,7 +134,11 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
   const heading = useRef<HTMLElement>(null);
   const mode = workflow.shelf === 'modes';
   // A mode the studio ships is read here and never changed: a copy is the person's own.
-  const fixed = isShippedMode(workflow.key);
+  // A format the studio ships is the same: its steps are read here, and changed in a copy that is the brand's own.
+  const shippedFormat = isShippedFormat(workflow.key);
+  const retired = GENERAL_WORKFLOWS.includes(workflow.key);
+  const isFormat = makesWholePiece(workflow) && !workflow.draft;
+  const fixed = isShippedMode(workflow.key) || shippedFormat || retired;
   const shipped = isBuiltinWorkflow(workflow.key) && !fixed ? builtinWorkflow(workflow.key) : null;
   const proposal = workflow.proposal;
   const editable = !proposal && !fixed;
@@ -157,6 +162,12 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
   const inputs = draft?.inputs ?? workflow.inputs;
   const copy = () => {
     setBusy(true);
+    if (shippedFormat) {
+      op<{ key: string }>('format_copy', { workspaceId: workspace.id, key: workflow.key }, workspace.id)
+        .then((r) => { toast('Made a copy of the format. It is yours to change, and the shipped one stays as it is.'); go('format', r.key); })
+        .catch(failed).finally(() => setBusy(false));
+      return;
+    }
     op<{ key: string; title: string }>('mode_new', { workspaceId: workspace.id, from: workflow.key }, workspace.id)
       .then((r) => { toast(`Made “${r.title}”, a copy that is yours to change.`); pickMode(workspace.id, r.key); go('workflow', r.key); })
       .catch(failed).finally(() => setBusy(false));
@@ -196,7 +207,7 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
 
   const diff = proposal ? { added: items.filter((m) => m.mark === 'added').length, changed: items.filter((m) => m.mark === 'changed').length, removed: items.filter((m) => m.mark === 'removed').length, moved: items.filter((m) => m.mark === 'moved').length } : null;
   const at = open ? items.indexOf(open) + 1 : 0;
-  const version = unsaved ? 'Draft, not saved' : fixed ? 'Shipped mode' : workflow.yours ? `Yours v${workflow.doc!.rev}` : 'Default';
+  const version = unsaved ? 'Draft, not saved' : retired ? 'No longer used' : shippedFormat ? 'Shipped format' : fixed ? 'Shipped mode' : workflow.yours ? `Yours v${workflow.doc!.rev}` : 'Default';
   const runs = workflow.shelf !== 'making' && !mode;
   const cameFrom = unsaved ? breakdowns.find((b) => b.data.draftKey === workflow.key) : undefined;
   // The breakdown it was drafted from, kept as the record of how it was made.
@@ -218,13 +229,16 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
           </>
         ) : fixed ? (
           <>
-            <span className="head-note">never changes</span>
-            <button type="button" className="btn sm" disabled={busy} onClick={copy}><Icon svg={IC.copy} />Make a copy to change</button>
-            <button type="button" className="btn sm pri" onClick={use}><Icon svg={W.spark} />Use this mode</button>
+            <span className="head-note">{retired ? 'kept for pieces already on it' : 'never changes'}</span>
+            {!retired && <button type="button" className="btn sm" disabled={busy} onClick={copy}><Icon svg={IC.copy} />Make a copy to change</button>}
+            {shippedFormat ? <button type="button" className="btn sm pri" onClick={() => go('format', workflow.key)}>Open the format</button>
+              : retired ? <button type="button" className="btn sm pri" onClick={() => go('workflows', 'making')}>See the formats</button>
+              : <button type="button" className="btn sm pri" onClick={use}><Icon svg={W.spark} />Use this mode</button>}
           </>
         ) : (
           <>
-            {brands.length > 0 && <button type="button" className="btn sm" onClick={(e) => setPop({ what: 'copy', el: e.currentTarget })}>Copy to another brand</button>}
+            {isFormat && <button type="button" className="btn sm" onClick={() => go('format', workflow.key)}>Open the format</button>}
+            {brands.length > 0 && !isFormat && <button type="button" className="btn sm" onClick={(e) => setPop({ what: 'copy', el: e.currentTarget })}>Copy to another brand</button>}
             <button type="button" className="btn sm" onClick={(e) => setPop({ what: 'history', el: e.currentTarget })}><Icon svg={W.hist} />History</button>
             {mode && !proposal && <button type="button" className="btn sm pri" onClick={use}><Icon svg={W.spark} />Use this mode</button>}
             {shipped && <button type="button" className="btn sm" disabled={!workflow.yours || busy} title={workflow.yours ? undefined : 'It is the default already'} onClick={(e) => setPop({ what: 'reset', el: e.currentTarget })}><Icon svg={W.reset} />Reset to default</button>}
@@ -259,7 +273,7 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
             </div>
             <div className="side-b">
               <h5>Version</h5>
-              <p className="say">{fixed ? 'A mode the studio ships. It is the same for every brand and is never changed, so what it does is always what you read here. To change how it works, make a copy: the copy is yours, with its own history.' : mode ? `${versionWords(workflow, all)}. A mode of ${workspace.data.name}’s own. Every save is a version you can go back to.` : <>{versionWords(workflow, all)}. {shipped ? (workflow.yours ? 'The studio’s default is kept, and Reset to default puts it back.' : `Change anything here and it becomes ${workspace.data.name}’s own version. The default is always kept.`) : 'Every save is a version you can go back to.'}</>}</p>
+              <p className="say">{retired ? 'No piece is put on this workflow any more. Its steps live on in the formats, and it is kept so pieces already on it carry on as they were.' : shippedFormat ? 'How a shipped format is made. It is the same for every brand and is never changed, so what it does is always what you read here. To change it, make a copy of the format: the copy is yours, both halves, with its own history.' : fixed ? 'A mode the studio ships. It is the same for every brand and is never changed, so what it does is always what you read here. To change how it works, make a copy: the copy is yours, with its own history.' : mode ? `${versionWords(workflow, all)}. A mode of ${workspace.data.name}’s own. Every save is a version you can go back to.` : <>{versionWords(workflow, all)}. {shipped ? (workflow.yours ? 'The studio’s default is kept, and Reset to default puts it back.' : `Change anything here and it becomes ${workspace.data.name}’s own version. The default is always kept.`) : 'Every save is a version you can go back to.'}</>}</p>
               {record && (
                 <>
                   <h5>How it was made</h5>

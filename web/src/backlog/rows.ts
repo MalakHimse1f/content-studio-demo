@@ -26,6 +26,8 @@ export type Row = {
   tone: Tone;
   /** Nothing moves until the person does something. */
   needs: boolean;
+  /** An idea that cannot be made yet: it needs its format studied, or has no format settled. Empty when it is ready. */
+  waits: '' | 'study' | 'format';
   /** Its time came and it hasn't been marked posted. */
   late: boolean;
   /** How far along, for sorting. */
@@ -55,19 +57,21 @@ function row(concept: Doc<'concept'> | null, project: Doc<'project'> | null, slo
   const what = (project ?? concept)!.data;
   const asks = slot ? checkins.filter((c) => c.data.slotId === slot.id) : [];
   const late = stand === 'scheduled' && slot!.data.status === 'scheduled' && Date.parse(slot!.data.at) < now;
-  const [step, label] = stand === 'decide' ? [0, 'To decide']
-    : stand === 'making' ? (project ? [MAKING[project.data.stage], STAGE_LABEL[project.data.stage]] : [1, 'Kept'])
+  // Nothing is made without a format: an idea with none settled, or one that needs study, is not ready to make.
+  const waits = !concept || project || concept.data.status === 'rejected' ? '' : concept.data.formatKey ? '' : concept.data.studyId ? 'study' : 'format';
+  const [step, label] = stand === 'decide' ? [waits ? 0.5 : 0, waits === 'study' ? 'To decide · needs study' : waits === 'format' ? 'To decide · no format yet' : 'To decide']
+    : stand === 'making' ? (project ? [MAKING[project.data.stage], STAGE_LABEL[project.data.stage]] : [1, waits === 'study' ? 'Kept · waits on a study' : waits === 'format' ? 'Kept · needs a format' : 'Kept'])
     : stand === 'scheduled' && slot?.data.status === 'proposed' ? [6, 'Needs your yes']
     : late ? [6, 'Did it go out?']
     : stand === 'posted' && asks.some((c) => c.data.status === 'review') ? [7, 'Numbers to check']
     : stand === 'posted' && asks.some((c) => c.data.status === 'waiting' && Date.parse(c.data.dueAt) <= now) ? [7, 'Check-in due']
     : AFTER[stand];
-  const needs = stand === 'decide' || stand === 'approved' || label === 'Needs your yes' || late || label === 'Numbers to check' || label === 'Check-in due';
+  const needs = stand === 'decide' || (stand === 'making' && !project) || stand === 'approved' || label === 'Needs your yes' || late || label === 'Numbers to check' || label === 'Check-in due';
   const tone: Tone = needs ? 'you' : isAway(stand) ? 'away' : stand === 'making' ? 'going' : 'set';
   return {
     id: concept?.id ?? project!.id, concept, project, slot,
     title: what.title, platform: what.platform, format: what.format, accountId: what.accountId,
-    stand, label: label as string, tone, needs, late, step: step as number,
+    stand, label: label as string, tone, needs, waits, late, step: step as number,
     when: stand === 'scheduled' ? slot!.data.at : stand === 'posted' && slot ? slot.data.postedAt ?? slot.data.at : null,
     updated: [concept?.updatedAt, project?.updatedAt, slot?.updatedAt].filter(Boolean).sort().at(-1)!,
   };

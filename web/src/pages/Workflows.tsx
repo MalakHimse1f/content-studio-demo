@@ -1,3 +1,5 @@
+// Workflows: how the studio works, step by step, on five shelves. The Making shelf holds the formats: each is a pair,
+// what makes it work and the workflow that makes it.
 // Workflows: how the studio works, step by step, on five shelves. Setup, Making, Research and Upkeep hold
 // workflows; Playbooks holds the shared how-to that many steps read. Every card says whether it is the studio's
 // default or this brand's own version, and which brand knowledge it reads.
@@ -13,6 +15,7 @@ import { useDocs } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { Icon, W } from '../ui/icons.tsx';
 import { SHELF_NAME, SHELF_SAYS, SHELF_TABS, type ShelfTab } from '../workflows/shelf.ts';
+import { FormatsShelf } from './Formats.tsx';
 import { Runs, Starter } from './Research.tsx';
 
 const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -81,7 +84,7 @@ export function Workflows({ workspace, tab }: { workspace: Doc<'workspace'>; tab
         <div className="pg-h">
           <div><h1>Workflows</h1><p className="w-sub">How the studio works, step by step. Every step shows what it reads from Brand, its instructions, its playbooks and its model. Change anything: the shipped default is always kept.</p></div>
           <span className="grow" />
-          <button type="button" className="btn pri" onClick={() => go('workflows', 'new')}><Icon svg={W.plus} />New workflow</button>
+          <button type="button" className="btn pri" onClick={() => go('workflows', 'new')} title={at === 'making' ? 'A format is saved by a study: of a post, a carousel, an image, a video, or of what you describe.' : undefined}><Icon svg={W.plus} />{at === 'making' ? 'Study a new format' : 'New workflow'}</button>
         </div>
         <div className="w-bar">
           <div className="seg" role="tablist" aria-label="Shelves">
@@ -103,7 +106,8 @@ export function Workflows({ workspace, tab }: { workspace: Doc<'workspace'>; tab
               </>
             )}
           </>
-        ) : flows.length ? <div className="cards">{flows.map((w) => <WorkflowCard key={w.key} flow={w} all={all} />)}</div>
+        ) : at === 'making' ? <FormatsShelf workspace={workspace} flows={all} />
+          : flows.length ? <div className="cards">{flows.map((w) => <WorkflowCard key={w.key} flow={w} all={all} />)}</div>
           : <p className="mono">Nothing on this shelf yet.</p>}
         {at === 'research' && <div className="wfs-runs"><Starter workspace={workspace} /><Runs workspace={workspace} /></div>}
       </div>

@@ -12,9 +12,9 @@ export type Decision = 'keep' | 'reject' | 'reopen';
 
 /** Saying yes or no to an idea, with an undo for a turn-down, from anywhere it is shown. */
 export function decideIdea(idea: Doc<'concept'>, decision: Decision, reason?: string): Promise<unknown> {
-  return op('concept_decide', { id: idea.id, decision, reason }, idea.workspaceId).then(() => {
+  return op<{ waits?: 'study' | 'format' | null }>('concept_decide', { id: idea.id, decision, reason }, idea.workspaceId).then((r) => {
     const undo = { label: 'Undo', run: () => void op('concept_decide', { id: idea.id, decision: 'reopen' }, idea.workspaceId).catch(failed) };
-    if (decision === 'keep') toast('Kept. It’s in Making.', undo);
+    if (decision === 'keep') toast(r?.waits === 'study' ? 'Kept. It waits until its format is studied: no piece is made before that.' : r?.waits === 'format' ? 'Kept. It has no format yet, so no piece is made until one is settled.' : 'Kept. It’s in Making.', undo);
     if (decision === 'reject') toast('Turned down', undo);
   });
 }
@@ -35,6 +35,7 @@ export function Decide({ idea }: { idea: Doc<'concept'> }) {
         <span>{status === 'accepted' ? 'Kept' : rejectReason ? `Turned down: ${rejectReason}` : 'Turned down'}</span>
         <button type="button" className="btn sm" disabled={sending} onClick={() => decide('reopen')}>{status === 'accepted' ? 'Undo' : 'Bring back'}</button>
         {status === 'accepted' && piece && <button type="button" className="btn sm pri" onClick={() => go('project', piece.id)}>Open in the studio</button>}
+        {status === 'accepted' && !piece && <span className="limit">{idea.data.studyId ? 'Waiting on its format being studied.' : 'Waiting on a format.'}</span>}
       </div>
     );
   }

@@ -18,6 +18,7 @@ import { useDocs, useStudio } from '../lib/store.ts';
 import { watching } from '../research/watching.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { formatIcon, IC, Icon } from '../ui/icons.tsx';
+import { useFormatWord } from '../formats/IdeaFormat.tsx';
 
 type Gone = { id: string; kept: boolean; firstIdea?: boolean };
 type Idea = Doc<'concept'>;
@@ -38,6 +39,7 @@ function Face({ idea, flags, live, onLike }: { idea: Idea; flags: string[]; live
   });
   const best = Math.max(0, ...sources.map((s) => timesUsual(s.source.data) ?? 0));
   const count = c.sketch.lines.length;
+  const made = useFormatWord(idea);
   const parts = c.sketch.kind === 'slides' ? `${count} ${count === 1 ? 'slide' : 'slides'}` : c.sketch.kind === 'shots' ? `${count} ${count === 1 ? 'shot' : 'shots'}` : '';
   return (
     <>
@@ -60,7 +62,7 @@ function Face({ idea, flags, live, onLike }: { idea: Idea; flags: string[]; live
           c.inspiredBy.length > sources.length ? ` · ${c.inspiredBy.length - sources.length} gone` : '',
           best >= 1.5 ? ` · best ${best}× usual` : '',
         ].join('')}</p>
-        {(flags.length > 0 || c.pillar) && <div className="cflags">{[c.pillar, ...flags].filter(Boolean).map((f) => <span className="tag" key={f}>{f}</span>)}</div>}
+        <div className="cflags"><span className={`tag fmt-tag${made.ready ? '' : ' warn'}`} title={made.ready ? 'The format this idea is made in' : made.waits === 'study' ? 'No format here covers its shape. It waits until this one is studied.' : 'Nobody has settled its format yet.'}>{made.word}</span>{[c.pillar, ...flags].filter(Boolean).map((f) => <span className="tag" key={f}>{f}</span>)}</div>
         {onLike && <button type="button" className="lk like" onClick={(e) => onLike(e.currentTarget)}>More like this</button>}
       </div>
     </>
@@ -78,7 +80,7 @@ function Settled({ idea, workspace }: { idea: Idea; workspace: Doc<'workspace'> 
     setBusy(true);
     op('concept_decide', { id: idea.id, decision: 'reopen' }, workspace.id).catch(failed).finally(() => setBusy(false));
   };
-  const said = kept ? (project ? `Being made as “${project.data.title}”` : 'Kept') : idea.data.rejectReason ? `Your reason: ${idea.data.rejectReason}` : 'No reason given';
+  const said = kept ? (project ? `Being made as “${project.data.title}”` : idea.data.studyId ? 'Kept. It waits until its format is studied: no piece is made before that' : idea.data.formatKey ? 'Kept' : 'Kept. It has no format yet, so no piece is made until one is settled') : idea.data.rejectReason ? `Your reason: ${idea.data.rejectReason}` : 'No reason given';
   return (
     <div className="doc-in dk">
       <div className="dk-in">
@@ -120,7 +122,9 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
 
   const done = new Set(history.map((h) => h.id));
   const narrowed = only ? trends.find((t) => t.id === only) : undefined;
-  const open = deckOrder(concepts.filter((c) => c.data.status === 'new' && !done.has(c.id) && (!narrowed || c.data.trendId === narrowed.id)), research.runs);
+  // Ready to make comes first: an idea that needs its format studied, or has none settled, follows.
+  const ordered = deckOrder(concepts.filter((c) => c.data.status === 'new' && !done.has(c.id) && (!narrowed || c.data.trendId === narrowed.id)), research.runs);
+  const open = [...ordered.filter((c) => c.data.formatKey), ...ordered.filter((c) => !c.data.formatKey)];
   const front = open.find((c) => c.id === selected) ?? open[0];
   // Opened from the table on an idea already decided: that idea, not the pile.
   const settled = selected && !done.has(selected) ? concepts.find((c) => c.id === selected && c.data.status !== 'new') : undefined;

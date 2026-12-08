@@ -17,6 +17,8 @@ import { DraftView } from '../modes/DraftView.tsx';
 import { HeadSlot } from '../shell/HeadSlot.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { Icon, W } from '../ui/icons.tsx';
+import { Pop } from '../ui/Pop.tsx';
+import { useFormats } from '../formats/use.ts';
 import { KindMark } from '../workflows/Flow.tsx';
 import { Chips, Told } from '../workflows/Know.tsx';
 import { KINDS } from '../workflows/layout.ts';
@@ -56,6 +58,8 @@ function Open({ workspace, doc }: { workspace: Doc<'workspace'>; doc: Doc<'break
   const [tab, setTab] = useState<'feedback' | 'how'>('feedback');
   const [view, setView] = useState<'breakdown' | 'draft'>('breakdown');
   const [busy, setBusy] = useState(false);
+  const [fold, setFold] = useState<HTMLElement | null>(null);
+  const { formats } = useFormats(workspace.id);
   const [, bump] = useState(0);
 
   const steps = run?.data.steps ?? b.mode?.steps ?? [];
@@ -96,14 +100,22 @@ function Open({ workspace, doc }: { workspace: Doc<'workspace'>; doc: Doc<'break
             <>
               <span className="head-note">{toAct ? 'Saved. Nothing runs until you press Act' : open ? `${counted(open, 'question')} for you on the canvas` : 'Comment on anything, or ask for the draft'}</span>
               {revise && <button type="button" className={`btn sm${toAct ? ' pri' : ''}`} disabled={busy || !toAct} onClick={() => void call('breakdown_act', {})}><Icon svg={W.spark} />{toAct ? `Act on ${actLabel}` : 'Act on comments'}</button>}
-              <button type="button" className={`btn sm${toAct ? '' : ' pri'}`} disabled={busy} onClick={() => void call('breakdown_approve', {})}>Draft the workflow</button>
+              {b.sources.length > 0 && <button type="button" className="btn sm" disabled={busy} onClick={(e) => setFold(e.currentTarget)} title="This is a format you already have: add what was read to it as examples, and save no new one.">It is one I have</button>}
+              <button type="button" className={`btn sm${toAct ? '' : ' pri'}`} disabled={busy} onClick={() => void call('breakdown_approve', {})}>Draft the format</button>
             </>
           )
-          : saved ? <button type="button" className="btn sm pri" onClick={() => go('workflow', saved.key)}>Open the workflow</button>
+          : saved ? <button type="button" className="btn sm pri" onClick={() => go(formats.some((f) => f.key === saved.key) ? 'format' : 'workflow', saved.key)}>{formats.some((f) => f.key === saved.key) ? 'Open the format' : 'Open the workflow'}</button>
           : working ? <span className="head-note">{working}</span>
           : failedStep && run ? <><span className="head-note">“{failedStep.title}” did not finish</span><button type="button" className="btn sm pri" disabled={busy} onClick={() => { setBusy(true); void op('step_run', { runId: run.id, stepId: failedStep.id }, workspace.id).catch(failed).finally(() => setBusy(false)); }}>Try again</button></>
           : null}
       </HeadSlot>
+      {fold && (
+        <Pop anchor={fold} title="Which format is it?" sub="The posts read here are added to it as examples. No new format is saved." onClose={() => setFold(null)} width={380}>
+          <div className="bw kpop"><ul className="pick tall">{formats.filter((f) => f.active).map((f, i) => (
+            <li key={f.key}><button type="button" data-first={i === 0 || undefined} onClick={() => { setFold(null); setBusy(true); op<{ formatKey: string; posts: number }>('study_fold', { breakdownId: doc.id, formatKey: f.key }, workspace.id).then((r) => { toast(`Added ${counted(r.posts, 'post')} to “${f.name}”${f.shipped ? ', in a copy of your own. The shipped one stays as it is' : ''}.`); go('format', r.formatKey); }).catch(failed).finally(() => setBusy(false)); }}>{f.name}<small>{f.shipped ? 'Shipped' : 'Yours'}. {f.works}</small></button></li>
+          ))}</ul></div>
+        </Pop>
+      )}
       <div className="wf-stage">
         {view === 'draft' && draft ? (
           <div className="bw newp bd-draft"><div className="newv"><DraftView key={`${draft.id}:${draft.rev}`} workspace={workspace} draft={draft} all={all} others={[]} onShow={() => setView('breakdown')} /></div></div>

@@ -39,7 +39,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
     addEventListener('pointerdown', away, true);
     return () => removeEventListener('pointerdown', away, true);
   }, [menu]);
-  const { project, piece, final, here, viewing, article, finishing, edited, spot, target, shown, editable, finishable, run, workflow, key, fits, current, round, waiting, acting, openView } = making;
+  const { project, piece, final, here, viewing, article, finishing, edited, spot, target, shown, editable, finishable, run, workflow, key, fits, format, current, round, waiting, acting, openView } = making;
   if (!project) return <div className="crumb2"><button onClick={() => go('backlog')}>Backlog</button></div>;
 
   const { drafts, unsent } = piece;
@@ -54,7 +54,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
   const follow = (next: string) => {
     setMenu('');
     if (next === key) return;
-    void doing(op<{ title: string }>('piece_workflow', { projectId, key: next }, workspace.id).then((r) => toast(`Now made with “${r.title}”.`)).catch(failed));
+    void doing(op<{ title: string }>('piece_format', { projectId, key: next }, workspace.id).then((r) => toast(`Now made as “${r.title}”. Its workflow changed with it.`)).catch(failed));
   };
   // A run follows its steps as they were when it started. When the workflow has changed since and the run has
   // stopped, the piece can follow it as it is now: the next step starts a new run, and the old one is kept.
@@ -148,20 +148,22 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
       <div className="crumb2"><button onClick={() => go('backlog')}>Backlog</button><i /><b title={project.data.title}>{project.data.title}</b></div>
       <div className="hmid">
         <div className="wsw flow-pick">
-          <button type="button" className="btn sm" onClick={() => setMenu(menu === 'flow' ? '' : 'flow')} aria-expanded={menu === 'flow'} title={live ? 'How this piece gets made. Stop the run to follow another workflow.' : 'How this piece gets made'}>
-            <Icon svg={IC.flow} /><span className="t">{run?.data.title ?? workflow?.title ?? 'Workflow'}</span><Icon svg={IC.chev} />
+          <button type="button" className={`btn sm${format ? '' : ' warn'}`} onClick={() => setMenu(menu === 'flow' ? '' : 'flow')} aria-expanded={menu === 'flow'} title={format ? `Made as “${format.name}”. ${project.data.formatWhy || ''}` : 'This piece has no format yet, so it has no steps. Pick one.'}>
+            <Icon svg={IC.flow} /><span className="t">{format?.name ?? run?.data.title ?? 'Pick its format'}</span><Icon svg={IC.chev} />
           </button>
-          <div className={`wsm${menu === 'flow' ? ' on' : ''}`}>
+          <div className={`wsm fmt-menu${menu === 'flow' ? ' on' : ''}`}>
+            <p className="rs-note fmt-why"><b>{format ? `Made as “${format.name}”` : 'No format yet'}</b>{format ? (project.data.formatWhy ? ` ${project.data.formatWhy}` : '') : ' Nothing is made without one. Pick the format this piece is made in.'}</p>
+            <p className="rs-note fmt-h">{format ? 'Change format' : 'Formats that make this'}</p>
             {fits.map((w) => (
               <button type="button" key={w.key} className={w.key === key ? 'on' : ''} disabled={(live && w.key !== key) || working} onClick={() => follow(w.key)}>
-                <i /><span>{w.title}</span><small>{w.steps.length} steps</small>
+                <i /><span>{w.name}</span><small>{w.shipped ? 'shipped' : 'yours'} · {w.workflow.steps.length} steps</small>
               </button>
             ))}
             <hr />
             {behind && <button type="button" disabled={working} onClick={refresh} title="This run follows the steps as they were when it started. The workflow has changed since."><span /><span>Follow it as it is now</span><small>changed since</small></button>}
             {run && <button type="button" onClick={() => { setMenu(''); openRun(run.id); }}><span /><span>Open the run</span><small /></button>}
-            <button type="button" onClick={() => { setMenu(''); go('workflow', key); }}><span /><span>See the workflow</span><small /></button>
-            {live && <p className="rs-note">Stop the run to follow another workflow.</p>}
+            {format && <button type="button" onClick={() => { setMenu(''); go('format', key); }}><span /><span>See the format</span><small>both halves</small></button>}
+            {live && <p className="rs-note">Stop the run to change the format.</p>}
           </div>
         </div>
         {drafts.length > 0 && (

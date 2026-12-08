@@ -9,6 +9,7 @@ import { nameOf, Thumb } from '../research/Thumb.tsx';
 import { watch } from '../research/watching.ts';
 import { figures } from './figures.ts';
 import { failed } from '../shell/Toasts.tsx';
+import { IdeaFormat } from '../formats/IdeaFormat.tsx';
 import { Decide } from './Decide.tsx';
 import { Questions } from './Questions.tsx';
 import { Unfolds } from './Sketch.tsx';
@@ -73,6 +74,7 @@ export function IdeaDetail({ idea }: { idea: Doc<'concept'> }) {
           <Decide idea={idea} />
         </section>
       )}
+      {c.status !== 'rejected' && <IdeaFormat idea={idea} />}
       {c.questions.length > 0 && <Questions key={c.questions.join('|')} idea={idea} />}
       {!inDeck && learned}
       <section className="in-sec">
