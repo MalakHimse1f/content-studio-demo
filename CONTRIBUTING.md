@@ -37,4 +37,7 @@ node work/check.mjs
 AI research features are proven by runs in the app, on every sample brand, with both Claude and Codex. Add
 the evidence to the item's folder or `docs/judges/results/`.
 
+Any test of the app that uses AI models, inside the app (research, workflow runs, making), runs on Sonnet
+with effort Low and nothing else. Pick them in the app's model and effort choice before starting the run.
+
 No em dashes in UI copy, docs or prompts.
