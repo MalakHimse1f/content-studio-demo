@@ -17,6 +17,7 @@ import { unschedule } from './schedule.ts';
 import { humanized } from './humanized.ts';
 import { defineOp, type Op, type OpContext } from './registry.ts';
 import { builtinStep, pieceContext } from '../workflows/context.ts';
+import { driven } from '../workflows/runner.ts';
 
 const id = z.string().min(1).max(80);
 const choice = { provider: z.enum(['claude', 'codex', 'antigravity']).optional(), model: z.string().max(80).optional(), effort: z.string().max(30).optional() };
@@ -127,7 +128,8 @@ export function createVersion(ctx: OpContext, project: Doc<'project'>, draft: Do
       ...(reviewed ? { aiLine: reviewed.data.aiLine, reviewOf: reviewed.id } : {}), making, threadId, messageId,
     }, { workspaceId: project.workspaceId });
     w.update('draft', draft.id, { showing: doc.id });
-    if (project.data.stage !== 'done') w.update('project', project.id, { stage: 'media' });
+    // A run moves the piece through its stages; without one, a new version means media is being made.
+    if (project.data.stage !== 'done' && !driven(w, project)) w.update('project', project.id, { stage: 'media' });
     return doc;
   });
 }
@@ -162,15 +164,16 @@ const SHOPTALK = /\b\d{3,4}\s?[x×]\s?\d{3,4}\b|\b(html|css|svg|fps)\b|\b(graphi
 
 export { madeWithWords };
 
-/** The built-in step that makes this draft's media, filled for it. */
+/** The step that makes this draft's media, and what its words are filled with; `text` is the built-in's, for a piece whose workflow has no such step. */
 function mediaAsk(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, places: Place[], instruction: string, moving: boolean) {
   const video = draft.data.video;
   const size = PIXELS[aspectOf(project.data, draft.data)];
   const [key, step] = !video ? ['carousel', 'pictures'] : video.style === 'motion' ? ['motion-video', 'motion'] : moving ? ['short-video', 'clips'] : ['short-video', 'stills'];
-  return builtinStep(key!, step!, {
-    ...pieceContext(ctx, project), version: version.data.label, versionId: version.id, draft: draft.data.label,
+  const inputs = {
+    version: version.data.label, versionId: version.id, draft: draft.data.label, draftId: draft.id,
     size: `${size.w}×${size.h}`, seconds: video?.durationSec ?? '', cut: CUT, places: describe(version, places), instruction,
-  });
+  };
+  return { step: { id: step!, inputs }, text: builtinStep(key!, step!, { ...pieceContext(ctx, project), ...inputs }) };
 }
 
 type Patch = { number: number; shot: string; seconds: number; from: number; at: number; need: number; note: string } & ({ media: string } | { plate: string });
@@ -181,10 +184,13 @@ const patchAsk = (ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, 
 const placeNames = (places: Place[], draft: Data<'draft'>) => (places.length === 1 ? places[0]!.label.toLowerCase() : draft.video ? 'the video' : 'the pictures');
 
 /** Sends the request a version waits on. Nothing is left behind when it can't be sent. */
-function askFor(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, created: boolean, ask: { label: string; text: string; provider?: 'claude' | 'codex' | 'antigravity' | undefined; model?: string | undefined; effort?: string | undefined }) {
+function askFor(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, created: boolean, ask: { label: string; text: string; step?: { id: string; inputs: Record<string, unknown> }; provider?: 'claude' | 'codex' | 'antigravity' | undefined; model?: string | undefined; effort?: string | undefined }) {
   let sent: { threadId: string; messageId: string };
   try {
-    sent = ctx.agents.send({
+    // The media step of the piece's run, answering the step that waited for it; the old way when its workflow has no such step.
+    const choice = { provider: ask.provider, model: ask.model, effort: ask.effort };
+    const ran = ask.step ? ctx.runner.pieceStep(project, ask.step.id, { inputs: ask.step.inputs, choice, label: ask.label, answering: 'media_make', made: [{ kind: 'draft', id: draft.id }, { kind: 'version', id: version.id }] }) : null;
+    sent = ran?.sent ?? ctx.agents.send({
       workspaceId: project.workspaceId, place: `project:${project.id}`, label: ask.label, text: ask.text,
       attachments: [], provider: ask.provider, model: ask.model, effort: ask.effort,
     });
@@ -514,7 +520,7 @@ export const versionOps: Op[] = [
       const version = filling ?? createVersion(ctx, project, draft, { from, remake, fresh: !input.places && !instruction, making: true, threadId: null, messageId: null });
       const what = input.moving ? (targets.length === 1 ? `${targets[0]!.label.toLowerCase()} moving` : 'the shots moving') : placeNames(targets, draft.data);
       const label = instruction ? `${version.data.label}: ${instruction}` : filling ? `Make ${what} for ${version.data.label}` : from ? `Make ${from.data.label} again` : `Make ${what} for draft ${draft.data.label}`;
-      return askFor(ctx, project, draft, version, !filling, { label, text: mediaAsk(ctx, project, draft, version, targets, instruction, input.moving), provider: input.provider, model: input.model, effort: input.effort });
+      return askFor(ctx, project, draft, version, !filling, { label, ...mediaAsk(ctx, project, draft, version, targets, instruction, input.moving), provider: input.provider, model: input.model, effort: input.effort });
     },
   }),
   defineOp({
@@ -694,7 +700,7 @@ export const versionOps: Op[] = [
         w.remove(version.id);
         const left = w.list('version', project.workspaceId).filter((v) => v.data.draftId === draft.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
         if (draft.data.showing === version.id) w.update('draft', draft.id, { showing: left.at(-1)?.id ?? null });
-        if (!w.list('version', project.workspaceId).some((v) => v.data.projectId === project.id) && project.data.stage === 'media') w.update('project', project.id, { stage: 'draft' });
+        if (!w.list('version', project.workspaceId).some((v) => v.data.projectId === project.id) && project.data.stage === 'media' && !driven(w, project)) w.update('project', project.id, { stage: 'draft' });
         return { removed: version.id };
       });
     },

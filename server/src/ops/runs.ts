@@ -32,17 +32,20 @@ export type Sources = { listed: Array<{ kind: 'competitor' | 'creator'; name: st
 
 const wantedOf = (asks: Ask[]) => asks.map((a) => `${a.count} ${typesInWords([a.type])}${a.note ? ` (they want: “${a.note}”)` : ''}`).join('; ');
 
-/** What a research run asks of its agent: the Generate ideas step, filled. */
-export function research(name: string, asks: Ask[], steer: Steer, sources: Sources = { listed: [], dropped: [] }): string {
+/** What the Generate ideas step is filled with for one request. */
+export function researchContext(name: string, asks: Ask[], steer: Steer, sources: Sources = { listed: [], dropped: [] }) {
   const types = asks.map((a) => a.type);
   const named = (kind: 'competitor' | 'creator') => sources.listed.filter((p) => p.kind === kind).map((p) => p.name);
-  return builtinStep('generate-ideas', 'ideas', {
+  return {
     brand: name, wanted: wantedOf(asks), types: typesAsk(types),
     prompt: steer.prompt, links: steer.links, images: steer.images, oneImage: steer.images === 1, steered: Boolean(steer.prompt || steer.links.length || steer.images),
     listed: sources.listed.length, listedMany: sources.listed.length >= 3, competitors: named('competitor'), creators: named('creator'), dropped: sources.dropped,
     onlyText: types.length === 1 && types[0] === 'text_post', wantsText: wantsText(types),
-  });
+  };
 }
+
+/** What a research run asks of its agent: the Generate ideas step, filled. */
+export const research = (name: string, asks: Ask[], steer: Steer, sources?: Sources): string => builtinStep('generate-ideas', 'ideas', researchContext(name, asks, steer, sources));
 
 /** The kinds asked for this time, or what the workspace asks for. */
 export function typesAsked(ctx: OpContext, workspaceId: string) {
@@ -79,14 +82,16 @@ export const runOps: Op[] = [
       const asks = given ?? asksFor(workspace, typesAsked(ctx, workspaceId));
       const prompt = input.prompt.trim();
       const links = [...new Set(input.links)];
-      const sent = ctx.agents.send({
-        workspaceId, place: 'backlog', attachments: input.images,
-        text: research(workspace.data.name, asks, { prompt, links, images: input.images.length }, {
-          listed: ctx.store.list('peer', workspaceId).filter((p) => p.workspaceId === workspaceId).map((p) => ({ kind: p.data.kind, name: p.data.name })),
-          dropped: workspace.data.droppedPeers.map((d) => d.name),
-        }),
-        label: prompt ? `Ideas: ${prompt}`.slice(0, 200) : `Ideas: ${typesInWords(asks.map((a) => a.type))}`.slice(0, 200),
-        provider: input.provider, model: input.model, effort: input.effort,
+      // A run of Generate ideas: its first step is this request, its last waits for the person to keep ideas.
+      const context = researchContext(workspace.data.name, asks, { prompt, links, images: input.images.length }, {
+        listed: ctx.store.list('peer', workspaceId).filter((p) => p.workspaceId === workspaceId).map((p) => ({ kind: p.data.kind, name: p.data.name })),
+        dropped: workspace.data.droppedPeers.map((d) => d.name),
+      });
+      const label = prompt ? `Ideas: ${prompt}`.slice(0, 200) : `Ideas: ${typesInWords(asks.map((a) => a.type))}`.slice(0, 200);
+      const choice = { provider: input.provider, model: input.model, effort: input.effort };
+      const started = ctx.runner.start('generate-ideas', { workspaceId }, { ...context, asks, attachments: input.images }, choice, { place: 'backlog', label, strict: true });
+      const sent = started.sent ?? ctx.agents.send({
+        workspaceId, place: 'backlog', attachments: input.images, text: builtinStep('generate-ideas', 'ideas', context), label, ...choice,
       });
       return ctx.store.write(ctx.actor, 'Started research', (w) => brief(w.create('run', {
         trigger: person ? input.trigger : 'agent', prompt, formats: asks.map((a) => a.type), asks, links, images: input.images, status: 'running', threadId: sent.threadId, messageId: sent.messageId, startedAt: now(),

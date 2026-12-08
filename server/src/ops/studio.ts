@@ -18,6 +18,7 @@ import { followDraft, versionsOf } from './versions.ts';
 import { draftWords, humanized } from './humanized.ts';
 import { defineOp, patchOf, type Op, type OpContext } from './registry.ts';
 import { builtinStep, makingRules, pieceContext } from '../workflows/context.ts';
+import { driven } from '../workflows/runner.ts';
 
 type Item = Data<'boardItem'>;
 type Kind = Item['kind'];
@@ -319,7 +320,8 @@ export const studioOps: Op[] = [
           if (about) w.create('connector', { projectId: project.id, from: doc.id, to: about, author, sent: author === 'agent' }, { workspaceId });
           return brief(doc);
         });
-        if (project.data.stage === 'todo') w.update('project', project.id, { stage: 'board' });
+        // A run moves the piece through its stages; without one, the first thing on the board starts it.
+        if (project.data.stage === 'todo' && !driven(w, project)) w.update('project', project.id, { stage: 'board' });
         return added;
       });
     },
@@ -452,7 +454,7 @@ export const studioOps: Op[] = [
           const kept = new Set([...doc.data.frames.map((f) => f.id), ...(doc.data.video?.shots.map((s) => s.id) ?? [])]);
           dropEnds(w, project, new Set([...current.data.frames.map((f) => f.id), ...(current.data.video?.shots.map((s) => s.id) ?? [])].filter((p) => !kept.has(p))));
         }
-        if (project.data.stage === 'todo' || project.data.stage === 'board') w.update('project', project.id, { stage: 'draft' });
+        if ((project.data.stage === 'todo' || project.data.stage === 'board') && !driven(w, project)) w.update('project', project.id, { stage: 'draft' });
         else w.update('project', project.id, {});
         // Pictures already on the canvas take the new words.
         if (!legacy || given.caption !== undefined || given.hashtags !== undefined || given.frames !== undefined) relettered = followDraft(w, project, doc);
@@ -492,7 +494,7 @@ export const studioOps: Op[] = [
           w.update('boardItem', item.id, { space: 'board', x: box.x, y: box.y });
         }
         w.remove(current.id);
-        if (!left && (project.data.stage === 'draft' || project.data.stage === 'media')) w.update('project', project.id, { stage: 'board' });
+        if (!left && (project.data.stage === 'draft' || project.data.stage === 'media') && !driven(w, project)) w.update('project', project.id, { stage: 'board' });
         return { removed: current.id };
       });
     },
@@ -594,8 +596,14 @@ export const studioOps: Op[] = [
     input: z.object({ projectId: id, ...choice }),
     run: (ctx, input) => {
       const project = ctx.store.get('project', input.projectId);
-      ask(ctx, project, 'Put the board together', builtinStep(makingKeyFor(project.data.format), 'board', pieceContext(ctx, project)), input);
-      return ctx.store.write(ctx.actor, `Started the board of “${project.data.title}”`, (w) => brief(w.update('project', project.id, { boardBuilt: true, ...(project.data.stage === 'todo' ? { stage: 'board' as const } : {}) })));
+      // The board step of the piece's run, which starts a run when it has none.
+      const { provider, model, effort } = input;
+      const ran = ctx.runner.pieceStep(project, 'board', { choice: { provider, model, effort }, label: 'Put the board together', answering: 'board_build' });
+      if (!ran.ran) ask(ctx, project, 'Put the board together', builtinStep(makingKeyFor(project.data.format), 'board', pieceContext(ctx, project)), input);
+      return ctx.store.write(ctx.actor, `Started the board of “${project.data.title}”`, (w) => {
+        const now = w.get('project', project.id);
+        return brief(w.update('project', project.id, { boardBuilt: true, ...(now.data.stage === 'todo' && !driven(w, now) ? { stage: 'board' as const } : {}) }));
+      });
     },
   }),
   defineOp({
@@ -607,8 +615,11 @@ export const studioOps: Op[] = [
       const instruction = input.instruction.trim();
       const count = input.count ?? (project.data.format === 'text_post' ? 3 : 2);
       const label = instruction ? `New draft: ${instruction}` : count === 1 ? 'Write another draft' : `Make ${count} drafts`;
-      ask(ctx, project, label, builtinStep(makingKeyFor(project.data.format), 'drafts', { ...pieceContext(ctx, project), count, many: count !== 1, instruction }), input);
-      return { asked: true };
+      // The drafts step of the piece's run, with how many and what they want kept on the run for a try after a send back.
+      const { provider, model, effort } = input;
+      const ran = ctx.runner.pieceStep(project, 'drafts', { inputs: { count, instruction }, choice: { provider, model, effort }, label, answering: 'drafts_make' });
+      if (!ran.ran) ask(ctx, project, label, builtinStep(makingKeyFor(project.data.format), 'drafts', { ...pieceContext(ctx, project), count, many: count !== 1, instruction }), input);
+      return { asked: true, runId: ran.run.id };
     },
   }),
   defineOp({
