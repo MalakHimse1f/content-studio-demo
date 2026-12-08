@@ -2,7 +2,7 @@
 // are never written to. Changing one makes this brand's own version under the same key, with every save kept as a
 // version; resetting writes the default back as a new one. An agent's change waits as a proposal until the person
 // accepts or turns it down.
-import { carryRecord } from './modes.ts';
+import { carryRecord, passLook } from './modes.ts';
 import { z } from 'zod';
 
 import { format, id, platform, SHELVES, step, workflowInput, workflowKey, type Data, type Doc, type Step } from '@studio/shared/domain';
@@ -426,7 +426,7 @@ export const workflowRunOps: Op[] = [
     name: 'step_skip', title: 'Skip a step', personOnly: true,
     description: 'Leaves a step out of this run and goes on with the next.',
     input: stepIn,
-    run: (ctx, input) => runBrief(ctx.runner.skip(runIn(ctx, input.runId).id, input.stepId)),
+    run: (ctx, input) => { const run = runIn(ctx, input.runId); passLook(ctx, run.id, input.stepId); return runBrief(ctx.runner.skip(run.id, input.stepId)); },
   }),
   defineOp({
     name: 'step_keep', title: 'Keep this result', personOnly: true,
@@ -438,7 +438,7 @@ export const workflowRunOps: Op[] = [
     name: 'step_answer', title: 'Answer a step', personOnly: true,
     description: 'The person\'s answer to a step waiting for them. The run goes on with the next step.',
     input: stepIn.extend({ answer: z.string().max(4000).default('') }),
-    run: (ctx, input) => runBrief(ctx.runner.answer(runIn(ctx, input.runId).id, input.stepId, { text: input.answer.trim() || 'Done.' })),
+    run: (ctx, input) => { const run = runIn(ctx, input.runId); passLook(ctx, run.id, input.stepId); return runBrief(ctx.runner.answer(run.id, input.stepId, { text: input.answer.trim() || 'Done.' })); },
   }),
   defineOp({
     name: 'step_verdict', title: 'Give a check\'s verdict', agentOnly: true, looking: true,

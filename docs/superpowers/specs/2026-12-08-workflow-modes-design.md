@@ -116,6 +116,23 @@ editable and deletable while they wait, one press hands all of them over, and ea
 a note. A round that is stopped or fails puts its comments back to wait. An agent that finishes without closing a
 comment has it closed as no change with a note saying so, so none is left hanging.
 
+### The format, not a copy
+
+A mode studies one piece so a workflow can make more things like it, on other subjects. It is not there to
+make that piece again. So the canvas leads with what makes the piece good and why we think it performed, and
+every item says what a workflow may take from it (`use`): **format** for what carries over to any subject
+(structure, beats and their job, the kind of hook and promise, pacing, framing, style rules), **example** for
+the particulars of this one piece (its topic, words, people, objects, exact shots, numbers), which stay on
+the canvas as evidence only, and **kept** for a particular the person asked to keep. The canvas shows the mark
+on each item and explains the three in the feedback panel. The questions the agent asks are there to settle
+what is format and what is incidental.
+
+The draft step builds from the format items and their reasons. Its instructions are written for any new
+subject, with the topic and content coming from the idea at hand and from Brand. It does not tell a step to
+reproduce the example's subject, script, wording, imagery or shot list, except where the person chose to keep
+something. All of this lives in the shipped modes' steps and playbooks, so a person can read it and change it
+in a copy.
+
 ### When not all of it could be read
 
 An input can say it is made of parts (`parts`, for example `slide` on the carousel's link). For such an input
@@ -222,6 +239,6 @@ Rejected:
 - Why a piece of content performed is a reading, not a finding. The canvas marks it so.
 - Counting what was read applies to inputs marked as made of parts. For anything else, what was missed is
   whatever the source reading and the agent's "Could not read" cards say.
-- On the run page, answering the look step directly skips the check for things given but not yet studied.
-  The breakdown page is the place to answer it.
+- Whether a draft stays clear of copying rests on the instructions in the mode. The studio shows the marks
+  and passes them on. It does not judge the draft's wording itself.
 - Arrows are placed from where items sit, and the layout is automatic. Items cannot be dragged yet.

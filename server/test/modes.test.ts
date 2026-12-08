@@ -230,6 +230,10 @@ test('a link to something made of parts: the agent has to say how many it read, 
   await idle();
   assert.equal(asked.length, turns, 'giving something asked no agent anything');
   await assert.rejects(op('breakdown_approve', { breakdownId: id }), /not been studied yet/);
+  // The same holds when the step is answered or skipped from the run's own page.
+  await assert.rejects(op('step_answer', { runId: breakdown(id).runId!, stepId: 'look', answer: 'Fine.' }), /not been studied yet/);
+  await assert.rejects(op('step_skip', { runId: breakdown(id).runId!, stepId: 'look' }), /not been studied yet/);
+  assert.equal(breakdown(id).approvedAt, '');
   on(/I am giving you because you could not read it yourself/, async (use, words) => {
     assert.ok(words.includes(`Pictures, in the order I attached them: ${slides[0]} (slide-1.png), ${slides[1]}`));
     assert.match(words, /Words I pasted \(46 characters\), between the lines:\s-----\sFive ways to patch a canoe before the weekend\.\s-----/);

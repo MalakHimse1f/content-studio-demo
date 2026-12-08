@@ -13,6 +13,12 @@ import { edge, handPath, jitter, wireBetween, type Box } from '../studio/hand.ts
 import { Zoom } from '../studio/Tools.tsx';
 import { IC, Icon, W } from '../ui/icons.tsx';
 
+/** What a workflow may take from an item: the format carries over, the particulars of the example do not. */
+export const USE: Record<Exclude<BreakdownItem['use'], ''>, { name: string; means: string }> = {
+  format: { name: 'Carries over', means: 'Part of the format, or a reason it works. The workflow is built from these, for any subject.' },
+  example: { name: 'This example only', means: 'A particular of this one piece: its topic, words, people, objects or shots. Kept as evidence, and left out of the workflow.' },
+  kept: { name: 'You chose to keep', means: 'A particular you asked to keep. The workflow keeps it.' },
+};
 export const BASIS: Record<BreakdownItem['basis'], { name: string; means: string }> = {
   seen: { name: 'Seen', means: 'It is in the picture or the frames.' },
   heard: { name: 'Heard', means: 'It is in what was said.' },
@@ -243,12 +249,13 @@ function Item({ item, selected, count, canAnswer, onAnswer, onGive }: { item: Br
   const when = whenOf(item);
   const pin = count > 0 && <span className="bd-pin" title={`${count} ${count === 1 ? 'comment' : 'comments'} waiting`}>{count}</span>;
   const basis = <span className={`bd-basis b-${item.basis}`} title={BASIS[item.basis].means}>{BASIS[item.basis].name}</span>;
-  const cls = `bd-item k-${item.kind}${selected ? ' sel' : ''}`;
+  const use = item.use ? <span className={`bd-use u-${item.use}`} title={USE[item.use].means}>{USE[item.use].name}</span> : null;
+  const cls = `bd-item k-${item.kind}${item.use ? ` use-${item.use}` : ''}${selected ? ' sel' : ''}`;
   if (item.kind === 'sticky') {
     return (
       <div className={`stk ai bd-stk ${cls}`} data-item={item.id} style={{ '--r': `${jitter(item.id, 1.6)}deg` } as CSSProperties}>
         {pin}{item.title && <b>{item.title}</b>}<span>{item.text}</span>
-        <div className="by"><span className="ai2"><Icon svg={IC.ai} /></span>{BASIS[item.basis].name.toLowerCase()}{when && ` · ${when}`}</div>
+        <div className="by"><span className="ai2"><Icon svg={IC.ai} /></span>{BASIS[item.basis].name.toLowerCase()}{when && ` · ${when}`}{use}</div>
       </div>
     );
   }
@@ -259,7 +266,7 @@ function Item({ item, selected, count, canAnswer, onAnswer, onGive }: { item: Br
         <div className="bd-pic">{item.media && <img src={`/media/${item.media}`} alt={item.title} draggable={false} />}{when && <em>{when}</em>}</div>
         {item.title && <div className="rl">{item.title}</div>}
         {item.text && <p>{item.text}</p>}
-        <div className="bd-f">{basis}<span className="rs2">a real frame</span></div>
+        <div className="bd-f">{basis}{use}<span className="rs2">a real frame</span></div>
       </div>
     );
   }
@@ -285,7 +292,7 @@ function Item({ item, selected, count, canAnswer, onAnswer, onGive }: { item: Br
   return (
     <div className={`bcard bd-card ${cls}`} data-item={item.id}>
       {pin}
-      <div className="bk">{item.kind === 'gap' ? <span className="tag warn"><Icon svg={W.x} />Could not be read</span> : basis}{when && <span>{when}</span>}</div>
+      <div className="bk">{item.kind === 'gap' ? <span className="tag warn"><Icon svg={W.x} />Could not be read</span> : <>{basis}{use}</>}{when && <span>{when}</span>}</div>
       <div className="bb">{item.title && <span className="hk">{item.title}</span>}{item.text && <span>{item.text}</span>}
         {item.kind === 'gap' && onGive && <button type="button" className="btn sm bd-give" onClick={() => onGive(item.id)}>Give it what is missing</button>}
       </div>

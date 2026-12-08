@@ -12,7 +12,7 @@ import { dayOf } from '../brand/History.tsx';
 import { ago } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
 import { useDoc, useDocs } from '../lib/store.ts';
-import { BASIS, BreakdownCanvas, nameOf } from '../modes/BreakdownCanvas.tsx';
+import { BASIS, BreakdownCanvas, nameOf, USE } from '../modes/BreakdownCanvas.tsx';
 import { DraftView } from '../modes/DraftView.tsx';
 import { HeadSlot } from '../shell/HeadSlot.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
@@ -310,6 +310,11 @@ function Feedback({ workspace, doc, target, looking, acting, hasRevise, ended, a
           </div>
         );
       })}
+      {b.items.some((i) => i.use) && <>
+        <h5>What the workflow takes from it</h5>
+        <ul className="bd-legend wide">{(Object.keys(USE) as Array<keyof typeof USE>).map((k) => <li key={k}><span className={`bd-use u-${k}`}>{USE[k].name}</span><span>{USE[k].means}</span></li>)}</ul>
+        <p className="mono">Want a particular kept, or think something marked as format is only this example? Comment on it.</p>
+      </>}
       <h5>How the agent knows each thing</h5>
       <ul className="bd-legend">{(Object.keys(BASIS) as Array<keyof typeof BASIS>).map((k) => <li key={k}><span className={`bd-basis b-${k}`}>{BASIS[k].name}</span><span>{BASIS[k].means}</span></li>)}</ul>
     </>

@@ -1275,6 +1275,8 @@ export const workflowRun = z.object({
 });
 
 /** How an agent knows a thing it put on a breakdown: it saw it, heard it, read it, the studio measured it, the person said it, the person gave it what it could not read itself, or it is the agent's own reading. */
+/** What a workflow may take from an item on a breakdown. */
+export const USES = ['', 'format', 'example', 'kept'] as const;
 export const BASES = ['seen', 'heard', 'read', 'measured', 'told', 'given', 'inferred'] as const;
 const slug = z.string().regex(/^[a-z0-9-]{1,40}$/);
 export const breakdownItem = z.object({
@@ -1290,6 +1292,11 @@ export const breakdownItem = z.object({
   at: z.number().min(0).nullable().default(null),
   to: z.number().min(0).nullable().default(null),
   basis: z.enum(BASES).default('inferred'),
+  /**
+   * What a workflow may take from it: `format` carries over to anything made later, `example` belongs to this one piece
+   * and is kept as evidence only, `kept` is a particular the person chose to keep. Empty when it is neither.
+   */
+  use: z.enum(USES).default(''),
   /** The item this one is about: an arrow is drawn to it. */
   about: slug.nullable().default(null),
   /** Where on that item's picture the arrow lands, as a share of its width and height. */

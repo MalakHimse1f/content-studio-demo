@@ -212,6 +212,7 @@ const itemIn = z.object({
   id: slug, group: slug, kind: z.enum(['point', 'frame', 'sticky', 'question', 'gap']),
   title: z.string().max(160).default(''), text: z.string().max(1500).default(''),
   basis: z.enum(BASES).describe('How you know it: seen, heard, read, measured, told (the person said it) or inferred (your own reading).'),
+  use: z.enum(['format', 'example', 'kept']).optional().describe('What a workflow may take from it. format: part of the format or a reason it works, true of anything made this way. example: a particular of this one piece (its topic, words, people, objects, exact shots, numbers), kept as evidence only. kept: a particular the person chose to keep. Leave it out for what they asked for, questions and gaps.'),
   at: z.number().min(0).optional().describe('Seconds into the video.'), to: z.number().min(0).optional(),
   source: id.optional().describe('A frame: the source it is from. With `at`, the studio takes that exact frame of the video itself.'),
   media: id.optional().describe('A frame: a picture the studio already holds, such as one the person attached.'),
@@ -272,6 +273,24 @@ export function attachModes(deps: { store: Store; runner: Runner; registry: Regi
 
 const brief = (b: Session) => ({ id: b.id, rev: b.rev, ...b.data });
 
+
+/**
+ * The look step of a mode is being passed, however it is answered: from the breakdown, or from the run's own page.
+ * It is refused while something the person gave has not been studied, and the breakdown is marked as approved.
+ */
+export function passLook(ctx: OpContext, runId: string, stepId: string): void {
+  const run = ctx.store.find('workflowRun', runId);
+  if (!run || lookStep(run.data.steps)?.id !== stepId) return;
+  const session = ctx.store.list('breakdown', run.workspaceId).find((d) => d.data.runId === runId);
+  if (!session) return;
+  const unstudied = session.data.comments.filter((c) => c.state === 'pending' && c.gave);
+  if (unstudied.length) throw new StoreError('conflict', `You gave ${counted(unstudied.length, 'thing')} that ${unstudied.length === 1 ? 'has' : 'have'} not been studied yet. Press Act so the breakdown takes ${unstudied.length === 1 ? 'it' : 'them'} in, or delete ${unstudied.length === 1 ? 'it' : 'them'}, then ask for the draft.`);
+  if (session.data.rounds.some((r) => r.status === 'acting')) throw new StoreError('conflict', 'Your comments are being acted on. Wait for that to finish, or stop it.');
+  change(ctx.store, session.id, 'Asked for the draft', (data) => {
+    data.approvedAt = now();
+    for (const i of data.items) if (i.kind === 'question' && i.answer) i.answerSent = true;
+  }, ctx.actor);
+}
 export const modeOps: Op[] = [
   defineOp({
     name: 'mode_start', title: 'Start a new workflow with a mode', personOnly: true,
@@ -392,7 +411,7 @@ export const modeOps: Op[] = [
         }
         if (!item.title.trim() && !item.text.trim() && item.kind !== 'frame') { notSaved.push({ id: item.id, why: 'It says nothing: give it a title or text.' }); continue; }
         const { source: _source, media: _media, ...rest } = item;
-        next.set(item.id, { ...rest, media, at: item.at ?? null, to: item.to ?? null, about: item.about ?? null, spot: item.spot ?? null, answer: was?.kind === 'question' ? was.answer : '', answerSent: was?.kind === 'question' ? was.answerSent : false });
+        next.set(item.id, { ...rest, use: item.kind === 'question' || item.kind === 'gap' ? '' : item.use ?? '', media, at: item.at ?? null, to: item.to ?? null, about: item.about ?? null, spot: item.spot ?? null, answer: was?.kind === 'question' ? was.answer : '', answerSent: was?.kind === 'question' ? was.answerSent : false });
       }
       // An arrow needs something to land on.
       const items: BreakdownItem[] = [...next.values()].map((i) => (i.about && (!next.has(i.about) || i.about === i.id) ? { ...i, about: null, spot: null } : i));
@@ -413,7 +432,11 @@ export const modeOps: Op[] = [
         ctx.store.write(SYSTEM, 'Said what could not be read', (w) => w.create('message', { threadId: ctx.threadId!, role: 'event', parts: [{ type: 'text', text: `${notice.title}. ${notice.text} ${notice.offer}` }] }, { workspaceId }));
       }
       const inferred = items.filter((i) => i.basis === 'inferred').length;
+      const sorted = items.filter((i) => i.use);
+      const unsorted = items.filter((i) => !i.use && i.group !== 'asked' && (i.kind === 'point' || i.kind === 'frame' || i.kind === 'sticky'));
       return {
+        ...(sorted.length ? { format: sorted.filter((i) => i.use === 'format').length, example: sorted.filter((i) => i.use === 'example').length, kept: sorted.filter((i) => i.use === 'kept').length } : {}),
+        ...(sorted.length && unsorted.length ? { unsorted: unsorted.map((i) => i.id).slice(0, 40), sort: 'Those items do not say whether they are format or belong to this example only. Save them again with `use`.' } : {}),
         id: saved.id, groups: groups.length, items: items.length, frames: items.filter((i) => i.kind === 'frame').length, framesTaken: frames, inferred,
         questions: items.filter((i) => i.kind === 'question').length, ...(notice ? { told: `The person is shown this on the canvas: "${notice.title}". Say the same wherever you describe what you read.` } : {}), ...(notSaved.length ? { notSaved, fix: 'Those items were not saved. Put right what is said and save only them again.' } : {}),
         next: 'The person reads it on the canvas, comments and answers. Nothing is drafted until they ask.',
@@ -563,12 +586,7 @@ export const modeOps: Op[] = [
       const look = run ? lookStep(run.data.steps) : undefined;
       if (!run || !look || run.data.states[look.id]?.status !== 'waiting' || run.data.status !== 'waiting') throw new StoreError('conflict', b.rounds.some((r) => r.status === 'acting') ? 'Your comments are being acted on. Wait for that to finish, or stop it.' : 'The breakdown is not waiting for you now.');
       const pending = b.comments.filter((c) => c.state === 'pending');
-      change(ctx.store, session.id, 'Asked for the draft', (data) => {
-        data.approvedAt = now();
-        for (const i of data.items) if (i.kind === 'question' && i.answer) i.answerSent = true;
-      }, ctx.actor);
-      const unstudied = pending.filter((c) => c.gave);
-      if (unstudied.length) throw new StoreError('conflict', `You gave ${counted(unstudied.length, 'thing')} that ${unstudied.length === 1 ? 'has' : 'have'} not been studied yet. Press Act so the breakdown takes ${unstudied.length === 1 ? 'it' : 'them'} in, or delete ${unstudied.length === 1 ? 'it' : 'them'}, then ask for the draft.`);
+      passLook(ctx, run.id, look.id);
       const said = pending.length ? ` ${counted(pending.length, 'comment')} still waiting: ${pending.map((c) => `"${c.text}"`).join('; ')}.` : '';
       ctx.runner.answer(run.id, look.id, { text: `The breakdown is right. Draft from it.${said}`.slice(0, 4000) });
       return { id: session.id, approved: true };
