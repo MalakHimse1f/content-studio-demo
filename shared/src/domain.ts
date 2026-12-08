@@ -1081,7 +1081,7 @@ const opName = z.string().regex(/^[a-z_]{2,60}$/);
 /** Something the studio does itself, without an agent: one of its own actions, with its settings. */
 export const studioAction = z.object({ op: opName, settings: z.record(z.string(), z.unknown()).default({}) });
 /** What the person is asked to do, and the actions of theirs that answer it. */
-export const youAsk = z.object({ asks: text(400), answeredBy: z.array(opName).max(8).default([]) });
+export const youAsk = z.object({ asks: text(2000), answeredBy: z.array(opName).max(8).default([]) });
 /** What a run asks for when it starts. */
 export const workflowInput = z.object({
   key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,39}$/),

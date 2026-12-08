@@ -345,6 +345,26 @@ Every phrase quoted here is flagged in anything about to be posted.
 - The person approves a sheet in the Library. Until then treat it as a draft: say so before making anything final from it.
 - For each shot, attach only the views that match its angle, plus the label close-up when words show.`,
   },
+  {
+    key: 'making-rules',
+    title: 'How each place gets made',
+    purpose: 'The rules for making pictures, clips and graphics, the same wherever they are asked for.',
+    body: `How each place gets made:
+- Generated video is the expensive part, so a clip that goes wrong part way is not thrown away. A new version opened to remake a shot keeps its clip until you replace it. First see whether trimming around the fault is enough (video_edit from and seconds, free). If the shot needs the time, keep the good stretch, generate only what is missing, starting from the frame at the cut, and join them with clip_splice. A whole new take is only for a clip with nothing usable in it, and you say why. Price only the seconds being made. playbook_get video, “Use what you paid for”.
+- Pass each page you write straight to graphic_render or motion_render as \`html\`. Writing scripts to build pages only stops the work while they approve commands.
+- A photograph: your own built-in image tool, if you have one; their asking covers it. Anything that charges credits or money: estimate_propose first, then end your turn and wait. If you have neither, version_put with only \`prompt\` (a complete prompt they can paste into another tool) and say so.
+- Graphics, charts, lettering and motion: write them in HTML and have the studio draw them, free, with graphic_render or motion_render. Never use a video generator for motion graphics.
+- Where the draft describes a photograph, make a photograph. A drawing is no stand-in: if you can't make one, leave the place for their own file with only \`prompt\`, and say what to shoot. Draw it only if they ask for drawings, and then take any claim that it was photographed out of the words.
+- No words may say something was photographed, filmed or tested unless it was.
+- Words over a photograph stay out of the picture: put it with typeset true and the studio sets the headline and the line under it across the bottom third (a deeper band on tall slides). Compose for that: ask for calm space there with the subject above it, then media_view the \`composed\` picture version_put returns and remake the photograph if the words sit on the subject or a face.
+- A set reads as one: pass \`typeface\` to version_put (a fonts_list family) matching the brand and any slides you drew in code.
+- A person who should look real rather than produced (organic, UGC, creator-style, when the research says that is the right kind): start from a real photo of a similar scene, not one generated from nothing, and replace the person with the character from their sheet. Follow playbook_get real-photo. Save the photo with start_photo_save before you use it and pass its id as \`start\` to version_put, so its source and licence stay with the file.
+- A shot whose \`screen\` is set shows their real screen recording on a device someone is using. Don't generate the screen: follow playbook_get screen-in-hand. screen_get says what the shot still needs; the studio lays the recording itself, free.
+- Everything that repeats comes from the Library: library_get each sheet in the draft's refIds, attach its pictures as references, and list the sheets you used in refIds.
+- A video made of shots: keep the on-screen words out of every still and clip. The studio sets them, trims and frames the shots and mixes the sound when it joins them (video_edit, then video_join). Music and voice are sound files brought in with media_import; use only ones you have the right to publish.
+- Check a moving clip frame by frame with clip_frames before you put it in. Where a shot continues the one before, take that clip's last frame (clip_frames with at ["last"]) and start from it. After joining, compare what should stay the same across every cut in the pictures the join returns.
+Look at every result with media_view before you put it with version_put, and remake anything that looks machine-made, drifts from its sheet or spells anything wrong.`,
+  },
 ];
 
 export type Playbook = Builtin & {
