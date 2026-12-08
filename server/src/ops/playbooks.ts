@@ -4,7 +4,7 @@
 import { z } from 'zod';
 
 import { id, type Data, type Doc } from '@studio/shared/domain';
-import { isShipped, playbooksFor, stylesByType, typeName, versionOf, type Playbook } from '@studio/shared/playbooks';
+import { isShipped, playbooksFor, stylesByType, typeName, versionOf, type Playbook, lockedWhy } from '@studio/shared/playbooks';
 import { newId, now, StoreError } from '../store/store.ts';
 import { defineOp, workspaceOf, type Op, type OpContext } from './registry.ts';
 import { suggest } from './suggest.ts';
@@ -68,6 +68,7 @@ export const playbookOps: Op[] = [
     }),
     run: (ctx, input) => {
       const workspaceId = input.workspaceId ?? ctx.workspaceId;
+      if (lockedWhy(input.key)) throw new StoreError('invalid', lockedWhy(input.key));
       const base = inForce(ctx, workspaceId).find((p) => p.key === input.key);
       // A new style is shared by every brand unless the person says it is this one's alone.
       const where = input.scope ?? (base ? 'workspace' : 'everyone');
@@ -111,6 +112,29 @@ export const playbookOps: Op[] = [
       w.update('playbook', doc.id, { off: true, changeNote: 'Dropped the changes', before: doc.data.body, threadId: ctx.threadId, threadAt: ctx.threadId ? now() : '' });
       return { reset: doc.data.key, shipped: isShipped(doc.data.key) };
     }),
+  }),
+  defineOp({
+    name: 'playbook_copy', title: 'Copy a playbook to another brand', personOnly: true,
+    description: 'Gives another brand its own copy of a playbook as it stands here. The two are changed apart from then on, each with its own history.',
+    input: z.object({ workspaceId: id.optional(), key, toWorkspaceId: id }),
+    run: (ctx, input) => {
+      const workspaceId = workspaceOf(ctx, input.workspaceId);
+      if (lockedWhy(input.key)) throw new StoreError('invalid', lockedWhy(input.key));
+      if (input.toWorkspaceId === workspaceId) throw new StoreError('invalid', 'Pick another brand to copy it to.');
+      const to = ctx.store.get('workspace', input.toWorkspaceId);
+      const book = inForce(ctx, workspaceId).find((b) => b.key === input.key);
+      if (!book) throw new StoreError('not_found', `There is no playbook called ${input.key} here. See playbooks_list.`);
+      const theirs = stored(ctx, input.key, 'workspace', to.id);
+      const standing = inForce(ctx, to.id).find((b) => b.key === input.key);
+      const next = {
+        key: book.key, type: book.type === book.key ? '' : book.type, scope: 'workspace' as const, title: book.title, purpose: book.purpose, body: book.body,
+        changeNote: `Copied from ${ctx.store.get('workspace', workspaceId).data.name}`, before: standing?.body ?? '', off: false, threadId: null, threadAt: '',
+      };
+      return ctx.store.write(ctx.actor, `Copied the playbook “${book.title}” to ${to.data.name}`, (w) => {
+        const saved = theirs ? w.update('playbook', theirs.id, next) : w.create('playbook', next, { workspaceId: to.id });
+        return { id: saved.id, rev: saved.rev, key: book.key, to: to.data.name };
+      });
+    },
   }),
   defineOp({
     name: 'playbook_remove', title: 'Remove a style', guarded: true,

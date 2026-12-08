@@ -4,14 +4,15 @@ import type { FillContext } from '@studio/shared/fill';
 import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { playbooksFor } from '@studio/shared/playbooks';
 import { asksFor, rulesOf, typesAsk, typesFor, typesInWords, wantsText, type Ask } from '@studio/shared/posts';
-import { builtinWorkflow, pieceName, stepText } from '@studio/shared/workflows';
+import { builtinWorkflow, pieceName, stepText, workflowsFor } from '@studio/shared/workflows';
 import type { OpContext } from '../ops/registry.ts';
 
 type Reads = Pick<OpContext, 'store'>;
 
 /** The making rules in force for this brand: the playbook "making-rules", changed here or as shipped. */
-export const makingRules = (ctx: Reads, workspaceId: string | null) =>
-  playbooksFor(ctx.store.list('playbook', workspaceId), workspaceId).find((p) => p.key === 'making-rules')?.body ?? '';
+export const bookBody = (ctx: Reads, workspaceId: string | null, key: string) =>
+  playbooksFor(ctx.store.list('playbook', workspaceId), workspaceId).find((p) => p.key === key)?.body ?? '';
+export const makingRules = (ctx: Reads, workspaceId: string | null) => bookBody(ctx, workspaceId, 'making-rules');
 
 export function brandContext(ctx: Reads, workspaceId: string): FillContext {
   const workspace = ctx.store.get('workspace', workspaceId);
@@ -19,7 +20,7 @@ export function brandContext(ctx: Reads, workspaceId: string): FillContext {
 }
 
 export function pieceContext(ctx: Reads, project: Doc<'project'>): FillContext {
-  const fold = rulesOf(project.data.platform);
+  const fold = rulesOf(project.data.platform, bookBody(ctx, project.workspaceId, 'text-limits'));
   const account = project.data.accountId ? ctx.store.find('account', project.data.accountId)?.data.name ?? '' : '';
   return {
     ...(project.workspaceId ? brandContext(ctx, project.workspaceId) : {}),
@@ -67,5 +68,14 @@ export function ideasContext(ctx: Reads, workspaceId: string): FillContext {
   return { ...researchContext(workspace.data.name, asks, { prompt: '', links: [], images: 0 }, sourcesOf(ctx, workspaceId)), asks };
 }
 
-/** A built-in step's words, filled. Until runs carry them (slice 2), the old entry points ask for these. */
+/** A default step's words, filled, as the studio ships them. */
 export const builtinStep = (key: string, stepId: string, context: FillContext) => stepText(builtinWorkflow(key), stepId, context);
+
+/**
+ * A step's words as this brand has them, filled: its own version of the workflow when it has one, else the default.
+ * A version that no longer has the step falls back to the default's, so an old entry point always has words to send.
+ */
+export function stepWords(ctx: Reads, workspaceId: string | null, key: string, stepId: string, context: FillContext): string {
+  const mine = workflowsFor(ctx.store.list('workflow', workspaceId), workspaceId).find((w) => w.key === key);
+  return mine?.steps.some((s) => s.id === stepId) ? stepText(mine, stepId, context) : builtinStep(key, stepId, context);
+}

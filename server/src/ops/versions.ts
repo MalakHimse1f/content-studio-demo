@@ -16,7 +16,8 @@ import { flagged } from './review.ts';
 import { unschedule } from './schedule.ts';
 import { humanized } from './humanized.ts';
 import { defineOp, type Op, type OpContext } from './registry.ts';
-import { builtinStep, pieceContext } from '../workflows/context.ts';
+import { defaultBook } from '@studio/shared/playbooks';
+import { stepWords, pieceContext } from '../workflows/context.ts';
 import { driven } from '../workflows/runner.ts';
 
 const id = z.string().min(1).max(80);
@@ -173,13 +174,13 @@ function mediaAsk(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, 
     version: version.data.label, versionId: version.id, draft: draft.data.label, draftId: draft.id,
     size: `${size.w}×${size.h}`, seconds: video?.durationSec ?? '', cut: CUT, places: describe(version, places), instruction,
   };
-  return { step: { id: step!, inputs }, text: builtinStep(key!, step!, { ...pieceContext(ctx, project), ...inputs }) };
+  return { step: { id: step!, inputs }, text: stepWords(ctx, project.workspaceId, key!, step!, { ...pieceContext(ctx, project), ...inputs }) };
 }
 
 type Patch = { number: number; shot: string; seconds: number; from: number; at: number; need: number; note: string } & ({ media: string } | { plate: string });
 /** Asking for one shot's clip to be put right from a moment on, keeping what comes before. A screen-recording shot is mended on its green-screen clip. */
 const patchAsk = (ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, patch: Patch) =>
-  builtinStep('plate' in patch ? 'mend-screen-clip' : 'mend-clip', 'mend', { ...pieceContext(ctx, project), version: version.data.label, versionId: version.id, draft: draft.data.label, draftId: draft.id, ...patch });
+  stepWords(ctx, project.workspaceId, 'plate' in patch ? 'mend-screen-clip' : 'mend-clip', 'mend', { ...pieceContext(ctx, project), version: version.data.label, versionId: version.id, draft: draft.data.label, draftId: draft.id, ...patch });
 
 const placeNames = (places: Place[], draft: Data<'draft'>) => (places.length === 1 ? places[0]!.label.toLowerCase() : draft.video ? 'the video' : 'the pictures');
 
@@ -212,7 +213,8 @@ const pageOf = (ctx: OpContext, input: { html?: string; htmlMedia?: string }) =>
   if (!input.htmlMedia) throw new StoreError('invalid', 'Pass html or htmlMedia.');
   return ctx.media.text(input.htmlMedia);
 };
-const CONTRACT = 'The page can reach nothing outside itself: write all CSS and script inline and name studio files as media:ID (for example <img src="media:m_…">). For type, use a family fonts_list reports, or a font file added with media_import (@font-face with src:url(media:m_…)).';
+/** The locked playbook "How pages are drawn": what the studio's own renderer can reach. */
+const CONTRACT = defaultBook('page-drawing')!.body;
 
 /** Whether a file can stand in a place. */
 function fits(ctx: OpContext, draft: Data<'draft'>, place: string, media: string) {

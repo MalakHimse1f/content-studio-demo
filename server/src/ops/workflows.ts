@@ -1,11 +1,12 @@
-// Workflows: how every piece and every piece of research gets made, as steps the person can see. The studio ships
-// its own, read-only; a person or an agent clones one to make a version. A person changes their own; an agent's
-// change waits as a proposal until the person accepts or turns it down.
+// Workflows: how everything gets made, as steps the person can see and change. The studio ships defaults, which
+// are never written to. Changing one makes this brand's own version under the same key, with every save kept as a
+// version; resetting writes the default back as a new one. An agent's change waits as a proposal until the person
+// accepts or turns it down.
 import { z } from 'zod';
 
 import { format, id, platform, SHELVES, step, workflowInput, workflowKey, type Data, type Doc, type Step } from '@studio/shared/domain';
 import { playbooksFor } from '@studio/shared/playbooks';
-import { fitsPiece, isBuiltinWorkflow, proposalDiff, stepsRev, workflowProblems, workflowsFor, type WorkflowInForce } from '@studio/shared/workflows';
+import { builtinWorkflow, changedSteps, fitsPiece, isBuiltinWorkflow, proposalDiff, stepsRev, workflowProblems, workflowReads, workflowsFor, type WorkflowInForce } from '@studio/shared/workflows';
 import { now, StoreError } from '../store/store.ts';
 import { defineOp, workspaceOf, type Op, type OpContext } from './registry.ts';
 
@@ -20,12 +21,15 @@ function found(ctx: OpContext, workspaceId: string | null, key: string): Workflo
   return workflow;
 }
 
-/** One of this brand's own workflows, which can be changed. */
-function own(ctx: OpContext, workspaceId: string, key: string) {
-  if (isBuiltinWorkflow(key)) throw new StoreError('invalid', `${key} is built in, so it stays as it is. Make a version of it with workflow_clone.`);
-  const workflow = found(ctx, workspaceId, key);
-  return workflow.doc!;
-}
+/** The doc a brand keeps for a workflow: its version of a default, a workflow of its own, or a draft not saved yet. */
+const docOf = (ctx: OpContext, workspaceId: string, key: string): Doc<'workflow'> | null =>
+  ctx.store.list('workflow', workspaceId).find((d) => d.workspaceId === workspaceId && d.data.key === key) ?? null;
+
+/** A brand's version of a workflow as it starts: the same as what is in force, remembering the default it came from. */
+const versionOf = (flow: WorkflowInForce): Data<'workflow'> => ({
+  key: flow.key, title: flow.title, purpose: flow.purpose, shelf: flow.shelf, fits: flow.fits, inputs: flow.inputs, steps: flow.steps,
+  from: flow.builtIn ? { key: flow.key, rev: flow.doc?.data.from?.rev ?? flow.defaultRev } : flow.from, shipped: false, proposal: null, changeNote: '', draft: false, learned: [],
+});
 
 function checked(ctx: OpContext, workspaceId: string, key: string, list: Step[]): Step[] {
   const known = { workflows: inForce(ctx, workspaceId).map((w) => w.key).concat(key), playbooks: playbooksFor(ctx.store.list('playbook', workspaceId), workspaceId).map((p) => p.key), self: key };
@@ -35,16 +39,17 @@ function checked(ctx: OpContext, workspaceId: string, key: string, list: Step[])
 }
 
 const listed = (w: WorkflowInForce, all: WorkflowInForce[]) => {
-  const source = w.from ? all.find((s) => s.key === w.from!.key) : undefined;
+  const source = w.from && w.from.key !== w.key ? all.find((s) => s.key === w.from!.key) : undefined;
   return {
-    key: w.key, title: w.title, purpose: w.purpose, shelf: w.shelf, steps: w.steps.length, builtIn: w.shipped,
-    from: w.from ? { key: w.from.key, title: source?.title ?? w.from.key } : null,
-    updatesAvailable: Boolean(w.from && source && source.rev !== w.from.rev),
-    proposal: Boolean(w.proposal), id: w.doc?.id ?? null, rev: w.rev,
+    key: w.key, title: w.title, purpose: w.purpose, shelf: w.shelf, steps: w.steps.length,
+    version: w.yours ? `yours v${w.doc!.rev}` : 'default', builtIn: w.builtIn, yours: w.yours, defaultUpdated: w.defaultUpdated,
+    from: source ? { key: source.key, title: source.title } : null,
+    updatesAvailable: w.defaultUpdated || Boolean(source && source.rev !== w.from!.rev),
+    reads: workflowReads(w), proposal: Boolean(w.proposal), id: w.doc?.id ?? null, rev: w.rev,
   };
 };
 
-/** A new key for a version, close to the one it came from. */
+/** A new key for a copy, close to the one it came from. */
 function freeKey(taken: string[], base: string): string {
   const stem = base.replace(/-mine(-\d+)?$/, '').slice(0, 50);
   for (let n = 1; ; n++) {
@@ -56,7 +61,7 @@ function freeKey(taken: string[], base: string): string {
 export const workflowOps: Op[] = [
   defineOp({
     name: 'workflows_list', title: 'List the workflows', readOnly: true,
-    description: 'How every piece and every piece of research gets made here, as workflows on two shelves, research and making: the studio\'s own (built in, read-only) and this brand\'s versions. Pass `shelf` for one shelf. Read one with workflow_get.',
+    description: 'How everything gets made here, as workflows on four shelves: setup, making, research and upkeep. Each is the studio\'s default or this brand\'s own version of it (`version`), and says which brand knowledge it reads. Pass `shelf` for one shelf. Read one with workflow_get.',
     input: z.object({ workspaceId: id.optional(), shelf: z.enum(SHELVES).optional() }),
     run: (ctx, input) => {
       const all = inForce(ctx, input.workspaceId ?? ctx.workspaceId);
@@ -65,18 +70,18 @@ export const workflowOps: Op[] = [
   }),
   defineOp({
     name: 'workflow_get', title: 'Read a workflow', readOnly: true,
-    description: 'One workflow in full: its steps in order (agent, studio, you, check, workflow), what each says and does, and any proposal waiting for the person, with the steps it adds, changes and removes.',
+    description: 'One workflow in full: its steps in order (agent, studio, you, check, workflow), what each says, reads from Brand, follows and adds to, and any proposal waiting for the person, with the steps it adds, changes and removes.',
     input: z.object({ workspaceId: id.optional(), key: workflowKey }),
     run: (ctx, input) => {
       const all = inForce(ctx, input.workspaceId ?? ctx.workspaceId);
       const w = found(ctx, input.workspaceId ?? ctx.workspaceId, input.key);
       const { doc: _doc, ...data } = w;
-      return { ...data, ...listed(w, all), steps: w.steps, proposal: w.proposal ? { ...w.proposal, ...proposalDiff(w.steps, w.proposal.steps) } : null };
+      return { ...data, ...listed(w, all), steps: w.steps, changedFromDefault: w.yours && w.builtIn ? changedSteps(w) : [], proposal: w.proposal ? { ...w.proposal, ...proposalDiff(w.steps, w.proposal.steps) } : null };
     },
   }),
   defineOp({
     name: 'workflow_save', title: 'Save a workflow', personOnly: true,
-    description: 'Creates one of this brand\'s own workflows, or changes one. Built-in workflows stay as they are: make a version with workflow_clone first. A new workflow needs a title, a purpose, a shelf and its steps.',
+    description: 'Changes a workflow for this brand, or makes a new one. Changing one of the studio\'s defaults keeps the default and makes this brand\'s own version of it, which is then in force. Every save is a new version, and any earlier one can be restored. A new workflow needs a title, a purpose, a shelf and its steps.',
     input: z.object({
       workspaceId: id.optional(), key: workflowKey, title: z.string().min(2).max(160).optional(), purpose: z.string().max(400).optional(),
       shelf: z.enum(SHELVES).optional(), fits: fits.optional(), inputs: z.array(workflowInput).max(12).optional(), steps: steps.optional(),
@@ -84,38 +89,103 @@ export const workflowOps: Op[] = [
     }),
     run: (ctx, input) => {
       const workspaceId = workspaceOf(ctx, input.workspaceId);
-      if (isBuiltinWorkflow(input.key)) throw new StoreError('invalid', `${input.key} is built in, so it stays as it is. Make a version of it with workflow_clone.`);
-      const doc = inForce(ctx, workspaceId).find((w) => w.key === input.key)?.doc ?? null;
+      const doc = docOf(ctx, workspaceId, input.key);
+      const flow = inForce(ctx, workspaceId).find((w) => w.key === input.key);
       if (doc && input.rev !== undefined && input.rev !== doc.rev) throw new StoreError('conflict', 'This workflow changed in the meantime. Read it again.');
-      if (!doc && !(input.title && input.purpose !== undefined && input.shelf && input.steps)) throw new StoreError('invalid', 'A new workflow needs a title, a purpose, a shelf and its steps.');
-      const list = checked(ctx, workspaceId, input.key, input.steps ?? doc!.data.steps);
+      if (!doc && !flow && !(input.title && input.purpose !== undefined && input.shelf && input.steps)) throw new StoreError('invalid', 'A new workflow needs a title, a purpose, a shelf and its steps.');
+      const standing: Data<'workflow'> | null = doc?.data ?? (flow ? versionOf(flow) : null);
+      const list = checked(ctx, workspaceId, input.key, input.steps ?? standing!.steps);
+      const builtIn = isBuiltinWorkflow(input.key);
       const next: Data<'workflow'> = {
-        key: input.key, title: input.title ?? doc!.data.title, purpose: input.purpose ?? doc!.data.purpose, shelf: input.shelf ?? doc!.data.shelf,
-        fits: input.fits ?? doc?.data.fits ?? {}, inputs: input.inputs ?? doc?.data.inputs ?? [], steps: list,
-        from: doc?.data.from ?? null, shipped: false, proposal: doc?.data.proposal ?? null, changeNote: input.changeNote,
+        key: input.key, title: input.title ?? standing!.title, purpose: input.purpose ?? standing!.purpose,
+        // A brand's version of a default stays on the default's shelf and fits what it fits.
+        shelf: builtIn ? flow!.shelf : input.shelf ?? standing!.shelf, fits: builtIn ? flow!.fits : input.fits ?? standing?.fits ?? {},
+        inputs: input.inputs ?? standing?.inputs ?? [], steps: list,
+        from: standing?.from ?? null, shipped: false, proposal: doc?.data.proposal ?? null, changeNote: input.changeNote, draft: false, learned: doc?.data.learned ?? [],
       };
-      return ctx.store.write(ctx.actor, `${doc ? 'Changed' : 'Made'} the workflow “${next.title}”`, (w) => {
+      return ctx.store.write(ctx.actor, `${doc || flow ? 'Changed' : 'Made'} the workflow “${next.title}”`, (w) => {
         const saved = doc ? w.update('workflow', doc.id, next) : w.create('workflow', next, { workspaceId });
-        return { id: saved.id, rev: saved.rev, key: next.key, steps: next.steps.length };
+        return { id: saved.id, rev: saved.rev, key: next.key, steps: next.steps.length, version: `yours v${saved.rev}` };
       });
     },
   }),
   defineOp({
-    name: 'workflow_clone', title: 'Make a version of a workflow',
-    description: 'Copies a workflow, built in or this brand\'s own, into a new one of this brand\'s that can be changed. It remembers what it came from, so the person sees when that one changes. Pass `newKey` and `title` to name it; by default it is the same name with "mine".',
+    name: 'workflow_reset', title: 'Reset to the default', personOnly: true,
+    description: 'Puts the studio\'s default back in force for this brand: the whole workflow, or one step of it (`stepId`). It is written as a new version, so the brand\'s earlier versions stay in the history and can be restored.',
+    input: z.object({ workspaceId: id.optional(), key: workflowKey, stepId: z.string().regex(/^[a-z0-9-]{1,40}$/).optional(), rev: z.number().int().optional() }),
+    run: (ctx, input) => {
+      const workspaceId = workspaceOf(ctx, input.workspaceId);
+      if (!isBuiltinWorkflow(input.key)) throw new StoreError('invalid', 'This workflow was made here, so there is no default to go back to. Restore an earlier version from its history instead.');
+      const shipped = builtinWorkflow(input.key);
+      const doc = docOf(ctx, workspaceId, input.key);
+      if (!doc) throw new StoreError('invalid', 'It is the default already.');
+      if (input.rev !== undefined && input.rev !== doc.rev) throw new StoreError('conflict', 'This workflow changed in the meantime. Read it again.');
+      const rev = stepsRev(shipped.steps);
+      if (input.stepId) {
+        const was = shipped.steps.find((s) => s.id === input.stepId);
+        if (!was) throw new StoreError('invalid', 'The default has no step like this one. Remove the step instead.');
+        if (!doc.data.steps.some((s) => s.id === input.stepId)) throw new StoreError('not_found', 'This workflow has no such step.');
+        const list = checked(ctx, workspaceId, input.key, doc.data.steps.map((s) => (s.id === input.stepId ? was : s)));
+        return ctx.store.write(ctx.actor, `Reset the step “${was.title}” of “${doc.data.title}” to the default`, (w) => {
+          const saved = w.update('workflow', doc.id, { steps: list, changeNote: `Reset the step “${was.title}” to the default` });
+          return { reset: input.key, stepId: input.stepId, rev: saved.rev };
+        });
+      }
+      return ctx.store.write(ctx.actor, `Reset “${shipped.title}” to the default`, (w) => {
+        const saved = w.update('workflow', doc.id, { title: shipped.title, purpose: shipped.purpose, inputs: shipped.inputs, steps: shipped.steps, from: { key: shipped.key, rev }, proposal: null, changeNote: 'Reset to the default' });
+        return { reset: input.key, rev: saved.rev };
+      });
+    },
+  }),
+  defineOp({
+    name: 'workflow_keep', title: 'Keep this version', personOnly: true,
+    description: 'When the studio ships a newer default than the one this brand\'s version was made from: keeps the brand\'s version in force and stops flagging it. The newer default can still be taken later with workflow_reset.',
+    input: z.object({ workspaceId: id.optional(), key: workflowKey }),
+    run: (ctx, input) => {
+      const workspaceId = workspaceOf(ctx, input.workspaceId);
+      const doc = docOf(ctx, workspaceId, input.key);
+      if (!doc || !isBuiltinWorkflow(input.key)) throw new StoreError('invalid', 'There is no default to compare this one with.');
+      const rev = stepsRev(builtinWorkflow(input.key).steps);
+      return ctx.store.write(ctx.actor, `Kept this brand’s version of “${doc.data.title}”`, (w) => {
+        const saved = w.update('workflow', doc.id, { from: { key: input.key, rev }, changeNote: 'Kept this version after the default changed' });
+        return { kept: input.key, rev: saved.rev };
+      });
+    },
+  }),
+  defineOp({
+    name: 'workflow_copy', title: 'Copy a workflow to another brand', personOnly: true,
+    description: 'Gives another brand its own copy of this workflow as it stands here. The two are changed apart from then on, each with its own history.',
+    input: z.object({ workspaceId: id.optional(), key: workflowKey, toWorkspaceId: id }),
+    run: (ctx, input) => {
+      const workspaceId = workspaceOf(ctx, input.workspaceId);
+      if (input.toWorkspaceId === workspaceId) throw new StoreError('invalid', 'Pick another brand to copy it to.');
+      const to = ctx.store.get('workspace', input.toWorkspaceId);
+      const flow = found(ctx, workspaceId, input.key);
+      const list = checked(ctx, to.id, input.key, flow.steps);
+      const theirs = docOf(ctx, to.id, input.key);
+      const data: Data<'workflow'> = { ...versionOf(flow), steps: list, changeNote: `Copied from ${ctx.store.get('workspace', workspaceId).data.name}` };
+      return ctx.store.write(ctx.actor, `Copied the workflow “${flow.title}” to ${to.data.name}`, (w) => {
+        const saved = theirs ? w.update('workflow', theirs.id, data) : w.create('workflow', data, { workspaceId: to.id });
+        return { id: saved.id, rev: saved.rev, key: flow.key, to: to.data.name };
+      });
+    },
+  }),
+  defineOp({
+    name: 'workflow_clone', title: 'Make a copy of a workflow',
+    description: 'Copies a workflow into a new one of this brand\'s, under a new key, to make something different from it. To change a workflow itself, save it or propose a change: there is no need to copy it first. Pass `newKey` and `title` to name the copy.',
     input: z.object({ workspaceId: id.optional(), key: workflowKey, newKey: workflowKey.optional(), title: z.string().min(2).max(160).optional() }),
     run: (ctx, input) => {
       const workspaceId = workspaceOf(ctx, input.workspaceId);
       const source = found(ctx, workspaceId, input.key);
-      const taken = inForce(ctx, workspaceId).map((w) => w.key);
+      const taken = inForce(ctx, workspaceId).map((w) => w.key).concat(ctx.store.list('workflow', workspaceId).map((d) => d.data.key));
       if (input.newKey && taken.includes(input.newKey)) throw new StoreError('conflict', `There is already a workflow called ${input.newKey}. Pick another key.`);
       const key = input.newKey ?? freeKey(taken, source.key);
-      const title = input.title ?? `${source.title} (my version)`;
+      const title = input.title ?? `${source.title} (copy)`;
       const data: Data<'workflow'> = {
         key, title, purpose: source.purpose, shelf: source.shelf, fits: source.fits, inputs: source.inputs, steps: source.steps,
-        from: { key: source.key, rev: source.rev }, shipped: false, proposal: null, changeNote: `Made from “${source.title}”`,
+        from: { key: source.key, rev: source.rev }, shipped: false, proposal: null, changeNote: `Made from “${source.title}”`, draft: false, learned: [],
       };
-      return ctx.store.write(ctx.actor, `Made a version of “${source.title}”`, (w) => {
+      return ctx.store.write(ctx.actor, `Made a copy of “${source.title}”`, (w) => {
         const saved = w.create('workflow', data, { workspaceId });
         return { id: saved.id, rev: saved.rev, key, title, from: data.from };
       });
@@ -123,11 +193,13 @@ export const workflowOps: Op[] = [
   }),
   defineOp({
     name: 'workflow_remove', title: 'Remove a workflow', guarded: true,
-    description: 'Removes one of this brand\'s own workflows. Built-in workflows stay.',
+    description: 'Removes a workflow this brand made itself. One the studio ships is never removed: workflow_reset puts its default back.',
     input: z.object({ workspaceId: id.optional(), key: workflowKey }),
     run: (ctx, input) => {
       const workspaceId = workspaceOf(ctx, input.workspaceId);
-      const doc = own(ctx, workspaceId, input.key);
+      if (isBuiltinWorkflow(input.key)) throw new StoreError('invalid', `The studio ships ${input.key}, so it stays. Reset it to the default with workflow_reset to drop this brand's changes.`);
+      const doc = docOf(ctx, workspaceId, input.key);
+      if (!doc) throw new StoreError('not_found', `There is no workflow called ${input.key} here. See workflows_list.`);
       const users = inForce(ctx, workspaceId).filter((w) => w.key !== input.key && w.steps.some((s) => s.kind === 'workflow' && s.workflow === input.key));
       if (users.length) throw new StoreError('invalid', `${users.map((w) => `“${w.title}”`).join(' and ')} runs it as a step. Take that step out first.`);
       return ctx.store.write(ctx.actor, `Removed the workflow “${doc.data.title}”`, (w) => {
@@ -138,20 +210,23 @@ export const workflowOps: Op[] = [
   }),
   defineOp({
     name: 'workflow_propose', title: 'Propose a change to a workflow', agentOnly: true,
-    description: 'Proposes a whole new list of steps for one of this brand\'s own workflows, with the reason in the person\'s terms. Nothing changes until they accept it: they see it as steps added, changed and removed. A built-in workflow can\'t be changed: make a version with workflow_clone, then propose on that. Read it with workflow_get first and keep every step that still holds, with its id.',
+    description: 'Proposes a whole new list of steps for a workflow, with the reason in the person\'s terms. Nothing changes until they accept it: they see it as steps added, changed and removed. It works on the studio\'s defaults too: accepting makes this brand\'s own version and the default is kept. Read it with workflow_get first and keep every step you are not changing exactly as it is. A step says what it reads from Brand in `reads` (or as {brand.voice} in its words), the playbooks it follows in `playbooks`, and what it adds in `writes`.',
     input: z.object({ workspaceId: id.optional(), key: workflowKey, steps, reason: z.string().min(3).max(600) }),
     run: (ctx, input) => {
       const workspaceId = workspaceOf(ctx, input.workspaceId);
-      const doc = own(ctx, workspaceId, input.key);
+      const flow = found(ctx, workspaceId, input.key);
+      const doc = flow.doc;
       const list = checked(ctx, workspaceId, input.key, input.steps);
-      const diff = proposalDiff(doc.data.steps, list);
-      if (!diff.added.length && !diff.changed.length && !diff.removed.length && JSON.stringify(doc.data.steps.map((s) => s.id)) === JSON.stringify(list.map((s) => s.id))) {
+      const diff = proposalDiff(flow.steps, list);
+      if (!diff.added.length && !diff.changed.length && !diff.removed.length && JSON.stringify(flow.steps.map((s) => s.id)) === JSON.stringify(list.map((s) => s.id))) {
         throw new StoreError('invalid', 'Those are the steps it has now. Nothing would change.');
       }
       const by = ctx.actor.type === 'agent' ? ctx.actor.provider : '';
-      const proposal = { steps: list, reason: input.reason, by, at: now(), rev: stepsRev(doc.data.steps), threadId: ctx.threadId };
-      return ctx.store.write(ctx.actor, `Proposed a change to “${doc.data.title}”`, (w) => {
-        w.update('workflow', doc.id, { proposal });
+      const proposal = { steps: list, reason: input.reason, by, at: now(), rev: stepsRev(flow.steps), threadId: ctx.threadId };
+      return ctx.store.write(ctx.actor, `Proposed a change to “${flow.title}”`, (w) => {
+        // A default has no doc until something is said about it: the proposal waits on one that is still the default.
+        if (doc) w.update('workflow', doc.id, { proposal });
+        else w.create('workflow', { ...versionOf(flow), proposal, changeNote: 'The default, with a change proposed' }, { workspaceId });
         return { proposed: true, ...diff, next: 'The person sees it on the workflow and accepts or turns it down. Say in one line what you proposed.' };
       });
     },
@@ -162,9 +237,9 @@ export const workflowOps: Op[] = [
     input: z.object({ workspaceId: id.optional(), key: workflowKey, accept: z.boolean() }),
     run: (ctx, input) => {
       const workspaceId = workspaceOf(ctx, input.workspaceId);
-      const doc = own(ctx, workspaceId, input.key);
-      const proposal = doc.data.proposal;
-      if (!proposal) throw new StoreError('not_found', 'There is no proposed change waiting on this workflow.');
+      const doc = docOf(ctx, workspaceId, input.key);
+      const proposal = doc?.data.proposal;
+      if (!doc || !proposal) throw new StoreError('not_found', 'There is no proposed change waiting on this workflow.');
       if (!input.accept) {
         return ctx.store.write(ctx.actor, `Turned down a change to “${doc.data.title}”`, (w) => (w.update('workflow', doc.id, { proposal: null }), { accepted: false }));
       }

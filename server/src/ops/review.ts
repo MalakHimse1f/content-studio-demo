@@ -10,7 +10,7 @@ import { CUT, cutState, placesOf, slotOf, stillMissing } from '@studio/shared/me
 import { disclosureTell, lookMark, pictureTells, postedWords, rulesFor, tellsIn, WAVED, type Tell } from '@studio/shared/tells';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { defineOp, type Op, type OpContext } from './registry.ts';
-import { builtinStep, pieceContext } from '../workflows/context.ts';
+import { stepWords, pieceContext } from '../workflows/context.ts';
 
 type Project = Doc<'project'>;
 type Draft = Doc<'draft'>;
@@ -76,7 +76,7 @@ export function lookWords(ctx: OpContext, project: Project, draft: Draft, versio
 
 /** The fresh look, from the fresh-eyes step of the workflow that makes this kind of piece. */
 function lookAsk(ctx: OpContext, project: Project, draft: Draft, version: Version | null): string {
-  return builtinStep(makingKeyFor(project.data.format), 'fresh-eyes', { ...pieceContext(ctx, project), ...lookWords(ctx, project, draft, version) });
+  return stepWords(ctx, project.workspaceId, makingKeyFor(project.data.format), 'fresh-eyes', { ...pieceContext(ctx, project), ...lookWords(ctx, project, draft, version) });
 }
 
 /** A look has been asked for: it is recorded, so the agent's report has somewhere to go. Only the latest look at a thing is kept. */

@@ -1,4 +1,4 @@
-// Workflows: built-ins are read-only and cloneable, a person changes their own, an agent's change waits as a proposal.
+// Workflows: the studio's defaults are kept, a brand changes its own version of one, an agent's change waits as a proposal.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -54,17 +54,90 @@ test('the list shows the built-ins on both shelves, and a built-in reads in full
   await assert.rejects(asPerson('workflow_get', { key: 'nothing-here' }), /no workflow called nothing-here/);
 });
 
-test('a built-in stays as it is: it can only be cloned', async () => {
-  const steps = BUILTIN_WORKFLOWS.find((w) => w.key === 'text-post')!.steps;
-  await assert.rejects(asPerson('workflow_save', { key: 'text-post', title: 'Mine', purpose: 'x', shelf: 'making', steps }), /built in/);
-  await assert.rejects(asPerson('workflow_remove', { key: 'text-post' }), /built in/);
-  await assert.rejects(asAgent('workflow_propose', { key: 'text-post', steps, reason: 'Shorter.' }), /built in/);
+test('changing a default makes this brand’s own version; the default is kept and can always be gone back to', async () => {
+  const shipped = BUILTIN_WORKFLOWS.find((w) => w.key === 'article')!;
+  const before = (await asPerson('workflows_list', {})).find((w: any) => w.key === 'article');
+  assert.deepEqual([before.version, before.builtIn, before.yours], ['default', true, false]);
+  assert.ok(before.reads.includes('voice'), 'a card says which brand knowledge the workflow reads');
+  // Saving a default needs no copy first: it becomes this brand's version under the same key.
+  const steps = shipped.steps.map((s, i) => (i === 0 ? { ...s, instructions: `${s.instructions} Keep it short.` } : s));
+  const saved = await asPerson('workflow_save', { key: 'article', steps, changeNote: 'Shorter boards' });
+  assert.equal(saved.version, `yours v${saved.rev}`);
+  const mine = await asPerson('workflow_get', { key: 'article' });
+  assert.deepEqual([mine.yours, mine.builtIn, mine.shelf], [true, true, 'making']);
+  assert.deepEqual(mine.changedFromDefault, [shipped.steps[0]!.id]);
+  assert.match(mine.steps[0].instructions, /Keep it short\.$/);
+  assert.deepEqual(studio.store.get('workflow', saved.id).data.from, { key: 'article', rev: before.rev }, 'it remembers the default it was made from');
+  assert.equal((await asPerson('workflows_list', {}, other)).find((w: any) => w.key === 'article').version, 'default', 'another brand keeps the default');
+  // A second change is a second version of the same doc, and both stay in its history.
+  const again = await asPerson('workflow_save', { key: 'article', steps: steps.map((s, i) => (i === 1 ? { ...s, says: 'Writes them tighter.' } : s)), rev: saved.rev });
+  assert.equal(again.id, saved.id);
+  const history = await asPerson('doc_history', { id: saved.id });
+  assert.ok(history.versions.length >= 2);
+  // One step goes back to the default; the other change stays.
+  const one = await asPerson('workflow_reset', { key: 'article', stepId: shipped.steps[0]!.id });
+  const after = await asPerson('workflow_get', { key: 'article' });
+  assert.equal(after.steps[0].instructions, shipped.steps[0]!.instructions);
+  assert.deepEqual(after.changedFromDefault, [shipped.steps[1]!.id]);
+  // The whole workflow goes back: written as a new version, so nothing is lost.
+  const reset = await asPerson('workflow_reset', { key: 'article' });
+  assert.ok(reset.rev > one.rev);
+  const back = await asPerson('workflow_get', { key: 'article' });
+  assert.deepEqual([back.version, back.yours], ['default', false]);
+  assert.deepEqual(back.steps, JSON.parse(JSON.stringify(shipped.steps)));
+  // An earlier version is restored from history, as a new version.
+  await asPerson('doc_restore', { id: saved.id, rev: saved.rev });
+  assert.match((await asPerson('workflow_get', { key: 'article' })).steps[0].instructions, /Keep it short\.$/);
+  await asPerson('workflow_reset', { key: 'article' });
+  // The studio's own are never removed.
+  await assert.rejects(asPerson('workflow_remove', { key: 'article' }), /studio ships article/);
 });
 
-test('a person or an agent makes a version, which remembers what it came from', async () => {
+test('a newer default is flagged on a version made from an older one, and the person takes it or keeps theirs', async () => {
+  const shipped = BUILTIN_WORKFLOWS.find((w) => w.key === 'find-creators')!;
+  const steps = shipped.steps.map((s) => ({ ...s, says: 'Ours.' }));
+  const saved = await asPerson('workflow_save', { key: 'find-creators', steps });
+  assert.equal((await asPerson('workflow_get', { key: 'find-creators' })).defaultUpdated, false);
+  // As if the studio had shipped a different default since.
+  studio.store.write(person, 'An older default', (w) => w.update('workflow', saved.id, { from: { key: 'find-creators', rev: 1 } }));
+  const flagged = await asPerson('workflow_get', { key: 'find-creators' });
+  assert.deepEqual([flagged.defaultUpdated, flagged.updatesAvailable], [true, true]);
+  await asPerson('workflow_keep', { key: 'find-creators' });
+  const kept = await asPerson('workflow_get', { key: 'find-creators' });
+  assert.deepEqual([kept.defaultUpdated, kept.yours, kept.steps[0].says], [false, true, 'Ours.']);
+  await asPerson('workflow_reset', { key: 'find-creators' });
+});
+
+test('a workflow is copied to another brand, which then changes its own', async () => {
+  const shipped = BUILTIN_WORKFLOWS.find((w) => w.key === 'find-sources')!;
+  await asPerson('workflow_save', { key: 'find-sources', steps: shipped.steps.map((s) => ({ ...s, says: 'Kiln’s way.' })) });
+  const copied = await asPerson('workflow_copy', { key: 'find-sources', toWorkspaceId: other });
+  assert.equal(copied.to, 'Elsewhere');
+  const theirs = await asPerson('workflow_get', { key: 'find-sources' }, other);
+  assert.deepEqual([theirs.yours, theirs.steps[0].says], [true, 'Kiln’s way.']);
+  await asPerson('workflow_save', { key: 'find-sources', steps: shipped.steps.map((s) => ({ ...s, says: 'Their own way.' })) }, other);
+  assert.equal((await asPerson('workflow_get', { key: 'find-sources' })).steps[0].says, 'Kiln’s way.', 'the two are changed apart');
+  await assert.rejects(asPerson('workflow_copy', { key: 'find-sources', toWorkspaceId: ws }), /another brand/);
+  await asPerson('workflow_reset', { key: 'find-sources' });
+});
+
+test('an agent proposes a change to a default; accepting makes the brand’s version', async () => {
+  const shipped = BUILTIN_WORKFLOWS.find((w) => w.key === 'break-down')!;
+  const steps = shipped.steps.map((s) => ({ ...s, says: 'Breaks it down, shorter.' }));
+  const proposed = await asAgent('workflow_propose', { key: 'break-down', steps, reason: 'They asked for shorter breakdowns.' });
+  assert.equal(proposed.proposed, true);
+  const waiting = await asPerson('workflow_get', { key: 'break-down' });
+  assert.deepEqual([waiting.version, waiting.proposal.changed.length], ['default', 1], 'nothing is in force until the person accepts');
+  await asPerson('workflow_decide', { key: 'break-down', accept: true });
+  const mine = await asPerson('workflow_get', { key: 'break-down' });
+  assert.deepEqual([mine.yours, mine.steps[0].says], [true, 'Breaks it down, shorter.']);
+  await asPerson('workflow_reset', { key: 'break-down' });
+});
+
+test('a copy under a new key is a workflow of the brand’s own, which remembers what it came from', async () => {
   const mine = await asPerson('workflow_clone', { key: 'text-post' });
   assert.equal(mine.key, 'text-post-mine');
-  assert.equal(mine.title, 'Text post (my version)');
+  assert.equal(mine.title, 'Text post (copy)');
   const builtin = (await asPerson('workflows_list', {})).find((w: any) => w.key === 'text-post');
   assert.deepEqual(mine.from, { key: 'text-post', rev: builtin.rev });
   const theirs = await asAgent('workflow_clone', { key: 'text-post', title: 'Text post, LinkedIn' });

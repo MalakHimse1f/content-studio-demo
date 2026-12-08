@@ -10,7 +10,7 @@ import type { ScreenSettings } from '../media/screen.ts';
 import { StoreError } from '../store/store.ts';
 import { defineOp, workspaceOf, type Op, type OpContext } from './registry.ts';
 import { putPlace } from './versions.ts';
-import { builtinStep, pieceContext } from '../workflows/context.ts';
+import { stepWords, pieceContext } from '../workflows/context.ts';
 
 const id = z.string().min(1).max(80);
 const choice = { provider: z.enum(['claude', 'codex', 'antigravity']).optional(), model: z.string().max(80).optional(), effort: z.string().max(30).optional() };
@@ -280,7 +280,7 @@ export const screenOps: Op[] = [
         : `Make the green-screen clip for shot ${number}`;
       return ctx.agents.send({
         workspaceId: project.workspaceId, place: `project:${project.id}`, label: note ? `${label}: ${note}`.slice(0, 200) : label,
-        text: builtinStep(input.step === 'photo' ? 'screen-photo' : 'screen-clip', input.step === 'photo' ? 'photo' : 'clip', shotContext(ctx, project, draft, setup, number, note, input.step === 'photo' ? null : photo)),
+        text: stepWords(ctx, project.workspaceId, input.step === 'photo' ? 'screen-photo' : 'screen-clip', input.step === 'photo' ? 'photo' : 'clip', shotContext(ctx, project, draft, setup, number, note, input.step === 'photo' ? null : photo)),
         attachments: [], provider: input.provider, model: input.model, effort: input.effort,
       });
     },

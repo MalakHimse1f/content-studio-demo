@@ -1,5 +1,6 @@
 // A post that is only words, made the way words are made: a few real takes side by side, each shown as
 // the feed shows it, changed where it stands, asked about a line at a time, then chosen.
+import { useBook } from '../lib/books.ts';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
@@ -35,7 +36,7 @@ function useAuthor(project: Project) {
 
 /** How long it runs against what the platform takes. */
 export function Count({ text, project }: { text: string; project: Project }) {
-  const { limit } = rulesOf(project.data.platform);
+  const { limit } = rulesOf(project.data.platform, useBook(project.workspaceId, 'text-limits'));
   const over = text.length > limit;
   return <span className={`tp-count${over ? ' over' : ''}`} title={`${PLATFORM_LABEL[project.data.platform]} takes ${limit.toLocaleString()} characters`}>{text.length.toLocaleString()} / {limit.toLocaleString()}</span>;
 }
@@ -43,8 +44,9 @@ export function Count({ text, project }: { text: string; project: Project }) {
 /** The post in the platform's frame. `clip` shows only what the feed shows before "…more". */
 export function PostFrame({ project, text, clip = false, children }: { project: Project; text: string; clip?: boolean; children?: React.ReactNode }) {
   const { name, under } = useAuthor(project);
-  const rules = rulesOf(project.data.platform);
-  const fold = foldAt(text, project.data.platform);
+  const limits = useBook(project.workspaceId, 'text-limits');
+  const rules = rulesOf(project.data.platform, limits);
+  const fold = foldAt(text, project.data.platform, limits);
   return (
     <div className={`tp-frame ${project.data.platform}`}>
       <div className="tp-who"><i className="av f">{name.slice(0, 1).toUpperCase()}</i><div><b>{name}</b>{under && <small>{under}</small>}</div></div>

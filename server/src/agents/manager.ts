@@ -10,7 +10,7 @@ import { playbooksFor, stylesByType, versionOf } from '@studio/shared/playbooks'
 import type { Activity, Actor, AgentPrefs, ProviderInfo } from '@studio/shared/protocol';
 import type { Config } from '../config.ts';
 import type { Hub } from '../http/hub.ts';
-import { INSTRUCTIONS } from '../mcp/instructions.ts';
+import { instructionsFor } from '../mcp/instructions.ts';
 import type { Tokens } from '../mcp/tokens.ts';
 import type { Media } from '../media/media.ts';
 import type { Registry } from '../ops/registry.ts';
@@ -20,7 +20,8 @@ import { endRun } from '../ops/runs.ts';
 import { endMaking } from '../ops/versions.ts';
 import { newId, StoreError, type Store } from '../store/store.ts';
 import { redact, redactAsk } from '../util/redact.js';
-import { Titles } from './titles.ts';
+import { Titles, type TitleWriter } from './titles.ts';
+import { builtinWorkflow, playbooksOf, workflowsFor } from '@studio/shared/workflows';
 import { answered, askedKey, inWords, repeatQuestion, repeatRefusal, sentBefore, turnEnded, unused, unusedNote } from './charges.ts';
 import { coversServer, isBatchTool, sameName } from './paid.ts';
 import { approvedThisMonth, monthCommitted, roomForOneMore } from '@studio/shared/spending';
@@ -202,7 +203,7 @@ export class AgentManager {
   constructor(deps: ManagerDeps) {
     this.#deps = deps;
     this.#drivers = new Map(deps.drivers.map((d) => [d.id, d]));
-    this.#titles = new Titles(deps.store, deps.config.workDir, () => this.#titleWriter());
+    this.#titles = new Titles(deps.store, deps.config.workDir, (workspaceId) => this.#titleWriter(workspaceId));
     this.#recover();
   }
 
@@ -314,12 +315,28 @@ export class AgentManager {
   }
 
   /** The person's agent if it is ready, else the first that is, at their model and the lightest effort. */
-  #titleWriter(): { driver: AgentDriver; model: string; effort: string } | null {
+  /**
+   * Who names the notes: the step of the workflow Name the notes as the brand has it. Its model is used when one
+   * is set and that agent is ready; otherwise the person's default, at low effort where the model has it.
+   */
+  #titleWriter(workspaceId: string | null): TitleWriter | null {
+    const { store } = this.#deps;
+    const shipped = builtinWorkflow('name-notes').steps[0]!;
+    const flow = workflowsFor(store.list('workflow', workspaceId), workspaceId).find((w) => w.key === 'name-notes');
+    const step = flow?.steps.find((s) => s.kind === 'agent') ?? shipped;
+    const inForce = playbooksFor(store.list('playbook', workspaceId), workspaceId);
+    const books = playbooksOf(step).flatMap((key) => inForce.find((b) => b.key === key)?.body ?? []).join('\n\n');
+    const words = step.instructions ?? shipped.instructions ?? '';
+    const set = step.model && step.model !== 'other-agent' ? step.model : null;
+    if (set && this.#probes.get(set.provider)?.state === 'ready' && this.#drivers.has(set.provider)) {
+      const fit = this.#choice(set.provider, set.model || undefined, set.effort || undefined);
+      return { driver: this.#drivers.get(set.provider)!, model: fit.model, effort: fit.effort, words, books };
+    }
     const id = [this.prefs().provider as ProviderId, ...this.#drivers.keys()].find((p) => this.#probes.get(p)?.state === 'ready');
     if (!id) return null;
     const chosen = this.#choice(id);
     const light = this.#probes.get(id)!.models.find((m) => m.id === chosen.model)?.efforts.includes('low');
-    return { driver: this.#drivers.get(id)!, model: chosen.model, effort: light ? 'low' : chosen.effort };
+    return { driver: this.#drivers.get(id)!, model: chosen.model, effort: light ? 'low' : chosen.effort, words, books };
   }
 
   /** A connected agent other than this one, for a look by someone who made none of it. */
@@ -870,7 +887,7 @@ export class AgentManager {
   #instructions(thread: Doc<'thread'>, driver: AgentDriver, cwd: string, notes: Doc<'note'>[]): string {
     const workspace = thread.workspaceId ? this.#deps.store.find('workspace', thread.workspaceId) : null;
     return [
-      INSTRUCTIONS,
+      instructionsFor(this.#deps.store.list('playbook', thread.workspaceId), thread.workspaceId),
       '## Where you are',
       `You are ${driver.label}, working inside the studio app. The person asks from whatever they have on screen, and your reply shows right beside it in a narrow column, with a short line for each tool you use. Answer in a few plain sentences, don't narrate your tool calls, don't paste long work into the reply, and don't talk about chats or conversations: put the work into the studio so it appears on the page.`,
       workspace ? `Workspace: ${workspace.data.name} (id ${workspace.id}, ${workspace.data.kind}).${workspace.data.about ? ` ${workspace.data.about}` : ''}` : 'No workspace is open.',

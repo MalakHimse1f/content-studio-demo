@@ -1117,7 +1117,7 @@ export const screenDemo = z.object({
 
 /** The five kinds of step a workflow is made of. */
 export const STEP_KINDS = ['agent', 'studio', 'you', 'check', 'workflow'] as const;
-export const SHELVES = ['research', 'making'] as const;
+export const SHELVES = ['setup', 'making', 'research', 'upkeep'] as const;
 export const workflowKey = workflowKeyField;
 const stepId = z.string().regex(/^[a-z0-9-]{1,40}$/);
 const opName = z.string().regex(/^[a-z_]{2,60}$/);
@@ -1130,7 +1130,7 @@ export const youAsk = z.object({ asks: text(2000), answeredBy: z.array(opName).m
 export const workflowInput = z.object({
   key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,39}$/),
   label: text(120),
-  type: z.enum(['count', 'text', 'links', 'images', 'types', 'peer', 'account', 'source', 'version']),
+  type: z.enum(['count', 'text', 'links', 'images', 'types', 'peer', 'account', 'source', 'version', 'sheet', 'piece']),
   required: z.boolean().default(false),
 });
 export const step = z.object({
@@ -1173,7 +1173,8 @@ export const workflow = z.object({
   fits: z.object({ formats: z.array(format).optional(), platforms: z.array(platform).optional() }).default({}),
   inputs: z.array(workflowInput).max(12).default([]),
   steps: z.array(step).min(1).max(40),
-  /** A clone remembers what it came from, and that one's revision when it was cloned. */
+  /** What it was made from, and that one's revision then: the studio's default of the same key for a brand's own
+   * version of a default, or the workflow a copy was made of. */
   from: z.object({ key: workflowKey, rev: z.number().int() }).nullable().default(null),
   /** Ships with the studio: read-only, cloneable. */
   shipped: z.boolean().default(false),
@@ -1182,6 +1183,10 @@ export const workflow = z.object({
     steps: z.array(step).min(1).max(40), reason: text(600), by: text(160).default(''), at: iso, rev: z.number().int(), threadId: id.nullable().default(null),
   }).nullable().default(null),
   changeNote: text(600).default(''),
+  /** Drafted from a prompt and not saved yet: shown to the person, never in force. `learned` is what the agent
+   * took from the examples, and `marks` says of each step whether it is the same as the default it started from. */
+  draft: z.boolean().default(false),
+  learned: z.array(text(400)).max(12).default([]),
 });
 
 const stepResult = z.object({

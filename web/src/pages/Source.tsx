@@ -1,4 +1,5 @@
 // One source, as it was read: the thing itself, its numbers, what was learned, and what could not be read.
+import { useBook } from '../lib/books.ts';
 import { useRef, useState } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
@@ -45,7 +46,7 @@ function TextSource({ source }: { source: Doc<'capture'> }) {
   const c = source.data;
   const platform = c.platform === 'web' ? 'linkedin' : c.platform;
   const text = c.caption.trim();
-  const fold = foldAt(text, platform);
+  const fold = foldAt(text, platform, useBook(source.workspaceId, 'text-limits'));
   const shape = textShape(text, platform);
   return (
     <div className="src-post">

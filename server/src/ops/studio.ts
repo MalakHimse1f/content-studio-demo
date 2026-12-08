@@ -17,7 +17,7 @@ import { flagged } from './review.ts';
 import { followDraft, versionsOf } from './versions.ts';
 import { draftWords, humanized } from './humanized.ts';
 import { defineOp, patchOf, type Op, type OpContext } from './registry.ts';
-import { builtinStep, makingRules, pieceContext } from '../workflows/context.ts';
+import { bookBody, stepWords, makingRules, pieceContext } from '../workflows/context.ts';
 import { driven } from '../workflows/runner.ts';
 
 type Item = Data<'boardItem'>;
@@ -223,7 +223,7 @@ function checkDraft(ctx: OpContext, project: Doc<'project'>, next: Data<'draft'>
   if (format === 'text_post') {
     if (!next.caption.trim()) throw new StoreError('invalid', 'Write the whole post in `caption`, exactly as it would be posted.');
     if (next.frames.length || next.video) throw new StoreError('invalid', 'A text post is only words: leave frames and video out.');
-    const { limit } = rulesOf(project.data.platform);
+    const { limit } = rulesOf(project.data.platform, bookBody(ctx, project.workspaceId, 'text-limits'));
     const all = [next.caption, next.hashtags.map((h) => `#${h.replace(/^#/, '')}`).join(' ')].filter(Boolean).join('\n\n');
     if (isAgent(ctx) && all.length > limit) throw new StoreError('invalid', `${PLATFORM_LABEL[project.data.platform]} takes ${limit} characters; this is ${all.length}. Cut it.`);
   }
@@ -599,7 +599,7 @@ export const studioOps: Op[] = [
       // The board step of the piece's run, which starts a run when it has none.
       const { provider, model, effort } = input;
       const ran = ctx.runner.pieceStep(project, 'board', { choice: { provider, model, effort }, label: 'Put the board together', answering: 'board_build' });
-      if (!ran.ran) ask(ctx, project, 'Put the board together', builtinStep(makingKeyFor(project.data.format), 'board', pieceContext(ctx, project)), input);
+      if (!ran.ran) ask(ctx, project, 'Put the board together', stepWords(ctx, project.workspaceId, makingKeyFor(project.data.format), 'board', pieceContext(ctx, project)), input);
       return ctx.store.write(ctx.actor, `Started the board of “${project.data.title}”`, (w) => {
         const now = w.get('project', project.id);
         return brief(w.update('project', project.id, { boardBuilt: true, ...(now.data.stage === 'todo' && !driven(w, now) ? { stage: 'board' as const } : {}) }));
@@ -618,7 +618,7 @@ export const studioOps: Op[] = [
       // The drafts step of the piece's run, with how many and what they want kept on the run for a try after a send back.
       const { provider, model, effort } = input;
       const ran = ctx.runner.pieceStep(project, 'drafts', { inputs: { count, instruction }, choice: { provider, model, effort }, label, answering: 'drafts_make' });
-      if (!ran.ran) ask(ctx, project, label, builtinStep(makingKeyFor(project.data.format), 'drafts', { ...pieceContext(ctx, project), count, many: count !== 1, instruction }), input);
+      if (!ran.ran) ask(ctx, project, label, stepWords(ctx, project.workspaceId, makingKeyFor(project.data.format), 'drafts', { ...pieceContext(ctx, project), count, many: count !== 1, instruction }), input);
       return { asked: true, runId: ran.run.id };
     },
   }),
