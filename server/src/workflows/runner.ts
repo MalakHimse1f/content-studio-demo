@@ -160,6 +160,11 @@ export class Runner {
   #once = new Map<string, Pick<Data, 'status' | 'at'>>();
   #settled: Array<(run: Run, step: Step, how: Outcome['how']) => void> = [];
 
+  /** Adds to what a run was started with: something the person gave after it began. Steps not yet run read it. */
+  give(runId: string, summary: string, change: (inputs: Record<string, unknown>) => Record<string, unknown>): Run {
+    return this.#change(runId, summary, (data) => { data.inputs = change({ ...data.inputs }); });
+  }
+
   /** Hears when a step settles, however it ended. */
   onSettled(listener: (run: Run, step: Step, how: Outcome['how']) => void): () => void {
     this.#settled.push(listener);

@@ -1,12 +1,12 @@
-// First run: see that an agent can work, then name who the content is for.
+// First run: see that an agent can work, then start setup for the first brand from a name and a website.
 import { useState } from 'react';
 
 import { useDocs, useStudio } from '../lib/store.ts';
 import { Toasts } from '../shell/Toasts.tsx';
 import { AgentCards, CheckAgain } from './AgentCards.tsx';
-import { WorkspaceForm } from './WorkspaceForm.tsx';
+import { SetupStart } from './Setup.tsx';
 
-export function Welcome({ onDone }: { onDone: () => void }) {
+export function Welcome({ onDone }: { onDone: (started?: boolean) => void }) {
   const providers = useStudio((s) => s.providers);
   const [step, setStep] = useState(0);
   const ready = providers.filter((p) => p.state === 'ready');
@@ -34,12 +34,12 @@ export function Welcome({ onDone }: { onDone: () => void }) {
         ) : (
           <div className="wel-c" key="brand">
             <h1>Who is it for?</h1>
-            <p className="doc-l">Each brand or client keeps its own ideas, files and notes.</p>
-            <WorkspaceForm submit="Open the studio" onDone={onDone}>
+            <p className="doc-l">Each brand or client keeps its own knowledge, workflows and pieces. A name and a website are enough to set one up.</p>
+            <SetupStart onStarted={() => onDone(true)}>
               <button type="button" className="lk" onClick={() => setStep(0)}>Back</button>
               <span className="grow" />
-              {any && <button type="button" className="lk" onClick={onDone}>Skip</button>}
-            </WorkspaceForm>
+              {any && <button type="button" className="lk" onClick={() => onDone()}>Skip</button>}
+            </SetupStart>
           </div>
         )}
       </div>

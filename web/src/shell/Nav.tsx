@@ -12,7 +12,6 @@ import { Pop } from '../ui/Pop.tsx';
 import { useBusyPlaces } from '../lib/ask.ts';
 import { initials } from '../lib/format.ts';
 import { formatIcon, IC, Icon } from '../ui/icons.tsx';
-import { NewWorkspace } from '../pages/NewWorkspace.tsx';
 import { needsOf } from '../schedule/needs.ts';
 
 /** Where its name goes when it is only an icon. */
@@ -39,7 +38,6 @@ function Item({ icon, label, on, count, quiet, busy, folded, onClick, expanded }
 
 function Switcher({ workspace }: { workspace: Doc<'workspace'> }) {
   const [open, setOpen] = useState(false);
-  const [adding, setAdding] = useState(false);
   const { all } = useWorkspace();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -62,9 +60,8 @@ function Switcher({ workspace }: { workspace: Doc<'workspace'> }) {
           </button>
         ))}
         <hr />
-        <button onClick={() => { setOpen(false); setAdding(true); }}><Icon svg={IC.plus} /><span>New brand or client</span></button>
+        <button onClick={() => { setOpen(false); go('setup', 'new'); }}><Icon svg={IC.plus} /><span>New brand or client</span></button>
       </div>
-      {adding && <NewWorkspace onClose={() => setAdding(false)} />}
     </div>
   );
 }
@@ -133,6 +130,9 @@ export function Nav({ workspace, route, folded, onFold, onWaiting }: { workspace
         <Item folded={folded} icon={IC.sch} label="Schedule" on={route.page === 'schedule'} count={asking} busy={working('schedule')} onClick={() => go('schedule')} />
         <Item folded={folded} icon={IC.brand} label="Brand" on={['brand', 'library', 'research', 'knowledge'].includes(route.page)} count={waitingOk} busy={reading || working('brand') || working('research') || working('library')} onClick={() => go('brand')} />
         <Item folded={folded} icon={IC.flow} label="Workflows" on={['workflows', 'workflow', 'how', 'style', 'playbook'].includes(route.page)} count={workflows.filter((w) => w.workspaceId === workspace.id && w.data.proposal).length} busy={working('workflows') || working('workflow') || working('how') || working('style') || working('playbook')} onClick={() => go('workflows')} />
+        {(route.page === 'setup' || workspace.data.setupStep === 'researching' || workspace.data.setupStep === 'review') && (
+          <Item folded={folded} icon={IC.spark} label="Setup" on={route.page === 'setup'} count={workspace.data.setupStep === 'review' ? 1 : 0} busy={working('setup')} onClick={() => go('setup')} />
+        )}
         <div className="nav-sep" />
         <div className="nav-g"><span>In studio</span><span>{inStudio.length || ''}</span></div>
         {inStudio.length ? inStudio.map((p) => (

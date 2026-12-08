@@ -21,6 +21,7 @@ import { Schedule } from './pages/Schedule.tsx';
 import { Sheet } from './pages/Sheet.tsx';
 import { Source } from './pages/Source.tsx';
 import { Studio } from './studio/Studio.tsx';
+import { SetupPage } from './pages/Setup.tsx';
 import { Welcome } from './pages/Welcome.tsx';
 import { Watch } from './research/Watch.tsx';
 import { RunPage } from './pages/Run.tsx';
@@ -106,7 +107,7 @@ export function App() {
   }, [undecided, ofCampaign, route.page, route.id, thing?.kind]);
 
   if (!ready) return <div className="app boot">{problem ? <p>{problem}</p> : <i className="bar-load" role="status" aria-label="Opening the studio" />}</div>;
-  if (!current || !welcomed) return <Welcome onDone={() => setWelcomed(true)} />;
+  if (!current || !welcomed) return <Welcome onDone={(started) => { setWelcomed(true); if (started) go('setup'); }} />;
 
   const closePane = () => {
     setPaneAt('');
@@ -135,6 +136,7 @@ export function App() {
     : route.page === 'workflows' ? <Workflows workspace={current} tab={route.id} />
     : route.page === 'workflow' ? <Workflow workspace={current} workflowKey={route.id} />
     : route.page === 'run' ? <RunPage workspace={current} runId={route.id} />
+    : route.page === 'setup' ? <SetupPage key={`${current.id}/${route.id}`} workspace={current} sub={route.id} />
     : route.page === 'library' ? (
       thing?.kind === 'libraryItem' && thing.workspaceId === current.id ? <Sheet key={thing.id} workspace={current} item={thing as Doc<'libraryItem'>} />
       : null
@@ -166,8 +168,8 @@ export function App() {
   // Opening an idea selects it on the backlog, so the list stays where it was. The schedule does the same.
   const screen = ['backlog', 'brand', 'deck', 'schedule', 'settings'].includes(route.page) || (route.page === 'workflows' && route.id !== 'new') ? route.page : `${route.page}/${route.id}`;
   // Brand, Workflows and Settings have no pane to ask from: the right side is what is being read, or nothing.
-  const alone = ['settings', 'agents', 'backup', 'brand', 'workflows', 'workflow', 'run', 'how', 'style'].includes(route.page);
-  const paneless = ['settings', 'agents', 'backup', 'brand', 'how', 'style', 'workflows', 'workflow', 'run'].includes(route.page);
+  const alone = ['settings', 'agents', 'backup', 'brand', 'workflows', 'workflow', 'run', 'how', 'style', 'setup'].includes(route.page);
+  const paneless = ['settings', 'agents', 'backup', 'brand', 'how', 'style', 'workflows', 'workflow', 'run', 'setup'].includes(route.page);
   return (
     <div className="app">
       <div className={`shell live${alone ? ' solo' : ''}${route.page === 'deck' ? ' deciding' : ''}${route.page === 'project' ? ' making' : ''}${sidebar.folded ? ' navc' : ''}${sidebar.over ? ' navo' : ''}${paneOpen ? ' paneo' : ''}`}>

@@ -55,6 +55,8 @@ test('every placeholder the built-ins use is one the studio fills', () => {
     'name', 'campaignId', 'to', 'days', 'where', 'turned',
     // Upkeep: a sheet job.
     'sheetId', 'missing', 'canDraw', 'one',
+    // What the person added while setup ran.
+    'addedFiles', 'addedCompetitors', 'addedCreators', 'addedSources',
     // Drafting a workflow from a prompt.
     'wanted', 'knowledge', 'kinds', 'making', 'draftKey', 'shelf',
   ]);

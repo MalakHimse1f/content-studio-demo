@@ -434,6 +434,77 @@ Read campaign_get. For each, plan one piece that does the same job in the campai
   },
 ];
 
+// ---- Setup ---------------------------------------------------------------------------------------------------
+// A new brand is set up by a workflow like any other. A name and a website are enough: each step fills a part of
+// Brand. What the person adds themselves comes first, and the agents fill in around it.
+
+/** The agent steps of setup, in order. "Fill what is missing" runs the same steps, each only where Brand is thin. */
+const setupSteps = (): Step[] => [
+  agent('site', 'Read the website', 'An agent reads the site for the facts to always get right, the colors and type, and the products.',
+    `[if {site}: Read {site}, the website of {brand}.][if not {site}: {brand} has no website yet. Find the business on the web by its name and use only pages that are clearly its own. If you cannot tell which business it is, save nothing and say in one line what you need from me.][if {addedFiles}: I added these files myself, so read them as well, and trust them over the site where they differ: {addedFiles}.]
+1. Fill in what the site states about the business with workspace_update: what it sells and to whom in a line or two (about), and the address and phone if it gives them.
+2. Save the facts we must always get right to notes with note_save (topic "facts"), one fact per note, in plain words, starting with one that says what they do and for whom. Five to eight is enough.
+3. Save the colors and typefaces the site really uses with workspace_update (look), and say where each was read.
+4. Start a sheet for each product, and any recurring person or place, that content would show: up to three, with library_save, real photos brought in with media_import and added with library_picture. Record only what the site states.
+Check {brand.basics}, {brand.notes}, {brand.look} and {brand.assets} first so nothing is saved twice. Use nothing you did not read. Finish by saying shortly what you could not find.`,
+    [], { reads: ['basics', 'notes', 'look', 'assets'], writes: [{ what: 'What it sells, address and phone', to: 'brand:basics' }, { what: 'Facts, waiting for your OK', to: 'brand:notes' }, { what: 'Colors and type', to: 'brand:look' }, { what: 'Sheets started from real photos', to: 'brand:assets' }] }),
+  agent('accounts', 'Find the accounts', 'An agent follows the links on the site to the accounts that post for the brand.',
+    `[if {site}: Look through {site}][if not {site}: Search the web by name] for the social accounts {brand} posts from, and add them with account_save: only handles the site itself links to, or a person the site names as posting for the business, with follower counts only where you read them (say where in source). Check {brand.accounts} first so none is added twice. Say shortly what you could not find.`,
+    [], { reads: ['accounts'], writes: [{ what: 'Accounts', to: 'brand:accounts' }] }),
+  agent('voice', 'Learn the voice', 'An agent reads the brand\'s own posts and pages and writes down how it really sounds.',
+    `Learn how {brand} really writes. Take each account in {brand.accounts}, two at most, and read its recent posts where you can: account_scan for a YouTube, TikTok or LinkedIn company page, and capture_url for single posts, marking the ones they wrote with capture_own. Read the site's own pages too ({site}): the about page and one or two product or guide pages.
+Write how each account sounds in a few specific sentences into its voice with account_save: how they open, how long their lines run, the words they reach for, what they never do, quoting only lines you read. Save each rule that should hold for the whole brand with note_save (topic "voice", voiceKind "rule"), five at most. Check {brand.voice} first so none is saved twice. If you cannot read enough of their own writing, say so and save only what the site itself shows.`,
+    [], { reads: ['accounts', 'voice'], writes: [{ what: 'How each account sounds', to: 'brand:accounts' }, { what: 'Voice rules', to: 'brand:voice' }] }),
+  agent('competitors', 'Find competitors', 'An agent finds three real competitors that post content. It opens each account and reads its best posts before keeping it.',
+    `Find real competitors of {brand} that post content, until {brand.competitors} holds three, and save each with peer_save (kind competitor).[if {addedCompetitors}: I added these myself: {addedCompetitors}. They come first. Check and read each of them exactly as below, fill in what you learn on the one I added (peer_save with its id), and only then look for others to make three.]
+Know the business first: {brand.basics}, {brand.notes} and {brand.accounts}. Never one in {brand.never-cite}. Search the web at least three different ways, such as "alternatives to <brand>", "best <product> for <buyer>" and "brands like <a good candidate>". Keep businesses whose main trade is selling the same kind of thing to the same buyers. Leave out marketplaces, publishers, review sites and creators.
+Check each candidate before you keep it: list the accounts its own website links to with site_accounts, then open them with profile_stats. Keep it only if one of its accounts exists and posted in the last 30 days, and use that one. Scan that account (account_scan) and read its strongest post from the last 60 days (capture_url).
+Save each with url, handle, platform, follower count with audienceFrom and posting rate with basis exactly as profile_stats gave them, a one-line summary of their approach, what works for them, fit, and the captureIds. Use no number you did not read. If fewer than three pass, save the ones that do and say what stopped the rest.`,
+    [], { reads: ['basics', 'notes', 'accounts', 'competitors', 'never-cite'], writes: [{ what: 'Competitors', to: 'brand:competitors' }, { what: 'Sources read', to: 'brand:sources' }] }),
+  agent('creators', 'Find creators to emulate', 'An agent finds creators the same buyers follow, whose structure and pacing are worth borrowing.',
+    `Find independent creators whose audience overlaps with {brand}'s and whose work is worth borrowing structure from, until {brand.creators} holds three.[if {addedCreators}: I added these myself: {addedCreators}. They come first. Scan and read each of them as below, fill in what you learn on the one I added (peer_save with its id), and only then look for others to make three.]
+Scan each (account_scan), read one strong post (capture_url) and save it with peer_save (kind creator): handle, platform, follower count as read with where it came from, their style, why their audience fits, and the captureIds. Read {brand.basics} and {brand.competitors} first, and skip anyone in {brand.never-cite}. Say shortly what you could not check.`,
+    [], { reads: ['basics', 'competitors', 'creators', 'never-cite'], writes: [{ what: 'Creators to emulate', to: 'brand:creators' }, { what: 'Sources read', to: 'brand:sources' }] }),
+  agent('sources', 'Read what is working', 'An agent reads the posts doing far better than usual for those accounts and saves the shapes they share.',
+    `Read what is working for businesses and creators like {brand}.[if {addedSources}: I added these posts myself because I like them: {addedSources}. Read them first (capture_get, or capture_url for a link), look at each with capture_frames and save a breakdown with capture_analyze. They count toward the four.]
+Find recent posts far above what is usual for their account, until four are broken down. Start from the accounts in {brand.competitors} and {brand.creators}, never one in {brand.never-cite}, and skip posts already in {brand.sources}. Read each with capture_url, look at its frames with capture_frames, and save a breakdown with capture_analyze.
+Then, if at least three of them from at least two accounts share a shape, save that shape as a format with recipe_save: the posts that worked in captureIds, and one ordinary post from one of those accounts in contrastIds. Check {brand.formats} first. Finish with the one pattern they share, in two sentences.`,
+    [], { reads: ['competitors', 'creators', 'sources', 'formats', 'never-cite'], writes: [{ what: 'Sources read', to: 'brand:sources' }, { what: 'A format', to: 'brand:formats' }] }),
+];
+
+const REVIEW: Step = {
+  id: 'review', kind: 'you', title: 'Look over what was found', says: 'One screen. Keep or drop each thing the agents found. Nothing found on the web is used before this.',
+  ask: { asks: 'Keep or drop each thing the agents found on the web. One pass, then setup goes on.', answeredBy: ['setup_reviewed'] },
+};
+
+/** How a setup step starts when it only tops Brand up. */
+const onlyMissing = (step: Step): Step => (step.kind !== 'agent' ? step : {
+  ...step,
+  instructions: `This run only fills what is missing or stale in Brand for {brand}. First look at what this step fills. If it is already there, checked and read in the last 60 days, change nothing and answer in one line: "Nothing missing here." Otherwise do only the part that is missing:\n${step.instructions}`,
+});
+
+const setup: Draft[] = [
+  {
+    key: 'set-up-brand', title: 'Set up a brand', purpose: 'A new brand or client, from a name and a website to a brand the studio can make content for.', shelf: 'setup',
+    inputs: [{ key: 'site', label: 'The website', type: 'text', required: false }],
+    steps: [
+      { id: 'basics', kind: 'you', title: 'The basics', says: 'You give a name and a website. That is all setup needs to start.', ask: { asks: 'Give the name and the website.', answeredBy: ['setup_start'] }, writes: [{ what: 'Name and website', to: 'brand:basics' }] },
+      ...setupSteps(),
+      REVIEW,
+      agent('strategy', 'Draft the strategy', 'An agent drafts a goal, pillars and how often to post, from everything above.',
+        `Draft strategy v1 for {brand}. Read {brand.basics}, {brand.accounts}, {brand.notes}, {brand.voice}, {brand.competitors}, {brand.creators} and {brand.formats}. Save it with strategy_draft: one goal, three or four pillars with shares adding to 100, a cadence each account can keep up, with the reason for each line, and each account's role. If no accounts are listed, add them with account_save only from what the website or I have stated. Use no number you did not read or that I did not give. Finish with two sentences on what I should check before locking it.`,
+        [], { reads: ['basics', 'accounts', 'notes', 'voice', 'competitors', 'creators', 'formats'], writes: [{ what: 'A strategy draft', to: 'brand:strategy' }] }),
+      { id: 'lock', kind: 'you', title: 'Lock the strategy', says: 'You change what you want and lock it. From here every workflow follows it.', ask: { asks: 'Read the draft on Brand, Strategy. Change what you want, then lock it.', answeredBy: ['strategy_lock'] }, writes: [{ what: 'The locked strategy', to: 'brand:strategy' }] },
+      { id: 'ideas', kind: 'workflow', title: 'First ideas', says: 'Runs the workflow Generate ideas once, so the Backlog is not empty on day one.', workflow: 'generate-ideas' },
+    ],
+  },
+  {
+    key: 'fill-missing', title: 'Fill what is missing', purpose: 'The same steps as setup, each run only where Brand is empty or stale. Nothing that is there is replaced.', shelf: 'setup',
+    inputs: [{ key: 'site', label: 'The website', type: 'text', required: false }],
+    steps: [...setupSteps().map(onlyMissing), REVIEW],
+  },
+];
+
 // ---- Upkeep --------------------------------------------------------------------------------------------------
 // Small jobs that used to be prompts hidden behind buttons. Each is one agent step anyone can read and change.
 
@@ -494,7 +565,7 @@ Save it with workflow_draft: key "{draftKey}", a title, the purpose in one sente
 
 // ---- The built-ins and how they are found -------------------------------------------------------------------
 
-export const BUILTIN_WORKFLOWS: Workflow[] = [...making, ...research, ...upkeep].map((w) => workflowSchema.parse({ ...w, shipped: true }));
+export const BUILTIN_WORKFLOWS: Workflow[] = [...setup, ...making, ...research, ...upkeep].map((w) => workflowSchema.parse({ ...w, shipped: true }));
 
 export const isBuiltinWorkflow = (key: string) => BUILTIN_WORKFLOWS.some((w) => w.key === key);
 export const builtinWorkflow = (key: string): Workflow => {
