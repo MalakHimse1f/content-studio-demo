@@ -101,7 +101,7 @@ export const workflowOps: Op[] = [
         // A brand's version of a default stays on the default's shelf and fits what it fits.
         shelf: builtIn ? flow!.shelf : input.shelf ?? standing!.shelf, fits: builtIn ? flow!.fits : input.fits ?? standing?.fits ?? {},
         inputs: input.inputs ?? standing?.inputs ?? [], steps: list,
-        from: standing?.from ?? null, shipped: false, proposal: doc?.data.proposal ?? null, changeNote: input.changeNote, draft: false, learned: doc?.data.learned ?? [],
+        from: standing?.from ?? null, shipped: false, proposal: doc?.data.proposal ?? null, changeNote: input.changeNote || (doc?.data.draft ? 'Made from a prompt' : ''), draft: false, learned: doc?.data.learned ?? [],
       };
       return ctx.store.write(ctx.actor, `${doc || flow ? 'Changed' : 'Made'} the workflow “${next.title}”`, (w) => {
         const saved = doc ? w.update('workflow', doc.id, next) : w.create('workflow', next, { workspaceId });
@@ -188,6 +188,31 @@ export const workflowOps: Op[] = [
       return ctx.store.write(ctx.actor, `Made a copy of “${source.title}”`, (w) => {
         const saved = w.create('workflow', data, { workspaceId });
         return { id: saved.id, rev: saved.rev, key, title, from: data.from };
+      });
+    },
+  }),
+  defineOp({
+    name: 'workflow_draft', title: 'Show a draft of a new workflow',
+    description: 'Saves a new workflow as a draft the person looks at: its steps, and `learned`, what was taken from what they said and showed, one short line each. A draft is never in force and never run. They save it, change it first or throw it away. Saving again under the same key replaces the draft. Pass `from` when it started from another workflow, so each step shows as the same, changed or new.',
+    input: z.object({
+      workspaceId: id.optional(), key: workflowKey, title: z.string().min(2).max(160), purpose: z.string().min(3).max(400), shelf: z.enum(SHELVES),
+      fits: fits.optional(), inputs: z.array(workflowInput).max(12).optional(), steps, learned: z.array(z.string().min(2).max(400)).max(12).default([]), from: workflowKey.optional(),
+    }),
+    run: (ctx, input) => {
+      const workspaceId = workspaceOf(ctx, input.workspaceId);
+      if (isBuiltinWorkflow(input.key)) throw new StoreError('invalid', `The studio ships a workflow called ${input.key}. Give the draft a key of its own.`);
+      const doc = docOf(ctx, workspaceId, input.key);
+      if (doc && !doc.data.draft) throw new StoreError('invalid', `There is already a workflow called ${input.key}. Give the draft a key of its own, or propose a change to that one with workflow_propose.`);
+      const source = input.from ? found(ctx, workspaceId, input.from) : null;
+      const list = checked(ctx, workspaceId, input.key, input.steps);
+      const next: Data<'workflow'> = {
+        key: input.key, title: input.title, purpose: input.purpose, shelf: input.shelf, fits: input.fits ?? {}, inputs: input.inputs ?? source?.inputs ?? [], steps: list,
+        from: source ? { key: source.key, rev: source.rev } : null, shipped: false, proposal: null, changeNote: 'Drafted from a prompt', draft: true, learned: input.learned,
+      };
+      return ctx.store.write(ctx.actor, `Drafted the workflow “${next.title}”`, (w) => {
+        const saved = doc ? w.update('workflow', doc.id, next) : w.create('workflow', next, { workspaceId });
+        const diff = source ? proposalDiff(source.steps, list) : null;
+        return { id: saved.id, key: next.key, draft: true, steps: list.length, ...(diff ? { added: diff.added, changed: diff.changed, removed: diff.removed } : {}), next: 'The person sees the draft on New workflow and saves it, changes it or throws it away. Nothing is in force until they save.' };
       });
     },
   }),

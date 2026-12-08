@@ -55,6 +55,8 @@ test('every placeholder the built-ins use is one the studio fills', () => {
     'name', 'campaignId', 'to', 'days', 'where', 'turned',
     // Upkeep: a sheet job.
     'sheetId', 'missing', 'canDraw', 'one',
+    // Drafting a workflow from a prompt.
+    'wanted', 'knowledge', 'kinds', 'making', 'draftKey', 'shelf',
   ]);
   for (const w of BUILTIN_WORKFLOWS) for (const s of w.steps) for (const name of placeholdersIn(`${s.instructions ?? ''} ${s.ask?.asks ?? ''}`)) assert.ok(filled.has(name) || name in knowledgeCalls(), `${w.key}/${s.id}: {${name}}`);
 });
@@ -145,8 +147,25 @@ test('the hidden texts are playbooks, the safety rules are locked, and text limi
 
 test('upkeep jobs are workflows on their own shelf', () => {
   const upkeep = BUILTIN_WORKFLOWS.filter((w) => w.shelf === 'upkeep').map((w) => w.key);
-  assert.deepEqual(upkeep, ['sheet-views', 'describe-sheet', 'check-sheet', 'sheets-from-site', 'name-notes', 'check-piece']);
+  assert.deepEqual(upkeep, ['sheet-views', 'describe-sheet', 'check-sheet', 'sheets-from-site', 'name-notes', 'check-piece', 'draft-workflow']);
   const views = BUILTIN_WORKFLOWS.find((w) => w.key === 'sheet-views')!;
   assert.match(stepText(views, 'do', { sheetId: 'lib_1', missing: 'front, side', canDraw: true, one: 'product' }), /Make these missing views: front, side\./);
   assert.match(stepText(views, 'do', { sheetId: 'lib_1', missing: 'front', canDraw: false, one: 'product' }), /If none is connected, write the exact image prompt/);
+});
+
+test('drafting a workflow from a prompt is a workflow too: it studies what was shown, then drafts', () => {
+  const flow = BUILTIN_WORKFLOWS.find((w) => w.key === 'draft-workflow')!;
+  const given = { brand: 'Kiln', wanted: 'Counted posts.', links: 'https://a.example/1', files: 2, oneFile: false, knowledge: 'the voice (voice_get)', kinds: 'voice (Voice)', from: 'text-post', making: true, draftKey: 'counted-posts', shelf: 'making' };
+  const study = stepText(flow, 'study', given);
+  assert.match(study, /What it should make: Counted posts\./);
+  assert.match(study, /Read https:\/\/a\.example\/1 with capture_url/);
+  assert.match(study, /the 2 attached files with media_view/);
+  assert.match(study, /Read the voice \(voice_get\)\./);
+  const draft = stepText(flow, 'draft', given);
+  assert.match(draft, /Start from the workflow "text-post"/);
+  assert.match(draft, /key "counted-posts".*the shelf "making", the steps, `from` "text-post" and `learned`/s);
+  assert.match(draft, /board, drafts, edit or final/);
+  const blank = stepText(flow, 'draft', { ...given, from: '', making: false });
+  assert.match(blank, /Start from nothing/);
+  assert.doesNotMatch(blank, /`from`|board, drafts/);
 });

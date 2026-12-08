@@ -24,6 +24,7 @@ import { Studio } from './studio/Studio.tsx';
 import { Welcome } from './pages/Welcome.tsx';
 import { Watch } from './research/Watch.tsx';
 import { RunPage } from './pages/Run.tsx';
+import { NewWorkflow } from './pages/NewWorkflow.tsx';
 import { Workflow } from './pages/Workflow.tsx';
 import { Workflows } from './pages/Workflows.tsx';
 import { GenerateHost } from './backlog/Generate.tsx';
@@ -130,6 +131,7 @@ export function App() {
     : route.page === 'how' || route.page === 'style' ? null
     : route.page === 'playbook' ? (book ? <Playbook key={book.key} workspace={current} book={book} />
       : <div className="doc-in"><div className="kn-none"><h3>This playbook is gone</h3><button type="button" className="btn sm" onClick={() => go('workflows', 'playbooks')}>Back to Playbooks</button></div></div>)
+    : route.page === 'workflows' && route.id === 'new' ? <NewWorkflow workspace={current} />
     : route.page === 'workflows' ? <Workflows workspace={current} tab={route.id} />
     : route.page === 'workflow' ? <Workflow workspace={current} workflowKey={route.id} />
     : route.page === 'run' ? <RunPage workspace={current} runId={route.id} />
@@ -162,7 +164,7 @@ export function App() {
     setDecision({ ...waiting });
   };
   // Opening an idea selects it on the backlog, so the list stays where it was. The schedule does the same.
-  const screen = ['backlog', 'brand', 'deck', 'workflows', 'schedule', 'settings'].includes(route.page) ? route.page : `${route.page}/${route.id}`;
+  const screen = ['backlog', 'brand', 'deck', 'schedule', 'settings'].includes(route.page) || (route.page === 'workflows' && route.id !== 'new') ? route.page : `${route.page}/${route.id}`;
   // Brand, Workflows and Settings have no pane to ask from: the right side is what is being read, or nothing.
   const alone = ['settings', 'agents', 'backup', 'brand', 'workflows', 'workflow', 'run', 'how', 'style'].includes(route.page);
   const paneless = ['settings', 'agents', 'backup', 'brand', 'how', 'style', 'workflows', 'workflow', 'run'].includes(route.page);

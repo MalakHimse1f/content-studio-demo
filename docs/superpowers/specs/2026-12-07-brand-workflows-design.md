@@ -553,3 +553,12 @@ Where the design left a detail open, this is what was built. Each line is a choi
 - "Make a style from an example" is replaced by New workflow (slice 5). An agent asked on a playbook's page can still write a new playbook.
 - Making workflows have no Run button on their page: they run on a piece, in Studio.
 
+### Slice 5: new workflow from a prompt
+
+- New workflow (`#/workflows/new`) has the form on the left and the draft on the right: what it should make, files and links to show, the brand knowledge to use (suggested from the words and from the workflow it starts from, and changeable), a workflow to start from or a blank one, and who drafts it.
+- Drafting is itself a default workflow on the Upkeep shelf, "Draft a workflow from a prompt", with two steps: Study what was shown, then Draft the steps. Its words, playbooks and model can be read and changed like any other.
+- The agent saves the draft with `workflow_draft`. A draft is a workflow doc with `draft: true`. It is on no shelf, cannot be run, and holds `learned`: what the agent took from what was shown.
+- The draft view shows what the agent took, then every step marked Changed or New against the workflow it started from, with the steps taken out named. Save workflow puts it in force as this brand's own. Edit steps first opens it on the canvas, still a draft. Throw away removes it.
+- "Also save what it learned" saves those lines as one note in Brand, General notes. A Format in Brand needs three real posts from two accounts, read and compared, so what is learned from a prompt is kept as a note, not as a format.
+- A making workflow made this way is chosen for a piece from the piece's workflow menu in Studio.
+

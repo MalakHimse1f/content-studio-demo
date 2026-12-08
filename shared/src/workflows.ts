@@ -473,6 +473,20 @@ Read {brand.strategy}, {brand.voice}, {brand.look}, {brand.notes}, {brand.lesson
 Say in short bullets where it departs: a voice rule it breaks (quote the line), a claim the facts do not support, a pillar or account the strategy does not allow, a look that drifts from the kit, anything from someone they removed. Change nothing.
 Finish with one line: on brand, or what to fix first.`, ['humanizer'], { writes: [] })],
   },
+  {
+    key: 'draft-workflow', title: 'Draft a workflow from a prompt', purpose: 'A new workflow drafted from what you say and show. Nothing is in force until you save it.', shelf: 'upkeep',
+    inputs: [{ key: 'wanted', label: 'What it should make', type: 'text', required: true }],
+    steps: [
+      agent('study', 'Study what was shown', 'An agent reads the links, looks at the files and says what it took from them. It saves nothing.',
+        `I want a new workflow for {brand}. What it should make: {wanted}
+[if {links}: Read {links} with capture_url and look at each with capture_frames (for a video, also show: "movement" and show: "sound").][if {files}: Look at [if {oneFile}: the attached file][if not {oneFile}: the {files} attached files] with media_view.][if {knowledge}: Read {knowledge}.]
+Say in three to six short lines what you took from what I said and showed: the shape beat by beat, the pacing, the framing, the sound and the words. Say plainly what you could not read. Save nothing yet.`, [], { writes: [] }),
+      agent('draft', 'Draft the steps', 'An agent drafts the steps and shows them as a draft. Nothing is in force until you save it.',
+        `Now draft the workflow.[if {from}: Start from the workflow "{from}" (workflow_get). Keep every step that still fits exactly as it is, with the same id, and change or add only the steps that what I said and showed call for.][if not {from}: Start from nothing, with as few steps as do the job.]
+Each step has an id, a kind (agent, studio, you, check or workflow), a title and \`says\`, one plain sentence on what happens. An agent or check step has its instructions. In instructions, call brand knowledge the way the defaults do: the word brand, a dot and the kind's key, in curly braces. The kinds are: {kinds}. List the same kinds in \`reads\`, the playbooks the step follows in \`playbooks\` (playbooks_list), and what it adds in \`writes\`.[if {making}: Give every step the \`view\` it shows under in Studio: board, drafts, edit or final.]
+Save it with workflow_draft: key "{draftKey}", a title, the purpose in one sentence, the shelf "{shelf}", the steps[if {from}:, \`from\` "{from}"] and \`learned\`, what you took from what I showed, one short line each. It is shown to me as a draft. Finish with one line on what you changed and why.`, [], { writes: [{ what: 'A draft, waiting for you', to: 'workflows' }] }),
+    ],
+  },
 ];
 
 // ---- The built-ins and how they are found -------------------------------------------------------------------

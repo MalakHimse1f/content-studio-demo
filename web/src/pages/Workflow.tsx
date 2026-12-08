@@ -34,7 +34,9 @@ const stepWords = (step: Step | undefined) => (step ? wordsOf('workflow', { titl
 export function Workflow({ workspace, workflowKey }: { workspace: Doc<'workspace'>; workflowKey: string }) {
   const docs = useDocs('workflow', workspace.id);
   const all = workflowsFor(docs, workspace.id);
-  const workflow = all.find((w) => w.key === workflowKey);
+  // A draft made from a prompt is not in force, but it opens here to be changed before it is saved.
+  const drafted = docs.find((d) => d.workspaceId === workspace.id && d.data.draft && d.data.key === workflowKey);
+  const workflow: WorkflowInForce | undefined = all.find((w) => w.key === workflowKey) ?? (drafted ? { ...drafted.data, doc: drafted, rev: drafted.rev, builtIn: false, yours: true, defaultRev: 0, defaultUpdated: false } : undefined);
   if (!workflow) {
     return (
       <div className="doc-in"><div className="kn-none"><h3>This workflow is gone</h3><button type="button" className="btn sm" onClick={() => go('workflows')}>Back to Workflows</button></div></div>
@@ -95,6 +97,7 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
   const proposal = workflow.proposal;
   const editable = !proposal;
   const steps = draft?.steps ?? workflow.steps;
+  const unsaved = workflow.draft;
   const dirty = draft !== null && (draft.title !== workflow.title || draft.purpose !== workflow.purpose || JSON.stringify(draft.steps) !== JSON.stringify(workflow.steps));
   const problems = editable ? workflowProblems(steps, { workflows: all.map((w) => w.key), playbooks: books.map((b) => b.key), self: workflow.key }) : [];
   if (editable && draft && draft.title.trim().length < 2) problems.unshift('The workflow needs a title.');
@@ -123,9 +126,10 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
       .finally(() => { setBusy(false); setPop(null); });
   };
   const save = () => {
-    if (!draft || busy) return;
-    void act('workflow_save', { title: draft.title.trim(), purpose: draft.purpose.trim(), steps: draft.steps, ...(workflow.doc ? { rev: workflow.doc.rev } : {}), changeNote: 'Changed by hand' },
-      shipped && !workflow.doc ? `Saved as ${workspace.data.name}’s version. The default is kept.` : 'Saved as a new version. Runs from now on follow these steps.', () => setDraft(null));
+    if (busy || (!draft && !unsaved)) return;
+    const now = draft ?? { title: workflow.title, purpose: workflow.purpose, steps: workflow.steps };
+    void act('workflow_save', { title: now.title.trim(), purpose: now.purpose.trim(), steps: now.steps, ...(workflow.doc ? { rev: workflow.doc.rev } : {}), changeNote: unsaved ? 'Made from a prompt' : 'Changed by hand' },
+      unsaved ? `Saved for ${workspace.data.name}. It shows in ${SHELF_NAME[workflow.shelf]}.` : shipped && !workflow.doc ? `Saved as ${workspace.data.name}’s version. The default is kept.` : 'Saved as a new version. Runs from now on follow these steps.', () => setDraft(null));
   };
   const resetStep = (stepId: string) => {
     const was = shipped?.steps.find((s) => s.id === stepId);
@@ -143,20 +147,21 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
 
   const diff = proposal ? { added: items.filter((m) => m.mark === 'added').length, changed: items.filter((m) => m.mark === 'changed').length, removed: items.filter((m) => m.mark === 'removed').length, moved: items.filter((m) => m.mark === 'moved').length } : null;
   const at = open ? items.indexOf(open) + 1 : 0;
-  const version = workflow.yours ? `Yours v${workflow.doc!.rev}` : 'Default';
+  const version = unsaved ? 'Draft, not saved' : workflow.yours ? `Yours v${workflow.doc!.rev}` : 'Default';
   const runs = workflow.shelf !== 'making';
 
   return (
     <div className="wf-page">
       <HeadSlot>
         <span className={`head-tag${workflow.yours ? ' ink' : ''}`}>{version}</span>
-        {workflow.yours && <span className="head-note">this brand only</span>}
+        {workflow.yours && !unsaved && <span className="head-note">this brand only</span>}
         {workflow.defaultUpdated && <button type="button" className="head-tag warn" onClick={(e) => setPop({ what: 'default', el: e.currentTarget })}>Default updated</button>}
-        {dirty ? (
+        {dirty || unsaved ? (
           <>
-            <span className="head-note">{problems[0] ?? 'Changes not saved yet'}</span>
-            <button type="button" className="btn sm" onClick={() => { setDraft(null); setSelected(''); }}>Put it back</button>
-            <button type="button" className="btn sm pri" disabled={busy || problems.length > 0} onClick={save}>{shipped && !workflow.doc ? 'Save as yours' : 'Save'}</button>
+            <span className="head-note">{problems[0] ?? (unsaved ? 'Nothing is in force until you save it' : 'Changes not saved yet')}</span>
+            {unsaved && <button type="button" className="btn sm" onClick={() => go('workflows', 'new')}>Back to the draft</button>}
+            {dirty && <button type="button" className="btn sm" onClick={() => { setDraft(null); setSelected(''); }}>Put it back</button>}
+            <button type="button" className="btn sm pri" disabled={busy || problems.length > 0} onClick={save}>{unsaved ? 'Save workflow' : shipped && !workflow.doc ? 'Save as yours' : 'Save'}</button>
           </>
         ) : (
           <>
@@ -209,7 +214,7 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
                   </div>
                 </>
               )}
-              {problems.length > 0 && dirty && <><h5>Before it can be saved</h5>{problems.slice(0, 6).map((p) => <p className="say" key={p}>{p}</p>)}</>}
+              {problems.length > 0 && (dirty || unsaved) && <><h5>Before it can be saved</h5>{problems.slice(0, 6).map((p) => <p className="say" key={p}>{p}</p>)}</>}
               {!runs && <><h5>Run it</h5><p className="say">A making workflow runs on a piece. Open the piece in Studio: its steps show on the Board, Drafts, Edit and Final tabs.</p></>}
               <h5>The kinds of step</h5>
               <ul className="wf-legend">
@@ -217,7 +222,7 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
               </ul>
               <p className="say">Open a step to read or change it. Add a step from the bar under the canvas.</p>
             </div>
-            {!shipped && !proposal && (
+            {!shipped && !proposal && !unsaved && (
               <div className="side-f">
                 {removing
                   ? <><button type="button" className="btn sm" disabled={busy} onClick={remove}>Yes, remove it</button><button type="button" className="lk" onClick={() => setRemoving(false)}>Keep it</button></>

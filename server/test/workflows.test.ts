@@ -231,3 +231,31 @@ test('agents see the workflow tools they may use, and not the person’s', async
     await client.close();
   }
 });
+
+test('a workflow drafted from a prompt is shown, never in force, until the person saves it', async () => {
+  const shipped = BUILTIN_WORKFLOWS.find((w) => w.key === 'text-post')!;
+  const steps = [
+    ...shipped.steps.map((s, i) => (i === 2 ? { ...s, says: 'Writes them as a counted list.' } : s)),
+    { id: 'film', kind: 'you', title: 'Film the pour', says: 'You film it on your phone.', ask: { asks: 'Add the clip when it is filmed.' } },
+  ];
+  await assert.rejects(asAgent('workflow_draft', { key: 'text-post', title: 'Xx', purpose: 'xxx', shelf: 'making', steps }), /key of its own/);
+  const drafted = await asAgent('workflow_draft', { key: 'counted-posts', title: 'Counted posts', purpose: 'Text posts that count their points.', shelf: 'making', steps, learned: ['Every example opens on a number.'], from: 'text-post' });
+  assert.deepEqual([drafted.draft, drafted.added, drafted.changed], [true, ['film'], [shipped.steps[2]!.id]]);
+  assert.equal((await asPerson('workflows_list', {})).some((w: any) => w.key === 'counted-posts'), false, 'a draft is on no shelf');
+  await assert.rejects(asPerson('run_start', { key: 'counted-posts', inputs: {} }), /no workflow called counted-posts/);
+  const doc = studio.store.get('workflow', drafted.id);
+  assert.deepEqual([doc.data.draft, doc.data.learned, doc.data.from?.key, doc.data.inputs.length], [true, ['Every example opens on a number.'], 'text-post', shipped.inputs.length]);
+  // Drafting again replaces the draft.
+  const again = await asAgent('workflow_draft', { key: 'counted-posts', title: 'Counted posts', purpose: 'Text posts that count their points.', shelf: 'making', steps, learned: ['Opens on a number.', 'Three points at most.'], from: 'text-post' });
+  assert.equal(again.id, drafted.id);
+  // The person saves it: now it is theirs and in force.
+  const saved = await asPerson('workflow_save', { key: 'counted-posts' });
+  const mine = await asPerson('workflow_get', { key: 'counted-posts' });
+  assert.deepEqual([mine.yours, mine.builtIn, mine.shelf, mine.steps.length, mine.from?.key], [true, false, 'making', steps.length, 'text-post']);
+  assert.equal(studio.store.get('workflow', saved.id).data.changeNote, 'Made from a prompt');
+  await assert.rejects(asAgent('workflow_draft', { key: 'counted-posts', title: 'Xx', purpose: 'xxx', shelf: 'making', steps }), /already a workflow called counted-posts/);
+  // A draft that is not wanted is thrown away.
+  await asAgent('workflow_draft', { key: 'not-wanted', title: 'Not wanted', purpose: 'A draft to drop.', shelf: 'research', steps: [steps[0]!] });
+  await asPerson('workflow_remove', { key: 'not-wanted' });
+  assert.equal(studio.store.list('workflow', ws).some((d) => d.data.key === 'not-wanted'), false);
+});

@@ -21,7 +21,7 @@ const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? 
 export function versionWords(w: WorkflowInForce, all: WorkflowInForce[]): string {
   if (w.builtIn) return w.yours ? `Yours v${w.doc!.rev}, from the default` : 'As shipped';
   const source = w.from ? all.find((s) => s.key === w.from!.key) : undefined;
-  return `Yours v${w.doc!.rev}${source ? `, made from “${source.title}”` : ', made here'}`;
+  return `Yours v${w.doc!.rev}${w.learned.length ? ', made from a prompt' : source ? `, made from “${source.title}”` : ', made here'}`;
 }
 
 function WorkflowCard({ flow, all }: { flow: WorkflowInForce; all: WorkflowInForce[] }) {
