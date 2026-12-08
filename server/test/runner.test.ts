@@ -399,3 +399,88 @@ test('a piece can follow another making workflow that fits it, and its next step
   assert.notEqual(next.id, first.id);
   assert.deepEqual([next.data.workflowKey, next.data.status, next.data.at], ['text-post-short', 'waiting', 'notes']);
 });
+
+test('Idea to post: research, keep one idea, and the piece it becomes gets the making workflow that fits it as a child run', async () => {
+  const ws = await workspace('Harbor');
+  const read = studio.store.write(person, 'Added a source', (w) => w.create('capture', {
+    url: 'https://example.com/rope/1', kind: 'post', platform: 'linkedin', method: 'browser', status: 'read', capturedAt: new Date().toISOString(), account: 'ropemaker', title: 'By a ropemaker',
+  } as never, { workspaceId: ws })).id;
+  on(/step 1 of 2 in the workflow Generate ideas/, async (use, words) => {
+    assert.match(words, /Find new ideas for Harbor: 1 text posts; 1 carousel\./);
+    const pitches = [
+      { platform: 'linkedin', format: 'text_post', title: 'The splice that held a mooring for ten years', topic: 'a long-lived splice', hook: 'Ten winters on one splice.', angle: 'What a decade of tide does to a good splice.', sketch: { kind: 'post', lines: [{ label: '1', text: 'Ten winters.' }] } },
+      { platform: 'instagram', format: 'carousel', title: 'Five knots for the dock', topic: 'dock knots', hook: 'Five knots, one dock.', angle: 'The knots a dockhand ties every day.', sketch: { kind: 'slides', lines: [{ label: '1', text: 'Five knots.' }] } },
+    ];
+    for (const pitch of pitches) assert.ok((await use('concept_save', { idea: { ...pitch, inspiredBy: [{ captureId: read, borrow: 'The plain opening.' }], seenFormat: 'a plain story post' } })).ok);
+  });
+  on(/step 1 of 6 in the workflow Text post: Put the board together/, async (use, words) => {
+    assert.match(words, /The splice that held a mooring/);
+    const project = studio.store.list('project', ws).find((p) => p.data.title.startsWith('The splice'))!;
+    assert.ok((await use('board_add', { projectId: project.id, items: [{ kind: 'brief', title: 'Ten winters', text: 'For boat owners who doubt a splice.' }] })).ok);
+  });
+  await op('research_start', { asks: [{ type: 'text_post', count: 1, note: '' }, { type: 'carousel', count: 1, note: '' }], chain: true, provider: 'claude' }, ws);
+  await idle();
+  const parent = studio.store.list('workflowRun', ws).find((r) => r.data.workflowKey === 'idea-to-post')!;
+  const research = studio.store.list('workflowRun', ws).find((r) => r.data.parent?.runId === parent.id)!;
+  assert.equal(research.data.states.ideas!.error, undefined);
+  assert.deepEqual([research.data.workflowKey, research.data.status, research.data.at, research.data.place], ['generate-ideas', 'waiting', 'keep', 'backlog']);
+  assert.equal(studio.store.list('run', ws)[0]?.data.messageId, research.data.states.ideas!.messageId, 'the research record follows the turn of the run it started');
+  assert.deepEqual([runOf(parent.id).data.status, statuses(parent.id)], ['running', { ideas: 'running', make: 'todo' }], 'the parent waits while its research waits on the person');
+
+  const ideas = research.data.states.ideas!.result!.made.filter((m) => m.kind === 'concept').map((m) => studio.store.get('concept', m.id));
+  const kept = ideas.find((c) => c.data.format === 'text_post')!;
+  await op('concept_decide', { id: kept.id, decision: 'keep' }, ws);
+  await op('concept_decide', { id: ideas.find((c) => c !== kept)!.id, decision: 'reject', reason: 'Not this month.' }, ws);
+  await idle();
+  const piece = studio.store.list('project', ws).find((p) => p.data.conceptId === kept.id)!;
+  const making = studio.runner.runOf(piece)!;
+  assert.equal(runOf(research.id).data.status, 'done');
+  assert.deepEqual([making.data.workflowKey, making.data.parent, making.data.provider, making.data.status, making.data.at], ['text-post', { runId: parent.id, stepId: 'make' }, 'claude', 'waiting', 'notes']);
+  assert.deepEqual(runOf(parent.id).data.states.make!.result!.made, [{ kind: 'workflowRun', id: making.id }], 'the parent step links to the run it started');
+  assert.deepEqual([runOf(parent.id).data.status, statuses(parent.id)], ['running', { ideas: 'done', make: 'running' }], 'the parent waits on the making run');
+  assert.equal(studio.store.list('workflowRun', ws).filter((r) => r.data.parent?.runId === parent.id).length, 2, 'one research run, one making run: the turned-down idea makes nothing');
+});
+
+test('a child that fails shows on the parent; trying the step again picks it up, and so does running the child again', async () => {
+  const ws = await workspace('Flint');
+  await own(ws, 'flaky', [agentStep('try', 'Try the flaky thing.')]);
+  await own(ws, 'outer', [{ id: 'kid', kind: 'workflow', title: 'Run the flaky one', says: 'Runs flaky.', workflow: 'flaky' }, agentStep('after', 'Sum up after the flaky one.')]);
+  on(/Try the flaky thing/, async () => ({ fail: 'The site was down.' }));
+  const started = await op('run_start', { key: 'outer' }, ws);
+  await idle();
+  const kids = () => studio.store.list('workflowRun', ws).filter((r) => r.data.parent?.runId === started.id);
+  let run = runOf(started.id);
+  assert.deepEqual([run.data.status, run.data.at, run.data.states.kid!.status], ['failed', 'kid', 'failed']);
+  assert.match(run.data.states.kid!.error!, /“flaky” failed/);
+  assert.equal(kids()[0]!.data.states.try!.error, 'The site was down.');
+
+  // Try again on the parent: the same child carries on from where it failed, no new run.
+  on(/Try the flaky thing/, async () => ({ fail: 'Down again.' }));
+  await op('step_run', { runId: started.id, stepId: 'kid' }, ws);
+  await idle();
+  assert.equal(kids().length, 1);
+  assert.deepEqual([runOf(started.id).data.status, kids()[0]!.data.states.try!.error], ['failed', 'Down again.']);
+
+  // Running the child's own step again wakes the parent, which goes on once the child is done.
+  await op('step_run', { runId: kids()[0]!.id, stepId: 'try' }, ws);
+  await idle();
+  run = runOf(started.id);
+  assert.deepEqual([kids().length, kids()[0]!.data.status, run.data.status, statuses(run.id)], [1, 'done', 'done', { kid: 'done', after: 'done' }]);
+  assert.ok(asked.some((a) => a.includes('Sum up after the flaky one.')));
+});
+
+test('stopping a parent run stops every run it started', async () => {
+  const ws = await workspace('Tarn');
+  await own(ws, 'waits', [{ id: 'hold', kind: 'you', title: 'Hold on', says: 'You.', ask: { asks: 'Go on?', answeredBy: [] } }, agentStep('later', 'Never asked after a stop.')]);
+  await own(ws, 'two-kids', [
+    { id: 'a', kind: 'workflow', title: 'First child', says: 'Runs waits.', workflow: 'waits' },
+  ]);
+  const started = await op('run_start', { key: 'two-kids' }, ws);
+  await idle();
+  const child = studio.store.list('workflowRun', ws).find((r) => r.data.parent?.runId === started.id)!;
+  assert.deepEqual([child.data.status, runOf(started.id).data.status], ['waiting', 'running']);
+  await op('run_stop', { id: started.id }, ws);
+  assert.deepEqual([runOf(started.id).data.status, runOf(child.id).data.status], ['stopped', 'stopped']);
+  await assert.rejects(op('step_answer', { runId: child.id, stepId: 'hold' }, ws), /not going|not waiting/);
+  assert.ok(!asked.some((a) => a.includes('Never asked after a stop.')));
+});

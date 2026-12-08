@@ -3,12 +3,12 @@
 import { z } from 'zod';
 
 import { format, id, trend, type Data, type Doc } from '@studio/shared/domain';
-import { asksFor, MOST_OF_A_TYPE, POST_TYPES, typeOf, typesAsk, typesFor, typesInWords, wantsText, type Ask } from '@studio/shared/posts';
+import { asksFor, MOST_OF_A_TYPE, POST_TYPES, typeOf, typesFor, typesInWords, type Ask } from '@studio/shared/posts';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { citable } from './evidence.ts';
 import { humanized } from './humanized.ts';
 import { defineOp, workspaceOf, type Op, type OpContext } from './registry.ts';
-import { builtinStep } from '../workflows/context.ts';
+import { builtinStep, researchContext, sourcesOf, type Sources, type Steer } from '../workflows/context.ts';
 
 const provider = z.enum(['claude', 'codex', 'antigravity']);
 const maybeWorkspace = { workspaceId: id.optional().describe('Defaults to the workspace the person is in.') };
@@ -26,23 +26,7 @@ export function endRun(w: Writer, workspaceId: string | null, messageId: string,
   if (run) w.update('run', run.id, { status, finishedAt: now(), summary: summary.slice(0, 2000) });
 }
 
-export type Steer = { prompt: string; links: string[]; images: number };
-/** Who the brand already watches, and who the person removed. */
-export type Sources = { listed: Array<{ kind: 'competitor' | 'creator'; name: string }>; dropped: string[] };
-
-const wantedOf = (asks: Ask[]) => asks.map((a) => `${a.count} ${typesInWords([a.type])}${a.note ? ` (they want: “${a.note}”)` : ''}`).join('; ');
-
-/** What the Generate ideas step is filled with for one request. */
-export function researchContext(name: string, asks: Ask[], steer: Steer, sources: Sources = { listed: [], dropped: [] }) {
-  const types = asks.map((a) => a.type);
-  const named = (kind: 'competitor' | 'creator') => sources.listed.filter((p) => p.kind === kind).map((p) => p.name);
-  return {
-    brand: name, wanted: wantedOf(asks), types: typesAsk(types),
-    prompt: steer.prompt, links: steer.links, images: steer.images, oneImage: steer.images === 1, steered: Boolean(steer.prompt || steer.links.length || steer.images),
-    listed: sources.listed.length, listedMany: sources.listed.length >= 3, competitors: named('competitor'), creators: named('creator'), dropped: sources.dropped,
-    onlyText: types.length === 1 && types[0] === 'text_post', wantsText: wantsText(types),
-  };
-}
+export type { Steer, Sources } from '../workflows/context.ts';
 
 /** What a research run asks of its agent: the Generate ideas step, filled. */
 export const research = (name: string, asks: Ask[], steer: Steer, sources?: Sources): string => builtinStep('generate-ideas', 'ideas', researchContext(name, asks, steer, sources));
@@ -55,10 +39,23 @@ export function typesAsked(ctx: OpContext, workspaceId: string) {
 type Format = Data<'concept'>['format'];
 const ask = z.object({ type: z.enum(POST_TYPES as [Format, ...Format[]]), note: z.string().max(300).default(''), count: z.number().int().min(1).max(MOST_OF_A_TYPE).default(1) });
 
+/** Why a run, or a run it started, failed. */
+function failure(ctx: OpContext, runId: string): string {
+  const run = ctx.store.find('workflowRun', runId);
+  if (!run) return '';
+  for (const step of run.data.steps) {
+    const state = run.data.states[step.id];
+    if (state?.status !== 'failed') continue;
+    const kids = (state.result?.made ?? []).filter((m) => m.kind === 'workflowRun').map((m) => failure(ctx, m.id)).filter(Boolean);
+    return kids[0] ?? state.error ?? '';
+  }
+  return '';
+}
+
 export const runOps: Op[] = [
   defineOp({
     name: 'research_start', title: 'Generate ideas',
-    description: 'Has an agent find what is working in the brand’s niche and pitch ideas from real examples, in the types and numbers the person chose for this brand. Steer it with `prompt`, `links` and `images` (media ids) when the person asked for something in particular. Only the person chooses the types: leave `asks` out.',
+    description: 'Has an agent find what is working in the brand’s niche and pitch ideas from real examples, in the types and numbers the person chose for this brand. Steer it with `prompt`, `links` and `images` (media ids) when the person asked for something in particular. Only the person chooses the types: leave `asks` out. With `chain`, it runs Idea to post instead: each idea the person keeps then goes straight into the making workflow that fits it.',
     input: z.object({
       workspaceId: id.optional(),
       asks: z.array(ask).min(1).max(POST_TYPES.length).optional().describe('Person only. The types wanted, each with how many ideas and what is wanted from it. Left out: what the brand chose.'),
@@ -66,6 +63,7 @@ export const runOps: Op[] = [
       links: z.array(z.string().url().max(1000)).max(5).default([]),
       images: z.array(id).max(4).default([]),
       trigger: z.enum(['button', 'ask', 'setup']).default('button'), provider: provider.optional(), model: z.string().max(80).optional(), effort: z.string().max(30).optional(),
+      chain: z.boolean().default(false).describe('Carry the ideas the person keeps straight into making (the workflow Idea to post).'),
     }),
     run: (ctx, input) => {
       const workspaceId = workspaceOf(ctx, input.workspaceId);
@@ -82,17 +80,14 @@ export const runOps: Op[] = [
       const asks = given ?? asksFor(workspace, typesAsked(ctx, workspaceId));
       const prompt = input.prompt.trim();
       const links = [...new Set(input.links)];
-      // A run of Generate ideas: its first step is this request, its last waits for the person to keep ideas.
-      const context = researchContext(workspace.data.name, asks, { prompt, links, images: input.images.length }, {
-        listed: ctx.store.list('peer', workspaceId).filter((p) => p.workspaceId === workspaceId).map((p) => ({ kind: p.data.kind, name: p.data.name })),
-        dropped: workspace.data.droppedPeers.map((d) => d.name),
-      });
+      // A run of Generate ideas (or of Idea to post, which runs it first): its first step is this request, its last
+      // waits for the person to keep ideas.
+      const context = researchContext(workspace.data.name, asks, { prompt, links, images: input.images.length }, sourcesOf(ctx, workspaceId));
       const label = prompt ? `Ideas: ${prompt}`.slice(0, 200) : `Ideas: ${typesInWords(asks.map((a) => a.type))}`.slice(0, 200);
       const choice = { provider: input.provider, model: input.model, effort: input.effort };
-      const started = ctx.runner.start('generate-ideas', { workspaceId }, { ...context, asks, attachments: input.images }, choice, { place: 'backlog', label, strict: true });
-      const sent = started.sent ?? ctx.agents.send({
-        workspaceId, place: 'backlog', attachments: input.images, text: builtinStep('generate-ideas', 'ideas', context), label, ...choice,
-      });
+      const started = ctx.runner.start(input.chain ? 'idea-to-post' : 'generate-ideas', { workspaceId }, { ...context, asks, attachments: input.images }, choice, { place: 'backlog', label, strict: true });
+      const sent = started.sent;
+      if (!sent) throw new StoreError('invalid', failure(ctx, started.run.id) || 'Research could not start.');
       return ctx.store.write(ctx.actor, 'Started research', (w) => brief(w.create('run', {
         trigger: person ? input.trigger : 'agent', prompt, formats: asks.map((a) => a.type), asks, links, images: input.images, status: 'running', threadId: sent.threadId, messageId: sent.messageId, startedAt: now(),
       }, { workspaceId })));

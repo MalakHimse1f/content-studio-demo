@@ -9,7 +9,7 @@ import type { TurnEnd } from '../agents/manager.ts';
 import type { Called, OpContext, Registry, Services } from '../ops/registry.ts';
 import { lookBegun, lookWords } from '../ops/review.ts';
 import { StoreError, type Store, type Writer } from '../store/store.ts';
-import { brandContext, pieceContext } from './context.ts';
+import { brandContext, ideasContext, pieceContext } from './context.ts';
 
 type Run = Doc<'workflowRun'>;
 type Data = WorkflowRun;
@@ -247,7 +247,10 @@ export class Runner {
     const { target, inputs } = run.data;
     const ctx = this.#ctx(target.workspaceId);
     const project = target.projectId ? this.#store.find('project', target.projectId) : null;
-    const base: FillContext = project ? pieceContext(ctx, project) : brandContext(ctx, target.workspaceId);
+    // Generate ideas reads what the brand asks for, so it runs the same however it was started; what the run was started with wins.
+    const base: FillContext = project ? pieceContext(ctx, project)
+      : (step.instructions ?? '').includes('{wanted}') ? { ...brandContext(ctx, target.workspaceId), ...ideasContext(ctx, target.workspaceId) }
+      : brandContext(ctx, target.workspaceId);
     const context: FillContext = { ...base, ...inputs };
     if (project) {
       const count = typeof inputs.count === 'number' && inputs.count > 0 ? inputs.count : project.data.format === 'text_post' ? 3 : 2;
@@ -376,7 +379,8 @@ export class Runner {
   }
 
   /** Starts one step. */
-  #begin(runId: string, step: Step, options: { label?: string; strict?: boolean } = {}): Sent | null {
+  #begin(runId: string, step: Step, options: { label?: string; strict?: boolean; retry?: boolean } = {}): Sent | null {
+    this.#wake(runId);
     const run = this.get(runId);
     const { target } = run.data;
     const project = target.projectId ? this.#store.find('project', target.projectId) : null;
@@ -396,7 +400,7 @@ export class Runner {
       void this.#studio(runId, step).catch((error) => this.#safely(() => this.#settle(runId, step.id, { how: 'failed', error: (error as Error).message })));
       return null;
     }
-    if (step.kind === 'workflow') return this.#children(runId, step);
+    if (step.kind === 'workflow') return this.#children(runId, step, options);
     return this.#ask(runId, step, options);
   }
 
@@ -473,12 +477,21 @@ export class Runner {
     }
   }
 
-  /** A workflow step: starts the runs it names and waits for them. */
-  #children(runId: string, step: Step): Sent | null {
+  /**
+   * A workflow step: starts the runs it names and waits for them. Tried again after it failed, it picks its runs back
+   * up instead: the ones done stay done, a failed or stopped one carries on from where it stopped, one going is waited on.
+   */
+  #children(runId: string, step: Step, options: { label?: string; retry?: boolean } = {}): Sent | null {
     const run = this.get(runId);
     const { target } = run.data;
     const parent = { runId, stepId: step.id };
-    const started: Array<{ run: Run; sent: Sent | null }> = [];
+    const before = options.retry ? this.#store.list('workflowRun', target.workspaceId).filter((r) => r.data.parent?.runId === runId && r.data.parent.stepId === step.id) : [];
+    const started: Array<{ run: Run; fresh: boolean }> = [];
+    const pickUp = (found: Run | undefined) => {
+      if (!found) return false;
+      started.push({ run: found, fresh: false });
+      return true;
+    };
     try {
       if (step.workflow === 'by-format') {
         const projects = target.projectId ? [this.#store.get('project', target.projectId)]
@@ -490,11 +503,14 @@ export class Runner {
           });
         for (const project of [...new Map(projects.map((p) => [p.id, p])).values()]) {
           const busy = this.runOf(project);
+          if (pickUp(before.find((r) => r.id === busy?.id))) continue;
           if (busy && busy.id !== runId && LIVE.has(busy.data.status)) continue;
-          started.push(this.start(makingKeyOf(project), { workspaceId: target.workspaceId, projectId: project.id }, {}, this.#choiceOf(run), { parent, hold: true }));
+          started.push({ run: this.start(makingKeyOf(project), { workspaceId: target.workspaceId, projectId: project.id }, {}, this.#choiceOf(run), { parent, hold: true }).run, fresh: true });
         }
       } else if (step.workflow) {
-        started.push(this.start(step.workflow, target, run.data.inputs, this.#choiceOf(run), { parent, place: run.data.place, hold: true }));
+        if (!pickUp(before.findLast((r) => r.data.workflowKey === step.workflow))) {
+          started.push({ run: this.start(step.workflow, target, run.data.inputs, this.#choiceOf(run), { parent, place: run.data.place, hold: true }).run, fresh: true });
+        }
       }
     } catch (error) {
       this.#settle(runId, step.id, { how: 'failed', error: (error as Error).message });
@@ -506,8 +522,33 @@ export class Runner {
     }
     this.#setState(runId, step.id, 'Started runs', (state) => { state.result = { text: '', made: started.map(({ run: r }) => ({ kind: 'workflowRun', id: r.id })) }; });
     let first: Sent | null = null;
-    for (const child of started) first ??= this.#safely(() => this.advance(child.run.id));
+    for (const child of started) {
+      if (child.fresh) {
+        first ??= this.#safely(() => this.advance(child.run.id, { label: options.label }));
+        continue;
+      }
+      // Picked back up: one that stopped short carries on from the step it stopped at.
+      const kid = this.get(child.run.id);
+      const stuck = kid.data.status === 'failed' || kid.data.status === 'stopped' ? kid.data.steps.find((s) => !OVER.has(stateOf(kid, s.id).status)) : undefined;
+      if (stuck) this.#safely(() => this.runFrom(kid.id, stuck.id));
+    }
+    this.#checkChildren(runId, step.id);
     return first;
+  }
+
+  /** A child run going again wakes the step of its parent that gave up on it, unless the person stopped the parent. */
+  #wake(runId: string): void {
+    const parent = this.get(runId).data.parent;
+    const above = parent ? this.#store.find('workflowRun', parent.runId) : null;
+    if (!parent || !above || above.data.status !== 'failed' || stateOf(above, parent.stepId).status !== 'failed') return;
+    this.#change(above.id, 'A run it started is going again', (data) => {
+      const state = stateOf(data, parent.stepId);
+      const { error: _error, endedAt: _endedAt, ...rest } = state;
+      data.states[parent.stepId] = { ...rest, status: 'running' };
+      data.status = 'running';
+      data.at = parent.stepId;
+    });
+    this.#wake(above.id);
   }
 
   #choiceOf(run: Run): Choice {
@@ -627,7 +668,8 @@ export class Runner {
   #ready(run: Run, step: Step, name: string): boolean {
     if (name !== 'concept_decide') return true;
     const ideas = this.#madeDeep(run).filter((m) => m.kind === 'concept').map((m) => this.#store.find('concept', m.id));
-    return !ideas.some((c) => c?.data.status === 'new');
+    // A run that pitched nothing is not answered by deciding some other idea.
+    return ideas.length > 0 && !ideas.some((c) => c?.data.status === 'new');
   }
 
   #projectOf(input: Record<string, unknown>, result: unknown): string | null {
@@ -688,6 +730,7 @@ export class Runner {
     const step = run.data.steps[at]!;
     if (stateOf(run, stepId).status === 'running') throw new StoreError('conflict', `“${step.title}” is running now.`);
     const title = options.answering ? this.#registry.ops.get(options.answering)?.title ?? options.answering : '';
+    const retry = stateOf(run, stepId).status === 'failed';
     this.#change(runId, `Running “${step.title}”`, (data) => {
       if (options.answering) {
         for (const before of data.steps.slice(0, at)) {
@@ -703,7 +746,7 @@ export class Runner {
       data.states[stepId] = { status: 'todo', tries: was.tries, ...(was.kept ? { kept: was.kept } : {}) };
       data.status = 'running';
     });
-    return this.#begin(runId, step, { label: options.label, strict: options.strict });
+    return this.#begin(runId, step, { label: options.label, strict: options.strict, retry });
   }
 
   /**
@@ -759,6 +802,7 @@ export class Runner {
       state.endedAt = Date.now();
       if (data.status === 'failed' || data.status === 'stopped') data.status = 'running';
     });
+    this.#wake(runId);
     this.#safely(() => this.advance(runId));
     return this.get(runId);
   }
