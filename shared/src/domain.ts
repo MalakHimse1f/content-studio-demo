@@ -1152,11 +1152,15 @@ export const workflowRun = z.object({
     startedAt: z.number().optional(),
     endedAt: z.number().optional(),
     messageId: id.optional(),
+    /** The studio job a studio step waits on: joining the shots, laying a recording. */
+    jobId: id.optional(),
     result: stepResult.optional(),
     error: text(600).optional(),
     kept: z.boolean().optional(),
   })).default({}),
   parent: z.object({ runId: id, stepId }).optional(),
+  /** Where its agent turns happen when it has no piece: the page its button is on. */
+  place: text(120).optional(),
   provider: z.enum(['claude', 'codex', 'antigravity']).optional(),
   model: text(80).optional(),
   effort: text(30).optional(),
