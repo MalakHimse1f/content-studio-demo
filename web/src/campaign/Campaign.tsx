@@ -143,7 +143,7 @@ export function Campaign({ workspace, campaign }: { workspace: Doc<'workspace'>;
       {!task.ready && (
         <div className="bl-note lead">
           <span><b>Connect an agent to plan it.</b> Claude, ChatGPT or Gemini, on your own subscription.</span>
-          <button type="button" className="btn sm pri" onClick={() => go('agents')}>Connect</button>
+          <button type="button" className="btn sm pri" onClick={() => go('settings', 'agents')}>Connect</button>
         </div>
       )}
 

@@ -505,3 +505,23 @@ Slices 1 and 2 do not depend on `feat/workflows`. Slices 3 to 7 need it merged i
 Answered so far: Playbooks is the shelf name. Safety rules are visible and locked. An edit is for this brand
 only, with Copy to another brand. Studio keeps its four views. Setup review is one pass. Records is a tab on
 the Backlog. Open questions are in the report that came with this revision.
+
+
+## Build notes: details decided while building
+
+Where the design left a detail open, this is what was built. Each line is a choice, not a change to a decision above.
+
+### Slice 1 and 2: knowledge, sources, history, the Brand page
+
+- **One registry.** `shared/src/knowledge.ts` names every kind of brand knowledge, the section of Brand it lives in, how a step calls it and how it is read. The Brand page, the chips on a step and "used by" all read it. Nothing is stored twice: knowledge stays in the records that already held it.
+- **Sources on old records.** A record saved before sources were kept gets its source worked out from what it already holds (who created it, the thread it was saved from, whether an agent had read the web). Nothing is rewritten.
+- **Versions.** The number on a row and in the drawer is the record's own revision. History lists only the versions that read differently, so a save that changed nothing a person can see does not show. Restore writes the old version back as a new one.
+- **Parts of the workspace record.** Basics, colors and type, content types wanted, never cite and preferences are fields of the brand's own record. Each has its own history and its own restore, which puts back only those fields.
+- **Turn off.** Competitors, creators and formats gained an on or off switch, like notes. Off means kept, with history, and read by no step.
+- **Routes.** `#/brand/<section>` stands at a section and `#/brand/<id>` opens that item's drawer. Old links land where the thing lives now: `#/library` at Assets, `#/research` at Sources read, `#/knowledge` at General notes (a link to one note opens that note), `#/records` at the Records tab of the Backlog, `#/agents` and `#/backup` at Settings. A sheet, a source and a format keep their own full pages, opened from the drawer.
+- **Add anything.** Until the setup slice gives it an agent, the box files by what it is given: a link is read as a source, a picture is kept as an unnamed asset, any other file is read as a source, and words become a general note. Each says where it went, and a note can be moved from its drawer.
+- **Formats are never typed.** A format still needs three real posts, so the Add button on Content types and formats offers the types wanted and the workflow Learn a format, not a blank form.
+- **Lessons typed by hand** are notes marked as a lesson by their source, so no stored note had to change.
+- **Waiting for your OK.** Notes wait in their own section as rows. Changes an agent asks for to the brand show under the bar at the top. Changes to playbooks and workflows are decided on the Workflows page.
+- **Research runs and the research starter** moved to the Research shelf of the Workflows page.
+- **Class names.** The wireframe's styles are ported as `web/src/styles/bw.css`, scoped under `.bw`. A wireframe class that an older screen also used is prefixed `w-`.

@@ -144,7 +144,7 @@ export function Sheet({ workspace, item }: { workspace: Doc<'workspace'>; item: 
       </form>
       <div className="form-f">
         {removing ? (
-          <><button type="button" className="lk" onClick={() => setRemoving(false)}>Keep it</button><button type="button" className="btn sm pri" onClick={() => op('library_remove', { id: item.id }, workspace.id).then(() => go('library')).catch(failed)}>Remove this sheet</button></>
+          <><button type="button" className="lk" onClick={() => setRemoving(false)}>Keep it</button><button type="button" className="btn sm pri" onClick={() => op('library_remove', { id: item.id }, workspace.id).then(() => go('brand', 'assets')).catch(failed)}>Remove this sheet</button></>
         ) : <button type="button" className="lk" onClick={() => setRemoving(true)}>Remove</button>}
       </div>
       <div className={`savebar${dirty ? ' on' : ''}`} inert={!dirty}>

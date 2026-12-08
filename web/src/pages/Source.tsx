@@ -124,7 +124,7 @@ export function Source({ workspace, id }: { workspace: Doc<'workspace'>; id: str
   const [removing, setRemoving] = useState(false);
   const [retrying, setRetrying] = useState(false);
   if (!source || source.workspaceId !== workspace.id) {
-    return <div className="doc-in"><p className="empty">That source isn’t here any more.</p><button className="btn sm" onClick={() => go('research')}>Back to Research</button></div>;
+    return <div className="doc-in"><p className="empty">That source isn’t here any more.</p><button className="btn sm" onClick={() => go('brand', 'sources')}>Back to Research</button></div>;
   }
   const c = source.data;
   const reading = c.status === 'reading';
@@ -143,7 +143,7 @@ export function Source({ workspace, id }: { workspace: Doc<'workspace'>; id: str
     op('capture_retry', { id }, workspace.id).catch(failed).finally(() => setRetrying(false));
   };
   const signIn = () => op('browser_signin', { url: c.url }, workspace.id).then(() => toast('A window opened. Sign in there, close it, then read again.')).catch(failed);
-  const remove = () => op('capture_remove', { id }, workspace.id).then(() => go('research')).catch(failed);
+  const remove = () => op('capture_remove', { id }, workspace.id).then(() => go('brand', 'sources')).catch(failed);
   const linked = /^https?:/.test(c.url);
 
   return (

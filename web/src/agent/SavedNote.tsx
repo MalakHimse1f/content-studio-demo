@@ -22,7 +22,7 @@ export function Offered({ note, workspace }: { note: Doc<'note'>; workspace: Doc
       {old && <span>Instead of: {old.data.text}</span>}
       <span>Suggested after reading the web, so check it.</span>
       <div className="acts">
-        <button type="button" className="lk" onClick={() => go('knowledge', note.id)}>View note</button>
+        <button type="button" className="lk" onClick={() => go('brand', note.id)}>View note</button>
         <button type="button" className="btn sm" disabled={sending} onClick={() => decide(false)}>Discard</button>
         <button type="button" className="btn sm pri" disabled={sending} onClick={() => decide(true)}>Keep</button>
       </div>
@@ -46,7 +46,7 @@ function Receipt({ note, workspace }: { note: Doc<'note'>; workspace: Doc<'works
       <b>{undone ? 'Put back in' : before ? 'Updated' : 'Saved to'} {workspace.data.name} notes</b>
       <p>{text}</p>
       <div className="acts">
-        <button className="lk" onClick={() => go('knowledge', note.id)}>View note</button>
+        <button className="lk" onClick={() => go('brand', note.id)}>View note</button>
         {untouched && <button className="lk" onClick={undo}>Undo</button>}
         {!untouched && !undone && receipt && <span>Edited since</span>}
       </div>

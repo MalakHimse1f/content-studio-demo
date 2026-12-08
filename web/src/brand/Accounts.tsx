@@ -17,7 +17,7 @@ type Platform = Account['platforms'][number];
 const BLANK: Account = { type: 'brand', name: '', role: '', platforms: [], voice: '', voiceRef: null };
 const platformRow = (): Platform => ({ platform: 'instagram', handle: '', url: '', audience: null, unit: 'followers', source: '' });
 
-function AccountForm({ workspace, account, onDone }: { workspace: Doc<'workspace'>; account: Doc<'account'> | null; onDone: () => void }) {
+export function AccountForm({ workspace, account, onDone }: { workspace: Doc<'workspace'>; account: Doc<'account'> | null; onDone: () => void }) {
   const [was] = useState<Account>(account?.data ?? BLANK);
   const [now, setNow] = useState<Account>(was);
   const [saving, setSaving] = useState(false);
@@ -64,7 +64,7 @@ function AccountForm({ workspace, account, onDone }: { workspace: Doc<'workspace
 }
 
 /** Posts the account really wrote: what its voice is learned from. Pasting one is the way in where a site won't show them. */
-function OwnPosts({ workspace, account }: { workspace: Doc<'workspace'>; account: Doc<'account'> }) {
+export function OwnPosts({ workspace, account }: { workspace: Doc<'workspace'>; account: Doc<'account'> }) {
   const own = useDocs('capture', workspace.id).filter((c) => c.data.ownBy === account.id);
   const task = useTask(workspace.id, 'brand');
   const [adding, setAdding] = useState(false);

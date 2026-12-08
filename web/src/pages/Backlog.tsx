@@ -5,6 +5,7 @@ import { Ideas } from '../backlog/Ideas.tsx';
 import { CampaignList } from '../campaign/CampaignList.tsx';
 import { openGenerate } from '../backlog/Generate.tsx';
 import { ResearchCard } from '../backlog/ResearchCard.tsx';
+import { Records } from './Records.tsx';
 import { useTask } from '../lib/ask.ts';
 import { go } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
@@ -24,18 +25,25 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
 
   const site = readSite(workspace);
   const empty = concepts.length === 0;
+  const records = selected === 'records';
+  const recorded = projects.filter((p) => p.workspaceId === workspace.id && (p.data.record !== 'not_sent' || p.data.stage === 'done')).length;
 
   const known = [workspace.data.about, ...notes.slice(-3).reverse().map((n) => n.data.text)].filter(Boolean);
 
   return (
     <div className="doc-in bl">
       <div className="pg-h">
-        <div><h1>Backlog</h1><p className="doc-l">Ideas for {name}, from first spark to posted.</p></div>
+        <div><h1>Backlog</h1><p className="doc-l">Ideas for {name}, from first spark to posted, and Records: what happened to each piece after it was made.</p></div>
         <div className="split">
           <button type="button" className="btn pri" data-generate onClick={(e) => openGenerate(workspace.id, e.currentTarget)}><Icon svg={IC.spark} />Generate ideas</button>
           <Menu about="Generate ideas" trigger={{ className: 'btn pri split-c', icon: IC.chev, label: 'More ways to start' }} items={[{ label: 'New campaign', icon: formatIcon('campaign'), run: () => go('campaign') }]} />
         </div>
       </div>
+      <div className="seg bl-tabs" role="tablist" aria-label="Backlog">
+        <button type="button" role="tab" aria-selected={!records} className={records ? '' : 'on'} onClick={() => go('backlog')}>Ideas and pieces</button>
+        <button type="button" role="tab" aria-selected={records} className={records ? 'on' : ''} onClick={() => go('backlog', 'records')}>Records{recorded > 0 && <em>{recorded}</em>}</button>
+      </div>
+      {records ? <Records key={workspace.id} only={workspace.id} /> : <>
       {unlocked && (
         <div className="bl-note">
           <span className="bl-mark"><Icon svg={IC.lock} /></span>
@@ -56,6 +64,7 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
           </div>
         </section>
       )}
+      </>}
     </div>
   );
 }

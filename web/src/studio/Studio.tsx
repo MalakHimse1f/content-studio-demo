@@ -120,7 +120,7 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
               <div className="form-f">
                 {choice.provider
                   ? <button type="button" className="btn pri" title={boardStep?.says} onClick={() => void buildBoard(workspace.id, project.id, choice)}>{project.data.boardBuilt ? 'Try again' : 'Put the board together'}</button>
-                  : <button type="button" className="btn pri" onClick={() => go('agents')}>Connect an agent</button>}
+                  : <button type="button" className="btn pri" onClick={() => go('settings', 'agents')}>Connect an agent</button>}
               </div>
               <small>Or press S and start with your own sticky.</small>
             </>

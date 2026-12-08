@@ -162,7 +162,7 @@ export function Strategy({ workspace }: { workspace: Doc<'workspace'> }) {
       <div className="nextup">
         <div><b>No strategy yet</b><span>An agent drafts v1 from your accounts, notes and what it reads. You check it and lock it.</span></div>
         <div className="nextup-a">
-          {!task.ready && <button type="button" className="lk" onClick={() => go('agents')}>Connect an agent first</button>}
+          {!task.ready && <button type="button" className="lk" onClick={() => go('settings', 'agents')}>Connect an agent first</button>}
           <button type="button" className="btn pri" disabled={!task.ready || task.busy} onClick={() => ask(first)}>{first.label}</button>
         </div>
       </div>
@@ -213,7 +213,7 @@ export function Strategy({ workspace }: { workspace: Doc<'workspace'> }) {
           ) : (
             <>
               <button type="button" className="btn sm" disabled={!task.ready || task.busy} onClick={() => setAsking(true)}>Request a change</button>
-              {!task.ready && <button type="button" className="lk" onClick={() => go('agents')}>Connect an agent first</button>}
+              {!task.ready && <button type="button" className="lk" onClick={() => go('settings', 'agents')}>Connect an agent first</button>}
               {proposal && research && !looking && <span className="sugg">1 suggestion from research · <button type="button" className="lk" onClick={() => setLooking(true)}>{proposal.data.summary}</button></span>}
             </>
           )}

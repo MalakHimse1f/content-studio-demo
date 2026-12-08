@@ -307,7 +307,7 @@ export const coreOps: Op[] = [
   defineOp({
     name: 'doc_restore', title: 'Restore a past version', personOnly: true,
     description: 'Writes a past version of a record back as a new version. Nothing is deleted: the version it replaces stays in history.',
-    input: z.object({ id, rev: z.number().int().min(1) }),
+    input: z.object({ id, rev: z.number().int().min(1), fields: z.array(z.string().max(40)).max(20).optional().describe('Restore only these fields, leaving the rest as it is now.') }),
     run: (ctx, input) => ctx.store.write(ctx.actor, 'Restored a past version', (w) => {
       const past = ctx.store.history(input.id).find((h) => h.rev === input.rev && !h.deleted);
       if (!past) throw new StoreError('not_found', `There is no version ${input.rev} of that.`);
@@ -315,7 +315,9 @@ export const coreOps: Op[] = [
       if (!current) throw new StoreError('invalid', 'That was removed. Restore is for things that still exist.');
       if (current.kind === 'estimate' || current.kind === 'charge' || current.kind === 'record' || current.kind === 'suggestion') throw new StoreError('invalid', 'Approvals and client records are not restored.');
       if (current.kind === 'playbook' && (current.data as Data<'playbook'>).key === 'safety-rules') throw new StoreError('invalid', 'The safety rules are locked.');
-      const then = past.data as Record<string, unknown>;
+      const then = input.fields
+        ? { ...(current.data as Record<string, unknown>), ...Object.fromEntries(input.fields.filter((f) => f in (past.data as object)).map((f) => [f, (past.data as Record<string, unknown>)[f]])) }
+        : past.data as Record<string, unknown>;
       // A note stays this brand's own and is not mid-naming; a locked strategy version keeps its lock as it stands.
       const keep = current.kind === 'note' ? { ...then, scope: 'workspace', titling: '', contentRev: null }
         : current.kind === 'strategy' ? { ...then, version: (current.data as Data<'strategy'>).version, locked: (current.data as Data<'strategy'>).locked, lockedAt: (current.data as Data<'strategy'>).lockedAt }

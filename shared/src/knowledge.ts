@@ -54,7 +54,7 @@ const liveNotes = (reads: Reads, workspaceId: string) => mine(reads, 'note', wor
 const noteItem = (n: Doc<'note'>) => item(n, n.data.title || clip(n.data.text, 80), n.data.text);
 export const VOICE_KIND_LABEL: Record<Data<'note'>['voiceKind'], string> = { '': 'Voice note', rule: 'Voice rule', prefer: 'Words to use', avoid: 'Never', good_example: 'Sounds right', bad_example: 'Sounds wrong' };
 /** A process note saved from a campaign or a declined idea is a lesson; the rest of "process" is how the team works. */
-export const isLesson = (n: Doc<'note'>) => Boolean(n.data.conceptId) || (n.data.topic === 'process' && /campaign|check-in|turned down|declined/i.test(`${n.data.source} ${n.data.text}`));
+export const isLesson = (n: Doc<'note'>) => Boolean(n.data.conceptId) || (n.data.topic === 'process' && /campaign|check-in|turned down|declined|lesson/i.test(`${n.data.source} ${n.data.text}`));
 export const GENERAL_TOPICS: ReadonlyArray<Data<'note'>['topic']> = ['facts', 'taste', 'process', 'other'];
 export const LOOK_TOPICS: ReadonlyArray<Data<'note'>['topic']> = ['visual', 'video'];
 
@@ -303,4 +303,71 @@ export function originWords(origin: Origin): { icon: 'user' | 'web' | 'flow' | '
   if (origin.how === 'website' || origin.how === 'link') return { icon: 'web', line: `Read from ${host || 'the web'} by ${who}${where ? `, in ${where}` : ''}`, detail: `${step}It read the web, so it waited for your OK.`.trim() };
   if (origin.how === 'file') return { icon: 'file', line: `Read from a file by ${who}${where ? `, in ${where}` : ''}`, detail: step.trim() };
   return { icon: 'flow', line: where ? `Found by ${where}` : `Saved by ${who}`, detail: `${step}${ran}`.trim() };
+}
+
+// ---- A version in words, so two versions can be compared ---------------------------------------------------------
+
+const lines = (...parts: Array<string | false | null | undefined>) => parts.filter((p): p is string => Boolean(p && p.trim())).join('\n');
+
+/** The fields of a workspace each part of Brand is kept in, so its history and restore touch nothing else. */
+export const WORKSPACE_FIELDS: Record<string, string[]> = {
+  basics: ['name', 'kind', 'website', 'about', 'address', 'phone', 'timezone'],
+  look: ['look'],
+  types: ['postTypes', 'typeAsks'],
+  'never-cite': ['droppedPeers'],
+  preferences: ['budget', 'scheduling'],
+};
+
+/**
+ * What one version of a record says, as plain lines. History compares these, so a save that changed nothing a
+ * person can read does not show as a version. `fields` narrows a workspace to one part of Brand.
+ */
+export function wordsOf(kind: Kind, data: unknown, fields?: string[]): string {
+  const d = data as Record<string, any>;
+  if (!d) return '';
+  switch (kind) {
+    case 'note': return lines(d.title, d.text, d.active === false && 'Turned off');
+    case 'peer': return lines(d.name, [d.platform ? PLATFORM_LABEL[d.platform as keyof typeof PLATFORM_LABEL] : '', d.handle, d.audience != null ? `${d.audience} followers` : '', d.perWeek != null ? `${d.perWeek} posts a week` : ''].filter(Boolean).join(', '),
+      d.summary, d.style && `Style: ${d.style}`, d.fit && `Why: ${d.fit}`, ...(d.worksForThem ?? []).map((w: string) => `Works: ${w}`), d.inUse && 'In use', d.active === false && 'Turned off');
+    case 'recipe': return lines(d.name, d.summary, ...(d.skeleton ?? []).map((s: { when: string; what: string }) => `${s.when}: ${s.what}`), ...(d.fixed ?? []).map((f: string) => `Always: ${f}`),
+      ...(d.variable ?? []).map((f: string) => `Changes: ${f}`), d.whyItWorks, d.contrast && `Ordinary posts: ${d.contrast}`, ...(d.avoid ?? []).map((f: string) => `Avoid: ${f}`), `${(d.captureIds ?? []).length} examples`, d.active === false && 'Turned off');
+    case 'libraryItem': return lines(d.name, d.description, d.promptText && `Prompt words: ${d.promptText}`, ...(d.specs ?? []).map((s: { name: string; value: string }) => `${s.name}: ${s.value}`),
+      `${(d.media ?? []).length} pictures`, d.approved ? 'Approved' : 'A draft', d.named === false && 'Not named yet');
+    case 'account': return lines(d.name, d.role, ...(d.platforms ?? []).map((p: { platform: keyof typeof PLATFORM_LABEL; handle: string; audience: number | null; unit: string }) => `${PLATFORM_LABEL[p.platform]} ${p.handle}${p.audience != null ? `, ${p.audience} ${p.unit}` : ''}`.trim()), d.voice);
+    case 'strategy': return lines(`Goal: ${d.goal}`, ...(d.pillars ?? []).map((p: { name: string; share: number; note: string }) => `${p.name} ${p.share}%${p.note ? `: ${p.note}` : ''}`),
+      ...(d.cadence ?? []).map((c: { platform: keyof typeof PLATFORM_LABEL; perWeek: number }) => `${PLATFORM_LABEL[c.platform]}: ${c.perWeek} a week`), d.locked ? 'Locked' : 'A draft');
+    case 'capture': return lines(d.title || d.url, d.account, d.analysis?.hook, d.analysis?.whyItWorks);
+    case 'concept': return lines(d.title, d.hook, d.rejectReason && `Turned down: ${d.rejectReason}`);
+    case 'workspace': {
+      const all: Record<string, string> = {
+        name: `Name: ${d.name}`, kind: d.kind === 'client' ? 'A client' : 'A brand', website: `Website: ${d.website || 'none'}`, about: `About: ${d.about || 'nothing yet'}`, address: `Address: ${d.address || 'none'}`, phone: `Phone: ${d.phone || 'none'}`,
+        timezone: `Time zone: ${d.timezone || 'not set'}`,
+        look: lines(`Colors: ${(d.look?.palette ?? []).map((c: { name: string; hex: string }) => `${c.name ? `${c.name} ` : ''}${c.hex}`).join(', ') || 'none'}`, `Type: ${d.look?.type || 'not set'}`, d.look?.notes),
+        postTypes: `Types wanted: ${(d.postTypes ?? []).map((t: keyof typeof FORMAT_LABEL) => FORMAT_LABEL[t]).join(', ') || 'whatever fits'}`,
+        typeAsks: Object.entries(d.typeAsks ?? {}).map(([t, a]) => `${FORMAT_LABEL[t as keyof typeof FORMAT_LABEL] ?? t}: ${(a as { count: number }).count} a run${(a as { note: string }).note ? `, ${(a as { note: string }).note}` : ''}`).join('\n'),
+        droppedPeers: `Never cite: ${(d.droppedPeers ?? []).map((p: { name: string }) => p.name).join(', ') || 'nobody'}`,
+        budget: d.budget?.monthlyLimit ? `Spend up to ${d.budget.monthlyLimit} ${d.budget.unit} a month` : 'No monthly spending limit',
+        scheduling: d.scheduling === 'ask' ? 'Agents ask before scheduling' : 'Agents propose a schedule',
+      };
+      return lines(...(fields ?? Object.keys(all)).map((f) => all[f]));
+    }
+    case 'playbook': return lines(d.title, d.purpose, d.body);
+    case 'workflow': return lines(d.title, d.says, ...(d.steps ?? []).map((s: { title: string; says: string; instructions?: string }, i: number) => lines(`${i + 1}. ${s.title}`, s.says, s.instructions)));
+    default: return JSON.stringify(d, null, 1);
+  }
+}
+
+export type Version = { rev: number; at: string; by: string; data: unknown };
+/** The versions worth showing, newest first: each one that reads differently from the one before it. */
+export function versionsOf(kind: Kind, history: Version[], fields?: string[]): Array<Version & { words: string; before: string }> {
+  const old = [...history].sort((a, b) => a.rev - b.rev);
+  const out: Array<Version & { words: string; before: string }> = [];
+  let last: string | null = null;
+  for (const v of old) {
+    const words = wordsOf(kind, v.data, fields);
+    if (words === last) continue;
+    out.push({ ...v, words, before: last ?? '' });
+    last = words;
+  }
+  return out.reverse();
 }

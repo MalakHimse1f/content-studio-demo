@@ -163,7 +163,7 @@ export function Problem({ part, agent, retry }: { part: Extract<Part, { type: 'e
       {part.text.length > 0 && <SaidInFull text={part.text} />}
       {(retry || part.kind === 'sign_in') && (
         <div className="r2">
-          {part.kind === 'sign_in' && <button type="button" className="btn sm" onClick={() => go('agents')}>Open Agents</button>}
+          {part.kind === 'sign_in' && <button type="button" className="btn sm" onClick={() => go('settings', 'agents')}>Open Agents</button>}
           {retry && <button type="button" className="btn sm pri" onClick={retry}>Try again</button>}
         </div>
       )}

@@ -121,6 +121,8 @@ export function Nav({ workspace, route, folded, onFold, onWaiting }: { workspace
   // The same list the schedule leads with, so the count and the page agree.
   const asking = needsOf(projects.filter((p) => p.workspaceId === workspace.id), slots.filter((s) => s.workspaceId === workspace.id), checkins.filter((c) => c.workspaceId === workspace.id)).length;
   const reading = captures.some((c) => c.data.status === 'reading');
+  // What waits for an OK on the Brand page: notes an agent read on the web.
+  const waitingOk = notes.filter((n) => n.data.proposed && n.workspaceId === workspace.id).length;
   const working = (page: string) => [...busy].some((place) => place === page || place.startsWith(`${page}:`));
   const trouble = providers.length > 0 && !providers.some((p) => p.state === 'ready' || p.state === 'checking');
   return (
@@ -129,9 +131,8 @@ export function Nav({ workspace, route, folded, onFold, onWaiting }: { workspace
       <div className="nav-b">
         <Item folded={folded} icon={IC.bl} label="Backlog" on={route.page === 'backlog' || route.page === 'deck' || route.page === 'campaign'} count={undecided} busy={working('backlog') || working('campaign')} onClick={() => go('backlog')} />
         <Item folded={folded} icon={IC.sch} label="Schedule" on={route.page === 'schedule'} count={asking} busy={working('schedule')} onClick={() => go('schedule')} />
-        <Item folded={folded} icon={IC.research} label="Research" on={route.page === 'research'} count={captures.length} quiet busy={reading || working('research')} onClick={() => go('research')} />
-        <Item folded={folded} icon={IC.lib} label="Library" on={route.page === 'library'} busy={working('library')} onClick={() => go('library')} />
-        <Item folded={folded} icon={IC.brand} label="Brand" on={route.page === 'brand'} busy={working('brand')} onClick={() => go('brand')} />
+        <Item folded={folded} icon={IC.brand} label="Brand" on={['brand', 'library', 'research', 'knowledge'].includes(route.page)} count={waitingOk} busy={reading || working('brand') || working('research') || working('library')} onClick={() => go('brand')} />
+        <Item folded={folded} icon={IC.flow} label="Workflows" on={['workflows', 'workflow', 'how', 'style', 'playbook'].includes(route.page)} count={workflows.filter((w) => w.workspaceId === workspace.id && w.data.proposal).length} busy={working('workflows') || working('workflow') || working('how') || working('style')} onClick={() => go('workflows')} />
         <div className="nav-sep" />
         <div className="nav-g"><span>In studio</span><span>{inStudio.length || ''}</span></div>
         {inStudio.length ? inStudio.map((p) => (
@@ -143,12 +144,7 @@ export function Nav({ workspace, route, folded, onFold, onWaiting }: { workspace
       <div className="nav-f">
         {waiting.length > 0 && <Item folded={folded} icon={IC.wait} label="Waiting for you" count={mine} expanded={Boolean(list)} onClick={(el) => setList(list ? null : el)} />}
         {list && <WaitingList waiting={waiting} current={workspace} anchor={list} onClose={() => setList(null)} onOpen={onWaiting} />}
-        <Item folded={folded} icon={IC.paste} label="Records" on={route.page === 'records'} busy={working('records')} onClick={() => go('records')} />
-        <Item folded={folded} icon={IC.learn} label="Knowledge" on={route.page === 'knowledge'} count={notes.filter((n) => n.data.proposed && n.workspaceId === workspace.id).length} quiet onClick={() => go('knowledge')} />
-        <Item folded={folded} icon={IC.flow} label="Workflows" on={route.page === 'workflows' || route.page === 'workflow'} count={workflows.filter((w) => w.workspaceId === workspace.id && w.data.proposal).length} busy={working('workflows') || working('workflow')} onClick={() => go('workflows')} />
-        <Item folded={folded} icon={IC.how} label="How things get made" on={route.page === 'how' || route.page === 'style'} busy={working('how') || working('style')} onClick={() => go('how')} />
-        <Item folded={folded} icon={IC.backup} label="Backup" on={route.page === 'backup'} onClick={() => go('backup')} />
-        <Item folded={folded} icon={IC.agents} label="Agents" on={route.page === 'agents'} count={trouble ? 1 : 0} onClick={() => go('agents')} />
+        <Item folded={folded} icon={IC.tune} label="Settings" on={['settings', 'agents', 'backup'].includes(route.page)} count={trouble ? 1 : 0} onClick={() => go('settings', 'agents')} />
         <Appearance folded={folded} place={place} />
         <Item folded={folded} icon={IC.side} label={folded ? 'Open sidebar' : 'Close sidebar'} onClick={onFold} />
       </div>

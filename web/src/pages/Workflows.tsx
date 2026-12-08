@@ -12,6 +12,7 @@ import { Combobox } from '../ui/Combobox.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 import { Menu, type Item } from '../ui/Menu.tsx';
 import { keyFor, newStep, shelvesOf, type Card } from '../workflows/shelf.ts';
+import { Runs, Starter } from './Research.tsx';
 import { cloneWorkflow } from './Workflow.tsx';
 
 /** A title, what it is for and its shelf: saved with one step to start from, then opened. */
@@ -92,6 +93,7 @@ export function Workflows({ workspace }: { workspace: Doc<'workspace'> }) {
             <div className="kn-grid">
               {s.cards.map((c) => <WorkflowCard key={c.key} card={c} onClone={() => void cloneWorkflow(workspace, c.key)} />)}
             </div>
+            {s.shelf === 'research' && <><Starter workspace={workspace} /><Runs workspace={workspace} /></>}
           </section>
         ))}
       </div>

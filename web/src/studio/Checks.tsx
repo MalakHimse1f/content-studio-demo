@@ -210,7 +210,7 @@ export function Checks({ project, draft, version, lookable, notYet, onSent, sett
         </div>
       )}
       {offered && lookable && reader.provider && <div className="reader"><AgentPicker choice={reader} onChange={setReader} /></div>}
-      {offered && !reader.provider && <p>No agent is ready to look. <button type="button" className="lk" onClick={() => go('agents')}>Connect one under Agents</button></p>}
+      {offered && !reader.provider && <p>No agent is ready to look. <button type="button" className="lk" onClick={() => go('settings', 'agents')}>Connect one under Agents</button></p>}
       {noCutList && <p>The writing playbook quotes no phrases under “Cut on sight”, so stock phrases aren’t checked. <button type="button" className="lk" onClick={() => go('how', 'writing')}>Open it</button></p>}
       {waved.length > 0 && (
         <div className="waved">

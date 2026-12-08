@@ -9,6 +9,7 @@ import './styles/prototype.css';
 import './styles/app.css';
 import './styles/production.css';
 import './styles/article.css';
+import './styles/bw.css';
 
 import { createRoot } from 'react-dom/client';
 

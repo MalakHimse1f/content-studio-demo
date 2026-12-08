@@ -153,7 +153,7 @@ function Generate({ workspace, anchor }: { workspace: Doc<'workspace'>; anchor: 
         .finally(() => setAdding((n) => n - 1));
     }
   };
-  const connect = () => { closeGenerate(); go('agents'); };
+  const connect = () => { closeGenerate(); go('settings', 'agents'); };
 
   // Opens toward the page from the button that asked, wherever that is.
   const align = anchor && anchor.getBoundingClientRect().left < innerWidth / 2 ? 'start' : 'end';

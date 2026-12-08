@@ -81,7 +81,7 @@ export function AskBox({ draftKey, placeholder, choice, onChoice, working, threa
 
   return (
     <form className="composer" onSubmit={submit}>
-      {!ready && !checking && <div className="agbox"><b>No agent is ready yet</b><div className="r2"><button type="button" className="btn sm pri" onClick={() => go('agents')}>Connect an agent</button></div></div>}
+      {!ready && !checking && <div className="agbox"><b>No agent is ready yet</b><div className="r2"><button type="button" className="btn sm pri" onClick={() => go('settings', 'agents')}>Connect an agent</button></div></div>}
       <div className="box">
         {(attached.length > 0 || busy > 0) && (
           <div className="files">
