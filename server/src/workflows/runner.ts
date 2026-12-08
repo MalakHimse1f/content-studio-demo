@@ -154,6 +154,18 @@ export class Runner {
   #services: () => Services;
   #off: Array<() => void> = [];
 
+  /** The comments a step is being done again for, by run and step, while that turn is asked. */
+  #feedback = new Map<string, string>();
+  /** Steps being done again for feedback, with the status the run had: when one settles the run goes back to it, and no later step starts. */
+  #once = new Map<string, Pick<Data, 'status' | 'at'>>();
+  #settled: Array<(run: Run, step: Step, how: Outcome['how']) => void> = [];
+
+  /** Hears when a step settles, however it ended. */
+  onSettled(listener: (run: Run, step: Step, how: Outcome['how']) => void): () => void {
+    this.#settled.push(listener);
+    return () => { this.#settled = this.#settled.filter((l) => l !== listener); };
+  }
+
   constructor(deps: { registry: Registry; services: () => Services }) {
     this.#registry = deps.registry;
     this.#services = deps.services;
@@ -286,7 +298,8 @@ export class Runner {
       return s.kind === 'check' && state.result?.verdict === 'back' && state.status === 'todo' && from >= 0 && from <= at
         ? [`“${s.title}” sent this back (try ${state.tries + 1} of ${(s.tries ?? 1) + 1}): ${state.result.reason ?? ''}`] : [];
     });
-    return stepMessage(run.data.title, steps, step, this.#context(run, step), { results, sentBack });
+    const feedback = this.#feedback.get(`${run.id}:${step.id}`);
+    return stepMessage(run.data.title, steps, step, this.#context(run, step), { results, sentBack, ...(feedback ? { feedback } : {}) });
   }
 
   // Writing ----------------------------------------------------------------------------------
@@ -628,8 +641,12 @@ export class Runner {
       data.states[stepId] = state;
       next = settleState(data, step, state, end);
     });
-    if (next === 'advance') this.#safely(() => this.advance(runId));
+    const was = this.#once.get(`${runId}:${stepId}`);
+    this.#once.delete(`${runId}:${stepId}`);
+    if (next === 'advance' && was !== undefined) this.#change(runId, 'Back to where it was', (data) => { data.status = was.status; data.at = was.at; });
+    else if (next === 'advance') this.#safely(() => this.advance(runId));
     else this.#ended(runId);
+    for (const listener of this.#settled) this.#safely(() => listener(this.get(runId), step, end.how));
   }
 
   // What happens elsewhere -------------------------------------------------------------------
@@ -831,6 +848,40 @@ export class Runner {
     if (stateOf(run, stepId).status === 'running' && (step.kind === 'agent' || step.kind === 'check')) return { run, sent: this.#turn(run, step, options.label), ran: true };
     const sent = this.runStep(run.id, stepId, { label: options.label, answering: options.answering, made: options.made, strict: true });
     return { run: this.get(run.id), sent, ran: true };
+  }
+
+  /**
+   * Does one step of a piece again for the person's comments: the step's own words, then the comments it is for.
+   * The piece stays at the stage it had. A piece with no run gets one, with the steps before this one passed over.
+   */
+  again(project: Doc<'project'>, stepId: string, feedback: string, options: { choice?: Choice; label?: string } = {}): { run: Run; sent: Sent | null } {
+    const choice = Object.fromEntries(Object.entries(options.choice ?? {}).filter(([, v]) => v)) as Choice;
+    let run = this.runOf(project);
+    if (run && run.data.workflowKey !== makingKeyOf(project) && !LIVE.has(run.data.status)) run = null;
+    const fresh = !run;
+    if (!run) run = this.start(makingKeyOf(project), { workspaceId: project.workspaceId!, projectId: project.id }, {}, choice, { hold: true }).run;
+    const at = run.data.steps.findIndex((s) => s.id === stepId);
+    const step = run.data.steps[at];
+    if (!step || (step.kind !== 'agent' && step.kind !== 'check')) throw new StoreError('invalid', `There is no agent step called ${stepId} in how this piece is made.`);
+    if (stateOf(run, stepId).status === 'running') throw new StoreError('conflict', `“${step.title}” is running now.`);
+    const stage = project.data.stage;
+    this.#once.set(`${run.id}:${stepId}`, { status: run.data.status, at: run.data.at });
+    this.#change(run.id, `Doing “${step.title}” again for feedback`, (data) => {
+      if (fresh) for (const before of data.steps.slice(0, at)) data.states[before.id] = { ...stateOf(data, before.id), status: 'skipped' };
+      if (Object.keys(choice).length) Object.assign(data, choice);
+      const was = stateOf(data, stepId);
+      data.states[stepId] = { status: 'todo', tries: was.tries, ...(was.kept ? { kept: was.kept } : {}) };
+      data.status = 'running';
+    });
+    this.#feedback.set(`${run.id}:${stepId}`, feedback);
+    try {
+      const sent = this.#begin(run.id, step, { label: options.label, strict: true });
+      // Acting on comments does not move the piece back a stage.
+      if (this.#store.get('project', project.id).data.stage !== stage) this.#store.write(SYSTEM, 'Kept the stage', (w) => w.update('project', project.id, { stage }));
+      return { run: this.get(run.id), sent };
+    } finally {
+      this.#feedback.delete(`${run.id}:${stepId}`);
+    }
   }
 
   /** Runs from this step on again. Steps whose result was kept stay as they are. */

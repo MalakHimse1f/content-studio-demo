@@ -14,12 +14,12 @@ import { AddPop } from '../brand/AddPop.tsx';
 import { Drawer } from '../brand/Drawer.tsx';
 import { useReads } from '../brand/reads.ts';
 import { Strategy } from '../brand/Strategy.tsx';
-import { useTask } from '../lib/ask.ts';
+import { send, useChoice, useTask } from '../lib/ask.ts';
 import { op, upload } from '../lib/api.ts';
 import { compact } from '../lib/format.ts';
 import { go, swap } from '../lib/route.ts';
 import { useDocs } from '../lib/store.ts';
-import { readSite } from '../lib/tasks.ts';
+import { nameAsset, readSite } from '../lib/tasks.ts';
 import { HeadSlot } from '../shell/HeadSlot.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { IC, Icon, W } from '../ui/icons.tsx';
@@ -70,7 +70,15 @@ export function Brand({ workspace, selected }: { workspace: Doc<'workspace'>; se
   const assets = useDocs('libraryItem', workspace.id).filter((i) => i.workspaceId === workspace.id);
   const turned = useDocs('concept', workspace.id).filter((c) => c.workspaceId === workspace.id && c.data.status === 'rejected' && c.data.rejectReason.trim()).slice().reverse();
   // Changes to how things get made are decided on the Workflows page, not here.
-  const asked = useDocs('suggestion', workspace.id).filter((s) => s.data.status === 'open' && /^(peer|account|workspace|note|library|strategy|plan|recipe)_/.test(s.data.op));
+  const suggestions = useDocs('suggestion', workspace.id).filter((s) => s.data.status === 'open' && /^(peer|account|workspace|note|library|strategy|plan|recipe)_/.test(s.data.op));
+  const libraryItems = useDocs('libraryItem', workspace.id);
+  /** A name the studio suggests for a file not named yet, from what it shows. It sits on the asset until accepted or changed. */
+  const nameOffer = (itemId: string) => {
+    const found = suggestions.find((s) => s.data.op === 'library_save' && (s.data.input as { id?: string }).id === itemId);
+    const name = (found?.data.input as { item?: { name?: unknown } } | undefined)?.item?.name;
+    return found && typeof name === 'string' && name.trim() && libraryItems.some((i) => i.id === itemId && !i.data.named) ? { id: found.id, name: name.trim() } : null;
+  };
+  const asked = suggestions.filter((s) => !(s.data.op === 'library_save' && nameOffer(String((s.data.input as { id?: string }).id ?? ''))));
   const flows = workflowsFor(useDocs('workflow', workspace.id), workspace.id);
   const task = useTask(workspace.id, 'brand');
   const main = useRef<HTMLDivElement>(null);
@@ -81,6 +89,7 @@ export function Brand({ workspace, selected }: { workspace: Doc<'workspace'>; se
   const [adding, setAdding] = useState<{ section: BrandSection; anchor: HTMLElement } | null>(null);
   const [usedFor, setUsedFor] = useState<{ section: BrandSection; anchor: HTMLElement } | null>(null);
   const [filter, setFilter] = useState('all');
+  const [choice] = useChoice(workspace.id, 'brand');
   const [renaming, setRenaming] = useState('');
   const [newName, setNewName] = useState('');
   const [any, setAny] = useState('');
@@ -189,7 +198,9 @@ export function Brand({ workspace, selected }: { workspace: Doc<'workspace'>; se
           if (file.type.startsWith('image/')) {
             const made = await op<{ id: string }>('library_save', { workspaceId: workspace.id, item: { kind: 'reference', name: file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 80) || 'New asset', named: false } }, workspace.id);
             await op('library_picture', { id: made.id, media: (await upload(file)).id }, workspace.id);
-            toast('Kept under Assets. Give it a name so steps can call it.', { label: 'Open', run: () => go('brand', made.id) });
+            // The studio suggests a name from what the file shows. It stays "needs a name" until the person accepts or changes it.
+            if (choice.provider) void send(workspace.id, 'brand', choice, nameAsset(made.id, file.name)).catch(() => {});
+            toast(choice.provider ? 'Kept under Assets. The studio is suggesting a name. Accept it or change it.' : 'Kept under Assets. Give it a name so steps can call it.', { label: 'Open', run: () => go('brand', made.id) });
           } else {
             await op('capture_import', { media: (await upload(file)).id, title: file.name }, workspace.id);
             toast('Filed under Sources read. The studio is reading it.', { label: 'Open', run: () => go('brand', 'sources') });
@@ -210,7 +221,12 @@ export function Brand({ workspace, selected }: { workspace: Doc<'workspace'>; se
     }
   };
 
-  const rename = (item: Doc<'libraryItem'>) => op('library_save', { id: item.id, item: { name: newName.trim(), named: true } }, workspace.id)
+  const rename = (item: Doc<'libraryItem'>, name = newName.trim()) => op('library_save', { id: item.id, item: { name, named: true } }, workspace.id)
+    .then(() => {
+      // The suggestion is answered by the name the person saved, whichever it was.
+      const offer = nameOffer(item.id);
+      if (offer) void op('suggestion_decide', { id: offer.id, allow: false }, workspace.id).catch(() => {});
+    })
     .then(() => { setRenaming(''); toast(item.data.named ? 'Renamed. Steps call it by the new name.' : 'Named. Steps and prompts can call it now.'); }).catch(failed);
 
   const section = (id: BrandSection, say: string, body: ReactNode, add: string | null = 'Add', extra?: ReactNode) => {
@@ -313,17 +329,19 @@ export function Brand({ workspace, selected }: { workspace: Doc<'workspace'>; se
                 {shownAssets.map((item) => {
                   const cover = item.data.media[0]?.media;
                   const rn = renaming === item.id || (!item.data.named && renaming !== `skip-${item.id}`);
+                  const offer = nameOffer(item.id);
+                  const shownName = offer?.name ?? item.data.name;
                   const state = !item.data.named ? 'needs a name' : item.data.check ? 'check details' : item.data.approved ? 'approved' : 'draft';
                   return (
                     <div key={item.id} id={`b-${item.id}`} className={`w-sheet${open === item.id ? ' on' : ''}${rn ? ' rn' : ''}`}>
                       <i role="button" tabIndex={0} onClick={() => onOpen(item.id)} onKeyDown={(e) => e.key === 'Enter' && onOpen(item.id)} aria-label={`Open ${item.data.name}`} style={cover ? { backgroundImage: `url(/media/${cover})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>{!cover && <Icon svg={item.data.kind === 'guidelines' ? W.file : item.data.kind === 'character' ? W.user : W.img} />}</i>
                       {rn ? (
                         <>
-                          <form className="rnrow" onSubmit={(e) => { e.preventDefault(); if ((renaming === item.id ? newName : item.data.name).trim()) void (renaming === item.id ? rename(item) : op('library_save', { id: item.id, item: { named: true } }, workspace.id).then(() => toast('Named. Steps and prompts can call it now.')).catch(failed)); }}>
-                            <input className="nin" value={renaming === item.id ? newName : item.data.name} maxLength={160} aria-label="Name" onFocus={() => { if (renaming !== item.id) { setRenaming(item.id); setNewName(item.data.name); } }} onChange={(e) => { setRenaming(item.id); setNewName(e.target.value); }} onKeyDown={(e) => e.key === 'Escape' && setRenaming(item.data.named ? '' : `skip-${item.id}`)} />
+                          <form className="rnrow" onSubmit={(e) => { e.preventDefault(); if ((renaming === item.id ? newName : shownName).trim()) void (renaming === item.id ? rename(item) : rename(item, shownName)); }}>
+                            <input className="nin" value={renaming === item.id ? newName : shownName} maxLength={160} aria-label="Name" onFocus={() => { if (renaming !== item.id) { setRenaming(item.id); setNewName(shownName); } }} onChange={(e) => { setRenaming(item.id); setNewName(e.target.value); }} onKeyDown={(e) => e.key === 'Escape' && setRenaming(item.data.named ? '' : `skip-${item.id}`)} />
                             <button className="btn sm pri">{item.data.named ? 'Save name' : 'Use this name'}</button>
                           </form>
-                          <small>{item.data.named ? 'steps call it by this name' : 'new · name it so steps can call it'}</small>
+                          <small>{item.data.named ? 'steps call it by this name' : offer ? 'new · suggested from what it shows' : 'new · name it so steps can call it'}</small>
                         </>
                       ) : (
                         <>

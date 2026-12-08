@@ -7,11 +7,11 @@ import type { BrandSection } from '@studio/shared/knowledge';
 import { VOICE_KIND_LABEL } from '@studio/shared/knowledge';
 import { PLATFORM_LABEL } from '@studio/shared/labels';
 import { workflowsFor } from '@studio/shared/workflows';
-import { useTask } from '../lib/ask.ts';
+import { send, useChoice, useTask } from '../lib/ask.ts';
 import { op, upload } from '../lib/api.ts';
 import { go } from '../lib/route.ts';
 import { useDocs } from '../lib/store.ts';
-import { findAccounts, findCompetitors, findCreators, findSources, learnFormat, learnVoice, readSite, sheetsFromSite, type Task } from '../lib/tasks.ts';
+import { findAccounts, findCompetitors, findCreators, findSources, learnFormat, learnVoice, nameAsset, readSite, sheetsFromSite, type Task } from '../lib/tasks.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { Icon, W } from '../ui/icons.tsx';
 import { Pop } from '../ui/Pop.tsx';
@@ -31,6 +31,7 @@ export function AddPop({ workspace, section, anchor, onClose, onOpen }: { worksp
   const flows = workflowsFor(useDocs('workflow', workspace.id), workspace.id);
   const [words, setWords] = useState('');
   const [name, setName] = useState('');
+  const [choice] = useChoice(workspace.id, 'brand');
   const [link, setLink] = useState('');
   const [voiceKind, setVoiceKind] = useState<Exclude<(typeof VOICE_KINDS)[number], ''>>('rule');
   const [topic, setTopic] = useState<Data<'note'>['topic']>('facts');
@@ -66,7 +67,9 @@ export function AddPop({ workspace, section, anchor, onClose, onOpen }: { worksp
         const called = typed || list[0]!.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 80) || 'New asset';
         const made = await op<{ id: string }>('library_save', { workspaceId: workspace.id, item: { kind: section === 'look' ? 'brand_kit' : assetKind, name: called, named: Boolean(typed) } }, workspace.id);
         for (const file of list.filter((f) => f.type.startsWith('image/'))) await op('library_picture', { id: made.id, media: (await upload(file)).id }, workspace.id);
-        done(typed ? 'Added.' : 'Added. Give it a name so steps can call it.', made.id);
+        const pictured = list.some((f) => f.type.startsWith('image/'));
+        if (!typed && pictured && choice.provider) void send(workspace.id, 'brand', choice, nameAsset(made.id, called)).catch(() => {});
+        done(typed ? 'Added.' : pictured && choice.provider ? 'Added. The studio is suggesting a name. Accept it or change it.' : 'Added. Give it a name so steps can call it.', made.id);
       }
     } catch (error) {
       failed(error as Error);

@@ -383,6 +383,18 @@ export const workflowRunOps: Op[] = [
     run: (ctx, input) => runBrief(ctx.runner.runFrom(runIn(ctx, input.runId).id, input.stepId)),
   }),
   defineOp({
+    name: 'piece_step', title: 'Run a step of a piece', personOnly: true,
+    description: 'Runs one step of how a piece is made, starting its run when it has none. The steps after it stay as they are.',
+    input: z.object({ projectId: id, stepId: z.string().min(1).max(60), label: z.string().max(200).optional(), ...choice }),
+    run: (ctx, input) => {
+      const project = ctx.store.get('project', input.projectId);
+      if (ctx.workspaceId && project.workspaceId !== ctx.workspaceId) throw new StoreError('invalid', 'That piece belongs to another brand.');
+      const ran = ctx.runner.pieceStep(project, input.stepId, { choice: { provider: input.provider, model: input.model, effort: input.effort }, label: input.label });
+      if (!ran.ran) throw new StoreError('not_found', `There is no step called ${input.stepId} in how this piece is made.`);
+      return { ...runBrief(ran.run), ...(ran.sent ?? {}) };
+    },
+  }),
+  defineOp({
     name: 'step_skip', title: 'Skip a step', personOnly: true,
     description: 'Leaves a step out of this run and goes on with the next.',
     input: stepIn,

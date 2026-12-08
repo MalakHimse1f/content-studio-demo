@@ -147,7 +147,7 @@ test('the hidden texts are playbooks, the safety rules are locked, and text limi
 
 test('upkeep jobs are workflows on their own shelf', () => {
   const upkeep = BUILTIN_WORKFLOWS.filter((w) => w.shelf === 'upkeep').map((w) => w.key);
-  assert.deepEqual(upkeep, ['sheet-views', 'describe-sheet', 'check-sheet', 'sheets-from-site', 'name-notes', 'check-piece', 'draft-workflow']);
+  assert.deepEqual(upkeep, ['sheet-views', 'describe-sheet', 'check-sheet', 'name-asset', 'sheets-from-site', 'name-notes', 'check-piece', 'draft-workflow']);
   const views = BUILTIN_WORKFLOWS.find((w) => w.key === 'sheet-views')!;
   assert.match(stepText(views, 'do', { sheetId: 'lib_1', missing: 'front, side', canDraw: true, one: 'product' }), /Make these missing views: front, side\./);
   assert.match(stepText(views, 'do', { sheetId: 'lib_1', missing: 'front', canDraw: false, one: 'product' }), /If none is connected, write the exact image prompt/);

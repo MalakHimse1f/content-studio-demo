@@ -594,3 +594,47 @@ tr[data-toast]:hover td{background:var(--f1)}
 @media (max-width:1050px){.bw.newp{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;overflow:auto}.bw.newp .newf{border-right:0;border-bottom:1px solid var(--bd);overflow:visible}.bw.newp .newv{min-height:420px;overflow:visible}}
 .bw.newp .mini .w-bcard.fresh{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink),0 12px 26px -18px rgba(0,0,0,.45)}
 .bw.newp .mini .w-bk .tag{margin-left:auto}
+
+/* ---- Studio: the view tabs with their step dots, the action slot, and the Feedback and Step tabs */
+.studio-page.has-tabs{display:flex;flex-direction:column}
+.studio-body{position:relative;flex:1;min-height:0}
+.bw.vt-bar{flex:none;position:relative;z-index:8}
+.bw .vt-d{display:contents}
+.bw .vt-l{cursor:pointer}
+.bw .w-st{cursor:pointer;transition:border-color .15s,transform .12s}
+.bw .w-st:active{transform:scale(.92)}
+.bw.view-empty{position:absolute;inset:0;display:grid;place-items:center;padding:24px;animation:bw-popin .22s ease}
+.bw.view-empty .w-bi.ghost{position:static;width:min(440px,100%);padding:16px 18px;font-size:12.5px;line-height:1.5}
+.bw.view-empty .w-bi.ghost b{font-size:10.5px;margin-bottom:6px}
+.bw.view-empty ol{list-style:none;margin-top:10px;display:grid;gap:5px}
+.bw.view-empty li{display:flex;align-items:center;gap:8px}
+.bw.view-empty li span{margin-left:auto;font:400 10.5px var(--mono);color:var(--t3)}
+.bw.ptabs{padding:10px 14px 2px}
+.bw.side-in{padding:0 14px 16px}
+.bw.side-in .anyb{padding-left:10px}
+.bw.side-in h5 .mono{margin-left:auto}
+.bw.side-in .cmt{overflow-wrap:anywhere;animation:bw-popin .2s ease}
+.bw .cmt.fresh{border-color:var(--ink)}
+.bw .cmt-edit{display:grid;gap:6px;margin-top:4px}
+.bw .cmt-edit textarea{width:100%;min-height:64px;padding:8px 10px;border:1px solid var(--bd);border-radius:9px;background:var(--paper);font-size:12.5px;line-height:1.45;resize:vertical}
+.bw .cmt-edit.redo{margin-top:10px}
+.bw .cmt-edit .w-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bw.side-in .round>.mono{margin:10px 0 6px}
+.bw.side-in ul.made{list-style:none;display:grid;gap:6px}
+.bw.side-in ul.made li{display:flex;align-items:center;gap:8px;font-size:12.5px}
+.bw.side-in .step-tab h3.t{font-size:15px;font-weight:600;letter-spacing:-.01em;margin-top:6px}
+.bw.side-in .step-tab .wf-h2{margin-top:6px}
+.bw.side-in .addrow{flex-wrap:wrap}
+.studio-head .act-on .dotp,.studio-head .act-step .dotp{flex:none;width:7px;height:7px;border-radius:50%;background:currentColor;animation:bw-pulse 1.2s ease-in-out infinite}
+.studio-head .act-stop{font-size:12.5px;font-weight:500;text-decoration:underline;text-decoration-color:var(--bd);text-underline-offset:3px}
+.studio-head .act-on .cn{font:500 10.5px var(--mono);font-style:normal;opacity:.75}
+.studio-head .act-step .t{max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.studio-head .flow-pick .t{max-width:170px;overflow:hidden;text-overflow:ellipsis}
+.studio-head .flow-pick .wsm{min-width:260px}
+.studio-head .flow-pick .wsm button:disabled{opacity:.45;cursor:default}
+.studio-head .flow-pick svg:last-child{width:10px;height:10px}
+.cp-state{display:flex;gap:10px;align-items:baseline;padding:8px 16px 0;color:var(--t2);font-size:12px;line-height:1.4}
+.cp-state .lk{margin-left:auto;flex:none}
+@container head (max-width:780px){.studio-head .flow-pick .t,.studio-head .act-step .t{display:none}}
+.cpin.acting{animation:bw-pulse 1.2s ease-in-out infinite}
+.bw.view-empty .w-bi.ghost{transform:none;margin:auto;rotate:none}

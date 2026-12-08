@@ -12,6 +12,8 @@ import { SlotDetail } from '../schedule/SlotDetail.tsx';
 import { editedDraft, useHead } from '../studio/edit.ts';
 import { useView } from '../studio/piece.ts';
 import { PieceDetail } from '../studio/PieceDetail.tsx';
+import { SideBody, SideTabs } from '../studio/Side.tsx';
+import { useSide } from '../studio/steps.ts';
 import { send, useChoice } from '../lib/ask.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
@@ -63,11 +65,22 @@ export function ContextPane({ workspace, place, onLearning, onAsk }: Props) {
     send(workspace.id, place, choice, { label: a.label, text: a.text, workflow: a.workflow }).catch(failed);
   };
 
+  const side = useSide(project?.id ?? '');
   const { budget } = workspace.data;
   const spent = budget.monthlyLimit > 0 ? monthCommitted(estimates, workspace.id, budget.unit) : 0;
 
+  // A piece's pane is its feedback and its steps; what the piece is sits on a third tab.
+  if (project && side.tab !== 'piece') {
+    return (
+      <div className="ctx">
+        <SideTabs workspace={workspace} projectId={project.id} />
+        <div className="ctx-b"><SideBody workspace={workspace} projectId={project.id} /></div>
+      </div>
+    );
+  }
   return (
     <div className="ctx">
+      {project && <SideTabs workspace={workspace} projectId={project.id} />}
       <header className="in-sec ctx-h">
         <div className="in-k"><span>{context.eyebrow}</span></div>
         <h3>{context.title}</h3>

@@ -562,3 +562,22 @@ Where the design left a detail open, this is what was built. Each line is a choi
 - "Also save what it learned" saves those lines as one note in Brand, General notes. A Format in Brand needs three real posts from two accounts, read and compared, so what is learned from a prompt is kept as a note, not as a format.
 - A making workflow made this way is chosen for a piece from the piece's workflow menu in Studio.
 
+
+### Slice 6: Studio steps and feedback
+
+- **One bar.** The workflow strip is gone. The four view tabs carry the steps as numbered dots: done, your turn, working, not yet. The Edit tab shows only when the workflow has a step on it or a draft has an edit, so a text post has three tabs.
+- **A view can always be opened.** A view with nothing on it yet says what will land there and lists the steps that fill it. It gives way to the real view as soon as something lands.
+- **A piece made before runs** has no step states. What is already on a view says its steps are done, so the next step is the first one whose view is still empty. Nothing stored was changed.
+- **The right pane** has three tabs: Feedback, Step and Piece. Piece is the detail the pane showed before, kept as it was.
+- **The action slot** holds "Act on N comments" while comments or board changes wait, and the step that comes next. An agent step reads "Next: title" and runs it. A step that waits for the person reads "Your turn: title" and opens its view and the Step tab. A pick step is answered from the slot for the draft on screen ("Pick draft A"). Send to agent, Make drafts, New draft, Make again and Start are removed. Recordings and "Write it myself" for an article stay, because no agent runs for them.
+- **A run still moves on by itself after a step**, as runs did before: it stops at the next step that waits for the person. That is how the default workflows are written, and each can be changed.
+- **Saving a comment** is `comment_save`. It spends no agent turn. The studio writes the line back in the agent's voice with the running count. A pending comment can be edited or deleted. A closed one can be added to, and then it waits again.
+- **Board changes count as feedback.** A sticky added or a card reworded is kept at once and goes to the agent with the comments when Act is pressed. With no comments the button reads "Act on N board changes". Ctrl+S no longer sends anything.
+- **Act is one planning turn, then the steps.** `feedback_act` hands the agent every pending comment and board change. The agent answers with `feedback_plan`: the steps to do again, each with the comments that concern it. The studio then does each step once, in a turn of its own, with the step's own instructions and its comments after them. The agent closes every comment with `comment_outcome`, done or no change, with a reason. A comment left open when the round ends is closed for it as no change, saying so, unless a price is waiting on it.
+- **A step done again for feedback does not start the steps after it.** The run goes back to where it was.
+- **Rounds are kept on the piece, not the run** (`project.rounds`), because a piece can be told to follow another workflow and start a new run, and its feedback history must stay.
+- **Stop** (`feedback_stop`) stops the turn, marks the round stopped and puts its open comments back to waiting.
+- **"Ask for this step again"** on a done agent step saves a comment tied to that step. Nothing runs until Act.
+- **Comments made before this** have no state. They show under "Before comments waited" with the agent's last reply, and keep working as they did.
+- **Asset names.** The rename control was built in slice 1. New here: the default workflow "Name a new file" (Upkeep shelf). When a picture is added without a name, it runs once and suggests a name from what the picture shows. The suggestion waits on the asset as "suggested from what it shows", the asset stays "needs a name", and the person accepts it or types another. With no agent connected the file name is offered instead, as before.
+- **Open detail.** A "notes" step on a text post asks the person to answer on the board and send it. It is answered in the Step tab in a few words. Board changes made for it still show as waiting until Act is pressed.

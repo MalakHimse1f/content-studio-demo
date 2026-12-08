@@ -416,6 +416,8 @@ export const project = z.object({
   campaignId: id.nullable().default(null),
   boardBuilt: z.boolean().default(false),
   /** The making workflow this piece follows, and its current run. */
+  /** Each press of Act on this piece's comments, oldest first. */
+  rounds: z.array(z.lazy(() => feedbackRound)).max(200).default([]),
   workflowKey: workflowKeyField.optional(),
   runId: id.nullable().optional(),
   /** Things flagged on this piece that the person said are fine. */
@@ -766,6 +768,35 @@ export const comment = z.object({
   })),
   sent: z.boolean().default(false),
   resolved: z.boolean().default(false),
+  /** Where it stands: saved and waiting, being acted on in a round, or closed with an outcome. A comment made
+   * before comments waited has none: it was answered when it was made. */
+  state: z.enum(['pending', 'acting', 'done']).optional(),
+  /** The Studio view it was made on. */
+  view: z.enum(['board', 'drafts', 'edit', 'final']).optional(),
+  /** The step it asks to have done again, when it was made from a step. */
+  stepId: text(60).optional(),
+  /** The round that took it. */
+  round: z.number().int().nullable().default(null),
+  outcome: z.enum(['', 'done', 'no-change']).default(''),
+  outcomeNote: text(600).default(''),
+});
+
+/** One press of Act: the comments it took, the steps done again for them, and how it ended. */
+export const feedbackRound = z.object({
+  n: z.number().int(),
+  commentIds: z.array(id).max(200),
+  /** The board changes handed over with the comments. */
+  board: z.number().int().default(0),
+  status: z.enum(['acting', 'done', 'stopped']),
+  startedAt: iso, endedAt: iso.default(''),
+  /** The planning turn. */
+  messageId: id.nullable().default(null),
+  planned: z.boolean().default(false),
+  steps: z.array(z.object({
+    stepId: text(60), title: text(160).default(''), commentIds: z.array(id).max(200), brief: text(600).default(''),
+    status: z.enum(['todo', 'running', 'done', 'failed']).default('todo'),
+  })).max(20).default([]),
+  summary: text(600).default(''),
 });
 
 export const estimate = z.object({

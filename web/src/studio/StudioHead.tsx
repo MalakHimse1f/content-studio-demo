@@ -1,42 +1,34 @@
-// The piece's header: where it is in the making, which part of the canvas, and the next thing to do.
+// The piece's header: what it is, the workflow it follows, and the one place work starts. The action slot at the right
+// holds "Act on N comments" while comments wait, and the step that comes next.
 import { useEffect, useRef, useState } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
-import { hasLegacyArticleFrames } from '@studio/shared/article';
-import { placesOf } from '@studio/shared/media';
 import { missingRecordings } from '@studio/shared/production';
 import { op } from '../lib/api.ts';
 import { useChoice, useTask } from '../lib/ask.ts';
 import { go } from '../lib/route.ts';
-import { arrived, useStudio } from '../lib/store.ts';
+import { arrived } from '../lib/store.ts';
+import { openRun } from '../pages/Run.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
-import { finalOf, finalWs, isFinalStep, useFinalVersion } from './Final.tsx';
-import { editedDraft, editOf, hasEdit } from './edit.ts';
-import { goTo, usePiece, useView, wanted } from './piece.ts';
-import { makeDrafts, sendBoard } from './send.ts';
+import { editOf, hasEdit } from './edit.ts';
+import { goTo } from './piece.ts';
 import { ProductionEntry } from './Production.tsx';
-import { useStep } from './RunStrip.tsx';
-import { makeMedia, makingWords, useDrawing, useVersions } from './versions.ts';
+import { buildBoard, makeDrafts, settled } from './send.ts';
+import { counted, setSide, useMaking, type Dot } from './steps.ts';
+import { makeMedia } from './versions.ts';
 
-/** The way on from where the person is. */
-function Next({ to, onClick, why }: { to: string; onClick: () => void; why?: string }) {
-  return <button type="button" className="btn sm pri next" onClick={onClick} title={why}><span>Next: {to}</span><Icon svg={IC.ar} /></button>;
-}
+const LIVE = new Set(['running', 'waiting']);
+/** The steps that make a draft's pictures or video: they run for the draft on screen. */
+const MEDIA = new Set(['stills', 'pictures', 'motion']);
 
 export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace'>; projectId: string }) {
-  const piece = usePiece(workspace.id, projectId);
+  const making = useMaking(workspace, projectId);
   const place = `project:${projectId}`;
   const [choice] = useChoice(workspace.id, place);
   const busy = useTask(workspace.id, place).busy;
-  const view = useView(projectId);
-  const [menu, setMenu] = useState<'' | 'where' | 'new' | 'make'>('');
-  const [wanting, setWanting] = useState('');
-  const versions = useVersions(workspace.id, projectId);
-  const drawing = useDrawing(workspace.id);
-  const provider = useStudio((s) => s.providers.find((p) => p.id === choice.provider));
-  const files = useStudio((s) => s.media);
-  const [instruction, setInstruction] = useState('');
+  const [menu, setMenu] = useState<'' | 'where' | 'flow'>('');
+  const [working, setWorking] = useState(false);
   const [startingArticle, setStartingArticle] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -45,57 +37,24 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
     addEventListener('pointerdown', away, true);
     return () => removeEventListener('pointerdown', away, true);
   }, [menu]);
-  const { project, drafts, board, unsent } = piece;
-  const { final } = useFinalVersion(project, versions);
-  // The buttons that ask an agent run a step of the piece's workflow, and say so.
-  const draftsStep = useStep(workspace, project, 'drafts');
-  const mediaStep = [useStep(workspace, project, 'stills'), useStep(workspace, project, 'pictures'), useStep(workspace, project, 'motion')].find(Boolean) ?? null;
+  const { project, piece, final, here, viewing, article, finishing, edited, spot, target, shown, editable, finishable, run, workflow, key, fits, current, round, waiting, acting, openView } = making;
   if (!project) return <div className="crumb2"><button onClick={() => go('backlog')}>Backlog</button></div>;
 
-  const article = project.data.format === 'blog_post';
-  const stage = final ? 3 : versions.length ? 2 : drafts.length ? 1 : 0;
-  const here = view.ws || drafts[0]?.id || 'board';
-  const finishing = isFinalStep(here);
-  const edited = editedDraft(here, drafts);
-  const spot = finishing ? finalOf(here, project, drafts, versions, final?.id ?? null).draft : edited ?? drafts.find((d) => d.id === here);
+  const { drafts, unsent } = piece;
+  const using = { provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined };
   const jump = (ws: string) => { setMenu(''); goTo(projectId, ws); };
-  const viewing = finishing ? 3 : edited ? 2 : here === 'board' ? 0 : 1;
-  const step = (i: number) => `${(i === 3 ? Boolean(final) : stage > i) ? 'done' : ''}${viewing === i ? ' on' : ''}`.trim();
-  // A video made of shots has its edit between the drafts and the final.
-  const cuts = drafts.some(hasEdit);
-  const ready = Boolean(choice.provider) && !busy;
-  // The next step is about the draft being looked at, or the first one.
-  const target = spot ?? drafts[0];
-  const shown = versions.find((v) => v.id === target?.data.showing);
   const recordingsLeft = target && hasEdit(target) ? missingRecordings(target.data, shown?.data).length : 0;
   const sourcesLeft = target && hasEdit(target) ? target.data.video!.shots.filter((shot) => shot.excerpt && !shown?.data.edit.excerpts[shot.id]).length : 0;
-  const recordingNext = viewing === 1 && !final && (recordingsLeft > 0 || sourcesLeft > 0);
-  const pictured = target ? article ? hasLegacyArticleFrames(target.data) : placesOf(target.data).length > 0 : false;
-  const moving = Boolean(target?.data.video);
-  const underway = versions.some((v) => v.data.draftId === target?.id && (v.data.making || drawing.has(v.id)));
-  const makeLabel = underway ? 'Being made' : shown ? (edited ? 'New version' : 'Make again') : moving ? 'Make the video' : 'Make pictures';
-  const archive = article ? versions.findLast((v) => v.data.article) : undefined;
-  const finish = () => jump(finalWs(final?.id ?? (article ? target?.id ?? archive!.id : shown?.id ?? target!.id)));
-  const finishable = Boolean(final || shown || (target && (article || !pictured)) || archive);
-  // What pressing Make will do, said before it is pressed.
-  const nextLabel = target ? `${target.data.label}${Math.max(0, ...versions.filter((v) => v.data.draftId === target.id).map((v) => Number(v.data.label.slice(target.data.label.length)) || 0)) + 1}` : '';
-  const all = target?.data.video ? 'the video' : target && target.data.frames.length > 1 ? `all ${target.data.frames.length} slides` : 'the picture';
-  // Made again with nothing said, clips that were paid for are made again too.
-  const clips = !shown || !target?.data.video ? 0 : shown.data.items.filter((i) => !i.own && i.media && target.data.video!.shots.some((s) => s.id === i.frameId) && files.get(i.media)?.mime.startsWith('video/')).length;
-  const costly = wanting.trim() || !clips ? '' : ` ${clips === 1 ? '1 moving clip is' : `${clips} moving clips are`} made again too; to fix part of one, use Edit.`;
-  const will = !shown ? '' : `${wanting.trim() ? `Makes ${nextLabel} with your change` : `Makes ${all} again as ${nextLabel}`}. ${shown.data.label} stays, and so do your own files.${costly}`;
-  const make = () => {
-    if (!target) return;
+  const recordingNext = viewing === 'drafts' && !final && (recordingsLeft > 0 || sourcesLeft > 0);
+  const live = Boolean(run && LIVE.has(run.data.status));
+  const doing = <T,>(work: Promise<T>) => { setWorking(true); return work.finally(() => setWorking(false)); };
+
+  const follow = (next: string) => {
     setMenu('');
-    // A video made of shots opens in its edit, where they land.
-    void makeMedia(target, choice, { instruction: wanting.trim(), ...(shown ? { from: shown.id } : {}) }).then((made) => made && hasEdit(target) && goTo(projectId, editOf(target.id)));
-    setWanting('');
+    if (next === key) return;
+    void doing(op<{ title: string }>('piece_workflow', { projectId, key: next }, workspace.id).then((r) => toast(`Now made with “${r.title}”.`)).catch(failed));
   };
-  const editable = drafts.filter((d) => hasEdit(d) && versions.some((v) => v.id === d.data.showing));
-  const cutting = editable.find((d) => d.id === target?.id) ?? editable[0];
-  const another = () => { setMenu(''); wanted.add(projectId); void makeDrafts(workspace.id, projectId, choice, 1, instruction.trim()); setInstruction(''); };
   const writeArticle = async () => {
-    setMenu('');
     setStartingArticle(true);
     try {
       const draft = await op<{ id: string }>('draft_save', { projectId, draft: { article: { headline: project.data.title.slice(0, 300) } } }, workspace.id);
@@ -107,15 +66,89 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
       setStartingArticle(false);
     }
   };
+
+  // ---- Comments: they wait until this is pressed.
+  const act = () => void doing(settled().then(() => op('feedback_act', { projectId, ...using }, workspace.id))
+    .then(() => { setSide(projectId, { tab: 'feedback' }); }).catch(failed));
+  const stop = () => void doing(op('feedback_stop', { projectId }, workspace.id).then(() => toast('Stopped. Your comments are still saved.')).catch(failed));
+  const asks = waiting.length + unsent;
+  const actWords = waiting.length ? `Act on ${counted(waiting.length, 'comment')}` : `Act on ${counted(unsent, 'board change')}`;
+  const actWhy = [waiting.length ? `${counted(waiting.length, 'comment')} saved` : '', unsent ? `${counted(unsent, 'change')} on the board not handed over yet` : ''].filter(Boolean).join(' and ');
+
+  // ---- The step that comes next.
+  const open = (dot: Dot) => { if (dot.view !== viewing) openView(dot.view); setSide(projectId, { tab: 'step', stepId: dot.step.id }); };
+  const runStep = (dot: Dot) => {
+    const { step } = dot;
+    setSide(projectId, { tab: 'step', stepId: step.id });
+    if (step.id === 'board') return void doing(buildBoard(workspace.id, projectId, choice));
+    if (step.id === 'drafts') return void doing(makeDrafts(workspace.id, projectId, choice, project.data.format === 'text_post' ? 3 : 2));
+    if (MEDIA.has(step.id)) {
+      if (!target) return toast('Write the drafts first.');
+      // A video made of shots opens in its edit, where they land.
+      return void doing(makeMedia(target, choice, shown ? { from: shown.id } : {}).then((made) => made && hasEdit(target) && goTo(projectId, editOf(target.id))));
+    }
+    if (step.id === 'fresh-eyes' && target) {
+      openView('final');
+      return void doing(op('review_start', { draftId: target.id, versionId: shown?.id ?? null, ...using }, workspace.id).catch(failed));
+    }
+    void doing((run ? op('step_run', { runId: run.id, stepId: step.id }, workspace.id) : op('piece_step', { projectId, stepId: step.id, ...using }, workspace.id)).catch(failed));
+  };
+  const ready = Boolean(choice.provider) && !busy && !working && !round;
+  const main = asks > 0 || round ? '' : ' pri';
+  const stepButton = () => {
+    if (!current) return null;
+    const { step, n } = current;
+    const says = `Step ${n} of ${making.steps.length} of ${run?.data.title ?? workflow?.title ?? 'the workflow'}. ${step.says}`;
+    if (current.look === 'run') return <button type="button" className="btn sm act-step" onClick={() => open(current)} title={says}><i className="dotp" /><span className="t">Running: {step.title}</span></button>;
+    if (step.kind === 'you') {
+      // A step the draft on screen answers is answered here: picking it, or going on from it.
+      const by = step.ask?.answeredBy ?? [];
+      const onDraft = Boolean(target) && (viewing === 'drafts' || viewing === 'edit') && here !== 'board' && !here.startsWith('view:');
+      const then = making.dots.slice(n).find((d) => d.step.kind !== 'you');
+      if (onDraft && by.includes('media_make')) {
+        return (
+          <button type="button" className={`btn sm act-step${main}`} disabled={!ready} title={`${says} Answers this step${then ? `, and “${then.step.title}” starts` : ''}.`}
+            onClick={() => void doing(makeMedia(target!, choice, shown ? { from: shown.id } : {}).then((made) => made && hasEdit(target) && goTo(projectId, editOf(target!.id))))}>
+            <Icon svg={IC.person} /><span className="t">{step.id === 'pick' ? `Pick draft ${target!.data.label}` : `Go on${then ? `: ${then.step.title}` : ''}`}</span>
+          </button>
+        );
+      }
+      if (onDraft && viewing === 'drafts' && by.includes('review_start')) {
+        return (
+          <button type="button" className={`btn sm act-step${main}`} disabled={!ready} title={`${says} Answers this step${then ? `, and “${then.step.title}” starts` : ''}.`}
+            onClick={() => { openView('final'); void doing(op('review_start', { draftId: target!.id, versionId: shown?.id ?? null, ...using }, workspace.id).catch(failed)); }}>
+            <Icon svg={IC.person} /><span className="t">Pick draft {target!.data.label}</span>
+          </button>
+        );
+      }
+      return <button type="button" className={`btn sm act-step${main}`} onClick={() => open(current)} title={says}><Icon svg={IC.person} /><span className="t">Your turn: {step.title}</span></button>;
+    }
+    return (
+      <button type="button" className={`btn sm act-step${main}`} disabled={!ready} onClick={() => runStep(current)} title={choice.provider ? says : 'Connect an agent first'}>
+        <Icon svg={IC.spark} /><span className="t">{current.status === 'failed' ? 'Try again' : 'Next'}: {step.title}</span>
+      </button>
+    );
+  };
+
   return (
     <div className="studio-head" ref={root}>
       <div className="crumb2"><button onClick={() => go('backlog')}>Backlog</button><i /><b title={project.data.title}>{project.data.title}</b></div>
       <div className="hmid">
-        <div className="stg" aria-label="Stage">
-          <button type="button" className={step(0)} aria-current={viewing === 0 ? 'step' : undefined} onClick={() => jump('board')}><span className="n">{stage > 0 ? <Icon svg={IC.ok} /> : 1}</span><span className="t">Board</span></button>
-          <button type="button" className={step(1)} aria-current={viewing === 1 ? 'step' : undefined} disabled={!drafts.length} onClick={() => jump(target!.id)}><span className="n">{stage > 1 ? <Icon svg={IC.ok} /> : 2}</span><span className="t">Drafts</span></button>
-          {cuts && <button type="button" className={step(2)} aria-current={viewing === 2 ? 'step' : undefined} disabled={!cutting} title={cutting ? 'Shots, time line and sound' : 'Make the video from a draft first'} onClick={() => jump(editOf(cutting!.id))}><span className="n">{stage > 2 ? <Icon svg={IC.ok} /> : 3}</span><span className="t">Edit</span></button>}
-          <button type="button" className={step(3)} aria-current={viewing === 3 ? 'step' : undefined} disabled={!finishable} title={finishable ? 'See it as a post and approve it' : 'Make it from a draft first'} onClick={finish}><span className="n">{final ? <Icon svg={IC.ok} /> : cuts ? 4 : 3}</span><span className="t">Final</span></button>
+        <div className="wsw flow-pick">
+          <button type="button" className="btn sm" onClick={() => setMenu(menu === 'flow' ? '' : 'flow')} aria-expanded={menu === 'flow'} title={live ? 'How this piece gets made. Stop the run to follow another workflow.' : 'How this piece gets made'}>
+            <Icon svg={IC.flow} /><span className="t">{run?.data.title ?? workflow?.title ?? 'Workflow'}</span><Icon svg={IC.chev} />
+          </button>
+          <div className={`wsm${menu === 'flow' ? ' on' : ''}`}>
+            {fits.map((w) => (
+              <button type="button" key={w.key} className={w.key === key ? 'on' : ''} disabled={(live && w.key !== key) || working} onClick={() => follow(w.key)}>
+                <i /><span>{w.title}</span><small>{w.steps.length} steps</small>
+              </button>
+            ))}
+            <hr />
+            {run && <button type="button" onClick={() => { setMenu(''); openRun(run.id); }}><span /><span>Open the run</span><small /></button>}
+            <button type="button" onClick={() => { setMenu(''); go('workflow', key); }}><span /><span>See the workflow</span><small /></button>
+            {live && <p className="rs-note">Stop the run to follow another workflow.</p>}
+          </div>
         </div>
         {drafts.length > 0 && (
           <div className="wsw">
@@ -124,56 +157,26 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
               <button type="button" className={here === 'board' ? 'on' : ''} onClick={() => jump('board')}><i /><span>Board</span><small>ideas and inputs</small></button>
               {drafts.map((d) => <button type="button" key={d.id} className={here === d.id ? 'on' : ''} onClick={() => jump(d.id)}><i /><span>Draft {d.data.label}</span><small>{d.data.note.slice(0, 30)}</small></button>)}
               {editable.map((d) => <button type="button" key={`e${d.id}`} className={edited?.id === d.id ? 'on' : ''} onClick={() => jump(editOf(d.id))}><i /><span>Edit {d.data.label}</span><small>shots, time line, sound</small></button>)}
-              <button type="button" className={`narrow-only${finishing ? ' on' : ''}`} disabled={!finishable} onClick={finish}><i /><span>Final</span><small>see it as a post</small></button>
-              <button type="button" className="narrow-only" disabled={article ? startingArticle : !ready} onClick={article ? () => void writeArticle() : another}><i /><span>New draft</span><small>another take</small></button>
+              <button type="button" className={finishing ? 'on' : ''} disabled={!finishable} onClick={() => { setMenu(''); openView('final'); }}><i /><span>Final</span><small>see it as a post</small></button>
             </div>
           </div>
         )}
       </div>
       <div className="hact">
-        {!finishing && (
-          <button type="button" className="btn sm tosend" disabled={!unsent || !choice.provider} onClick={() => void sendBoard(workspace.id, projectId, choice)} title="Send your changes on the board to the agent (Ctrl+S)">
-            <Icon svg={IC.send} /><span className="t">Send to agent</span><i className="cn">{unsent || ''}</i>
-          </button>
-        )}
         {!finishing && here !== 'board' && !final && target && hasEdit(target)
           && <ProductionEntry key={target.id} draft={target} version={shown} editing={Boolean(edited)} missing={recordingsLeft} next={recordingNext} sourcesLeft={sourcesLeft} />}
-        {drafts.length === 0
+        {article && !finishing && <button type="button" className="btn sm" disabled={startingArticle} onClick={() => void writeArticle()} title="Start an article of your own. No agent runs."><Icon svg={IC.pencil} /><span className="t">Write it myself</span></button>}
+        {round
           ? <>
-            {article && <button type="button" className="btn sm" disabled={startingArticle} onClick={() => void writeArticle()}><Icon svg={IC.pencil} /><span>Write article</span></button>}
-            <button type="button" className="btn sm pri" disabled={!ready || board.length === 0} title={draftsStep?.says} onClick={() => void makeDrafts(workspace.id, projectId, choice, project.data.format === 'text_post' ? 3 : 2)}><Icon svg={IC.spark} /><span>{draftsStep?.running ? 'Running' : busy && board.length > 0 ? 'Working' : 'Make drafts'}</span></button>
+            <button type="button" className="lk act-stop" disabled={working} onClick={stop}>Stop</button>
+            <button type="button" className="btn sm act-on" disabled title="The agent is acting on your comments. A comment saved now waits for the next round."><i className="dotp" /><span>Acting on {acting.length ? counted(acting.length, 'comment') : 'the board changes'}</span></button>
           </>
-          : !finishing && (<>
-            <div className="wsw end newd">
-              <button type="button" className="btn sm" disabled={!ready && !article} onClick={() => setMenu(menu === 'new' ? '' : 'new')} aria-expanded={menu === 'new'} title={draftsStep ? `New draft. ${draftsStep.says}` : 'New draft'}><Icon svg={IC.plus} /><span className="t">New draft</span></button>
-              <div className={`wsm wide${menu === 'new' ? ' on' : ''}`}>
-                {article && <button type="button" className="btn sm" disabled={startingArticle} onClick={() => void writeArticle()}>Write it myself</button>}
-                <form onSubmit={(e) => { e.preventDefault(); if (ready) another(); }}>
-                  <input className="nin" value={instruction} onChange={(e) => setInstruction(e.target.value)} maxLength={400} placeholder="What should it try? (optional)" aria-label="What the new draft should try" />
-                  <button className="btn sm pri" disabled={!ready}>{article ? 'Ask agent' : 'Write it'}</button>
-                </form>
-              </div>
-            </div>
-            {here !== 'board' && !final && target && pictured && (
-              <div className="wsw end">
-                <button type="button" className={`btn sm${shown || recordingNext ? '' : ' pri'}`} disabled={!choice.provider || underway} onClick={() => setMenu(menu === 'make' ? '' : 'make')} aria-expanded={menu === 'make'} aria-label={makeLabel} title={mediaStep ? `${makeLabel}. ${mediaStep.says}` : makeLabel}>
-                  <Icon svg={IC.spark} /><span className="t">{mediaStep?.running && !underway ? 'Running' : makeLabel}</span>
-                </button>
-                <div className={`wsm wide make${menu === 'make' ? ' on' : ''}`}>
-                  <p><b>{will || `Draft ${target.data.label}`}</b> {makingWords(provider, target.data.video?.style === 'motion')}</p>
-                  <form onSubmit={(e) => { e.preventDefault(); make(); }}>
-                    <input className="nin" value={wanting} onChange={(e) => setWanting(e.target.value)} maxLength={600} placeholder={shown ? 'What should change? (optional)' : 'Anything to aim for? (optional)'} aria-label="What the pictures should do" />
-                    <button className="btn sm pri">Make</button>
-                  </form>
-                </div>
-              </div>
-            )}
-            {here === 'board' ? <Next to="Drafts" onClick={() => jump(target!.id)} />
-              : final ? <Next to="Final" onClick={finish} />
-              : edited ? shown && <Next to="Final" onClick={finish} />
-              : article || !pictured ? <Next to="Final" onClick={finish} />
-              : shown && !recordingNext && (hasEdit(target) ? <Next to="Edit" onClick={() => jump(editOf(target!.id))} why="Shots, time line and sound" /> : <Next to="Final" onClick={finish} />)}
-          </>)}
+          : asks > 0 && (
+            <button type="button" className="btn sm pri act-on" disabled={!choice.provider || working || busy} onClick={act} title={choice.provider ? `${actWhy}. Nothing has started. This hands all of it to the agent in one go.` : 'Connect an agent first'}>
+              <Icon svg={IC.chat} /><span>{actWords}</span>{waiting.length > 0 && unsent > 0 && <i className="cn" title={`and ${counted(unsent, 'change')} on the board`}>+{unsent}</i>}
+            </button>
+          )}
+        {stepButton()}
       </div>
     </div>
   );

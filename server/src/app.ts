@@ -18,6 +18,7 @@ import type { Renderer } from './media/render.ts';
 import type { Browsing } from './research/browser.ts';
 import { Research } from './research/capture.ts';
 import { agentOps } from './ops/agents.ts';
+import { attachFeedback, feedbackOps } from './ops/feedback.ts';
 import { backupOps } from './ops/backup.ts';
 import { coreOps } from './ops/core.ts';
 import { formatOps } from './ops/formats.ts';
@@ -48,7 +49,7 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
   const media = new Media(store, config.mediaDir);
   const hub = new Hub();
   const tokens = new Tokens(config.agentToken);
-  const registry = new Registry().add(...coreOps, ...agentOps, ...researchOps, ...ideaOps, ...campaignOps, ...formatOps, ...libraryOps, ...playbookOps, ...workflowOps, ...workflowRunOps, ...brandOps, ...runOps, ...studioOps, ...productionOps, ...versionOps, ...screenOps, ...scheduleOps, ...reviewOps, ...backupOps);
+  const registry = new Registry().add(...coreOps, ...agentOps, ...researchOps, ...ideaOps, ...campaignOps, ...formatOps, ...libraryOps, ...playbookOps, ...workflowOps, ...workflowRunOps, ...feedbackOps, ...brandOps, ...runOps, ...studioOps, ...productionOps, ...versionOps, ...screenOps, ...scheduleOps, ...reviewOps, ...backupOps);
   registry.add(...suggestionOps(registry));
   let port = () => config.port;
   // Steps left running when the studio closed are settled before the agents tidy their threads up.
@@ -64,6 +65,7 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
   const runner = new Runner({ registry, services: () => services });
   const services: Services = { config, store, media, agents, research, making, backup, runner };
   runner.attach();
+  const offFeedback = attachFeedback({ store, agents, runner });
 
   // Knowledge belongs to one brand. Notes once shared by every brand are dropped, through the usual remove so their history stays.
   const shared = store.list('note').filter((n) => n.workspaceId === null);
@@ -96,6 +98,7 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
     port: web.port,
     async close() {
       runner.close();
+      offFeedback();
       await agents.close();
       await research.close();
       await making.close();

@@ -258,6 +258,57 @@ type Choice = { provider?: 'claude' | 'codex' | 'antigravity'; model?: string; e
 const ask = (ctx: OpContext, project: Doc<'project'>, label: string, text: string, { provider, model, effort }: Choice, boardSend?: Data<'message'>['boardSend']) =>
   ctx.agents.send({ workspaceId: project.workspaceId, place: `project:${project.id}`, attachments: [], text, label: label.slice(0, 300), provider, model, effort, boardSend });
 
+/**
+ * What a comment asks of an agent: the comment's place worked out and checked, and the words the agent gets for it.
+ * A comment already saved (`commentId`) keeps the place it was made on.
+ */
+export function commentRequest(ctx: OpContext, input: { projectId: string; commentId?: string; anchor?: Data<'comment'>['anchor']; about: string; text: string }) {
+      const project = ctx.store.get('project', input.projectId);
+  const current = input.commentId ? ctx.store.get('comment', input.commentId) : null;
+  if (current && current.data.projectId !== project.id) throw new StoreError('invalid', 'That comment belongs to another piece.');
+  let anchor = current?.data.anchor ?? input.anchor;
+  if (!anchor) throw new StoreError('invalid', 'Say what the comment is on.');
+  const seen = anchor.versionId ? ctx.store.find('version', anchor.versionId) : null;
+  const draft = seen?.data.draftId ? ctx.store.find('draft', seen.data.draftId) : null;
+  const displayed = anchor.review && seen && draft?.data.video && seen.data.projectId === project.id
+    ? finalReview(draft.data, seen.data, (file) => ctx.media.find(file)) : null;
+  if (!current && anchor.review) {
+    const { cutId, lane, start, end, sourceId } = anchor.review;
+    if (anchor.kind !== 'time' || !draft || !displayed || displayed.cutId !== cutId || displayed.duration <= 0
+      || (sourceId && (!displayed.sources || displayed.sourceId !== sourceId))
+      || (!displayed.lanes.some((offered) => offered === lane) && !(lane === 'mixed' && displayed.film))) {
+      throw new StoreError('conflict', 'The cut or channel changed. Select the moment again in Final.');
+    }
+    const range = reviewRange(start, end, displayed.duration);
+    anchor = { ...anchor, targetId: draft.id, t: range.start, x: null, y: null,
+      review: { cutId, lane, ...range, sourceId: displayed.sources && (sourceId || (lane !== 'video' && lane !== 'mixed')) ? displayed.sourceId : undefined } };
+  }
+  const scoped = anchor.stage === 'board' || anchor.stage === 'drafts';
+  const exact = scoped && (anchor.card || anchor.field || anchor.quote || anchor.artwork !== undefined);
+  const original = exact ? commentTarget({
+    board: inProject(ctx, 'boardItem', project), drafts: inProject(ctx, 'draft', project),
+    versions: versionsOf(ctx, project),
+  }, anchor) : undefined;
+  if (!current && exact && !original) throw new StoreError('conflict', 'Choose a current comment target or words that appear once in that field.');
+  const commentId = current?.id ?? newId('comment');
+  const words = input.text.trim();
+  if (!words) throw new StoreError('invalid', 'Write a comment first.');
+  const on = [anchor.kind, anchor.targetId, anchor.artwork === undefined ? '' : anchor.artwork ? 'artwork file ' + anchor.artwork : 'the artwork placeholder', anchor.card ? 'card ' + anchor.card : '', anchor.field ? 'field ' + anchor.field : '', anchor.quote ? `the words “${anchor.quote}”` : '', anchor.t === null ? '' : `at ${anchor.t}s`, anchor.x === null || anchor.y === null ? '' : `at ${Math.round(anchor.x * 100)}% across, ${Math.round(anchor.y * 100)}% down`].filter(Boolean).join(' ');
+  const media = seen
+    ? ` They said it looking at version ${seen.data.label} (${seen.id}). If only words the studio set over a picture need changing, draft_save does it and the studio sets them again; words drawn into a graphic mean drawing that place again. If a picture or clip has to change, open a new version (version_start with draftId ${seen.data.draftId}, from ${seen.id} and remake naming that place), make only that, and finish with version_finish.\n${makingRules(ctx, project.workspaceId)}`
+    : ' Make no pictures or video.';
+  const review = anchor.review;
+  const useFile = displayed?.film && (!displayed.sources || displayed.sourceId !== review?.sourceId);
+  const task = review
+    ? `A Final comment (${commentId}) in ${projectName(project)}, on ${LANE_NAMES[review.lane]} from ${review.start}s to ${review.end}s of version ${anchor.versionId}, exact cut ${review.cutId}: "${words}"\nRead project_get. ${displayed?.cutId === review.cutId
+      ? `Use those times only on that cut. If a change is needed, start a separate version with version_start (draftId ${draft!.id}, from ${seen!.id}${useFile ? ', remake ["cut"]' : ''}) before changing anything. Keep the original and any approval intact. ${useFile ? `Use the displayed video file ${displayed.film} as the source; the current shot tracks are not a timing reference for it. Put the new video in the copy's cut slot.` : 'Change only the copy and join it.'} If the work will take a while, use comment_reply to tell the person what you are doing. Finish the version and wait with job_wait if a render is running. When the video is ready, use comment_reply with commentId ${commentId} and reviewVersionId set to the finished new version. If you cannot make the change, explain in comment_reply without reviewVersionId.\n${makingRules(ctx, project.workspaceId)}`
+      : `That cut is no longer displayed. Don't apply its times to another cut. Answer with comment_reply on ${commentId}; if a change is requested, ask for the moment on the current cut.`}`
+    : exact && !original
+    ? `A saved comment (${commentId}) in ${projectName(project)}: "${words}"\nIts original target is unavailable. Use comment_reply on ${commentId} to ask where the change belongs. Do not apply it to a replacement.`
+    : `A comment (${commentId}) on ${on} in ${projectName(project)}: "${words}"\nRead project_get. ${exact ? 'Check that the original owner, field, words and artwork still match before acting. If the target was removed or replaced or the quoted words are ambiguous, ask for the location in comment_reply. ' : ''}Make the change it asks for (draft_save, board_change, board_add, video_caption, video_cue, video_excerpt or video_edit). Rejoin the video if you change its edit. Then answer with comment_reply on ${commentId} in a sentence or two saying what changed. If it asks for something the team notes or locked strategy rule out, don't do it: say which and offer what would work.${media}`;
+  return { project, current, anchor, commentId, words, task, seen, scoped };
+}
+
 export const studioOps: Op[] = [
   defineOp({
     name: 'project_get', title: 'Open a piece', readOnly: true,
@@ -504,49 +555,7 @@ export const studioOps: Op[] = [
     description: 'A comment on something in a piece. The agent answers it straight away.',
     input: z.object({ projectId: id, commentId: id.optional(), anchor: comment.shape.anchor.optional(), about: z.string().max(200).default(''), text: z.string().min(1).max(2000), ...choice }),
     run: (ctx, input) => {
-      const project = ctx.store.get('project', input.projectId);
-      const current = input.commentId ? ctx.store.get('comment', input.commentId) : null;
-      if (current && current.data.projectId !== project.id) throw new StoreError('invalid', 'That comment belongs to another piece.');
-      let anchor = current?.data.anchor ?? input.anchor;
-      if (!anchor) throw new StoreError('invalid', 'Say what the comment is on.');
-      const seen = anchor.versionId ? ctx.store.find('version', anchor.versionId) : null;
-      const draft = seen?.data.draftId ? ctx.store.find('draft', seen.data.draftId) : null;
-      const displayed = anchor.review && seen && draft?.data.video && seen.data.projectId === project.id
-        ? finalReview(draft.data, seen.data, (file) => ctx.media.find(file)) : null;
-      if (!current && anchor.review) {
-        const { cutId, lane, start, end, sourceId } = anchor.review;
-        if (anchor.kind !== 'time' || !draft || !displayed || displayed.cutId !== cutId || displayed.duration <= 0
-          || (sourceId && (!displayed.sources || displayed.sourceId !== sourceId))
-          || (!displayed.lanes.some((offered) => offered === lane) && !(lane === 'mixed' && displayed.film))) {
-          throw new StoreError('conflict', 'The cut or channel changed. Select the moment again in Final.');
-        }
-        const range = reviewRange(start, end, displayed.duration);
-        anchor = { ...anchor, targetId: draft.id, t: range.start, x: null, y: null,
-          review: { cutId, lane, ...range, sourceId: displayed.sources && (sourceId || (lane !== 'video' && lane !== 'mixed')) ? displayed.sourceId : undefined } };
-      }
-      const scoped = anchor.stage === 'board' || anchor.stage === 'drafts';
-      const exact = scoped && (anchor.card || anchor.field || anchor.quote || anchor.artwork !== undefined);
-      const original = exact ? commentTarget({
-        board: inProject(ctx, 'boardItem', project), drafts: inProject(ctx, 'draft', project),
-        versions: versionsOf(ctx, project),
-      }, anchor) : undefined;
-      if (!current && exact && !original) throw new StoreError('conflict', 'Choose a current comment target or words that appear once in that field.');
-      const commentId = current?.id ?? newId('comment');
-      const words = input.text.trim();
-      if (!words) throw new StoreError('invalid', 'Write a comment first.');
-      const on = [anchor.kind, anchor.targetId, anchor.artwork === undefined ? '' : anchor.artwork ? 'artwork file ' + anchor.artwork : 'the artwork placeholder', anchor.card ? 'card ' + anchor.card : '', anchor.field ? 'field ' + anchor.field : '', anchor.quote ? `the words “${anchor.quote}”` : '', anchor.t === null ? '' : `at ${anchor.t}s`, anchor.x === null || anchor.y === null ? '' : `at ${Math.round(anchor.x * 100)}% across, ${Math.round(anchor.y * 100)}% down`].filter(Boolean).join(' ');
-      const media = seen
-        ? ` They said it looking at version ${seen.data.label} (${seen.id}). If only words the studio set over a picture need changing, draft_save does it and the studio sets them again; words drawn into a graphic mean drawing that place again. If a picture or clip has to change, open a new version (version_start with draftId ${seen.data.draftId}, from ${seen.id} and remake naming that place), make only that, and finish with version_finish.\n${makingRules(ctx, project.workspaceId)}`
-        : ' Make no pictures or video.';
-      const review = anchor.review;
-      const useFile = displayed?.film && (!displayed.sources || displayed.sourceId !== review?.sourceId);
-      const task = review
-        ? `A Final comment (${commentId}) in ${projectName(project)}, on ${LANE_NAMES[review.lane]} from ${review.start}s to ${review.end}s of version ${anchor.versionId}, exact cut ${review.cutId}: "${words}"\nRead project_get. ${displayed?.cutId === review.cutId
-          ? `Use those times only on that cut. If a change is needed, start a separate version with version_start (draftId ${draft!.id}, from ${seen!.id}${useFile ? ', remake ["cut"]' : ''}) before changing anything. Keep the original and any approval intact. ${useFile ? `Use the displayed video file ${displayed.film} as the source; the current shot tracks are not a timing reference for it. Put the new video in the copy's cut slot.` : 'Change only the copy and join it.'} If the work will take a while, use comment_reply to tell the person what you are doing. Finish the version and wait with job_wait if a render is running. When the video is ready, use comment_reply with commentId ${commentId} and reviewVersionId set to the finished new version. If you cannot make the change, explain in comment_reply without reviewVersionId.\n${makingRules(ctx, project.workspaceId)}`
-          : `That cut is no longer displayed. Don't apply its times to another cut. Answer with comment_reply on ${commentId}; if a change is requested, ask for the moment on the current cut.`}`
-        : exact && !original
-        ? `A saved comment (${commentId}) in ${projectName(project)}: "${words}"\nIts original target is unavailable. Use comment_reply on ${commentId} to ask where the change belongs. Do not apply it to a replacement.`
-        : `A comment (${commentId}) on ${on} in ${projectName(project)}: "${words}"\nRead project_get. ${exact ? 'Check that the original owner, field, words and artwork still match before acting. If the target was removed or replaced or the quoted words are ambiguous, ask for the location in comment_reply. ' : ''}Make the change it asks for (draft_save, board_change, board_add, video_caption, video_cue, video_excerpt or video_edit). Rejoin the video if you change its edit. Then answer with comment_reply on ${commentId} in a sentence or two saying what changed. If it asks for something the team notes or locked strategy rule out, don't do it: say which and offer what would work.${media}`;
+      const { project, current, anchor, commentId, words, task, seen, scoped } = commentRequest(ctx, input);
       const { messageId: requestId } = ask(ctx, project, input.about ? `On ${input.about}: ${words}` : words, task, input);
       const message = { by: 'user' as const, at: now(), text: words, requestId };
       const card = ctx.store.find('boardItem', anchor.targetId);

@@ -140,7 +140,7 @@ function Open({ workspace, run }: { workspace: Doc<'workspace'>; run: Run }) {
 }
 
 /** What the step was given: the brand knowledge it read, the playbooks it followed, and who ran it. A chip turns amber when what it read has changed since. */
-function Given({ workspace, step, state }: { workspace: Doc<'workspace'>; step: Step; state: ReturnType<typeof stateOf> }) {
+export function Given({ workspace, step, state }: { workspace: Doc<'workspace'>; step: Step; state: ReturnType<typeof stateOf> }) {
   const providers = useStudio((s) => s.providers);
   const reads = state.read?.map((r) => r.key) ?? readsOf(step);
   const books = state.followed?.map((f) => f.key) ?? playbooksOf(step);
@@ -161,6 +161,20 @@ type SideProps = {
   workspace: Doc<'workspace'>; run: Run; step: Step; agent: string; activity: ReturnType<typeof nodeLook>['activity']; kids: Child[]; busy: boolean; setBusy: (busy: boolean) => void;
   find: (id: string) => Doc | undefined; onScreen: (to: Screen) => void;
 };
+
+/** One step of a run, shown outside the run page: the Studio's step panel. It works out who ran it and what it started. */
+export function RunStep({ workspace, run, stepId, onScreen }: { workspace: Doc<'workspace'>; run: Run; stepId: string; onScreen: (to: Screen) => void }) {
+  const activities = useStudio((s) => s.activity);
+  const docs = useStudio((s) => s.docs);
+  const provider = useStudio((s) => s.providers.find((p) => p.id === run.data.provider));
+  const [busy, setBusy] = useState(false);
+  const step = run.data.steps.find((s) => s.id === stepId);
+  if (!step) return null;
+  const find = (id: string) => docs.get(id);
+  const state = stateOf(run.data, step.id);
+  return <StepSide workspace={workspace} run={run} step={step} agent={provider?.label ?? 'The agent'} activity={activityFor(activities.values(), state.messageId)}
+    kids={step.kind === 'workflow' ? childrenOf(state, find) : []} busy={busy} setBusy={setBusy} find={find} onScreen={onScreen} />;
+}
 
 /** One step of the run: where it is, what it said and made, and what went wrong. */
 function StepSide({ workspace, run, step, agent, activity, kids, busy, setBusy, find, onScreen }: SideProps) {

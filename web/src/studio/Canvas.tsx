@@ -22,7 +22,6 @@ import { previewing, useVersions } from './versions.ts';
 import { clamp, follow, gridOf, MIN, useWheel, zoomedAt, type Cam } from './camera.ts';
 import { wireBetween as wire, type Box } from './hand.ts';
 import { arrived, closeComment, goTo, useView, wanted, type Piece } from './piece.ts';
-import { sendBoard } from './send.ts';
 import { Tools, type Tool } from './Tools.tsx';
 
 type Placed = Box & { ws: string; /** The picture inside it, where a comment's spot is measured. */ art: Box | null };
@@ -326,7 +325,8 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
         // Whatever is being typed on the canvas is finished first, and goes with the rest.
         const writing = document.activeElement instanceof HTMLElement && document.activeElement.hasAttribute('data-editing') ? document.activeElement : null;
         writing?.blur();
-        if (writing || piece.unsent) void sendBoard(workspace.id, project.id, choice);
+        // Board changes are kept as they are made. They go to the agent with the comments, when Act is pressed.
+        if (writing || piece.unsent) toast('Saved. Nothing starts until you press Act.');
         return;
       }
       if (isCommentKey(e)) { e.preventDefault(); changeTool('com'); return; }
@@ -521,7 +521,7 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
         {items.map((i) => <BoardCard key={i.id} item={i} commenting={tool === 'com' && spaceOf(i) === here} ws={spaceOf(i)} from={originOf(spaceOf(i))} project={project} selected={selected === i.id || linking?.over === i.id || Boolean(view.goal?.cards?.includes(i.id))} fresh={fresh === i.id} onDropped={() => op('board_remove', { id: i.id }, workspace.id).catch(failed)} />)}
         {drafts.map((d, i) => <DraftView key={d.id} draft={d} commenting={tool === 'com' && d.id === here} project={project} x={origins[i]!} selected={linking?.over || selected} />)}
         {pins.map((p) => (
-          <button type="button" key={p.comment.id} className={`cpin${p.comment.data.resolved ? ' done' : ''}`} style={{ left: p.left, top: p.top }}
+          <button type="button" key={p.comment.id} className={`cpin${p.comment.data.resolved || p.comment.data.state === 'done' ? ' done' : ''}${p.comment.data.state === 'acting' ? ' acting' : ''}`} style={{ left: p.left, top: p.top }}
             data-pin={p.comment.id} aria-expanded={!leaving && popped?.target.commentId === p.comment.id}
             aria-label={`Comment ${p.n}${p.comment.data.resolved ? ', resolved' : ''}`}
             onClick={(e) => { restoreFocus.current = e.currentTarget; nextComposer((n) => n + 1); if (goal) closeComment(project.id, goal.n, false); setCommenting({ commentId: p.comment.id, bid: p.bid, anchor: p.comment.data.anchor, about: p.comment.data.about || named(piece, p.comment.data.anchor.targetId).about }); }}>

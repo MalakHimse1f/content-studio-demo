@@ -1,15 +1,16 @@
-// A comment, answered where it was made.
+// A comment, made where the thing is. It is saved and waits with the others: nothing starts until Act is pressed.
 import { Fragment, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
 import { reviewRevisionReady } from '@studio/shared/finalReview';
 import { Dots, LiveStatus } from '../agent/Activity.tsx';
-import { useChoice } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
 import { useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { ArrowPop } from '../ui/ArrowPop.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
+import { saveComment } from './Side.tsx';
+import { setSide } from './steps.ts';
 
 export type Anchor = Doc<'comment'>['data']['anchor'];
 export type Target = { commentId: string | null; anchor: Anchor; bid: string; about: string };
@@ -92,20 +93,20 @@ export function Said({ workspace, messages, onReview }: { workspace: Doc<'worksp
 }
 
 export function CommentPop({ workspace, project, target, thread, at, within, prefer, leaving, onMade, onClose, onReview, focusReply = true, saved = false, unavailable = false }: Props) {
-  const place = `project:${project.id}`;
-  const [choice] = useChoice(workspace.id, place);
-  const [text, setText] = useState('');
+  const [textOf, setText] = useState('');
+  const [said, setSaid] = useState('');
   const [sending, setSending] = useState(false);
   const reply = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => { if (focusReply) reply.current?.focus({ preventScroll: true }); }, [focusReply]);
   const messages = thread?.data.messages ?? [];
+  const state = thread?.data.state;
+  const pending = state === 'pending';
+  const [text, setTextTo] = [textOf, setText];
   const say = (words: string) => {
-    if (unavailable || !words.trim() || sending || (target.commentId && !thread)) return;
+    if (unavailable || !words.trim() || sending || (target.commentId && !thread) || state === 'acting') return;
     setSending(true);
-    op<{ id: string }>('comment_ask', {
-      projectId: project.id, commentId: thread?.id, anchor: thread ? undefined : target.anchor, about: target.about, text: words.trim(),
-      provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined,
-    }, workspace.id).then((made) => { setText(''); onMade(made.id); }).catch(failed).finally(() => setSending(false));
+    saveComment(workspace.id, { projectId: project.id, commentId: thread?.id, anchor: thread ? undefined : target.anchor, about: target.about, text: words.trim() })
+      .then((made) => { setTextTo(''); setSaid(made.said); setSide(project.id, { tab: 'feedback' }); onMade(made.id); }).catch(failed).finally(() => setSending(false));
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -119,7 +120,7 @@ export function CommentPop({ workspace, project, target, thread, at, within, pre
     }} aria-label={`Comment on ${target.about}`}>
       <div className="cp-h">
         <b>{target.about.replace(/^\w/, (c) => c.toUpperCase())}</b>
-        {thread && <button type="button" className="lk" onClick={() => op('comment_resolve', { commentId: thread.id, resolved: !thread.data.resolved }, workspace.id).then(() => !thread.data.resolved && onClose()).catch(failed)}>{thread.data.resolved ? 'Reopen' : 'Resolve'}</button>}
+        {thread && !state && <button type="button" className="lk" onClick={() => op('comment_resolve', { commentId: thread.id, resolved: !thread.data.resolved }, workspace.id).then(() => !thread.data.resolved && onClose()).catch(failed)}>{thread.data.resolved ? 'Reopen' : 'Resolve'}</button>}
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><Icon svg={IC.x} /></button>
       </div>
       {saved && <p className="cp-saved">Saved comment · original location unavailable</p>}
@@ -127,11 +128,17 @@ export function CommentPop({ workspace, project, target, thread, at, within, pre
       {messages.length > 0 && (
         <div className="cp-b"><Said workspace={workspace} messages={messages} onReview={onReview} /></div>
       )}
+      {thread && state && (
+        <p className="cp-state" role="status">
+          {pending ? said || 'Saved, waiting. Nothing starts until you press Act.' : state === 'acting' ? 'Being acted on now.' : `${thread.data.outcome === 'done' ? 'Done' : 'No change'}. ${thread.data.outcomeNote}`}
+          {pending && <button type="button" className="lk" onClick={() => void op('comment_remove', { commentId: thread.id }, workspace.id).then(onClose).catch(failed)}>Delete</button>}
+        </p>
+      )}
       <div className="cp-f">
-        {messages.length === 0 && <div className="chips">{chips.map((c) => <button type="button" className="chip" key={c} disabled={unavailable || sending || !choice.provider} onClick={() => say(c)}>{c}</button>)}</div>}
+        {messages.length === 0 && <div className="chips">{chips.map((c) => <button type="button" className="chip" key={c} disabled={unavailable || sending} onClick={() => say(c)}>{c}</button>)}</div>}
         <form onSubmit={submit}>
-          <input className="nin" ref={reply} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation(); }} placeholder={thread ? 'Reply' : 'What should change?'} maxLength={2000} aria-label="Comment" />
-          <button className="btn sm pri" disabled={unavailable || sending || !text.trim() || !choice.provider || Boolean(target.commentId && !thread)}>Send</button>
+          <input className="nin" ref={reply} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation(); }} placeholder={pending ? 'Change the words' : state === 'acting' ? 'Being acted on' : thread ? 'Add to it' : 'What should change?'} disabled={state === 'acting'} maxLength={2000} aria-label="Comment" />
+          <button className="btn sm pri" disabled={unavailable || sending || !text.trim() || state === 'acting' || Boolean(target.commentId && !thread)}>Save</button>
         </form>
       </div>
     </ArrowPop>

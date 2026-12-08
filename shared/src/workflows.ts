@@ -454,6 +454,9 @@ const upkeep: Draft[] = [
   upkeepStep('check-sheet', 'Check a sheet', 'Whether every view of a sheet shows the same thing.', 'An agent looks at every view side by side and names any that drifts.',
     'Look at every picture on sheet {sheetId} side by side (library_get, media_view). Say in at most three sentences whether they are clearly the same {one}, and name any view that drifts and why. Change nothing.',
     SHEET_IN, { reads: ['assets'], playbooks: ['sheets'], writes: [] }),
+  upkeepStep('name-asset', 'Name a new file', 'A name for a file you added, suggested from what it shows. It waits for you to accept or change it.', 'An agent looks at the file and suggests a name. You accept it or change it.',
+    'I added a file to Assets and have not named it yet. Open it with library_get (id {sheetId}) and look at its picture with media_view. Suggest a name of two to four plain words for what it shows, such as "Gooseneck kettle", never the file name, and save only that name with library_save. Change nothing else. I accept the name or change it myself. Answer with the name alone.',
+    SHEET_IN, { reads: ['assets'], playbooks: [], writes: [{ what: 'A suggested name, waiting for you', to: 'brand:assets' }] }),
   upkeepStep('sheets-from-site', 'Sheets from the website', 'Sheets for the products, people and places the website shows.', 'An agent starts up to three sheets from real photos on the website.',
     'Look through {site} for the products, and any recurring people or places, that content about {brand} would show. Read {brand.basics} and {brand.assets} first, so nothing is made twice. Make up to three sheets with library_save, bring in real photos from the site with media_import and add them with library_picture, and record only what the site states. Say shortly what is missing.',
     [], { playbooks: ['sheets'], writes: [{ what: 'Sheets, waiting for your OK', to: 'brand:assets' }] }),
@@ -593,7 +596,7 @@ export const alsoReads = (step: Pick<Step, 'reads' | 'instructions'>): string =>
  * check sent it back, what the steps before did, and which step this is. The runner sends exactly this, and the step
  * panel shows exactly this, so what a person reads is what the agent gets.
  */
-export function stepMessage(title: string, steps: Step[], step: Step, context: FillContext, before: { results?: string; sentBack?: string[] } = {}): string {
+export function stepMessage(title: string, steps: Step[], step: Step, context: FillContext, before: { results?: string; sentBack?: string[]; feedback?: string } = {}): string {
   const at = steps.findIndex((s) => s.id === step.id);
   const results = before.results ?? '';
   const words = fillStep(step.instructions ?? '', { ...context, results }).trim();
@@ -604,7 +607,7 @@ export function stepMessage(title: string, steps: Step[], step: Step, context: F
     : books.includes('fresh-eyes') ? 'Your review_report is your verdict: it passes, or it goes back with what you found.'
       : 'End by calling step_verdict: pass when it is right, or back with the reason in one sentence.';
   const resultsShown = (step.instructions ?? '').includes('{results}') ? '' : results;
-  return [words, uses, ...(before.sentBack ?? []), resultsShown, closing, verdict].filter(Boolean).join('\n\n');
+  return [words, uses, ...(before.sentBack ?? []), resultsShown, closing, verdict, before.feedback ?? ''].filter(Boolean).join('\n\n');
 }
 
 /** Where a step's work lands, in words: a part of Brand, or a screen. */

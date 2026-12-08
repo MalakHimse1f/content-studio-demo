@@ -58,6 +58,9 @@ export const makeViews = (item: Doc<'libraryItem'>, canDraw: boolean) =>
 
 export const describeSheet = (item: Doc<'libraryItem'>) => task('Write its prompt words', 'describe-sheet', sheetIn(item));
 
+/** A file added without a name gets one suggested from what it shows. The person accepts or changes it. */
+export const nameAsset = (id: string, name: string) => task('Suggest a name', 'name-asset', { sheet: name, sheetId: id, one: 'file' });
+
 export const checkSheet = (item: Doc<'libraryItem'>) => task('Check the views match', 'check-sheet', sheetIn(item));
 
 export function sheetsFromSite(workspace: Doc<'workspace'>) {
