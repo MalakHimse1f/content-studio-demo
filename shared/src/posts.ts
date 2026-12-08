@@ -52,12 +52,24 @@ export function defaultTypes(platforms: Platform[], planned: Format[] = []): For
   return fromPlatforms.length ? fromPlatforms : ['text_post', 'image_post', 'carousel', 'short_video'];
 }
 
+const lockedOf = (strategies: Doc<'strategy'>[], ws: string) =>
+  strategies.filter((s) => s.workspaceId === ws && s.data.locked).sort((a, b) => b.data.version - a.data.version)[0];
+
+/**
+ * The types asked for that the locked strategy plans no posts of. Research keeps to the strategy, so it may pitch none
+ * of them. Empty when there is no locked strategy or it names no formats.
+ */
+export function unplanned(types: readonly Format[], strategies: Doc<'strategy'>[], ws: string): Format[] {
+  const planned = ordered(lockedOf(strategies, ws)?.data.cadence.flatMap((c) => c.formats) ?? []);
+  return planned.length ? types.filter((t) => !planned.includes(typeOf(t))) : [];
+}
+
 /** The kinds of posts this workspace asks for: the person's choice, or the default. */
 export function typesFor(workspace: Doc<'workspace'>, accounts: Doc<'account'>[], strategies: Doc<'strategy'>[]): { types: Format[]; chosen: boolean } {
   const chosen = ordered(workspace.data.postTypes ?? []);
   if (chosen.length) return { types: chosen, chosen: true };
   const ws = workspace.id;
-  const locked = strategies.filter((s) => s.workspaceId === ws && s.data.locked).sort((a, b) => b.data.version - a.data.version)[0];
+  const locked = lockedOf(strategies, ws);
   const platforms = accounts.filter((a) => a.workspaceId === ws).flatMap((a) => a.data.platforms.map((p) => p.platform));
   return { types: defaultTypes(platforms, locked?.data.cadence.flatMap((c) => c.formats) ?? []), chosen: false };
 }

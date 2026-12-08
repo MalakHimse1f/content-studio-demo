@@ -185,7 +185,7 @@ function Generate({ workspace, anchor }: { workspace: Doc<'workspace'>; anchor: 
           <div className="pl"><ul>
             {asks.map((a) => {
               const label = TYPE_LABEL[a.type]!;
-              const warn = tools ? cannotRead(a.type, tools) : '';
+              const warn = [saved.offPlan([a.type]).length ? 'The strategy plans none of these, so research may skip them.' : '', tools ? cannotRead(a.type, tools) : ''].filter(Boolean).join(' ');
               const open = describing.has(a.type) || a.note;
               return (
                 <li key={a.type}>
