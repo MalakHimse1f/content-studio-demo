@@ -1,16 +1,16 @@
 # Workflows: how every piece and every piece of research gets made, on the canvas
 
-Status: approved by Lane on 2026-12-07 ("I do believe I agree with your concept. Create a git branch, and build it.")
+Status: approved by the owner on 2026-12-07 ("I do believe I agree with your concept. Create a git branch, and build it.")
 Branch: `feat/workflows`
 
 ## Why
 
 How the studio makes things is invisible today. The recipe for a piece lives in prose prompts spread over the
-server and the web app, and the person only sees an agent working. Lane's words: "If it's not visible in the UI
+server and the web app, and the person only sees an agent working. the owner's words: "If it's not visible in the UI
 as a workflow that a user can see with their eyes in detail AS a workflow (we do this, then we do this, etc.) it
 becomes a bit too opaque."
 
-## What Lane decided
+## What the owner decided
 
 1. Every way of making content, and every research job, is a **workflow**: an ordered set of steps the person
    can see on a canvas, in the same visual style as the studio canvas today.
@@ -234,7 +234,7 @@ Five slices, in order, each with tests, typecheck and `node work/check.mjs` pass
 
 ## Proof
 
-Lane's standing rule for AI research features: proven by runs in the app, on every sample brand, with both Claude
+The owner's standing rule for AI research features: proven by runs in the app, on every sample brand, with both Claude
 and Codex. Never seed competitors, creators or notes by hand. For this feature that means, on each sample brand:
 a research workflow run and a making workflow run, one with Claude and one with Codex, with screenshots of the
 live canvas at running, waiting and done, plus a check that sent back once.

@@ -191,14 +191,15 @@ export const KNOWLEDGE: KnowledgeKind[] = [
     },
   },
   {
-    key: 'preferences', name: 'Preferences', section: 'prefs', says: 'The spending limit and who schedules.',
+    key: 'preferences', name: 'Preferences', section: 'prefs', says: 'The spending limit, who schedules and who checks finished work.',
     tools: ['workspace_overview'], call: 'how they like the studio to work (workspace_overview: budget and scheduling)',
     read: (reads, ws) => {
       const w = workspaceOf(reads, ws);
       if (!w) return { items: [], summary: '' };
       const spend = w.data.budget.monthlyLimit ? `Spend up to ${w.data.budget.monthlyLimit} ${w.data.budget.unit} a month` : 'No monthly spending limit';
       const who = w.data.scheduling === 'agent' ? 'Agents propose a schedule' : 'Agents ask before scheduling';
-      return { items: [item(w, spend, `${spend}. ${who}.`)], summary: `${spend}. ${who}.` };
+      const checks = !w.data.checkBy ? 'Checks are done by the agent that made the work, until you choose' : w.data.checkBy === 'same' ? 'Checks are done by the agent that made the work' : `Checks go to a second agent (${w.data.checkBy})`;
+      return { items: [item(w, spend, `${spend}. ${who}. ${checks}.`)], summary: `${spend}. ${who}. ${checks}.` };
     },
   },
 ];
@@ -316,7 +317,7 @@ export const WORKSPACE_FIELDS: Record<string, string[]> = {
   look: ['look'],
   types: ['postTypes', 'typeAsks'],
   'never-cite': ['droppedPeers'],
-  preferences: ['budget', 'scheduling'],
+  preferences: ['budget', 'scheduling', 'checkBy'],
 };
 
 /**
@@ -356,7 +357,7 @@ export function wordsOf(kind: Kind, data: unknown, fields?: string[]): string {
     case 'workflow': return lines(d.title, d.purpose, ...(d.steps ?? []).map((s: Record<string, any>, i: number) => lines(
       `${i + 1}. ${s.title} (${s.kind})`, s.says, s.instructions, s.ask?.asks && `Asks: ${s.ask.asks}`,
       (s.reads ?? []).length > 0 && `Reads: ${s.reads.join(', ')}`, (s.playbooks ?? s.uses ?? []).length > 0 && `Playbooks: ${(s.playbooks ?? s.uses).join(', ')}`,
-      s.model && `Model: ${s.model === 'other-agent' ? 'a different agent' : [s.model.provider, s.model.model, s.model.effort].filter(Boolean).join(' ')}`,
+      s.model && `Model: ${s.model === 'other-agent' ? 'the agent chosen for checks' : [s.model.provider, s.model.model, s.model.effort].filter(Boolean).join(' ')}`,
       ...(s.writes ?? []).map((w: { what: string; to: string }) => `Adds: ${w.what} (${w.to})`), s.workflow && `Runs: ${s.workflow}`, s.backTo && `Sends back to: ${s.backTo}`,
     )));
     default: return JSON.stringify(d, null, 1);

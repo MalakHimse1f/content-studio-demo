@@ -6,7 +6,8 @@ import type { Doc } from '@studio/shared/domain';
 import { onScreen } from '../agent/seeing.ts';
 import { choiceFor, type Choice } from './agents.ts';
 import { op } from './api.ts';
-import { useDocs, useStudio } from './store.ts';
+import { checkerOf } from '@studio/shared/workflows';
+import { useDoc, useDocs, useStudio } from './store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { go } from './route.ts';
 
@@ -43,18 +44,20 @@ export function useChoice(workspaceId: string, place: string): [Choice, (c: Choi
   return [choice, (c) => pick(key, c)];
 }
 
-/** Who takes a fresh look: what was picked, else an agent other than the one that answers for the thing, when there is one. */
+/** Who takes a fresh look: what was picked here, else the agent the person chose for this brand's checks, else the one that answers for the thing. */
 export function useReader(workspaceId: string, place: string): [Choice, (c: Choice) => void] {
   const key = `${workspaceId}/${place}#look`;
   const picked = useSyncExternalStore(subscribe, () => picks.get(key));
   const [maker] = useChoice(workspaceId, place);
   const providers = useStudio((s) => s.providers);
   const prefs = useStudio((s) => s.prefs);
+  const checkBy = useDoc('workspace', workspaceId)?.data.checkBy;
   const choice = useMemo(() => {
     if (picked && providers.some((p) => p.id === picked.provider && p.state === 'ready')) return picked;
-    const other = providers.find((p) => p.state === 'ready' && p.id !== maker.provider);
+    const id = checkerOf(checkBy, maker.provider ?? '', providers.filter((p) => p.state === 'ready').map((p) => p.id));
+    const other = providers.find((p) => p.id === id);
     return other ? choiceFor(other, prefs.choice[other.id]) : maker;
-  }, [picked, maker, prefs, providers]);
+  }, [picked, maker, prefs, providers, checkBy]);
   return [choice, (c) => pick(key, c)];
 }
 

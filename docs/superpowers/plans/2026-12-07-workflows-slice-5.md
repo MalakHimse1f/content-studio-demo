@@ -1,7 +1,7 @@
 # Workflows, slice 5: research, and stringing workflows together
 
 Design: `docs/superpowers/specs/2026-12-07-workflows-design.md`, "Research shelf", "Stringing together" and "Proof".
-Slices 1 to 4 gave the model, the runner, the workflow screens and live runs. Lane's words for this one: "The user
+Slices 1 to 4 gave the model, the runner, the workflow screens and live runs. the owner's words for this one: "The user
 should be able to string together research workflow and creation workflow." Research has its own workflows, and
 every research button runs its workflow.
 
@@ -79,11 +79,11 @@ Checks: `pnpm typecheck` exit 0, and `pnpm test` gives tests 289, pass 289, fail
 | Corner Loaf | Find competitors | Claude | done in 7.5 min |
 | Harbor, Corner Loaf | Idea to post | Codex | stopped by hand at Generate ideas (the new rule, then the stop) |
 
-The evidence is in `C:\Users\Lane\AppData\Local\Temp\studio-proof-s5`, so keep it. Screenshots (not committed) are in `.playwright-mcp/s5-*.png`: parent-with-child, child-waiting, research-run-done and generate-offplan-warning.
+The evidence is in a temp folder named `studio-proof-s5`, so keep it. Screenshots (not committed) are in `.playwright-mcp/s5-*.png`: parent-with-child, child-waiting, research-run-done and generate-offplan-warning.
 
 **Next steps.**
 1. New rule: Claude runs use Sonnet at Low effort, and Codex is on hold. Re-run the three Idea to post runs and one research workflow per brand on Sonnet Low: copy the handoff studio again, run `pnpm build`, and start the server at 4324. Record the model and effort for each run.
 2. Write `2026-12-07-workflows-proof.md` with the table. List the Codex rows as "held: Sonnet-only test rule", and commit it.
 3. Run `node work/check.mjs`, then typecheck and test again.
-4. Clean up: delete the temp copy(s), and delete the `.playwright-mcp/page-2026-12-08T02-45*` and later snapshot files in `C:\Users\Lane\content-studio-demo`.
+4. Clean up: delete the temp copy(s), and delete the `.playwright-mcp/page-2026-12-08T02-45*` and later snapshot files in the main checkout.
 5. Smaller things: the agent picker in the Generate popover opens over the popover, and a done workflow node with one child says "is done" twice.

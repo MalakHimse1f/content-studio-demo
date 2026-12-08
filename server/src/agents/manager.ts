@@ -339,9 +339,9 @@ export class AgentManager {
     return { driver: this.#drivers.get(id)!, model: chosen.model, effort: light ? 'low' : chosen.effort, words, books };
   }
 
-  /** A connected agent other than this one, for a look by someone who made none of it. */
-  other(provider: string): ProviderId | null {
-    return [...this.#drivers.keys()].find((id) => id !== provider && this.#probes.get(id)?.state === 'ready') ?? null;
+  /** The agents that are connected and ready now. */
+  ready(): ProviderId[] {
+    return [...this.#drivers.keys()].filter((id) => this.#probes.get(id)?.state === 'ready');
   }
 
   /** A model and effort the provider really offers, preferring what was asked for. */

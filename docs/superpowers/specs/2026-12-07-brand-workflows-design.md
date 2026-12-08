@@ -1,13 +1,13 @@
 # Brand, Workflows and Studio: one place for what we know, one place for how we make it
 
-Status: stage 1, wireframes, revised three times after Lane's review. Nothing here is built yet.
+Status: stage 1, wireframes, revised three times after the owner's review. Nothing here is built yet.
 Branch: `feat/brand-workflows`
 Wireframes: `docs/wireframes/2026-12-07-brand-workflows.html` (open the file, no server needed)
 Builds on: `feat/workflows` (draft PR #4) and its spec `docs/superpowers/specs/2026-12-07-workflows-design.md`
 
 ## Why
 
-Lane's verdict on the first attempt at workflows: "we're on exactly the right path, but we can consolidate and
+The owner's verdict on the first attempt at workflows: "we're on exactly the right path, but we can consolidate and
 remove some of the redundancy in the UI/UX." Two problems:
 
 1. Nobody can tell how knowledge is made, changed or used. A step says "read the strategy (strategy_get), the
@@ -27,7 +27,7 @@ remove some of the redundancy in the UI/UX." Two problems:
 
 ## Revision 2: three places, two patterns
 
-Lane's review of the first wireframe: Library is brand assets and belongs in Brand. How things get made is
+The owner's review of the first wireframe: Library is brand assets and belongs in Brand. How things get made is
 redundant. Research is confusing. There is no real onboarding. Records has no clear home. "The tool is already
 working rather well, but it is opaque. I don't want to break what we have. I want to move the pieces around,
 make them more transparent, and make them modular and editable."
@@ -52,7 +52,7 @@ The answer is three places and two patterns. Where this section and a later one 
 2. *An instruction.* A workflow step and a playbook are both plain words: brand knowledge shown as chips, a model
    and effort, a shipped default that is always kept, your versions, reset.
 
-"Playbooks" is the name of the shared how-to shelf (Lane's choice). Revision 1 called them guides.
+"Playbooks" is the name of the shared how-to shelf (the owner's choice). Revision 1 called them guides.
 
 ### Brand, grouped
 
@@ -132,7 +132,7 @@ Backlog and Studio. A reason for a no is saved to Brand, Lessons, where research
 - Hidden prompts become shipped defaults with the same words, so behavior on day one is the same.
 - Pieces already in flight keep the workflow copy they started with.
 
-## Revision 3: Lane's decisions
+## Revision 3: the owner's decisions
 
 Where this section and another differ, this section wins.
 
@@ -150,7 +150,7 @@ Where this section and another differ, this section wins.
 
 ### Studio, revised
 
-Lane: "The board, drafts, edit and final are important parts where the user gets to see what's happening. I
+The owner: "The board, drafts, edit and final are important parts where the user gets to see what's happening. I
 want the user to be able to see the concept on a board, see the drafts, see the edits, and approve a final
 cut. And they certainly should be able to comment on aspects they see, as they can now."
 
@@ -175,7 +175,7 @@ Where this section and another differ, this section wins.
 
 ### Feedback in Studio
 
-Lane: "The user writes a comment, saves it. Nothing should happen immediately, but the agent should
+The owner: "The user writes a comment, saves it. Nothing should happen immediately, but the agent should
 acknowledge it as saved. The user may have multiple comments so the agent shouldn't start working until all
 feedback is in. Then the user should have a button to have the agent act on the feedback."
 
@@ -203,10 +203,10 @@ Rules:
   Nothing is silently skipped.
 - **"Ask for this step again"** on a done step adds a pending comment. There is no second way to start a rerun.
 - Stop ends the round, changes nothing, and leaves the comments saved.
-- **A comment that costs money (decided by Lane).** On Act, the agent does all the free work, then stops at the
+- **A comment that costs money (decided by the owner).** On Act, the agent does all the free work, then stops at the
   price and waits for a yes, as paid steps do today. The comment stays "Being acted on" with the price shown
   until the person approves or declines. A decline closes it as No change, with "you declined the price".
-- **The current step can still be answered while comments wait (decided by Lane).** Both buttons show in the
+- **The current step can still be answered while comments wait (decided by the owner).** Both buttons show in the
   action slot and Act is the main one. Answering the step does not act on, change or delete the waiting
   comments. They stay saved for a later round.
 
@@ -221,7 +221,7 @@ brand" on a workflow or playbook is the only way an edit moves between brands.
 
 ### Assets: one group, named by the user
 
-Lane agreed to one Assets group "provided the user can name them". Read here as: the person names and renames
+The owner agreed to one Assets group "provided the user can name them". Read here as: the person names and renames
 each asset. The kinds (product, place, person, brand kit, file, reference) stay fixed and work as filter chips,
 not as separate rail sections.
 
@@ -360,7 +360,7 @@ Nothing in the right column is hidden.
 | --- | --- | --- | --- |
 | Model and effort per chat | Picker in each agent pane, saved per thread | Yes, per chat | Stays for chat. Steps get their own setting |
 | Default model per agent | `prefs.choice` | On Agents, partly | Agents page: "Your default" for steps, stated plainly |
-| Fresh eyes picks a different agent than the maker | `useReader` in `web/src/lib/ask.ts` | No | Check step: Model set to "A different agent than the step before" |
+| Who does the fresh-eyes check | `useReader` in `web/src/lib/ask.ts` | No | Check step: Model set to "Your choice for checks", which follows the brand's choice under Brand, Preferences. See "Slice 9: who checks" |
 | Note titles pick their own model | `TitleWriter` in `titles.ts` | No | The "Name the notes" step's Model |
 | What a run used | `message.use` | In chat only | On every done step in Studio and on the run canvas |
 
@@ -500,7 +500,7 @@ Slices 1 and 2 do not depend on `feat/workflows`. Slices 3 to 7 need it merged i
 - Sharing a workflow between studios (export and import).
 - Changing how sheets, sources or records are stored. Only their pages move.
 
-## Questions for Lane
+## Questions for the owner
 
 Answered so far: Playbooks is the shelf name. Safety rules are visible and locked. An edit is for this brand
 only, with Copy to another brand. Studio keeps its four views. Setup review is one pass. Records is a tab on
@@ -533,7 +533,7 @@ Where the design left a detail open, this is what was built. Each line is a choi
 - Generate ideas is now four steps: find who to learn from, find what is working, pitch ideas, keep ideas. The three agent steps run one after the other on the same thread. The research record on the Backlog follows the run from turn to turn and ends with the last one.
 - One function, `stepMessage`, builds the whole message a step sends. The runner sends it and the step panel shows it under "See exactly what the agent gets", so the two cannot drift apart. In the panel, words in braces stand for what is filled in when it runs.
 - A run keeps, on each step, the id and version of every record the step read, the version of each playbook it followed, and the agent, model and effort that ran it. A chip turns amber when what it read has changed since.
-- Model and effort on a step: "Your default", "A different agent" (one that did not make the work, used by the fresh look), or a set agent, model and effort. A model set on a step never becomes the person's default.
+- Model and effort on a step: "Your default", "Your choice for checks" (the agent the person chose for this brand's checks, used by the fresh look; see "Slice 9: who checks"), or a set agent, model and effort. A model set on a step never becomes the person's default.
 - Instructions are edited as plain text with the calls written out, then shown again with chips. This is simpler and safer than chips inside an editable box. "Put one in where the cursor is" adds a call.
 - The canvas stays the app's own pan and zoom canvas. Each node gained its "Reads" chips (three, then a count) and its "Adds to" lines.
 
@@ -593,6 +593,7 @@ Where the design left a detail open, this is what was built. Each line is a choi
 - **What was added shows where it went**: "Waiting for step 6", "Step 5 started from it", "Handed to step 5 while it ran", "Read on its own".
 - **One review.** Step 8 lists what the setup steps made, and what the things added late turned up. Things the person added are not listed: they are theirs. Keep leaves it in Brand. No turns a competitor, creator or format off, discards a suggested note, and removes a sheet, source or account. All of it stays in history. "Keep the other N and go on" ends the pass (`setup_reviewed`).
 - **Before the review**, the only steps left are the strategy, the lock and first ideas, so nothing found on the web is used until the person has looked.
+- **One review, and account voices come later.** Setup has a single review at the end. The voice step runs before the accounts are approved, so each account's own voice is written afterwards by "Fill what is missing".
 - **`workspace.setupStep`** is written only when setup starts (researching) and when it is done (ready). Where setup stands in between is read from the run. Topping up with "Fill what is missing" does not change it. The brand is left alone mid-run on purpose: see the next point.
 - **Brands made before this** keep working. Their setup step stays as stored, and Setup can be run for them from `#/setup` at any time.
 
@@ -602,7 +603,7 @@ Found by setting up two real brands on Sonnet, effort Low, and fixed in the same
 
 - **Changes that wait for an OK are part of the review.** An agent that has read the web cannot change the basics or an account by itself: it asks, as everywhere else in the studio. Setup does not get around that. The review step lists those asks first, each with Yes and No, above what was found.
 - **Two asks about the same brand both hold.** A change to a brand's details names the fields it sets. Saying yes to it still works when the brand changed elsewhere since it was asked, so long as those fields are as they were. Before, the second of two asks always failed and had to be asked again.
-- **The voice step runs before the accounts are approved**, so it saves the voice rules but cannot write an account's own voice yet. "Fill what is missing" picks that up afterwards. Moving the review earlier would mean two review passes, so it stays as one.
+- **The voice step runs before the accounts are approved**, so it saves the voice rules but cannot write an account's own voice yet. "Fill what is missing" picks that up afterwards. Moving the review earlier would mean two review passes, so it stays as one. This is settled: setup keeps one review, and account voices come later through "Fill what is missing".
 - **"Keep the other N and go on" keeps the notes.** A note read on the web counts only once it is kept, so going on keeps each one still waiting. A dropped thing keeps its name in the review.
 - **The review puts what matters first**: notes, assets, competitors, creators and formats, then the posts and pages that were read, folded away, since there are many.
 - **A command an agent wants to run asks on the setup step**, not only in the chat, so setup never waits where nobody is looking. The site step is told to read the stylesheet with the web reader and to run a command only if nothing else can.
@@ -610,6 +611,17 @@ Found by setting up two real brands on Sonnet, effort Low, and fixed in the same
 - **Colors and type both read is a filled look** on the Brand meter.
 - **A piece can follow its workflow as it is now.** A run follows its steps as they were when it started, so changing a workflow does not change a run already going. Once that run has stopped, the workflow menu in the Studio offers "Follow it as it is now" when the workflow has changed since: the next step starts a new run, and the old run and what it made are kept (`piece_restart`).
 - **A draft that asks for recordings takes those first.** The one action is then "Next: Recordings". "Pick draft" shows once they are in, because picking starts the making.
-- **The default "Fresh eyes" check asks a different agent** from the one that made the work, when two are connected. That is a setting on the step ("Model and effort"), shown in the workflow and changed there like anything else.
+- **The default "Fresh eyes" check asked a different agent** from the one that made the work whenever two were connected. That sent work to an agent the person had not picked, so it was replaced: see "Slice 9: who checks".
 - **For anyone working on the studio:** `pnpm dev` restarts the server when a file under `server/src` or `shared/src` is read on Windows, which stops running agent turns. Run `pnpm start` for a long run.
 
+### Slice 9: who checks
+
+The owner's words: "some users will have more than one harness, others won't. Just let them choose".
+
+- **Which agent does a check is the person's choice, kept on the brand** as `workspace.checkBy`: empty (not chosen yet), `same` (the agent that made the work), or the id of a connected agent. Nothing goes to a second agent unless the person picked that agent.
+- **One agent connected: nothing to choose.** The same agent checks, in a fresh thread that has seen none of the making. The choice is not shown.
+- **Two or more connected: the choice is offered plainly.** It is asked the first time it matters (before the first check from the Studio's action button, before a fresh look from the checks panel, and in the Run popover of a workflow that has such a step), it is under Brand, Preferences, and it is on the step's "Model and effort". Until the person chooses, the default agent checks.
+- **The step setting is now "Your choice for checks".** It is stored as before (`other-agent`), so the shipped "Fresh eyes" step, every brand's own copy of a workflow and every run already started follow the brand's choice with no change to their data. A run reads the choice when its check starts, so taking a choice back also holds for runs that are part way through.
+- **Strict by design.** A check goes to the chosen agent only while it is connected and did not make the work itself. Otherwise the maker's agent checks. The studio never picks some other agent in its place.
+- **Only the person can change it.** An agent that tries to set `checkBy` is refused.
+- **A step can still name one agent** under "Or set one". That is also the person's own pick, for that step.

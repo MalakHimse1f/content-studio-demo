@@ -4,7 +4,7 @@ Design: `docs/superpowers/specs/2026-12-07-workflows-design.md`, "Screens": "A r
 Slices 1 to 3 gave the model, the runner and its ops, and the workflow canvas. This slice lets the person see a run
 as it happens: which step is done, running, waiting on them, or failed and why, and what each step made.
 
-Lane's rule for it: the same styles, layout and animations as the studio has now. The run page is the workflow
+The owner's rule for it: the same styles, layout and animations as the studio has now. The run page is the workflow
 canvas (`Flow.tsx`) with state on each node; nothing gets a new visual language.
 
 ## Steps

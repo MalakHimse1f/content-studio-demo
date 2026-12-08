@@ -5,7 +5,7 @@ import { useState, type FormEvent } from 'react';
 
 import type { Doc, Input } from '@studio/shared/domain';
 import { missingViews, sheetOf } from '@studio/shared/sheets';
-import type { WorkflowInForce } from '@studio/shared/workflows';
+import { asksWhoChecks, type WorkflowInForce } from '@studio/shared/workflows';
 import { AgentPicker } from '../agent/AgentPicker.tsx';
 import { openGenerate } from '../backlog/Generate.tsx';
 import { useChoice } from '../lib/ask.ts';
@@ -14,6 +14,7 @@ import { go } from '../lib/route.ts';
 import { useDocs } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { Combobox } from '../ui/Combobox.tsx';
+import { CheckChoice, useCheckers } from './CheckChoice.tsx';
 
 /** Research workflows that start from the thing they work on, with words only that place has. */
 const ELSEWHERE: Record<string, string> = {
@@ -38,6 +39,7 @@ export function StartRun({ workspace, workflow, place = 'research' }: { workspac
   const sources = useDocs('capture', workspace.id).filter((c) => c.workspaceId === workspace.id && c.data.status !== 'blocked');
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const checkers = useCheckers();
   const elsewhere = startsElsewhere(workflow.key);
   if (workflow.shelf === 'making') return null;
   if (elsewhere) return <p className="kr-say">{elsewhere}</p>;
@@ -122,6 +124,11 @@ export function StartRun({ workspace, workflow, place = 'research' }: { workspac
           </label>
         );
       })}
+      {asksWhoChecks(workflow.steps) && checkers.length > 1 && (
+        <label><span>Who checks the work in this run{workspace.data.checkBy ? '' : '. Until you choose, the agent that made it does'}</span>
+          <CheckChoice workspace={workspace} />
+        </label>
+      )}
       <div className="run-start-go">
         <AgentPicker choice={choice} onChange={setChoice} />
         <button className="btn sm pri" disabled={busy || missing.length > 0 || !choice.provider}>{busy ? 'Starting' : 'Start'}</button>

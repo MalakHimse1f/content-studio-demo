@@ -17,6 +17,7 @@ import { Combobox } from '../ui/Combobox.tsx';
 import { Icon, W } from '../ui/icons.tsx';
 import { Pop } from '../ui/Pop.tsx';
 import { KindMark } from './Flow.tsx';
+import { CheckChoice, checkWords, useCheckers } from './CheckChoice.tsx';
 import { Chips, Told } from './Know.tsx';
 import { KINDS, triesLabel } from './layout.ts';
 import { changedFields, joined, type Marked } from './proposal.ts';
@@ -49,8 +50,9 @@ function Sent({ title, steps, step }: { title: string; steps: Step[]; step: Step
   );
 }
 
-/** Who runs the step: the person's default, a different agent than the one that made the work, or a model set here. */
-function ModelPick({ step, editable, onChange }: { step: Step; editable: boolean; onChange: (model: Step['model']) => void }) {
+/** Who runs the step: the person's default, the agent they chose for this brand's checks, or a model set here. */
+function ModelPick({ workspace, step, editable, onChange }: { workspace: Doc<'workspace'>; step: Step; editable: boolean; onChange: (model: Step['model']) => void }) {
+  const checkers = useCheckers();
   const providers = useStudio((s) => s.providers);
   const prefs = useStudio((s) => s.prefs);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -64,22 +66,29 @@ function ModelPick({ step, editable, onChange }: { step: Step; editable: boolean
   const pick = (model: Step['model']) => onChange(model);
   return (
     <>
-      <button type="button" className="pickb" disabled={!editable} onClick={(e) => setAnchor(e.currentTarget)}>
-        {set ? words(set) : step.model === 'other-agent' ? 'A different agent' : 'Your default'}
-        <span>{set ? 'set for this step' : step.model === 'other-agent' ? 'not the one that made it' : mine.provider ? words(mine) : 'no agent connected'}</span>
-        {editable && <Icon svg={W.chev} />}
+      <button type="button" className="pickb" disabled={!editable && !(step.model === 'other-agent' && checkers.length > 1)} onClick={(e) => setAnchor(e.currentTarget)}>
+        {set ? words(set) : step.model === 'other-agent' ? 'Your choice for checks' : 'Your default'}
+        <span>{set ? 'set for this step' : step.model === 'other-agent' ? checkWords(workspace, checkers) : mine.provider ? words(mine) : 'no agent connected'}</span>
+        {(editable || (step.model === 'other-agent' && checkers.length > 1)) && <Icon svg={W.chev} />}
       </button>
       {anchor && (
         <Pop anchor={anchor} title="Model and effort" sub="For this step only. Your default stays as it is." onClose={() => setAnchor(null)} width={360}>
           <div className="bw kpop">
             <ul className="pick">
-              <li className={!step.model ? 'on' : ''}><button type="button" data-first onClick={() => { pick(null); setAnchor(null); }}>Your default<small>{mine.provider ? words(mine) : 'none yet'}</small></button></li>
-              <li className={step.model === 'other-agent' ? 'on' : ''}><button type="button" onClick={() => { pick('other-agent'); setAnchor(null); }}>A different agent<small>one that did not make the work</small></button></li>
+              <li className={!step.model ? 'on' : ''}><button type="button" data-first disabled={!editable} onClick={() => { pick(null); setAnchor(null); }}>Your default<small>{mine.provider ? words(mine) : 'none yet'}</small></button></li>
+              <li className={step.model === 'other-agent' ? 'on' : ''}><button type="button" disabled={!editable} onClick={() => { pick('other-agent'); setAnchor(null); }}>Your choice for checks<small>{checkWords(workspace, checkers)}</small></button></li>
             </ul>
+            {step.model === 'other-agent' && checkers.length > 1 && (
+              <>
+                <h5>Who checks for {workspace.data.name}</h5>
+                <CheckChoice workspace={workspace} />
+                <p className="pop-w">One choice for the brand. Every step set to your choice for checks follows it.</p>
+              </>
+            )}
             <h5>Or set one</h5>
             <div className="kcs">
               {providers.map((p) => (
-                <button type="button" key={p.id} className={`w-kc${set?.provider === p.id ? ' on' : ''}`} disabled={p.state !== 'ready'}
+                <button type="button" key={p.id} className={`w-kc${set?.provider === p.id ? ' on' : ''}`} disabled={p.state !== 'ready' || !editable}
                   onClick={() => { const c = choiceFor(p, prefs.choice[p.id]); if (c.provider) pick({ provider: c.provider, model: c.model, effort: c.effort }); }}>{p.label}</button>
               ))}
             </div>
@@ -199,7 +208,7 @@ export function StepPanel({ workspace, workflowTitle, marked, steps, n, books, w
             {mark === 'changed' && was?.instructions && was.instructions !== step.instructions && <><h5>What it was told before</h5><div className="instr was">{was.instructions}</div></>}
             {sent && <Sent title={workflowTitle} steps={steps} step={step} />}
             <h5>Model and effort</h5>
-            <ModelPick step={step} editable={editable} onChange={(model) => set({ model: model ?? undefined })} />
+            <ModelPick workspace={workspace} step={step} editable={editable} onChange={(model) => set({ model: model ?? undefined })} />
           </>
         )}
 

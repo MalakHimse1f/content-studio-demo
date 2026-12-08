@@ -39,4 +39,6 @@ Both new brands went through all eleven steps. Onyx ended with 11 notes kept (6 
 
 ## One exception
 
-The shipped "Fresh eyes" check asks a different agent from the one that made the work when two are connected. On the Fernway text post that sent two short looks to Codex (the first finished in about 20 seconds, the second was stopped). The step was then set to the default agent in Fernway's own version of the workflow, and the run was finished on Claude Sonnet Low.
+At the time of these runs the shipped "Fresh eyes" check asked a different agent from the one that made the work whenever two were connected. On the Fernway text post that sent two short looks to Codex (the first finished in about 20 seconds, the second was stopped). The step was then set to the default agent in Fernway's own version of the workflow, and the run was finished on Claude Sonnet Low.
+
+That has since changed: which agent checks is the person's choice for the brand, and nothing goes to a second agent unless they picked it. This is covered by a test with two pretend agents (`server/test/checker.test.ts`), with no real second-agent runs.

@@ -825,7 +825,7 @@ const FB_SET = [
 const FB_DONE = [['Done', 'Draft A now opens with the question. See draft A, v2.'], ['Done', 'Draft C is removed. It stays in history.'], ['No change', 'Draft A v2 already says "two cups", and the card only feeds the drafts. Say so if you want the card changed too.']];
 const PINS = { 'draft B': [360, 32], 'draft C': [552, 32], 'the Promise card': [420, 158] };
 let runSel = 2, view = 1, ptab = 'fb', fbState = 'pending', fb = [], fbTimer;
-// A wireframe helper: jump to one of the four states Lane asked to see.
+// A wireframe helper: jump to one of the four states the owner asked to see.
 function fbPreset(s) {
   clearTimeout(fbTimer); fbState = s;
   fb = (s === 'saved' ? FB_SET.slice(0, 1) : FB_SET).map((c, i) => ({ ...c, st: s === 'saved' ? 'new' : s, tag: s === 'done' ? FB_DONE[i][0] : '', what: s === 'done' ? FB_DONE[i][1] : '' }));

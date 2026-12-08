@@ -644,6 +644,16 @@ export function changedSteps(workflow: Pick<Workflow, 'key' | 'steps'>): string[
 export const workflowReads = (workflow: Pick<Workflow, 'steps'>): string[] => [...new Set(workflow.steps.flatMap((s) => readsOf(s)))];
 
 /** The playbooks a step follows. A step saved before playbooks had their own list kept them in `uses`. */
+/**
+ * The second agent a check goes to, or null for the agent that made the work. Only ever the one the person chose
+ * for the brand, and only while it is connected and is not the maker itself.
+ */
+export const checkerOf = (checkBy: string | undefined, maker: string, ready: readonly string[]): string | null =>
+  (checkBy && checkBy !== 'same' && checkBy !== maker && ready.includes(checkBy) ? checkBy : null);
+
+/** Whether a workflow has a step whose agent is the person's choice for checks. */
+export const asksWhoChecks = (steps: ReadonlyArray<Pick<Step, 'model'>>): boolean => steps.some((s) => s.model === 'other-agent');
+
 export const playbooksOf = (step: Pick<Step, 'playbooks' | 'uses'>): string[] => step.playbooks ?? step.uses ?? [];
 
 /** A step's words, filled: `{brand.key}` becomes what the agent calls to read that knowledge, the rest comes from the context. */

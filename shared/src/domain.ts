@@ -51,6 +51,11 @@ export const workspace = z.object({
   status: z.enum(['active', 'archived']).default('active'),
   budget: z.object({ monthlyLimit: z.number().min(0).default(0), unit: text(20).default('credits') }).default({ monthlyLimit: 0, unit: 'credits' }),
   scheduling: z.enum(['agent', 'ask']).default('agent'),
+  /**
+   * Who checks finished work for this brand, on steps set to "The agent you chose for checks": '' not chosen yet,
+   * 'same' the agent that made it, or the id of a connected agent. Nothing goes to a second agent unless one is named here.
+   */
+  checkBy: text(40).default(''),
   /** The kinds of posts the person wants ideas for. Empty: what fits the accounts and strategy. */
   postTypes: z.array(format).max(12).default([]),
   /** For each chosen type: how many ideas a run brings, and what the person wants from it. */

@@ -6,7 +6,7 @@ import { given, type FillContext } from '@studio/shared/fill';
 import { knowledge, readsOf } from '@studio/shared/knowledge';
 import { playbooksFor, versionOf } from '@studio/shared/playbooks';
 import type { Actor } from '@studio/shared/protocol';
-import { makingKeyFor, playbooksOf, stepMessage, workflowsFor } from '@studio/shared/workflows';
+import { checkerOf, makingKeyFor, playbooksOf, stepMessage, workflowsFor } from '@studio/shared/workflows';
 import type { TurnEnd } from '../agents/manager.ts';
 import type { Called, OpContext, Registry, Services } from '../ops/registry.ts';
 import { lookBegun, lookWords } from '../ops/review.ts';
@@ -459,16 +459,19 @@ export class Runner {
     return this.#store.list('run', run.data.target.workspaceId).find((r) => r.data.status === 'running' && r.data.messageId && turns.has(r.data.messageId)) ?? null;
   }
 
-  /** Who runs a step: the model set on it, an agent other than the one doing the making, or the run's own choice. */
+  /** Who runs a step: the model set on it, the agent the person chose for this brand's checks, or the run's own choice. */
   #who(run: Run, step: Step): Choice & { own: boolean } {
     const { agents } = this.#services();
     const mine = { provider: run.data.provider, model: run.data.model, effort: run.data.effort };
     if (step.model && step.model !== 'other-agent') return { provider: step.model.provider, model: step.model.model || undefined, effort: step.model.effort || undefined, own: true };
     if (step.model === 'other-agent') {
-      const made = run.data.steps.map((s) => stateOf(run, s.id).used?.provider).findLast(Boolean) ?? mine.provider ?? agents.prefs().provider;
-      const other = agents.other(made ?? '');
-      // With one agent connected, the same one looks, in a thread that has seen none of the making.
-      return other && other !== mine.provider ? { provider: other as Choice['provider'], own: true } : { ...mine, own: false };
+      // The maker is whoever ran the last step that is not itself such a check.
+      const made = run.data.steps.filter((s) => s.model !== 'other-agent').map((s) => stateOf(run, s.id).used?.provider).findLast(Boolean) ?? mine.provider ?? agents.prefs().provider;
+      // Who checks is the person's choice for the brand. Until they choose, or with one agent connected, the same
+      // one looks, in a thread that has seen none of the making. Nothing goes to an agent they did not pick.
+      const brand = run.data.target.workspaceId ? this.#store.find('workspace', run.data.target.workspaceId) : null;
+      const other = checkerOf(brand?.data.checkBy, made ?? '', agents.ready());
+      return other ? { provider: other as Choice['provider'], own: true } : { ...mine, own: false };
     }
     return { ...mine, own: false };
   }

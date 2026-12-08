@@ -10,6 +10,7 @@ import { go } from '../lib/route.ts';
 import { arrived } from '../lib/store.ts';
 import { openRun } from '../pages/Run.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
+import { useCheckGate } from '../workflows/CheckChoice.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 import { editOf, hasEdit } from './edit.ts';
 import { goTo } from './piece.ts';
@@ -27,6 +28,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
   const place = `project:${projectId}`;
   const [choice] = useChoice(workspace.id, place);
   const busy = useTask(workspace.id, place).busy;
+  const { gate, pop: whoChecks } = useCheckGate(workspace);
   const [menu, setMenu] = useState<'' | 'where' | 'flow'>('');
   const [working, setWorking] = useState(false);
   const [startingArticle, setStartingArticle] = useState(false);
@@ -101,6 +103,8 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
     void doing((run ? op('step_run', { runId: run.id, stepId: step.id }, workspace.id) : op('piece_step', { projectId, stepId: step.id, ...using }, workspace.id)).catch(failed));
   };
   const ready = Boolean(choice.provider) && !busy && !working && !round;
+  // A check set to the person's choice asks for that choice the first time, when there is more than one agent.
+  const checked = (anchor: HTMLElement, then: () => void) => (making.steps.some((s) => s.model === 'other-agent') ? gate(anchor, then) : then());
   const main = asks > 0 || round ? '' : ' pri';
   const stepButton = () => {
     if (!current) return null;
@@ -125,7 +129,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
       if (onDraft && viewing === 'drafts' && by.includes('review_start')) {
         return (
           <button type="button" className={`btn sm act-step${main}`} disabled={!ready} title={`${says} Answers this step${then ? `, and “${then.step.title}” starts` : ''}.`}
-            onClick={() => { openView('final'); void doing(op('review_start', { draftId: target!.id, versionId: shown?.id ?? null, ...using }, workspace.id).catch(failed)); }}>
+            onClick={(e) => checked(e.currentTarget, () => { openView('final'); void doing(op('review_start', { draftId: target!.id, versionId: shown?.id ?? null, ...using }, workspace.id).catch(failed)); })}>
             <Icon svg={IC.person} /><span className="t">Pick draft {target!.data.label}</span>
           </button>
         );
@@ -133,7 +137,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
       return <button type="button" className={`btn sm act-step${main}`} onClick={() => open(current)} title={says}><Icon svg={IC.person} /><span className="t">Your turn: {step.title}</span></button>;
     }
     return (
-      <button type="button" className={`btn sm act-step${main}`} disabled={!ready} onClick={() => runStep(current)} title={choice.provider ? says : 'Connect an agent first'}>
+      <button type="button" className={`btn sm act-step${main}`} disabled={!ready} onClick={(e) => (current.step.model === 'other-agent' ? checked(e.currentTarget, () => runStep(current)) : runStep(current))} title={choice.provider ? says : 'Connect an agent first'}>
         <Icon svg={IC.spark} /><span className="t">{current.status === 'failed' ? 'Try again' : 'Next'}: {step.title}</span>
       </button>
     );
@@ -188,6 +192,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
           )}
         {stepButton()}
       </div>
+      {whoChecks}
     </div>
   );
 }

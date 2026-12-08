@@ -22,6 +22,7 @@ import { useDocs } from '../lib/store.ts';
 import { nameAsset, readSite } from '../lib/tasks.ts';
 import { HeadSlot } from '../shell/HeadSlot.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
+import { checkWords, useCheckers } from '../workflows/CheckChoice.tsx';
 import { IC, Icon, W } from '../ui/icons.tsx';
 import { Pop } from '../ui/Pop.tsx';
 import { Setup } from './Research.tsx';
@@ -167,9 +168,11 @@ export function Brand({ workspace, selected }: { workspace: Doc<'workspace'>; se
   }));
   const lessonRows: Row[] = [...turned.map((c): Row => ({ id: c.id, open: c.id, title: `“${c.data.title}”`, text: `Turned down: ${c.data.rejectReason}`, tag: 'Turned down', srcLine: `You wrote the reason in Backlog · v${c.rev}` })), ...lessonNotes];
   const spend = data.budget.monthlyLimit ? `Spend up to ${data.budget.monthlyLimit} ${data.budget.unit} a month` : 'No monthly spending limit';
+  const checkers = useCheckers();
   const prefRows: Row[] = [
     { id: 'spend', open: 'part-preferences', title: spend, text: 'Every paid picture or clip is priced first and waits for your yes.', tag: 'Spending', srcLine: `${fromOf('budget') || 'You set it'} · v${workspace.rev}` },
     { id: 'sched', open: 'part-preferences', title: data.scheduling === 'agent' ? 'Agents propose a schedule, you approve it' : 'Agents ask before scheduling anything', text: '', tag: 'Scheduling', srcLine: `${fromOf('scheduling') || 'You set it'} · v${workspace.rev}` },
+    { id: 'checks', open: 'part-preferences', title: `Checks: ${checkWords(workspace, checkers).replace(/^The/, 'the')}`, text: 'Nothing goes to a second agent unless you pick one.', tag: 'Checks', srcLine: `${data.checkBy ? 'You chose it' : 'Not chosen yet'} · v${workspace.rev}` },
     { id: 'never', open: 'part-never-cite', title: data.droppedPeers.length ? `Never cite: ${data.droppedPeers.map((p) => p.name).join(', ')}` : 'Never cite: nobody yet', text: 'Research never reads, cites or adds them again.', tag: 'Removed', srcLine: `You removed them · v${workspace.rev}` },
   ];
   const count: Partial<Record<BrandSection, number | string>> = {

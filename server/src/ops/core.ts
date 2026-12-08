@@ -54,6 +54,7 @@ export const coreOps: Op[] = [
     input: z.object({ id, patch: patchOf(workspace) }),
     run: (ctx, input) => {
       if (input.patch.budget && ctx.actor.type !== 'user') throw new StoreError('invalid', 'Only the user can change the spending limit. Ask them to do it in the app.');
+      if (input.patch.checkBy !== undefined && ctx.actor.type !== 'user') throw new StoreError('invalid', 'Only the user chooses which agent checks finished work. Ask them to do it in the app, under Brand, Preferences.');
       // Each of the basics remembers who last said it, and how.
       const SOURCED = ['name', 'website', 'about', 'address', 'phone', 'look', 'postTypes', 'budget', 'scheduling'] as const;
       const before = ctx.store.get('workspace', input.id).data;

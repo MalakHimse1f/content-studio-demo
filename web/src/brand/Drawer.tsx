@@ -13,6 +13,7 @@ import { go } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { readPeer } from '../lib/tasks.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
+import { CheckChoice, useCheckers } from '../workflows/CheckChoice.tsx';
 import { IC, Icon, W } from '../ui/icons.tsx';
 import { AccountForm, OwnPosts } from './Accounts.tsx';
 import { dayOf, History } from './History.tsx';
@@ -216,6 +217,7 @@ function PrefsBody({ workspace }: { workspace: Doc<'workspace'> }) {
   const [budget, setBudget] = useState(workspace.data.budget);
   const [scheduling, setScheduling] = useState(workspace.data.scheduling);
   useEffect(() => { setBudget(workspace.data.budget); setScheduling(workspace.data.scheduling); }, [workspace.rev]);
+  const checkers = useCheckers();
   const dirty = JSON.stringify([budget, scheduling]) !== JSON.stringify([workspace.data.budget, workspace.data.scheduling]);
   return (
     <>
@@ -234,6 +236,9 @@ function PrefsBody({ workspace }: { workspace: Doc<'workspace'> }) {
       <div className="addrow">
         <button type="button" className="btn sm" disabled={!dirty || !budget.unit.trim()} onClick={() => op('workspace_update', { id: workspace.id, patch: { budget, scheduling } }, workspace.id).then(() => toast('Saved. The one before stays in history.')).catch(failed)}>Save as v{workspace.rev + 1}</button>
       </div>
+      <Head>Who checks finished work</Head>
+      <p className="dr-say">{checkers.length > 1 ? 'A check can be done by the agent that made the work, in a fresh thread that has seen none of the making, or by another agent you pick here. Nothing goes to a second agent unless you pick one. Saved as soon as you choose.' : 'The agent that made the work checks it, in a fresh thread that has seen none of the making. With a second agent connected you can choose here.'}</p>
+      <CheckChoice workspace={workspace} />
     </>
   );
 }

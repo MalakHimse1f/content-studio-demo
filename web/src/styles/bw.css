@@ -669,3 +669,6 @@ tr[data-toast]:hover td{background:var(--f1)}
 .setup-form .form-f{align-items:center}
 .chead .su-on{font:400 11px var(--mono);color:var(--t2)}
 @media (max-width:1100px){.bw.su-page .su{grid-template-columns:170px minmax(0,1fr)}.bw.su-page .tray{grid-column:1/-1;border-left:0;border-top:1px solid var(--bd);max-height:42%}}
+
+/* Who checks finished work: the brand choice */
+.seg.checkby{flex-wrap:wrap;max-width:100%}

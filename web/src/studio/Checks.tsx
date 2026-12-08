@@ -12,8 +12,9 @@ import { send, useChoice, useReader } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
 import { ago } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
-import { useDocs, useStudio } from '../lib/store.ts';
+import { useDoc, useDocs, useStudio } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
+import { CheckGate } from '../workflows/CheckChoice.tsx';
 
 type Project = Doc<'project'>;
 type Draft = Doc<'draft'>;
@@ -162,7 +163,9 @@ export function Checks({ project, draft, version, lookable, notYet, onSent, sett
   };
   const looked = look?.data.status === 'done';
   const before = looked || look?.data.status === 'failed';
-  const again = <button type="button" className="btn sm" disabled={!reader.provider || !lookable || sending} onClick={start}>{!who ? 'Have a fresh agent look' : before ? `Look again with ${who}` : `Have a fresh ${who} look`}</button>;
+  const brand = useDoc('workspace', ws);
+  const [asking, setAsking] = useState<HTMLElement | null>(null);
+  const again = <button type="button" className="btn sm" disabled={!reader.provider || !lookable || sending} onClick={(e) => setAsking(e.currentTarget)}>{!who ? 'Have a fresh agent look' : before ? `Look again with ${who}` : `Have a fresh ${who} look`}</button>;
   const offered = !out && look?.data.status !== 'looking' && (!looked || stale || !settled);
   const waved = project.data.waved.filter((w) => !w.key.startsWith('disclose:'));
   const [later, setLater] = useState(false);
@@ -209,6 +212,7 @@ export function Checks({ project, draft, version, lookable, notYet, onSent, sett
           {offered && again}
         </div>
       )}
+      {asking && brand && <CheckGate workspace={brand} anchor={asking} then={() => { setAsking(null); start(); }} onClose={() => setAsking(null)} />}
       {offered && lookable && reader.provider && <div className="reader"><AgentPicker choice={reader} onChange={setReader} /></div>}
       {offered && !reader.provider && <p>No agent is ready to look. <button type="button" className="lk" onClick={() => go('settings', 'agents')}>Connect one under Agents</button></p>}
       {noCutList && <p>The writing playbook quotes no phrases under “Cut on sight”, so stock phrases aren’t checked. <button type="button" className="lk" onClick={() => go('playbook', 'writing')}>Open it</button></p>}
