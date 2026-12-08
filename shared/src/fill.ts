@@ -1,12 +1,13 @@
 // Fills a workflow step's words for one piece or brand. `{name}` takes a value from the context (`{fold.chars}` by
 // path), `[if {name}: ...]` keeps its words only when the name has a value, `[if not {name}: ...]` only when it has
-// none. Clauses nest. Any other bracket is left as it is written.
+// none. One space after the colon is part of the clause's opening; anything after it, a line break or a second
+// space, is part of its words. Clauses nest. Any other bracket is left as it is written.
 
 export type FillContext = Record<string, unknown>;
 
 const NAME = '[a-zA-Z][a-zA-Z0-9]*(?:[.-][a-zA-Z0-9]+)*';
 const PLACEHOLDER = new RegExp(`\\{(${NAME})\\}`, 'g');
-const CLAUSE = new RegExp(`^\\[if (not )?\\{(${NAME})\\}: `);
+const CLAUSE = new RegExp(`^\\[if (not )?\\{(${NAME})\\}: ?`);
 
 function valueOf(context: FillContext, name: string): unknown {
   if (name in context) return context[name];

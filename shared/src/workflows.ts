@@ -1,16 +1,17 @@
 // How every piece and every piece of research gets made, as workflows: ordered steps the person can see. The studio
 // ships these as data, the way it ships playbooks; a person or an agent clones one to make a version of their own.
 // Step words use placeholders the studio fills for one piece or brand (see fill.ts).
-import { workflow as workflowSchema, type Doc, type Format, type Step, type Workflow } from './domain.ts';
+import { workflow as workflowSchema, type Data, type Doc, type Step, type Workflow } from './domain.ts';
 import { fill, type FillContext } from './fill.ts';
 import { FORMAT_LABEL, isVideoFormat, PLATFORM_LABEL } from './labels.ts';
 
+type Format = Data<'project'>['format'];
 type Draft = Omit<Workflow, 'fits' | 'inputs' | 'from' | 'shipped' | 'proposal' | 'changeNote' | 'steps'> & {
   fits?: Workflow['fits']; inputs?: Workflow['inputs']; steps: Step[];
 };
 
 /** The long name agents know a piece by. */
-export const pieceName = (p: { id: string; data: { title: string; format: Format; platform: keyof typeof PLATFORM_LABEL } }) =>
+export const pieceName = (p: { id: string; data: { title: string; format: Format; platform: Data<'project'>['platform'] } }) =>
   `“${p.data.title}” (project ${p.id}, ${FORMAT_LABEL[p.data.format].toLowerCase()} for ${PLATFORM_LABEL[p.data.platform]})`;
 
 // ---- Words shared by several workflows -------------------------------------------------------------------------

@@ -8,14 +8,16 @@ import { commentTarget } from '@studio/shared/commentTarget';
 import { articleLayout, boardItem, comment, draft, id, type Data, type Doc } from '@studio/shared/domain';
 import { placeInDraft } from '@studio/shared/draftLayout';
 import { finalReview, LANE_NAMES, reviewRange, reviewRevisionReady } from '@studio/shared/finalReview';
-import { FORMAT_LABEL, isVideoFormat, PLATFORM_LABEL } from '@studio/shared/labels';
+import { isVideoFormat, PLATFORM_LABEL } from '@studio/shared/labels';
 import { placesOf, stylingIn } from '@studio/shared/media';
 import { rulesOf } from '@studio/shared/posts';
+import { makingKeyFor, pieceName } from '@studio/shared/workflows';
 import { newId, now, StoreError, type Writer } from '../store/store.ts';
 import { flagged } from './review.ts';
-import { followDraft, MAKING_RULES, versionsOf } from './versions.ts';
+import { followDraft, versionsOf } from './versions.ts';
 import { draftWords, humanized } from './humanized.ts';
 import { defineOp, patchOf, type Op, type OpContext } from './registry.ts';
+import { builtinStep, makingRules, pieceContext } from '../workflows/context.ts';
 
 type Item = Data<'boardItem'>;
 type Kind = Item['kind'];
@@ -242,7 +244,7 @@ function dropEnds(w: Writer, project: Doc<'project'>, gone: Set<string>) {
   for (const said of w.list('comment', project.workspaceId)) if (said.data.projectId === project.id && !said.data.resolved && gone.has(said.data.anchor.targetId)) w.update('comment', said.id, { resolved: true });
 }
 
-const projectName = (p: Doc<'project'>) => `“${p.data.title}” (project ${p.id}, ${FORMAT_LABEL[p.data.format].toLowerCase()} for ${PLATFORM_LABEL[p.data.platform]})`;
+const projectName = pieceName;
 
 const choice = {
   provider: z.enum(['claude', 'codex', 'antigravity']).optional(),
@@ -254,34 +256,6 @@ type Choice = { provider?: 'claude' | 'codex' | 'antigravity'; model?: string; e
 /** Hands the agent working on this piece something to do, in the piece's own place. */
 const ask = (ctx: OpContext, project: Doc<'project'>, label: string, text: string, { provider, model, effort }: Choice, boardSend?: Data<'message'>['boardSend']) =>
   ctx.agents.send({ workspaceId: project.workspaceId, place: `project:${project.id}`, attachments: [], text, label: label.slice(0, 300), provider, model, effort, boardSend });
-
-/** A post that is only words gets its own way of being made: no pictures, no shots. */
-const textBoardTask = (p: Doc<'project'>) => `Put together the board for ${projectName(p)}, a post that is only words. Read project_get, the idea it came from, strategy_get, the team notes, the account's voice (account_get or workspace_overview), the playbook "text-posts" (playbook_get), the sources the idea borrows from (capture_get) and the account's own posts (captures_list; sources marked as their own writing). Then add to the board with board_add, text only:
-- one brief card: the point of the post, who it is for, and why they would stop for it, in a few short lines;
-- format cards, in order, for how it reads: the lines before the fold, the body, the close; from the learned format if there is one;
-- an inspiration card for each source it borrows from, saying what to borrow from how it is written;
-- two to four stickies, one finding each, from posts you actually read (what makes the opening work, the rhythm, the proof), each with \`about\` set to the card it informs;
-- a sticky for each thing only the person can tell you (what happened, the figure, who said what, what they think), phrased as a question to them.
-Make no pictures. Finish with one sentence on what is on the board.`;
-
-const articleBoardTask = (p: Doc<'project'>) => `Put together the article board for ${projectName(p)}. Read project_get, the idea, the account's voice, the team notes and the sources it draws from. With board_add, make a brief for the reader and the main point, then format cards for how the argument or story develops across sections. Add sources with links and connect supporting evidence to the sections that use it. Ask in stickies for facts only the owner can supply. If a figure would help, describe its role on the relevant section card. Make the board in text and finish with one sentence on what it contains.`;
-
-const boardTask = (p: Doc<'project'>) => p.data.format === 'blog_post' ? articleBoardTask(p) : p.data.format === 'text_post' ? textBoardTask(p) : `Put together the board for ${projectName(p)}. Read project_get, the idea it came from, strategy_get, the team notes, library_list and the sources the idea borrows from (capture_get, capture_frames). Then add to the board with board_add, text only, make no pictures or video:
-- one brief card: the idea, who it is for, the angle and what makes it worth stopping for, in a few short lines;
-- format cards, in order, for how it unfolds (Hook, Promise, Delivery, Payoff; for a carousel one per slide role; for an image post the hook and the caption idea), each with what happens and its timing if it moves;
-- an inspiration card for each source it borrows from;
-- a sheet card for every person, product or place in the Library it needs, and a guide card if there are brand guidelines;
-- two to four stickies, one finding each, from research you actually read, each with \`about\` set to the card it informs.
-If something it needs is missing from the Library, say so in a sticky rather than inventing it. Finish with one sentence on what is on the board.`;
-
-const textDraftTask = (p: Doc<'project'>, count: number, instruction: string) => {
-  const rules = rulesOf(p.data.platform);
-  return `Write ${count === 1 ? 'one more draft' : `${count} drafts that are genuinely different`} of ${projectName(p)}, a post that is only words${instruction ? `. What they want from it: ${instruction}` : ''}. Read project_get (the board, their stickies, notes and comments), the team notes, strategy_get, the account's voice and its own posts (sources marked as their own writing), the formats learned (read kind recipe) and the playbooks "humanizer", "text-posts" and "writing" (playbook_get). Save each with draft_save, the whole post in \`caption\` exactly as it would be posted, line breaks included, and nothing in frames, body or video. ${count === 1 ? '' : 'Each takes a different opening and a different shape (a story, a list of what changed, a turn from what most people think), not the same post reworded. '}The first ${rules.foldChars} characters or ${rules.foldLines} lines, whichever comes first, are all a feed shows before "${rules.more}": they must make a stranger open the rest. Stay under ${rules.limit} characters. Say in \`note\` what this draft tries and which learned format it follows, in a few words. Never write an experience, number, quote, name or opinion the person hasn't given you or the studio hasn't read: leave a [bracket saying what only they know] where the post needs one, and say in your last sentence what to ask them. Finish with one sentence on how the drafts differ.`;
-};
-
-const articleDraftTask = (p: Doc<'project'>, count: number, instruction: string) =>
-  `Write ${count === 1 ? 'one more draft' : `${count} genuinely different drafts`} of ${projectName(p)}${instruction ? `. What they want from it: ${instruction}` : ''}. Read project_get, the board and the sources it cites, the account's voice, the team notes, and playbooks humanizer and writing. Save each through draft_save with article.headline and the full Markdown body, using ## for section headings. Preserve existing citations and link claims to the sources that actually support them. Use [? what only the owner knows] for details you need the owner to supply. If a specific image would help, say what it should show and where in article.imageBrief. Leave the actual figures for the owner to add. Say in note what each draft tries, then sum up how they differ.`;
-const draftTask = (p: Doc<'project'>, count: number, instruction: string) => p.data.format === 'blog_post' ? articleDraftTask(p, count, instruction) : p.data.format === 'text_post' ? textDraftTask(p, count, instruction) : `Write ${count === 1 ? 'one more draft' : `${count} drafts that differ in a real way`} of ${projectName(p)}${instruction ? `. What they want from it: ${instruction}` : ''}. Read project_get (the board, their stickies and notes), the team notes, strategy_get, library_list and the playbooks that apply (playbook_get: humanizer, writing, and ${isVideoFormat(p.data.format) ? 'video and multi-shot' : 'carousels or images'}). Save each with draft_save: text only, make no pictures or video. Say in \`note\` what this draft tries, in a few words. ${isVideoFormat(p.data.format) ? 'Give video.continuity in full (who, what product, where, light, wardrobe, voice), so every shot can be made to match, and mark `chain` on shots that must continue from the one before. Where the format the piece learned from shows someone using an app on a phone, laptop or desktop, set that shot’s `screen` to the device: the studio lays their real screen recording on it (playbook screen-in-hand). When research calls for the person’s voice or camera, add shot.recording with kind, direction, why and target seconds. Say whether a camera take needs sound. Leave free narration in their own words. Use video_preset after saving a draft to pin optional production guidance. For a research-backed reaction, say which evidence supports the format, why this audience would care, what the owner adds and what they need to supply. Set excerpt on the relevant shot and read the reaction playbook. For a silent meme use the text-and-sound playbook and leave recording requests empty.' : 'For each frame say concretely what the picture shows and list the Library sheets it must be made from in refIds.'} Words a person would actually post: no filler, no hashtag piles. Headlines and on-screen words hold only what a viewer reads, never a note on how they look. Never write that something was done, tested, measured, bought or said unless the studio shows it was: if the piece depends on it, leave a [bracketed gap] and say in your last sentence what they need to confirm or actually do. Finish with one sentence on how the drafts differ.`;
 
 export const studioOps: Op[] = [
   defineOp({
@@ -560,13 +534,13 @@ export const studioOps: Op[] = [
       if (!words) throw new StoreError('invalid', 'Write a comment first.');
       const on = [anchor.kind, anchor.targetId, anchor.artwork === undefined ? '' : anchor.artwork ? 'artwork file ' + anchor.artwork : 'the artwork placeholder', anchor.card ? 'card ' + anchor.card : '', anchor.field ? 'field ' + anchor.field : '', anchor.quote ? `the words “${anchor.quote}”` : '', anchor.t === null ? '' : `at ${anchor.t}s`, anchor.x === null || anchor.y === null ? '' : `at ${Math.round(anchor.x * 100)}% across, ${Math.round(anchor.y * 100)}% down`].filter(Boolean).join(' ');
       const media = seen
-        ? ` They said it looking at version ${seen.data.label} (${seen.id}). If only words the studio set over a picture need changing, draft_save does it and the studio sets them again; words drawn into a graphic mean drawing that place again. If a picture or clip has to change, open a new version (version_start with draftId ${seen.data.draftId}, from ${seen.id} and remake naming that place), make only that, and finish with version_finish.\n${MAKING_RULES}`
+        ? ` They said it looking at version ${seen.data.label} (${seen.id}). If only words the studio set over a picture need changing, draft_save does it and the studio sets them again; words drawn into a graphic mean drawing that place again. If a picture or clip has to change, open a new version (version_start with draftId ${seen.data.draftId}, from ${seen.id} and remake naming that place), make only that, and finish with version_finish.\n${makingRules(ctx, project.workspaceId)}`
         : ' Make no pictures or video.';
       const review = anchor.review;
       const useFile = displayed?.film && (!displayed.sources || displayed.sourceId !== review?.sourceId);
       const task = review
         ? `A Final comment (${commentId}) in ${projectName(project)}, on ${LANE_NAMES[review.lane]} from ${review.start}s to ${review.end}s of version ${anchor.versionId}, exact cut ${review.cutId}: "${words}"\nRead project_get. ${displayed?.cutId === review.cutId
-          ? `Use those times only on that cut. If a change is needed, start a separate version with version_start (draftId ${draft!.id}, from ${seen!.id}${useFile ? ', remake ["cut"]' : ''}) before changing anything. Keep the original and any approval intact. ${useFile ? `Use the displayed video file ${displayed.film} as the source; the current shot tracks are not a timing reference for it. Put the new video in the copy's cut slot.` : 'Change only the copy and join it.'} If the work will take a while, use comment_reply to tell the person what you are doing. Finish the version and wait with job_wait if a render is running. When the video is ready, use comment_reply with commentId ${commentId} and reviewVersionId set to the finished new version. If you cannot make the change, explain in comment_reply without reviewVersionId.\n${MAKING_RULES}`
+          ? `Use those times only on that cut. If a change is needed, start a separate version with version_start (draftId ${draft!.id}, from ${seen!.id}${useFile ? ', remake ["cut"]' : ''}) before changing anything. Keep the original and any approval intact. ${useFile ? `Use the displayed video file ${displayed.film} as the source; the current shot tracks are not a timing reference for it. Put the new video in the copy's cut slot.` : 'Change only the copy and join it.'} If the work will take a while, use comment_reply to tell the person what you are doing. Finish the version and wait with job_wait if a render is running. When the video is ready, use comment_reply with commentId ${commentId} and reviewVersionId set to the finished new version. If you cannot make the change, explain in comment_reply without reviewVersionId.\n${makingRules(ctx, project.workspaceId)}`
           : `That cut is no longer displayed. Don't apply its times to another cut. Answer with comment_reply on ${commentId}; if a change is requested, ask for the moment on the current cut.`}`
         : exact && !original
         ? `A saved comment (${commentId}) in ${projectName(project)}: "${words}"\nIts original target is unavailable. Use comment_reply on ${commentId} to ask where the change belongs. Do not apply it to a replacement.`
@@ -620,7 +594,7 @@ export const studioOps: Op[] = [
     input: z.object({ projectId: id, ...choice }),
     run: (ctx, input) => {
       const project = ctx.store.get('project', input.projectId);
-      ask(ctx, project, 'Put the board together', boardTask(project), input);
+      ask(ctx, project, 'Put the board together', builtinStep(makingKeyFor(project.data.format), 'board', pieceContext(ctx, project)), input);
       return ctx.store.write(ctx.actor, `Started the board of “${project.data.title}”`, (w) => brief(w.update('project', project.id, { boardBuilt: true, ...(project.data.stage === 'todo' ? { stage: 'board' as const } : {}) })));
     },
   }),
@@ -633,7 +607,7 @@ export const studioOps: Op[] = [
       const instruction = input.instruction.trim();
       const count = input.count ?? (project.data.format === 'text_post' ? 3 : 2);
       const label = instruction ? `New draft: ${instruction}` : count === 1 ? 'Write another draft' : `Make ${count} drafts`;
-      ask(ctx, project, label, draftTask(project, count, instruction), input);
+      ask(ctx, project, label, builtinStep(makingKeyFor(project.data.format), 'drafts', { ...pieceContext(ctx, project), count, many: count !== 1, instruction }), input);
       return { asked: true };
     },
   }),
@@ -658,7 +632,7 @@ export const studioOps: Op[] = [
       const count = said.length;
       const cards = [...new Set([...fresh.map((i) => i.id), ...lines.flatMap((c) => [c.data.from, c.data.to])])];
       ask(ctx, project, count === 1 ? 'Sent 1 change on the board' : `Sent ${count} changes on the board`,
-        `Their changes to ${projectName(project)} since they last sent:\n${said.join('\n')}\nRead project_get. A sticky or note connected to something is about that thing. Change what each one points at (draft_save, board_change on your own cards, board_add), answer each of their stickies with a short sticky of yours with \`about\` set to it, and finish with a short list of what you did. ${versionsOf(ctx, project).length ? `Where a change needs a new picture on a draft that already has versions, open one (version_start with from set to the version on that draft's canvas, \`showing\`), make only what changed, and finish with version_finish.\n${MAKING_RULES}` : 'If something needs new pictures or video, say so; make none now.'}`, input, { cards, count });
+        `Their changes to ${projectName(project)} since they last sent:\n${said.join('\n')}\nRead project_get. A sticky or note connected to something is about that thing. Change what each one points at (draft_save, board_change on your own cards, board_add), answer each of their stickies with a short sticky of yours with \`about\` set to it, and finish with a short list of what you did. ${versionsOf(ctx, project).length ? `Where a change needs a new picture on a draft that already has versions, open one (version_start with from set to the version on that draft's canvas, \`showing\`), make only what changed, and finish with version_finish.\n${makingRules(ctx, project.workspaceId)}` : 'If something needs new pictures or video, say so; make none now.'}`, input, { cards, count });
       ctx.store.write(ctx.actor, 'Sent board changes', (w) => {
         for (const i of fresh) w.update('boardItem', i.id, { sent: true });
         for (const c of lines) w.update('connector', c.id, { sent: true });

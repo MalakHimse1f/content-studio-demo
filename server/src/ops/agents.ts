@@ -10,7 +10,7 @@ import { bareName } from '../agents/paid.ts';
 import { StoreError } from '../store/store.ts';
 import { humanized } from './humanized.ts';
 import { defineOp, workspaceOf, type Op, type OpContext } from './registry.ts';
-import { MAKING_RULES } from './versions.ts';
+import { makingRules } from '../workflows/context.ts';
 
 const provider = z.enum(['claude', 'codex', 'antigravity']);
 const BRIDGE = fileURLToPath(new URL('../mcp/bridge.ts', import.meta.url));
@@ -27,7 +27,7 @@ function editOnScreen(ctx: OpContext, at: z.infer<typeof onScreen>) {
   const shots = draft.data.video?.shots ?? [];
   const i = shots.findIndex((s) => s.id === at.shotId);
   const picked = shots[i] ? `Shot ${i + 1} of ${shots.length}${shots[i].part ? ` (“${shots[i].part}”)` : ''}, place ${shots[i].id}, is picked: “this”, “it” and “here” mean that shot.` : 'No single shot is picked, so they mean the video as a whole.';
-  return `They said this with the edit of version ${version.data.label} (${version.id}, draft ${draft.id}) on screen; ${FILM[cutState(draft.data, version.data)]}. ${picked} The playhead is at ${at.t}s. video_edit changes how the shots are joined and video_join joins them. If a picture or clip has to change, open a new version (version_start with draftId ${draft.id}, from ${version.id} and remake naming that place), make only that, and finish with version_finish.\n${MAKING_RULES}`;
+  return `They said this with the edit of version ${version.data.label} (${version.id}, draft ${draft.id}) on screen; ${FILM[cutState(draft.data, version.data)]}. ${picked} The playhead is at ${at.t}s. video_edit changes how the shots are joined and video_join joins them. If a picture or clip has to change, open a new version (version_start with draftId ${draft.id}, from ${version.id} and remake naming that place), make only that, and finish with version_finish.\n${makingRules(ctx, version.workspaceId)}`;
 }
 
 /** The page and what is open or selected on it, named from the store, for the agent. */

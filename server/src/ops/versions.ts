@@ -4,7 +4,6 @@ import { z } from 'zod';
 
 import { articleOf, articleProblems, canOmitArticleAlt, hasLegacyArticleFrames } from '@studio/shared/article';
 import { cutShot, videoEdit, type Data, type Doc } from '@studio/shared/domain';
-import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { aspectOf, CUT, cutSettings, cutState, madeWithWords, PIXELS, placesOf, gapsIn, placesToMake, postedGaps, slotOf, stillMissing, unfilledShots, type Place } from '@studio/shared/media';
 import { activeExcerpts, adSoundAllowed, excerptApprovalIssue, missingRecordings, productionTimingIssues, soundForMedia } from '@studio/shared/production';
 import { overlayBehind } from '@studio/shared/screen';
@@ -17,6 +16,7 @@ import { flagged } from './review.ts';
 import { unschedule } from './schedule.ts';
 import { humanized } from './humanized.ts';
 import { defineOp, type Op, type OpContext } from './registry.ts';
+import { builtinStep, pieceContext } from '../workflows/context.ts';
 
 const id = z.string().min(1).max(80);
 const choice = { provider: z.enum(['claude', 'codex', 'antigravity']).optional(), model: z.string().max(80).optional(), effort: z.string().max(30).optional() };
@@ -162,76 +162,23 @@ const SHOPTALK = /\b\d{3,4}\s?[x×]\s?\d{3,4}\b|\b(html|css|svg|fps)\b|\b(graphi
 
 export { madeWithWords };
 
-/** The rules for making media, the same wherever it is asked for. */
-export const MAKING_RULES = `How each place gets made:
-- Generated video is the expensive part, so a clip that goes wrong part way is not thrown away. A new version opened to remake a shot keeps its clip until you replace it. First see whether trimming around the fault is enough (video_edit from and seconds, free). If the shot needs the time, keep the good stretch, generate only what is missing, starting from the frame at the cut, and join them with clip_splice. A whole new take is only for a clip with nothing usable in it, and you say why. Price only the seconds being made. playbook_get video, “Use what you paid for”.
-- Pass each page you write straight to graphic_render or motion_render as \`html\`. Writing scripts to build pages only stops the work while they approve commands.
-- A photograph: your own built-in image tool, if you have one; their asking covers it. Anything that charges credits or money: estimate_propose first, then end your turn and wait. If you have neither, version_put with only \`prompt\` (a complete prompt they can paste into another tool) and say so.
-- Graphics, charts, lettering and motion: write them in HTML and have the studio draw them, free, with graphic_render or motion_render. Never use a video generator for motion graphics.
-- Where the draft describes a photograph, make a photograph. A drawing is no stand-in: if you can't make one, leave the place for their own file with only \`prompt\`, and say what to shoot. Draw it only if they ask for drawings, and then take any claim that it was photographed out of the words.
-- No words may say something was photographed, filmed or tested unless it was.
-- Words over a photograph stay out of the picture: put it with typeset true and the studio sets the headline and the line under it across the bottom third (a deeper band on tall slides). Compose for that: ask for calm space there with the subject above it, then media_view the \`composed\` picture version_put returns and remake the photograph if the words sit on the subject or a face.
-- A set reads as one: pass \`typeface\` to version_put (a fonts_list family) matching the brand and any slides you drew in code.
-- A person who should look real rather than produced (organic, UGC, creator-style, when the research says that is the right kind): start from a real photo of a similar scene, not one generated from nothing, and replace the person with the character from their sheet. Follow playbook_get real-photo. Save the photo with start_photo_save before you use it and pass its id as \`start\` to version_put, so its source and licence stay with the file.
-- A shot whose \`screen\` is set shows their real screen recording on a device someone is using. Don't generate the screen: follow playbook_get screen-in-hand. screen_get says what the shot still needs; the studio lays the recording itself, free.
-- Everything that repeats comes from the Library: library_get each sheet in the draft's refIds, attach its pictures as references, and list the sheets you used in refIds.
-- A video made of shots: keep the on-screen words out of every still and clip. The studio sets them, trims and frames the shots and mixes the sound when it joins them (video_edit, then video_join). Music and voice are sound files brought in with media_import; use only ones you have the right to publish.
-- Check a moving clip frame by frame with clip_frames before you put it in. Where a shot continues the one before, take that clip's last frame (clip_frames with at ["last"]) and start from it. After joining, compare what should stay the same across every cut in the pictures the join returns.
-Look at every result with media_view before you put it with version_put, and remake anything that looks machine-made, drifts from its sheet or spells anything wrong.`;
-
-function mediaTask(project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, places: Place[], instruction: string, moving: boolean) {
+/** The built-in step that makes this draft's media, filled for it. */
+function mediaAsk(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, places: Place[], instruction: string, moving: boolean) {
   const video = draft.data.video;
   const size = PIXELS[aspectOf(project.data, draft.data)];
-  const kind = !video
-    ? `Make the pictures at ${size.w}×${size.h}.`
-    : video.style === 'motion'
-      ? `This is a motion piece: draw the whole video in code, ${size.w}×${size.h}, ${video.durationSec}s, with motion_render into the place "${CUT}".`
-      : moving
-        ? `They have looked at the stills and want these shots moving. For each, make a clip at ${size.w}×${size.h} that starts from its still (the file in the place now; where a clip is there already, from its opening frame), at least as long as the shot. Video generation costs money: price every clip and the retries you expect with estimate_propose and end your turn before making any. When part of a clip goes wrong, keep the rest and remake only that stretch; try it at most twice, then say what is wrong. Follow the video and multi-shot playbooks.`
-        : `For each empty shot make a still of its opening frame, ${size.w}×${size.h}, consistent across shots, so they can look at them side by side before anything moving is paid for. Where a shot already holds a moving clip and you are asked to change it, keep what still works and remake only what doesn’t (see the first rule below), unless they ask for a whole new take. When every shot is filled, the studio joins them into one video.`;
-  return `Make version ${version.data.label} (${version.id}) of draft ${draft.data.label} of “${project.data.title}” (project ${project.id}, ${FORMAT_LABEL[project.data.format].toLowerCase()} for ${PLATFORM_LABEL[project.data.platform]}). ${kind}
-The places to fill:
-${describe(version, places)}${instruction ? `\nWhat they asked for: ${instruction}` : ''}
-Read project_get (the draft, their stickies and comments), the team notes, library_list and the playbooks that apply (playbook_get: ${video ? 'video, multi-shot, motion, ugc, real-photo, screen-in-hand as they fit' : 'images, real-photo, carousels, motion as they fit'}).
-${MAKING_RULES}
-When everything is in, call version_finish. If anything made by AI could pass as real, say so in its \`disclosure\`: that is a note to the person, who writes the line that goes out with the post. Finish with two sentences in plain words: what you made, and what they should check.`;
+  const [key, step] = !video ? ['carousel', 'pictures'] : video.style === 'motion' ? ['motion-video', 'motion'] : moving ? ['short-video', 'clips'] : ['short-video', 'stills'];
+  return builtinStep(key!, step!, {
+    ...pieceContext(ctx, project), version: version.data.label, versionId: version.id, draft: draft.data.label,
+    size: `${size.w}×${size.h}`, seconds: video?.durationSec ?? '', cut: CUT, places: describe(version, places), instruction,
+  });
 }
+
+type Patch = { number: number; shot: string; seconds: number; from: number; at: number; need: number; note: string } & ({ media: string } | { plate: string });
+/** Asking for one shot's clip to be put right from a moment on, keeping what comes before. A screen-recording shot is mended on its green-screen clip. */
+const patchAsk = (ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, patch: Patch) =>
+  builtinStep('plate' in patch ? 'mend-screen-clip' : 'mend-clip', 'mend', { ...pieceContext(ctx, project), version: version.data.label, versionId: version.id, draft: draft.data.label, draftId: draft.id, ...patch });
 
 const placeNames = (places: Place[], draft: Data<'draft'>) => (places.length === 1 ? places[0]!.label.toLowerCase() : draft.video ? 'the video' : 'the pictures');
-
-/** Asking for one shot's clip to be put right from a moment on, keeping what comes before. */
-function patchTask(project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, patch: { number: number; shot: string; media: string; seconds: number; from: number; at: number; need: number; note: string }) {
-  const { number, shot, media, seconds, from, at, need, note } = patch;
-  return `Version ${version.data.label} (${version.id}) of draft ${draft.data.label} of “${project.data.title}” (project ${project.id}) carries the last one over with one thing to put right.
-Shot ${number} (place ${shot}) holds clip ${media}, ${seconds}s long; the shot starts ${from}s into it. It is good up to ${at}s into the clip and goes wrong after that.${note ? ` What goes wrong: ${note}` : ''}
-Keep the good stretch and remake only the other ${need}s:
-1. Look at the clip with clip_frames around ${at}s. If the fault has already begun there, cut earlier.
-2. Take the frame at your cut (clip_frames with at) and start the new generation from it, with the same model, sheets and light.
-3. Price only the seconds being made, at the shortest length the model offers that covers them, with estimate_propose. End your turn and wait.
-4. Join them with clip_splice [{"media": "${media}", "from": ${from}, "to": your cut}, {"media": the new clip}] and check every seam. If it comes right again before the end and the model takes a first and a last frame, make only the gap and keep the end too.
-5. version_put the result into ${shot}, then video_join.
-${MAKING_RULES}
-When it is in, call version_finish. Finish with two sentences in plain words: what you kept and what you remade.`;
-}
-
-/**
- * The same for a shot that shows a screen recording laid over a green-screen clip: the green-screen clip is
- * what is cut and continued, in green, and the studio lays the recording over the joined clip again. The laid
- * clip itself is never continued: a video model would invent the app's screen, and that part couldn't be laid.
- */
-function screenPatchTask(project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, patch: { number: number; shot: string; plate: string; seconds: number; from: number; at: number; need: number; note: string }) {
-  const { number, shot, plate, seconds, from, at, need, note } = patch;
-  return `Version ${version.data.label} (${version.id}) of draft ${draft.data.label} of “${project.data.title}” (project ${project.id}) carries the last one over with one thing to put right.
-Shot ${number} (place ${shot}) shows their screen recording laid over green-screen clip ${plate} (the plate), ${seconds}s long; the shot starts ${from}s into it. It is good up to ${at}s and goes wrong after that.${note ? ` What goes wrong: ${note}` : ''}
-The plate and the laid clip run frame for frame together. Keep the good stretch of the plate and remake only the other ${need}s of it, in green:
-1. Look at the plate with clip_frames around ${at}s (and screen_get for where its green was lost). If the fault has already begun there, cut earlier.
-2. Take the plate’s frame at your cut (clip_frames on ${plate} with at) and start the new generation from it, with the same model, keeping the screen flat pure green (#00FF00) edge to edge and moving only the hands and the camera. Send the studio’s own file (media_path), never an address from memory. Never continue the laid clip: the model would invent the app’s screen.
-3. Price only the seconds being made, at the shortest length the model offers that covers them, with estimate_propose. End your turn and wait.
-4. Join them with clip_splice [{"media": "${plate}", "from": 0, "to": your cut}, {"media": the new clip}] and check the seam. Keep the plate from 0 so the recording stays in step.
-5. screen_set with draftId ${draft.id}, shotId ${shot}, plate the joined clip and keeps your cut. The studio lays the recording over it again by itself, keeps the shot’s trim and puts it in the shot: job_wait, then check the frames it hands you.
-${MAKING_RULES}
-When it is in, call version_finish. Finish with two sentences in plain words: what you kept and what you remade.`;
-}
 
 /** Sends the request a version waits on. Nothing is left behind when it can't be sent. */
 function askFor(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, created: boolean, ask: { label: string; text: string; provider?: 'claude' | 'codex' | 'antigravity' | undefined; model?: string | undefined; effort?: string | undefined }) {
@@ -567,7 +514,7 @@ export const versionOps: Op[] = [
       const version = filling ?? createVersion(ctx, project, draft, { from, remake, fresh: !input.places && !instruction, making: true, threadId: null, messageId: null });
       const what = input.moving ? (targets.length === 1 ? `${targets[0]!.label.toLowerCase()} moving` : 'the shots moving') : placeNames(targets, draft.data);
       const label = instruction ? `${version.data.label}: ${instruction}` : filling ? `Make ${what} for ${version.data.label}` : from ? `Make ${from.data.label} again` : `Make ${what} for draft ${draft.data.label}`;
-      return askFor(ctx, project, draft, version, !filling, { label, text: mediaTask(project, draft, version, targets, instruction, input.moving), provider: input.provider, model: input.model, effort: input.effort });
+      return askFor(ctx, project, draft, version, !filling, { label, text: mediaAsk(ctx, project, draft, version, targets, instruction, input.moving), provider: input.provider, model: input.model, effort: input.effort });
     },
   }),
   defineOp({
@@ -597,8 +544,8 @@ export const versionOps: Op[] = [
       return askFor(ctx, project, draft, version, true, {
         label: `Remake shot ${number} from ${round(input.at - set.from)}s, keeping what comes before${note ? `: ${note}` : ''}`.slice(0, 200),
         text: screen && plate
-          ? screenPatchTask(project, draft, version, { number, shot: input.shotId, plate: plate.id, seconds: round(plate.durationSec ?? info.durationSec ?? 0), from: set.from, at: round(input.at), need, note })
-          : patchTask(project, draft, version, { number, shot: input.shotId, media: media!, seconds: round(info.durationSec ?? 0), from: set.from, at: round(input.at), need, note }),
+          ? patchAsk(ctx, project, draft, version, { number, shot: input.shotId, plate: plate.id, seconds: round(plate.durationSec ?? info.durationSec ?? 0), from: set.from, at: round(input.at), need, note })
+          : patchAsk(ctx, project, draft, version, { number, shot: input.shotId, media: media!, seconds: round(info.durationSec ?? 0), from: set.from, at: round(input.at), need, note }),
         provider: input.provider, model: input.model, effort: input.effort,
       });
     },

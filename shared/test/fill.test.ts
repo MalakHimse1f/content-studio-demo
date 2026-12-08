@@ -40,6 +40,7 @@ test('a clause can be turned round, nested, and hold other brackets', () => {
 
 test('a clause runs over lines, and text that only looks like a placeholder stays', () => {
   assert.equal(fill('A[if {x}: \nB {x}\n]C', { x: 'y' }), 'A\nB y\nC');
+  assert.equal(fill('A[if {x}:\nB]C', { x: 'y' }), 'A\nBC', 'a line break straight after the colon is part of the words');
   assert.equal(fill('clip_splice [{"media": "{media}", "from": {from}}]', { media: 'm1', from: 0 }), 'clip_splice [{"media": "m1", "from": 0}]');
   assert.equal(fill('An unclosed [if {x}: clause', { x: 'y' }), 'An unclosed [if y: clause', 'an unclosed clause is plain text');
 });

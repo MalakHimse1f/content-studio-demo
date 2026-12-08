@@ -5,11 +5,12 @@ import { z } from 'zod';
 
 import { articleMarkdown, articleOf } from '@studio/shared/article';
 import { id, type Data, type Doc } from '@studio/shared/domain';
-import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
+import { makingKeyFor } from '@studio/shared/workflows';
 import { CUT, cutState, placesOf, slotOf, stillMissing } from '@studio/shared/media';
 import { disclosureTell, lookMark, pictureTells, postedWords, rulesFor, tellsIn, WAVED, type Tell } from '@studio/shared/tells';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { defineOp, type Op, type OpContext } from './registry.ts';
+import { builtinStep, pieceContext } from '../workflows/context.ts';
 
 type Project = Doc<'project'>;
 type Draft = Doc<'draft'>;
@@ -67,18 +68,10 @@ function asPosted(ctx: OpContext, project: Project, draft: Draft, version: Versi
   return lines.join('\n');
 }
 
-function lookTask(ctx: OpContext, project: Project, draft: Draft, version: Version | null): string {
-  const account = project.data.accountId ? ctx.store.find('account', project.data.accountId)?.data.name : '';
-  const fine = project.data.waved.map((w) => `- ${w.quote}${w.why ? ` (their reason: ${w.why})` : ''}`);
-  return `You are a second pair of eyes on a ${FORMAT_LABEL[project.data.format].toLowerCase()} for ${PLATFORM_LABEL[project.data.platform]}${account ? `, posted as ${account}` : ''}. You did not make it.
-
-This is what goes out:
-${asPosted(ctx, project, draft, version)}
-
-1. First look at it as a stranger scrolling would, before knowing anything about how it was made: media_view each picture, clip_frames for a video, and read the words as posted. Note what you notice and whether you would believe it.
-2. Then check it: project_get (project ${project.id}) for what it was meant to do and what the person asked for, library_get for the sheets it uses, and look for people, products, labels or places that drift from their sheets, and for claims or numbers nothing backs. Follow playbook_get fresh-eyes, playbook_get humanizer and the team notes.
-3. Report with review_report. passes is true only if you would take it for the work of a person who knows the subject and meant it. At most six findings, most serious first; none is fine when there is nothing. For each: place (a frame or shot id, "cut", "caption", "body", or "" for the whole piece), serious (a reader would scroll past, doubt it or call it AI, or it states something unbacked), seen (what you noticed, one concrete sentence) and fix (what to change, one sentence). Plain words, no ids in the sentences.
-${fine.length ? `They have said these are fine on this piece; don't raise them again:\n${fine.join('\n')}\n` : ''}Change nothing. Then reply with one short sentence.`;
+/** The fresh look, from the fresh-eyes step of the workflow that makes this kind of piece. */
+function lookAsk(ctx: OpContext, project: Project, draft: Draft, version: Version | null): string {
+  const waved = project.data.waved.map((w) => `- ${w.quote}${w.why ? ` (their reason: ${w.why})` : ''}`).join('\n');
+  return builtinStep(makingKeyFor(project.data.format), 'fresh-eyes', { ...pieceContext(ctx, project), posted: asPosted(ctx, project, draft, version), waved });
 }
 
 const finding = z.object({
@@ -106,7 +99,7 @@ export const reviewOps: Op[] = [
       const label = version?.data.label ?? `draft ${draft.data.label}`;
       const sent = ctx.agents.send({
         workspaceId: project.workspaceId, place: `project:${project.id}`, aside: true,
-        label: `Look at ${label} with fresh eyes`, text: lookTask(ctx, project, draft, version),
+        label: `Look at ${label} with fresh eyes`, text: lookAsk(ctx, project, draft, version),
         attachments: [], provider: input.provider, model: input.model, effort: input.effort,
       });
       return ctx.store.write(ctx.actor, `Asked for a fresh look at ${label}`, (w) => {
