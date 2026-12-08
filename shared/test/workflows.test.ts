@@ -5,8 +5,9 @@ import type { Step } from '../src/domain.ts';
 import { placeholdersIn } from '../src/fill.ts';
 import { BUILTIN, playbooksFor } from '../src/playbooks.ts';
 import { knowledgeCalls, readsOf } from '../src/knowledge.ts';
-import { alsoReads, BUILTIN_WORKFLOWS, makingKeyFor, placeName, playbooksOf, proposalDiff, stepMessage, stepText, unsaidReads, workflowProblems, workflowsFor } from '../src/workflows.ts';
+import { alsoReads, BUILTIN_WORKFLOWS, placeName, playbooksOf, proposalDiff, stepMessage, stepText, unsaidReads, workflowProblems, workflowsFor } from '../src/workflows.ts';
 import { FORMATS } from '../src/domain.ts';
+import { formatMakes, formatsFor, GENERAL_WORKFLOWS, SHIPPED_FORMATS } from '../src/formats.ts';
 
 const known = { workflows: BUILTIN_WORKFLOWS.map((w) => w.key), playbooks: playbooksFor([], null).map((p) => p.key) };
 
@@ -30,7 +31,9 @@ test('the built-ins cover both shelves, and every format has a making workflow t
   for (const key of ['text-post', 'article', 'short-video', 'carousel', 'screen-in-hand', 'voice-commentary', 'camera-demo', 'reaction', 'ugc']) assert.ok(keys.has(key), key);
   for (const key of ['generate-ideas', 'find-competitors', 'find-creators', 'read-peer', 'learn-voice', 'check-numbers', 'learn-format', 'find-sources', 'break-down', 'read-website', 'find-accounts', 'draft-strategy', 'style-from-example', 'idea-to-post', 'plan-campaign', 'replace-campaign-pieces', 'campaign-lessons']) assert.ok(keys.has(key), key);
   for (const key of ['screen-photo', 'screen-clip']) assert.ok(keys.has(key), key);
-  for (const format of FORMATS) assert.ok(keys.has(makingKeyFor(format)), format);
+  // Every kind of post can be made: at least one shipped format makes it.
+  const shipped = formatsFor(workflowsFor([], null), [], null);
+  for (const format of FORMATS) assert.ok(shipped.some((f) => formatMakes(f, { format, platform: 'instagram' })), format);
   assert.equal(BUILTIN_WORKFLOWS.find((w) => w.key === 'find-competitors')!.steps.length, 5, 'find competitors keeps its five numbered steps');
   assert.ok(BUILTIN_WORKFLOWS.find((w) => w.key === 'idea-to-post')!.steps.some((s) => s.kind === 'workflow' && s.workflow === 'by-format'));
 });
@@ -50,6 +53,8 @@ test('every placeholder the built-ins use is one the studio fills', () => {
     'number', 'shot', 'media', 'plate', 'from', 'at', 'need', 'note',
     'wanted', 'types', 'prompt', 'links', 'images', 'oneImage', 'steered', 'listed', 'listedMany', 'competitors', 'creators', 'dropped', 'onlyText', 'wantsText',
     'peer', 'peerId', 'sourceId', 'playbook', 'both', 'files', 'oneFile', 'type', 'typeName', 'brandOnly',
+    // Ideas in one chosen format, and finding the format of an idea that has none.
+    'formatKey', 'formatName', 'conceptId', 'cites', 'post', 'studyName', 'studySays',
     // A screen-recording shot, and a campaign.
     'shotId', 'device', 'deviceKey', 'photoId', 'photoMedia', 'licence',
     'name', 'campaignId', 'to', 'days', 'where', 'turned',
@@ -172,4 +177,26 @@ test('drafting a workflow from a prompt is a workflow too: it studies what was s
   const blank = stepText(flow, 'draft', { ...given, from: '', making: false });
   assert.match(blank, /Start from nothing/);
   assert.doesNotMatch(blank, /`from`|board, drafts/);
+});
+
+test('the studio ships 24 formats, and each is a pair: what makes it work, and its own workflow', () => {
+  assert.equal(SHIPPED_FORMATS.length, 24);
+  assert.equal(new Set(SHIPPED_FORMATS.map((f) => f.key)).size, 24);
+  const flows = workflowsFor([], null);
+  const formats = formatsFor(flows, [], null);
+  assert.deepEqual(formats.map((f) => f.key).sort(), SHIPPED_FORMATS.map((f) => f.key).sort(), 'the formats in force are exactly the shipped ones');
+  for (const f of SHIPPED_FORMATS) {
+    const flow = BUILTIN_WORKFLOWS.find((w) => w.key === f.key);
+    assert.ok(flow, `${f.key} has its workflow under the same key`);
+    assert.equal(flow!.shelf, 'making', f.key);
+    assert.ok(flow!.fits.formats?.length, `${f.key} says the kinds of post it makes`);
+    assert.ok(f.works.length > 20 && f.why.length > 20 && f.shape.length >= 1, `${f.key} says what makes it work, why, and its shape`);
+    assert.ok(flow!.steps.some((s) => s.id === 'fresh-eyes') && flow!.steps.at(-1)!.id === 'final', `${f.key} ends with a fresh look and a final you mark`);
+  }
+  // The three general workflows stay as shipped workflows for runs already on them, and are formats no longer.
+  for (const key of GENERAL_WORKFLOWS) {
+    assert.ok(BUILTIN_WORKFLOWS.some((w) => w.key === key), key);
+    assert.equal(formats.some((f) => f.key === key), false, key);
+  }
+  assert.ok(formats.filter((f) => f.kind === 'long_video').length >= 2, 'long video has formats of its own');
 });

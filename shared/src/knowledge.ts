@@ -3,6 +3,7 @@
 // a step, the popover behind a chip and "used by" all come from here, so they can never disagree.
 // Nothing here stores anything: knowledge stays in its own records (note, peer, recipe, capture, libraryItem, ...).
 import type { Data, Doc, Kind, Origin, Workflow } from './domain.ts';
+import { FORMAT_KIND_LABEL, isShippedFormat, SHIPPED_FORMATS } from './formats.ts';
 import { FORMAT_LABEL, LIBRARY_LABEL, PLATFORM_LABEL } from './labels.ts';
 import { draftStrategy, lockedStrategy } from './strategy.ts';
 
@@ -148,11 +149,14 @@ export const KNOWLEDGE: KnowledgeKind[] = [
     },
   },
   {
-    key: 'formats', name: 'Formats learned', section: 'formats', says: 'Repeatable formats learned from real posts.',
-    tools: ['read'], call: 'any formats already learned (read kind recipe)',
+    key: 'formats', name: 'Formats', section: 'formats', says: 'The formats this brand makes things in: the ones the studio ships, and its own, studied from real posts or described.',
+    tools: ['formats_list', 'format_get'], call: 'the formats this brand has, shipped and its own (formats_list, then format_get for the ones it needs)',
     read: (reads, ws) => {
-      const all = mine(reads, 'recipe', ws).filter((r) => r.data.active);
-      return { items: all.map((r) => item(r, r.data.name, `${FORMAT_LABEL[r.data.format]} for ${PLATFORM_LABEL[r.data.platform]}, from ${counted(r.data.captureIds.length, 'post')}. ${r.data.summary}`)), summary: all.length ? counted(all.length, 'format') : 'No formats learned yet' };
+      const own = mine(reads, 'contentFormat', ws).filter((f) => f.data.active && !isShippedFormat(f.data.key));
+      return {
+        items: own.map((f) => item(f, f.data.name, `${f.data.kind ? FORMAT_KIND_LABEL[f.data.kind] : 'Kind not said yet'}, ${f.data.origin === 'described' ? 'described by you' : `from ${counted(f.data.captureIds.length, 'post')}`}. ${f.data.works}`)),
+        summary: `${SHIPPED_FORMATS.length} shipped${own.length ? `, ${counted(own.length, 'format')} of its own` : ''}`,
+      };
     },
   },
   {

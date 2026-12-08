@@ -215,7 +215,9 @@ workflow_draft, with \`learned\`: what was taken from the content, one short lin
 
 // ---- Words shared by the shipped modes ---------------------------------------------------------------------------
 
-const KNOW = '[if {knowledge}: Read {knowledge} so the reading fits this brand.]';
+const KNOW = `[if {knowledge}: Read {knowledge} so the reading fits this brand.]
+[if {studyName}: This is a study of a format to study the brand noted: “{studyName}”[if {studySays}: ({studySays})]. The first link is the post the idea came from. The others are further examples of the same shape: read them too, and say on the canvas what they all share and where they differ.]
+Before you lay anything out, read formats_list: every format this brand has, the ones the studio ships included. If what I showed is plainly one of them, put that first on the canvas as a question: "This looks like <its name>. Add this post to it as an example instead?" with the options yes and no, and carry on with the breakdown either way.`;
 const CANVAS = `Lay out what you learned on the canvas with breakdown_save (breakdownId {breakdownId}), following the playbook "breakdown-canvas": groups, then items with how you know each one. Lead with what makes it good and why you think it performed. Mark every item with \`use\`: format for what carries over to any subject, example for the particulars of this one piece, which stay as evidence only. I want to make things like it, not a copy of it. Say plainly what you could not read. Save nothing else in this step: no workflow, no note, no format. Finish with two sentences: what is on the canvas, and what you most need from me.`;
 
 const REVISE = `I looked at the breakdown and left feedback. Nothing has been done about it yet.[if {comments}:
@@ -228,6 +230,7 @@ Change the canvas with breakdown_save: an item you pass replaces the one with th
 
 const DRAFT = `Now draft the workflow, from the canvas as I left it. Read it with breakdown_get (breakdownId {breakdownId}).[if {from}: Start from the workflow "{from}" (workflow_get): keep every step that still fits exactly as it is, with the same id.][if not {from}: Start from nothing, with as few steps as do the job.]
 Follow the playbook "drafting-workflows". The workflow is for making new things in this format on any subject of ours, so write the format and what each part is for into the steps, and let the topic and content come from the idea at hand and from Brand. Do not tell any step to reproduce the example's subject, script, wording, imagery or shot list. Keep a particular only where I asked for it (items marked kept, my comments and answers). The kinds of brand knowledge a step can call are: {kinds}.[if {making}: It is a making workflow: give every step the \`view\` it shows under in Studio.]
+[if {making}: A format is a pair, and you are saving both halves: how it is made (the steps) and what makes it work. So with workflow_draft also pass \`format\`: a \`name\` for the format; its \`kind\`, the kind of post it makes (short_video, long_video, image, carousel, text_post or article); \`works\`, what makes it work, in a sentence or two; \`why\`, why you think it performed, said as your reading where the numbers do not show it[if not {links}:, or why it usually works when no real post is behind it]; and \`shape\`, how it unfolds, in order, each part with \`when\` and \`what\`. Take all of it from the items marked format on the canvas, never from the particulars of the example.]
 Save it with workflow_draft: key "{draftKey}", a title, the purpose in one sentence, the shelf "{shelf}", the steps[if {from}:, \`from\` "{from}"] and \`learned\`, what you took from the content, one short line each. Finish with one line on what the workflow does and what you left for me to decide.`;
 
 const look = (asks: string): Step => ({
@@ -239,11 +242,11 @@ const revise: Step = {
   instructions: REVISE, playbooks: ['breakdown-canvas'], writes: [{ what: 'A corrected breakdown', to: 'workflows' }],
 };
 const draft: Step = {
-  id: 'draft', kind: 'agent', title: 'Draft the workflow', says: 'An agent turns the breakdown you checked into steps and shows them as a draft.',
+  id: 'draft', kind: 'agent', title: 'Draft the format', says: 'An agent turns the breakdown you checked into a format: what makes it work, and the steps that make it, shown as a draft.',
   instructions: DRAFT, playbooks: ['drafting-workflows'], writes: [{ what: 'A draft, waiting for you', to: 'workflows' }],
 };
 const save: Step = {
-  id: 'save', kind: 'you', title: 'Save it, change it or throw it away', says: 'Nothing is a workflow until you save the draft.',
+  id: 'save', kind: 'you', title: 'Save the format, change it or throw it away', says: 'Nothing is a format until you save the draft. Saving keeps both halves together: what makes it work, and its workflow.',
   ask: { asks: 'Read the draft. Save it, change its steps first, or throw it away.', answeredBy: ['workflow_save', 'workflow_remove'] },
 };
 const study = (title: string, says: string, instructions: string, playbooks: string[]): Step => ({

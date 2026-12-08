@@ -67,6 +67,14 @@ export const workspace = z.object({
   look: look.prefault({}),
   /** Where each field of the basics and the look came from, by field name. */
   origins: z.record(z.string(), origin).default({}),
+  /**
+   * What the studio changed here when formats arrived, so it can be read and undone: each thing, what it was and what
+   * it is now. Written once, by the studio.
+   */
+  formatsPass: z.object({
+    at: iso, undoneAt: iso.default(''),
+    changes: z.array(z.object({ kind: text(40), id, what: text(300), was: z.record(z.string(), z.unknown()), now: z.record(z.string(), z.unknown()), made: z.boolean().default(false) })).max(5000).default([]),
+  }).nullable().default(null),
 });
 
 export const account = z.object({
@@ -292,6 +300,8 @@ export const run = z.object({
   /** Steering for this run only: links to read and pictures to look at. The words are `prompt`. */
   links: z.array(text(1000)).max(5).default([]),
   images: z.array(id).max(4).default([]),
+  /** Ideas from a format: every idea of this run is made in it, and any other is refused. */
+  formatKey: workflowKeyField.nullable().default(null),
   status: z.enum(['running', 'done', 'failed', 'stopped']),
   threadId: id.nullable().default(null),
   /** The request that started it; its turn ending is what ends the run. */
@@ -309,6 +319,10 @@ export const trend = z.object({
   note: text(800).default(''),
   captureIds: z.array(id).default([]),
 });
+
+/** Who settled an idea's or a piece's format. */
+export const FORMAT_KINDS = ['short_video', 'long_video', 'image', 'carousel', 'text_post', 'article'] as const;
+export const FORMAT_DECIDERS = ['', 'agent', 'you', 'study', 'pass'] as const;
 
 export const sketch = z.object({
   kind: z.enum(['slides', 'shots', 'post', 'chapters', 'headings']),
@@ -354,6 +368,21 @@ export const concept = z.object({
   distinctFrom: text(600).default(''),
   /** The campaign it was planned for. Until it is kept, it is decided on the campaign, not in the deck. */
   campaignId: id.nullable().default(null),
+  /**
+   * The format decision. Exactly one of the two for an idea saved since formats arrived: the format it is made in
+   * (`formatKey`, which is also its workflow's key), or the format to study it waits under (`studyId`). Both empty
+   * means nobody has decided yet: an idea from before formats, or one whose format has since gone.
+   */
+  formatKey: workflowKeyField.nullable().default(null),
+  studyId: id.nullable().default(null),
+  /** One sentence on why this format, and who decided: an agent, the person, a study, or the pass that ran when formats arrived. */
+  formatWhy: text(400).default(''),
+  formatBy: z.enum(FORMAT_DECIDERS).default(''),
+  /** When the format was not obvious: the closest ones an agent put in front of the person, and whether "it is a new format" is offered. */
+  formatAsk: z.object({
+    candidates: z.array(z.object({ key: workflowKeyField, why: text(300).default('') })).max(4).default([]),
+    study: z.boolean().default(false), says: text(400).default(''), at: iso.default(''),
+  }).nullable().default(null),
   /** The request that pitched or last revised it, so the result shows where it was asked. */
   threadId: id.nullable().default(null),
   threadAt: iso.default(''),
@@ -423,8 +452,12 @@ export const project = z.object({
   /** The making workflow this piece follows, and its current run. */
   /** Each press of Act on this piece's comments, oldest first. */
   rounds: z.array(z.lazy(() => feedbackRound)).max(200).default([]),
+  /** The format the piece is made in. A format and its workflow share one key, so this names both. */
   workflowKey: workflowKeyField.optional(),
   runId: id.nullable().optional(),
+  /** Why this format, in one sentence, and who decided. */
+  formatWhy: text(400).default(''),
+  formatBy: z.enum(FORMAT_DECIDERS).default(''),
   /** Things flagged on this piece that the person said are fine. */
   waved: z.array(z.object({ key: text(300), quote: text(300).default(''), why: text(300).default(''), at: iso })).max(200).default([]),
 });
@@ -1365,8 +1398,75 @@ export const breakdown = z.object({
   outcome: z.enum(['', 'saved', 'dropped']).default(''),
   /** The workflow the draft was saved as. This breakdown is then the record of how that workflow was made. */
   workflowId: id.nullable().default(null),
+  /** The format to study this is a study of, the format it grounds or starts from, and the format knowledge the draft step wrote. */
+  studyId: id.nullable().default(null),
+  formatFrom: workflowKeyField.nullable().default(null),
+  format: z.object({
+    name: text(160).default(''), kind: z.enum(['', ...FORMAT_KINDS]).default(''), works: text(800).default(''), why: text(1500).default(''),
+    shape: z.array(z.object({ when: text(60).default(''), what: text(400) })).max(14).default([]),
+  }).nullable().default(null),
   /** Written when the draft is saved: the sources as the studio read them then, so the record does not depend on them staying. */
   kept: z.object({ at: iso, from: text(200).default(''), sources: z.array(breakdownSource).max(12).default([]) }).nullable().default(null),
+});
+
+/** The six kinds of post a format makes. Formats are grouped by these on screen. */
+/** Where a format came from, always shown: the studio wrote it, a study of real posts made it, or the person described it. */
+export const FORMAT_ORIGINS = ['shipped', 'studied', 'described'] as const;
+
+/**
+ * The knowledge half of a format: what makes it work. Its other half is the workflow of the same key, which is how it
+ * is made. Neither is saved without the other. For a format the studio ships, a brand's record under that key holds
+ * only what the brand may set: whether it is on, and what counts as it.
+ */
+export const contentFormat = z.object({
+  key: workflowKeyField,
+  name: text(160),
+  /** The kind of post it makes, or '' when an older workflow never said and the person has not been asked yet. */
+  kind: z.enum(['', ...FORMAT_KINDS]).default(''),
+  /** What makes it work, in a sentence or two. */
+  works: text(800).default(''),
+  /** Why we think it performed (studied), or why this usually works (shipped, described). */
+  why: text(1500).default(''),
+  /** What worked for accounts like this one, from the real posts a shipped format was grounded in. */
+  worked: text(1500).default(''),
+  /** How it unfolds, in order. */
+  shape: z.array(z.object({ when: text(60).default(''), what: text(400) })).max(14).default([]),
+  /** What counts as this format: corrections a person kept, read by the next match. */
+  counts: z.array(text(300)).max(20).default([]),
+  origin: z.enum(FORMAT_ORIGINS).default('described'),
+  /** The real posts it rests on, and ordinary ones read to compare. */
+  captureIds: z.array(id).max(40).default([]),
+  contrastIds: z.array(id).max(8).default([]),
+  /** The study it was saved from. */
+  breakdownId: id.nullable().default(null),
+  /** The format it came from, when a study or a copy started from one. */
+  from: workflowKeyField.nullable().default(null),
+  /** Switched off: kept, and no idea is matched to it. */
+  active: z.boolean().default(true),
+  /** A line the studio adds about how it came to be, such as "Set when formats arrived". */
+  note: text(300).default(''),
+});
+
+/**
+ * A format to study: a note that several real posts share a shape no format covers. It is not a format. Ideas that need
+ * it wait under it, and become pieces when a study of it saves a format.
+ */
+export const formatStudy = z.object({
+  name: text(160),
+  says: text(400).default(''),
+  format,
+  platform: platform.nullable().default(null),
+  captureIds: z.array(id).max(20).default([]),
+  status: z.enum(['open', 'studied', 'folded']).default('open'),
+  /** The format it became, or was folded into. */
+  formatKey: workflowKeyField.nullable().default(null),
+  /** The study under way. */
+  breakdownId: id.nullable().default(null),
+  /** The idea the person started the study from, so they land back on it. */
+  fromConceptId: id.nullable().default(null),
+  /** The older learned format this note was made from, when formats arrived. */
+  recipeId: id.nullable().default(null),
+  runId: id.nullable().default(null),
 });
 
 export type StepKind = (typeof STEP_KINDS)[number];
@@ -1384,7 +1484,7 @@ export type BreakdownSource = z.infer<typeof breakdownSource>;
 export const KINDS = {
   workspace, account, strategy, proposal, peer, capture, recipe, run, trend, concept, campaign, project,
   boardItem, connector, draft, version, comment, estimate, charge, job, libraryItem, note, suggestion, playbook, slot, checkin,
-  plan, record, review, thread, message, startPhoto, screenDemo, recordingTake, soundAsset, workflow, workflowRun, breakdown,
+  plan, record, review, thread, message, startPhoto, screenDemo, recordingTake, soundAsset, workflow, workflowRun, breakdown, contentFormat, formatStudy,
 } as const;
 
 export type Kind = keyof typeof KINDS;
