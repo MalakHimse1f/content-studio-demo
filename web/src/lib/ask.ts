@@ -7,7 +7,8 @@ import { onScreen } from '../agent/seeing.ts';
 import { choiceFor, type Choice } from './agents.ts';
 import { op } from './api.ts';
 import { useDocs, useStudio } from './store.ts';
-import { failed } from '../shell/Toasts.tsx';
+import { failed, toast } from '../shell/Toasts.tsx';
+import { go } from './route.ts';
 
 /** What the person picked for a thing, kept while the studio is open. */
 let picks: ReadonlyMap<string, Choice> = new Map();
@@ -62,7 +63,11 @@ type Ask = { text: string; label?: string; attachments?: string[]; looking?: { v
 /** Every ask carries what is on screen, so “this” means what the person is looking at. A button with a workflow starts it, and the studio runs its steps. */
 export const send = (workspaceId: string, place: string, choice: Choice, { workflow, ...ask }: Ask) => {
   const who = { provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined };
-  if (workflow) return op<{ threadId: string }>('run_start', { workspaceId, key: workflow.key, inputs: workflow.inputs, place, label: ask.label, attachments: ask.attachments ?? [], ...who }, workspaceId);
+  if (workflow) {
+    // The run is its own page: the toast opens it, and the Research page lists it.
+    return op<{ threadId: string; id: string; title: string }>('run_start', { workspaceId, key: workflow.key, inputs: workflow.inputs, place, label: ask.label, attachments: ask.attachments ?? [], ...who }, workspaceId)
+      .then((run) => (toast(`Started “${run.title}”.`, { label: 'See the run', run: () => go('run', run.id) }), run));
+  }
   return op<{ threadId: string }>('agent_ask', { workspaceId, place, ...ask, seeing: onScreen() ?? undefined, ...who }, workspaceId);
 };
 

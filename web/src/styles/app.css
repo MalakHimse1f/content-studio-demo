@@ -2118,6 +2118,20 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .gi .pl ul{max-height:none;overflow:visible}
 .gi .pl li>.nin{flex-basis:100%}
 .gi .fchip{align-self:flex-start;max-width:100%}
+.gi-chain{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--bd);border-radius:11px;cursor:pointer}
+.gi-chain:hover{background:var(--f1)}
+.gi-chain input{margin:2px 0 0;accent-color:var(--ink);flex:none}
+.gi-chain span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.gi-chain b{font-size:13px;font-weight:600}
+.gi-chain small{font-size:12px;color:var(--t2);line-height:1.4}
+.gi-who{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--t2)}
+.run-start{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.run-start.kform{align-items:stretch}
+.run-start-go{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.run-starter{display:flex;flex-direction:column;gap:10px;padding:14px 16px;border:1px solid var(--bd);border-radius:14px;margin-bottom:18px}
+.run-starter-h{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.run-starter-h b{font-size:13.5px;font-weight:600}
+.run-starter-h .kr-say{flex-basis:100%}
 .fly.low textarea.nin{height:auto}
 
 /* The research card: a headline, one line, what came back per type, and the next step at the right. */
@@ -2378,6 +2392,20 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .wf-wait small{font-size:12px;color:var(--ink);line-height:1.4}
 .wf-wait-a{display:flex;flex-wrap:wrap;gap:6px}
 .wf-wait-a .btn svg{width:10px;height:10px;margin:0 0 0 2px}
+.wf-kids{list-style:none;margin:4px 0 0;padding:8px 0 0;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:4px}
+.wf-kid{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:7px;width:100%;text-align:left;padding:5px 7px;border-radius:7px;animation:pin .45s var(--spring) backwards}
+.wf-kid:hover{background:var(--f1)}
+.wf-kid i{width:6px;height:6px;border-radius:50%;border:1.5px solid var(--t3)}
+.wf-kid.s-done i,.wf-kid.s-running i{border-color:var(--ink);background:var(--ink)}
+.wf-kid.s-waiting i{border-color:var(--ink);background:var(--on-ink);box-shadow:0 0 0 2px var(--ink)}
+.wf-kid.s-failed i,.wf-kid.s-stopped i{border-color:var(--warn-edge);background:var(--warn-bg)}
+.wf-kid b{font-size:12px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.wf-kid small{grid-column:2;font:500 10.5px/1.35 var(--mono);color:var(--t2)}
+.wf-kid.s-waiting small{color:var(--ink)}
+.wf-kid.s-failed small{color:var(--warn-text)}
+.run-done{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px}
+.run-kid.s-waiting small{color:var(--ink)}
+.run-kid.s-failed small,.run-kid.s-stopped small{color:var(--warn-text)}
 .wf-why{margin-top:4px;padding:7px 9px;border-radius:8px;background:var(--warn-bg);color:var(--warn-text)!important;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
 .wf-res{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:2px;font-size:11.5px;color:var(--t2)}
 .wf-res.s-todo{color:var(--warn-text)}

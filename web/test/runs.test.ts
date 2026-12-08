@@ -5,7 +5,7 @@ import type { Doc, Step, WorkflowRun } from '@studio/shared/domain';
 import type { Activity } from '@studio/shared/protocol';
 import { builtinWorkflow, fitsPiece } from '@studio/shared/workflows';
 import { loopsOf } from '../src/workflows/layout.ts';
-import { activityFor, answerOf, firstLine, loopTry, madeLink, nodeLook, progressOf, runWords, stateOf, stripOf } from '../src/workflows/live.ts';
+import { activityFor, answerOf, childrenOf, deepStatus, deepWords, firstLine, loopTry, madeLink, nodeLook, progressOf, rollup, runWords, stateOf, stripOf, waitingIn } from '../src/workflows/live.ts';
 
 const textPost = builtinWorkflow('text-post');
 type States = WorkflowRun['states'];
@@ -47,7 +47,7 @@ test('a step waiting on you is answered in words, or on the screen that answers 
   assert.deepEqual([waiting.word, waiting.line, waiting.answer], ['Waiting for you', 'Pick the draft to carry on with.', { words: false, screen: 'draft' }]);
   assert.deepEqual(answerOf(step('notes')), { words: true, screen: 'board' }, 'what only you know can be said here too');
   assert.deepEqual(answerOf(step('final')), { words: false, screen: 'final' });
-  assert.deepEqual(answerOf(builtinWorkflow('generate-ideas').steps.find((s) => s.kind === 'you')!), { words: false, screen: 'deck' });
+  assert.deepEqual(answerOf(builtinWorkflow('generate-ideas').steps.find((s) => s.kind === 'you')!), { words: false, screen: 'deck', done: 'Go on with the ones I kept' }, 'ideas left for later need not hold the run up');
   assert.deepEqual(answerOf(builtinWorkflow('screen-in-hand').steps[0]!), { words: false, screen: 'recording' });
   assert.deepEqual(answerOf({ kind: 'you', ask: { asks: 'Say which city.', answeredBy: [] } }), { words: true, screen: null });
   assert.equal(answerOf(step('board')), null, 'only a You step is answered');
@@ -115,4 +115,32 @@ test('a piece can follow only the making workflows that fit its format and platf
   assert.equal(fitsPiece(builtinWorkflow('generate-ideas'), piece), false, 'a research workflow makes no piece');
   assert.equal(fitsPiece({ shelf: 'making', fits: {} }, piece), true, 'one that names nothing fits any piece');
   assert.equal(fitsPiece({ shelf: 'making', fits: { formats: ['text_post'], platforms: ['x'] } }, piece), false);
+});
+
+test('a Workflow step shows the runs it started, each with its piece and how it stands, summed up on the node', () => {
+  const ideaToPost = builtinWorkflow('idea-to-post');
+  const ideas = builtinWorkflow('generate-ideas');
+  const doc = (id: string, kind: string, data: unknown) => ({ id, kind, data, rev: 1, workspaceId: 'w1', createdAt: '', updatedAt: '' }) as unknown as Doc;
+  const run = (id: string, key: string, title: string, steps: Step[], states: States, status: WorkflowRun['status'], at: string | null, projectId?: string) =>
+    doc(id, 'workflowRun', { workflowKey: key, title, steps, states, status, at, inputs: {}, target: { workspaceId: 'w1', ...(projectId ? { projectId } : {}) } }) as Doc<'workflowRun'>;
+  const research = run('r1', 'generate-ideas', 'Generate ideas', ideas.steps, { ideas: { status: 'done', tries: 0 }, keep: { status: 'waiting', tries: 0 } }, 'waiting', 'keep');
+  const making = run('r2', 'text-post', 'Text post', textPost.steps, { board: { status: 'running', tries: 0 } }, 'running', 'board', 'p1');
+  const failed = run('r3', 'carousel', 'Carousel and image post', builtinWorkflow('carousel').steps, { board: { status: 'failed', tries: 0, error: 'Down.' } }, 'failed', 'board', 'p2');
+  const docs = new Map<string, Doc>([[research.id, research], [making.id, making], [failed.id, failed], ['p1', doc('p1', 'project', { title: 'Ten winters on one splice' })], ['p2', doc('p2', 'project', { title: 'Five knots' })]]);
+  const find = (id: string) => docs.get(id);
+  const parent = run('r0', 'idea-to-post', 'Idea to post', ideaToPost.steps, { ideas: { status: 'running', tries: 0, result: { text: '', made: [{ kind: 'workflowRun', id: 'r1' }] } } }, 'running', 'ideas');
+
+  const first = childrenOf(stateOf(parent.data, 'ideas'), find);
+  assert.deepEqual(first, [{ id: 'r1', title: 'Generate ideas', status: 'waiting', words: 'Waiting for you: Keep ideas' }]);
+  const node = nodeLook(ideaToPost.steps[0]!, stateOf(parent.data, 'ideas'), null, first);
+  assert.deepEqual([node.word, node.line, node.children.length], ['Running', 'Waiting for you: Keep ideas', 1], 'one run says where it is');
+  assert.equal(deepStatus(parent, find), 'waiting', 'a run waits on you when a run it started does');
+  assert.equal(deepWords(parent, find), 'Waiting for you: Keep ideas');
+  assert.equal(waitingIn(parent, find)?.id, 'r1', 'the run to open');
+
+  const kids = childrenOf({ status: 'running', tries: 0, result: { text: '', made: [{ kind: 'workflowRun', id: 'r2' }, { kind: 'workflowRun', id: 'r3' }, { kind: 'workflowRun', id: 'gone' }] } }, find);
+  assert.deepEqual(kids.map((k) => [k.title, k.status]), [['Text post: Ten winters on one splice', 'running'], ['Carousel and image post: Five knots', 'failed']], 'each names its piece; a run that is gone is left out');
+  assert.equal(rollup(kids), '1 running, 1 failed', 'a child that fails shows on the parent');
+  assert.equal(nodeLook(ideaToPost.steps[1]!, { status: 'failed', tries: 0, error: '“Carousel and image post” failed' }, null, kids).line, '“Carousel and image post” failed. 1 running, 1 failed');
+  assert.deepEqual(nodeLook(textPost.steps[0]!, { status: 'running', tries: 0 }, null, kids).children, [], 'only a Workflow step lists runs');
 });

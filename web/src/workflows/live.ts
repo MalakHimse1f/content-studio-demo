@@ -21,7 +21,7 @@ export const firstLine = (text: string, max = 140) => short((text.replace(/[#*_`
 
 /** Where a step waiting on the person is answered: the screen that answers it, and whether a few words do too. */
 export type Screen = 'deck' | 'board' | 'draft' | 'final' | 'recording';
-export type Answer = { words: boolean; screen: Screen | null };
+export type Answer = { words: boolean; screen: Screen | null; done?: string };
 const SCREENS: Array<{ ops: string[]; screen: Screen }> = [
   { ops: ['concept_decide'], screen: 'deck' },
   { ops: ['version_final'], screen: 'final' },
@@ -35,8 +35,9 @@ export function answerOf(step: Pick<Step, 'kind' | 'ask'>): Answer | null {
   if (step.kind !== 'you') return null;
   const by = step.ask?.answeredBy ?? [];
   const found = SCREENS.find((s) => s.ops.some((op) => by.includes(op)));
-  // What only the person knows can be said in a few words here as well as on the board.
-  return { words: !found || found.screen === 'board', screen: found?.screen ?? null };
+  // What only the person knows can be said in a few words here as well as on the board. Ideas left for later need
+  // not hold the run up: the person can go on with the ones kept.
+  return { words: !found || found.screen === 'board', screen: found?.screen ?? null, ...(found?.screen === 'deck' ? { done: 'Go on with the ones I kept' } : {}) };
 }
 
 /** The agent's live activity for a step's turn: the same line the agent panel shows. */
@@ -56,9 +57,11 @@ export type NodeLook = {
   /** Waiting: how it is answered. */
   answer: Answer | null;
   kept: boolean;
+  /** A Workflow step: the runs it started, each with how it stands. */
+  children: Child[];
 };
 
-export function nodeLook(step: Step, state: State, activity: Activity | null = null): NodeLook {
+export function nodeLook(step: Step, state: State, activity: Activity | null = null, children: Child[] = []): NodeLook {
   const status = state.status;
   const result = state.result;
   let line = '';
@@ -66,15 +69,87 @@ export function nodeLook(step: Step, state: State, activity: Activity | null = n
     if (step.kind === 'check' && result?.verdict === 'pass') line = `Passed. ${result.reason ?? ''}`.trim();
     else line = firstLine(result?.text ?? '') || (result?.made.length ? `Made ${result.made.length} ${result.made.length === 1 ? 'thing' : 'things'}` : 'Done');
   } else if (status === 'running') {
-    line = activity?.label || (step.kind === 'studio' ? 'The studio is on it' : step.kind === 'workflow' ? 'Waiting for the runs it started' : 'Starting');
+    line = activity?.label || (step.kind === 'studio' ? 'The studio is on it' : step.kind === 'workflow' ? rollup(children) || 'Waiting for the runs it started' : 'Starting');
   } else if (status === 'waiting') {
     line = firstLine(step.ask?.asks ?? step.says, 120);
   } else if (status === 'failed') {
     line = state.error || 'It failed.';
+    if (step.kind === 'workflow' && children.length > 1) line = `${line}. ${rollup(children)}`;
   } else if (status === 'todo' && step.kind === 'check' && result?.verdict === 'back') {
     line = `Sent back: ${result.reason ?? ''}`.trim();
   }
-  return { status, word: STATUS_WORD[status], line: short(line, 220), activity: status === 'running' ? activity : null, answer: status === 'waiting' ? answerOf(step) : null, kept: Boolean(state.kept) };
+  return {
+    status, word: STATUS_WORD[status], line: short(line, 220), activity: status === 'running' ? activity : null, answer: status === 'waiting' ? answerOf(step) : null, kept: Boolean(state.kept),
+    children: step.kind === 'workflow' ? children : [],
+  };
+}
+
+// ---- Runs started by a Workflow step -------------------------------------------------------------------------
+
+type RunDoc = Pick<Doc<'workflowRun'>, 'id' | 'data'>;
+type Find = (id: string) => Doc | undefined;
+
+/** A run a Workflow step started, as the step shows it: what it makes, and how it stands, counting the runs it started. */
+export type Child = { id: string; title: string; status: RunStatus; words: string };
+
+const runIn = (find: Find, id: string): RunDoc | undefined => {
+  const doc = find(id);
+  return doc?.kind === 'workflowRun' ? doc as Doc<'workflowRun'> : undefined;
+};
+
+/** The runs one step started. */
+const kidsOf = (state: State, find: Find): RunDoc[] => (state.result?.made ?? []).flatMap((m) => {
+  const run = m.kind === 'workflowRun' ? runIn(find, m.id) : undefined;
+  return run ? [run] : [];
+});
+
+/** The run, or one it started still going, that waits on the person: the one to open. */
+export function waitingIn(run: RunDoc, find: Find, seen = new Set<string>()): RunDoc | null {
+  if (seen.has(run.id)) return null;
+  seen.add(run.id);
+  if (run.data.status === 'waiting') return run;
+  if (run.data.status !== 'running') return null;
+  for (const step of run.data.steps) {
+    const state = stateOf(run.data, step.id);
+    if (step.kind !== 'workflow' || state.status !== 'running') continue;
+    for (const kid of kidsOf(state, find)) {
+      const found = waitingIn(kid, find, seen);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+/** How a run stands, counting the runs it started: running, but waiting for you when one of them waits on you. */
+export function deepStatus(run: RunDoc, find: Find): RunStatus {
+  return run.data.status === 'running' && waitingIn(run, find) ? 'waiting' : run.data.status;
+}
+
+/** The run's status in a few words, saying what a run it started waits on you for. */
+export function deepWords(run: RunDoc, find: Find): string {
+  const waiting = run.data.status === 'running' ? waitingIn(run, find) : null;
+  return waiting ? runWords(waiting.data) : runWords(run.data);
+}
+
+export function childrenOf(state: State, find: Find): Child[] {
+  return kidsOf(state, find).map((run) => {
+    const piece = run.data.target.projectId ? find(run.data.target.projectId) : undefined;
+    const named = piece && typeof (piece.data as { title?: unknown }).title === 'string' ? (piece.data as { title: string }).title : '';
+    return { id: run.id, title: named ? `${run.data.title}: ${short(named, 70)}` : run.data.title, status: deepStatus(run, find), words: deepWords(run, find) };
+  });
+}
+
+const ORDER: RunStatus[] = ['waiting', 'running', 'failed', 'stopped', 'done'];
+const ROLLED: Record<RunStatus, string> = { waiting: 'waiting for you', running: 'running', failed: 'failed', stopped: 'stopped', done: 'done' };
+
+/** The runs a step started, summed up: "1 waiting for you, 1 running". One run says where it is. */
+export function rollup(children: Child[]): string {
+  if (!children.length) return '';
+  if (children.length === 1) return children[0]!.words;
+  return ORDER.flatMap((status) => {
+    const n = children.filter((c) => c.status === status).length;
+    return n ? [`${n} ${ROLLED[status]}`] : [];
+  }).join(', ');
 }
 
 /** A check's loop during a run: which try it is on, counted the way the runner counts. Null before the loop starts. */

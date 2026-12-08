@@ -16,6 +16,7 @@ import { Flow, KindMark } from '../workflows/Flow.tsx';
 import { KINDS } from '../workflows/layout.ts';
 import { proposalView, type Marked } from '../workflows/proposal.ts';
 import { cardOf, inserted, moved, newStep, without } from '../workflows/shelf.ts';
+import { StartRun } from '../workflows/StartRun.tsx';
 import { StepForm, StepView } from '../workflows/StepPanel.tsx';
 
 type Draft = { title: string; purpose: string; steps: Step[] };
@@ -150,6 +151,7 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
                   {problems.slice(0, 6).map((p) => <p key={p}>{p}</p>)}
                 </section>
               )}
+              {workflow.shelf === 'research' && !dirty && !proposal && <><h5>Run it</h5><StartRun workspace={workspace} workflow={workflow} /></>}
               <h5>The kinds of step</h5>
               <ul className="wf-legend">
                 {(Object.keys(KINDS) as Array<keyof typeof KINDS>).map((k) => <li key={k}><KindMark kind={k} /><b>{KINDS[k].name}</b><span>{KINDS[k].means}</span></li>)}

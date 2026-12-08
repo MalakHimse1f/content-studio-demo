@@ -6,7 +6,7 @@ import { go, type Route } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { today } from '../lib/format.ts';
 import { StudioHead } from '../studio/StudioHead.tsx';
-import { runWords } from '../workflows/live.ts';
+import { deepStatus, deepWords } from '../workflows/live.ts';
 
 const PAGES: Record<string, string> = { campaign: 'New campaign', backlog: 'Backlog', deck: 'Ideas to decide', research: 'Research', library: 'Library', brand: 'Brand', agents: 'Agents', schedule: 'Schedule', records: 'Records', knowledge: 'Knowledge', how: 'How things get made', backup: 'Backup', workflows: 'Workflows' };
 
@@ -36,12 +36,16 @@ export function Header({ workspace, route }: { workspace: Doc<'workspace'>; rout
 /** A run's crumb: back to the piece it makes, or to Research, then the run and how it stands. */
 function RunCrumb({ run }: { run: Doc<'workflowRun'> | undefined }) {
   const project = useStudio((s) => (run?.data.target.projectId ? s.docs.get(run.data.target.projectId) as Doc<'project'> | undefined : undefined));
-  const live = run && (run.data.status === 'running' || run.data.status === 'waiting');
+  const parent = useStudio((s) => (run?.data.parent ? s.docs.get(run.data.parent.runId) as Doc<'workflowRun'> | undefined : undefined));
+  const docs = useStudio((s) => s.docs);
+  const status = run ? deepStatus(run, (id) => docs.get(id)) : null;
+  const live = status === 'running' || status === 'waiting';
   return (
     <div className="crumb2">
-      {project ? <button onClick={() => go('project', project.id)}>{project.data.title}</button> : <button onClick={() => go('research')}>Research</button>}<i />
-      <b>{run?.data.title ?? 'Run'}</b>
-      {run && <span className={`tag run-tag s-${run.data.status}${live ? ' f' : ''}`}>{runWords(run.data)}</span>}
+      {parent ? <button onClick={() => go('run', parent.id)}>{parent.data.title}</button>
+        : project ? <button onClick={() => go('project', project.id)}>{project.data.title}</button> : <button onClick={() => go('research')}>Research</button>}<i />
+      <b>{run ? (parent && project ? `${run.data.title}: ${project.data.title}` : run.data.title) : 'Run'}</b>
+      {run && <span className={`tag run-tag s-${status}${live ? ' f' : ''}`}>{deepWords(run, (id) => docs.get(id))}</span>}
     </div>
   );
 }

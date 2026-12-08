@@ -14,7 +14,7 @@ import { goTo } from '../studio/piece.ts';
 import { IC, Icon } from '../ui/icons.tsx';
 import { Flow, KindMark, type Live } from '../workflows/Flow.tsx';
 import { KINDS } from '../workflows/layout.ts';
-import { activityFor, answerOf, loopTry, madeLink, nodeLook, progressOf, RUN_WORD, runWords, stateOf, type Opens, type Screen } from '../workflows/live.ts';
+import { activityFor, answerOf, childrenOf, deepWords, loopTry, madeLink, nodeLook, progressOf, RUN_WORD, stateOf, waitingIn, type Child, type Opens, type Screen } from '../workflows/live.ts';
 
 type Run = Doc<'workflowRun'>;
 
@@ -62,7 +62,7 @@ function Open({ workspace, run }: { workspace: Doc<'workspace'>; run: Run }) {
   const live = LIVE.has(run.data.status);
   const looks = Object.fromEntries(steps.map((s) => {
     const state = stateOf(run.data, s.id);
-    return [s.id, nodeLook(s, state, activityFor(activities.values(), state.messageId))];
+    return [s.id, nodeLook(s, state, activityFor(activities.values(), state.messageId), s.kind === 'workflow' ? childrenOf(state, find) : [])];
   }));
   const open = steps.find((s) => s.id === selected);
   useEffect(() => { heading.current?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true }); }, [selected]);
@@ -93,6 +93,8 @@ function Open({ workspace, run }: { workspace: Doc<'workspace'>; run: Run }) {
   const at = open ? steps.indexOf(open) + 1 : 0;
   const target = project ? project.data.title : workspace.data.name;
   const parent = run.data.parent ? find(run.data.parent.runId) as Run | undefined : undefined;
+  // A run it started that waits on the person: the one to open.
+  const waiting = waitingIn(run, find);
 
   return (
     <div className="wf-page run-page">
@@ -106,11 +108,12 @@ function Open({ workspace, run }: { workspace: Doc<'workspace'>; run: Run }) {
           {open && <button type="button" className="icon-btn" onClick={() => setSelected('')} aria-label="Back to the run"><Icon svg={IC.x} /></button>}
         </div>
         <div className="kr-b" key={open ? `step:${open.id}` : 'whole'}>
-          {open ? <StepSide run={run} step={open} agent={agent} activity={looks[open.id]!.activity} busy={busy} setBusy={setBusy} find={find} onScreen={screen} />
+          {open ? <StepSide run={run} step={open} agent={agent} activity={looks[open.id]!.activity} kids={looks[open.id]!.children} busy={busy} setBusy={setBusy} find={find} onScreen={screen} />
             : (
               <>
                 <h2 tabIndex={-1} className="wf-h2">{run.data.title}</h2>
-                <p className={`run-now s-${run.data.status}`}>{run.data.status === 'running' && <i aria-hidden="true" />}{runWords(run.data)}</p>
+                <p className={`run-now s-${run.data.status}`}>{run.data.status === 'running' && <i aria-hidden="true" />}{deepWords(run, find)}</p>
+                {waiting && waiting.id !== run.id && <p><button type="button" className="btn sm pri" onClick={() => go('run', waiting.id)}>Open “{waiting.data.title}”<Icon svg={IC.ar} /></button></p>}
                 <p className="kr-say">{over} of {all} steps done · started {ago(run.createdAt)}{provider ? ` · ${provider.label}` : ''}</p>
                 <h5>{project ? 'The piece' : 'For'}</h5>
                 {project ? <p><button type="button" className="lk" onClick={() => go('project', project.id)}>{target}</button></p> : <p>{target}</p>}
@@ -132,23 +135,26 @@ function Open({ workspace, run }: { workspace: Doc<'workspace'>; run: Run }) {
 }
 
 type SideProps = {
-  run: Run; step: Step; agent: string; activity: ReturnType<typeof nodeLook>['activity']; busy: boolean; setBusy: (busy: boolean) => void;
+  run: Run; step: Step; agent: string; activity: ReturnType<typeof nodeLook>['activity']; kids: Child[]; busy: boolean; setBusy: (busy: boolean) => void;
   find: (id: string) => Doc | undefined; onScreen: (to: Screen) => void;
 };
 
 /** One step of the run: where it is, what it said and made, and what went wrong. */
-function StepSide({ run, step, agent, activity, busy, setBusy, find, onScreen }: SideProps) {
+function StepSide({ run, step, agent, activity, kids, busy, setBusy, find, onScreen }: SideProps) {
   const state = stateOf(run.data, step.id);
-  const look = nodeLook(step, state, activity);
+  const look = nodeLook(step, state, activity, kids);
   const result = state.result;
   const answer = answerOf(step);
   const [words, setWords] = useState('');
   const took = state.startedAt && state.endedAt ? span(state.endedAt - state.startedAt) : '';
-  const made = (result?.made ?? []).map((m) => ({ m, link: madeLink(m, find) }));
+  const made = (result?.made ?? []).filter((m) => m.kind !== 'workflowRun' || !kids.length).map((m) => ({ m, link: madeLink(m, find) }));
+  const answerWith = (text: string) => {
+    setBusy(true);
+    op('step_answer', { runId: run.id, stepId: step.id, answer: text }, run.workspaceId).then(() => { setWords(''); toast('Answered. The run goes on.'); }).catch(failed).finally(() => setBusy(false));
+  };
   const say = (e: FormEvent) => {
     e.preventDefault();
-    setBusy(true);
-    op('step_answer', { runId: run.id, stepId: step.id, answer: words.trim() }, run.workspaceId).then(() => { setWords(''); toast('Answered. The run goes on.'); }).catch(failed).finally(() => setBusy(false));
+    answerWith(words.trim());
   };
   return (
     <>
@@ -164,6 +170,7 @@ function StepSide({ run, step, agent, activity, busy, setBusy, find, onScreen }:
           <h5>You are asked</h5>
           <p>{step.ask?.asks ?? step.says}</p>
           {answer?.screen && <button type="button" className="btn sm pri" onClick={() => onScreen(answer.screen!)}>{step.title}<Icon svg={IC.ar} /></button>}
+          {answer?.done && <p className="run-done"><button type="button" className="btn sm" disabled={busy} onClick={() => answerWith(`${answer.done}.`)}>{answer.done}</button><span className="kr-say">The rest stay on the Backlog for later.</span></p>}
           {answer?.words && (
             <form className="run-say" onSubmit={say}>
               <textarea className="nin" rows={3} value={words} maxLength={4000} onChange={(e) => setWords(e.target.value)} aria-label="Your answer"
@@ -172,6 +179,16 @@ function StepSide({ run, step, agent, activity, busy, setBusy, find, onScreen }:
             </form>
           )}
         </section>
+      )}
+      {kids.length > 0 && (
+        <>
+          <h5>{kids.length === 1 ? 'The run it started' : `The ${kids.length} runs it started`}</h5>
+          <div className="run-made">
+            {kids.map((kid) => (
+              <button type="button" key={kid.id} className={`made run-kid s-${kid.status}`} onClick={() => go('run', kid.id)}><span><small>{kid.words}</small><b>{kid.title}</b></span><em>Open</em></button>
+            ))}
+          </div>
+        </>
       )}
       {state.error && <><h5>Why it failed</h5><p className="wf-why">{state.error}</p></>}
       {result?.verdict && (

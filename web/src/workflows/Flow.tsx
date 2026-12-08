@@ -244,11 +244,27 @@ function Node({ marked, n, selected, titleOf, onSelect, style, look, agent, onAn
           : step.workflow && <button type="button" className="lk wf-runs" onClick={() => go('workflow', step.workflow!)}>Runs {runs ? `“${runs}”` : step.workflow}</button>)}
         {step.stage && !look && <small className="wf-moves">Moves the piece to {STAGE_LABEL[step.stage]}</small>}
         {look && <NodeLive look={look} title={step.title} agent={agent} onAnswer={onAnswer} />}
+        {look && look.children.length > 0 && <Kids look={look} />}
       </div>
     </article>
   );
 }
 
+
+/** The runs a Workflow step started, each opening its own run page. */
+function Kids({ look }: { look: NodeLook }) {
+  return (
+    <ul className="wf-kids" aria-label="Runs it started">
+      {look.children.map((kid) => (
+        <li key={kid.id}>
+          <button type="button" className={`wf-kid s-${kid.status}`} onClick={() => go('run', kid.id)}>
+            <i aria-hidden="true" /><b>{kid.title}</b><small>{kid.words}</small>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /** The live part of a node: the agent's line while it runs, the reason it failed, what it waits for and the way to answer. */
 function NodeLive({ look, title, agent, onAnswer }: { look: NodeLook; title: string; agent: string; onAnswer?: (screen: Screen | null) => void }) {
@@ -263,7 +279,7 @@ function NodeLive({ look, title, agent, onAnswer }: { look: NodeLook; title: str
         {onAnswer && (
           <div className="wf-wait-a">
             {answer?.screen && <button type="button" className="btn sm pri" onClick={() => onAnswer(answer.screen)}>{title}<Icon svg={IC.ar} /></button>}
-            {answer?.words && <button type="button" className={`btn sm${answer.screen ? '' : ' pri'}`} onClick={() => onAnswer(null)}>{answer.screen ? 'Answer here' : 'Answer'}</button>}
+            {(answer?.words || answer?.done) && <button type="button" className={`btn sm${answer.screen ? '' : ' pri'}`} onClick={() => onAnswer(null)}>{answer.screen ? 'Answer here' : 'Answer'}</button>}
           </div>
         )}
       </div>

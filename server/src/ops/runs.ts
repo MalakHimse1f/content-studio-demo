@@ -88,9 +88,10 @@ export const runOps: Op[] = [
       const started = ctx.runner.start(input.chain ? 'idea-to-post' : 'generate-ideas', { workspaceId }, { ...context, asks, attachments: input.images }, choice, { place: 'backlog', label, strict: true });
       const sent = started.sent;
       if (!sent) throw new StoreError('invalid', failure(ctx, started.run.id) || 'Research could not start.');
-      return ctx.store.write(ctx.actor, 'Started research', (w) => brief(w.create('run', {
+      const record = ctx.store.write(ctx.actor, 'Started research', (w) => brief(w.create('run', {
         trigger: person ? input.trigger : 'agent', prompt, formats: asks.map((a) => a.type), asks, links, images: input.images, status: 'running', threadId: sent.threadId, messageId: sent.messageId, startedAt: now(),
       }, { workspaceId })));
+      return { ...record, runId: started.run.id };
     },
   }),
   defineOp({
