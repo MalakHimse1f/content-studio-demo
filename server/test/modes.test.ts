@@ -171,6 +171,80 @@ test('a mode runs end to end: breakdown, comments that wait, Act, another look, 
   await idle();
   assert.equal(breakdown(id).outcome, 'saved');
   assert.equal(studio.store.get('workflowRun', breakdown(id).runId!).data.status, 'done');
+
+  // The breakdown is now the record of how the workflow was made, and stays through what happens to it after.
+  const made = studio.store.list('workflow', ws).find((d) => d.data.key === started.draftKey)!;
+  const record = breakdown(id);
+  assert.equal(record.workflowId, made.id);
+  assert.equal(record.mode!.version, 'Shipped');
+  assert.ok(record.mode!.steps.length >= 4, 'the mode’s steps are kept with it');
+  assert.equal(record.given.text.wanted!.startsWith('Canoe repair posts'), true);
+  assert.equal(record.rounds[0]!.before!.items.find((i) => i.id === 'hook')!.title, 'Opens on the crack', 'the canvas before the round is kept');
+  await assert.rejects(op('breakdown_remove', { breakdownId: id }), /record of how/);
+  const edited = await op('workflow_save', { key: started.draftKey, title: 'Canoe repair post, edited', rev: made.rev });
+  await op('doc_restore', { id: made.id, rev: edited.rev - 1 });
+  studio.store.write({ type: 'system' }, 'The run is gone', (w) => w.remove(record.runId!));
+  assert.equal(studio.store.list('breakdown').filter((b) => b.data.workflowId === made.id).length, 1, 'edits, a restore and the run going leave the record');
+  const clone = await op('workflow_clone', { key: started.draftKey });
+  const theirs = (await studio.registry.call('workspace_create', { name: 'Other brand' }, { ...studio.services, actor: person, workspaceId: null, threadId: null }) as any).id;
+  const copied = await op('workflow_copy', { key: started.draftKey, toWorkspaceId: theirs });
+  for (const [workflowId, brand] of [[clone.id, ws], [copied.id, theirs]] as const) {
+    const carried = studio.store.list('breakdown').find((b) => b.data.workflowId === workflowId)!;
+    assert.equal(carried.workspaceId, brand);
+    assert.deepEqual(carried.data.items.map((i) => i.id), ['hook', 'why', 'length']);
+    assert.deepEqual(carried.data.comments.map((c) => c.outcome), ['done', 'no-change']);
+    assert.match(carried.data.kept!.from, /^Copied from/);
+  }
+});
+
+test('a link to something made of parts: the agent has to say how many it read, and the person is told when some were not', async () => {
+  const carousel = flows().find((w) => w.key === 'mode-carousel')!;
+  assert.equal(carousel.inputs.find((i) => i.type === 'links')!.parts, 'slide');
+  const item = { id: 'cover', group: 'content', kind: 'point', title: 'The cover', text: 'A promise.', basis: 'seen' };
+  let thread = '';
+  on(/carousels like the one/, async (use) => {
+    const bare = await use('breakdown_save', { groups: [{ id: 'content', title: 'Content', says: '' }], items: [item] });
+    assert.equal(bare.ok, false, 'a canvas with no count is refused');
+    assert.match(bare.text, /how many slides there are/);
+    assert.equal((await use('breakdown_save', { groups: [{ id: 'content', title: 'Content', says: '' }], items: [item], parts: { total: 3, read: 4 } })).ok, false);
+    const laid = await use('breakdown_save', { groups: [{ id: 'content', title: 'Content', says: '' }], items: [item], parts: { total: null, read: 1 } });
+    assert.ok(laid.ok, laid.text);
+    assert.match(laid.result.told, /Only 1 slide could be read/);
+  });
+  const { id } = await op('mode_start', { key: 'mode-carousel', links: ['https://example.com/p/a-carousel'] });
+  await idle();
+  const b = breakdown(id);
+  assert.deepEqual([b.parts!.unit, b.parts!.total, b.parts!.read, b.parts!.declared], ['slide', null, 1, true]);
+  thread = studio.store.list('thread', ws).at(-1)!.id;
+  const said = studio.store.list('message', ws).filter((m) => m.data.threadId === thread && m.data.role === 'event').map((m) => (m.data.parts[0] as any).text).join(' ');
+  assert.match(said, /Only 1 slide could be read\..*Attach the slides/, 'the run says it too, from the studio');
+
+  // The person gives the slides and pastes a caption: both wait like comments, then one Act hands them over.
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  const slides = [(await studio.services.media.add(png, 'slide-1.png')).id, (await studio.services.media.add(Buffer.concat([png, Buffer.from([0])]), 'slide-2.png')).id];
+  const turns = asked.length;
+  const gave = await op('breakdown_give', { breakdownId: id, media: slides });
+  assert.match(gave.said, /Saved: 2 slides\. .*until you press Act/);
+  await op('breakdown_give', { breakdownId: id, itemId: 'cover', note: 'The caption under the post.', text: 'Five ways to patch a canoe before the weekend.' });
+  await assert.rejects(op('breakdown_give', { breakdownId: id }), /Paste the words, attach a file or add a link/);
+  await idle();
+  assert.equal(asked.length, turns, 'giving something asked no agent anything');
+  await assert.rejects(op('breakdown_approve', { breakdownId: id }), /not been studied yet/);
+  on(/I am giving you because you could not read it yourself/, async (use, words) => {
+    assert.ok(words.includes(`Pictures, in the order I attached them: ${slides[0]} (slide-1.png), ${slides[1]}`));
+    assert.match(words, /Words I pasted \(46 characters\), between the lines:\s-----\sFive ways to patch a canoe before the weekend\.\s-----/);
+    assert.match(words, /basis `given`/);
+    assert.equal((await use('breakdown_save', { items: [{ ...item, text: 'Seen in full now.' }] })).ok, false, 'new pictures need a new count');
+    assert.ok((await use('breakdown_save', { items: [{ ...item, text: 'Seen in full now.', basis: 'given' }], parts: { total: 2, read: 2 } })).ok);
+  });
+  await op('breakdown_act', { breakdownId: id });
+  await idle();
+  const now = breakdown(id);
+  assert.deepEqual([now.parts!.total, now.parts!.read, now.parts!.uploads], [2, 2, 2]);
+  assert.equal(now.items[0]!.basis, 'given', 'what rests on it is marked as the person’s');
+  assert.deepEqual(now.given.media, slides);
+  assert.deepEqual(now.comments.map((c) => [c.gave?.media.length ?? 0, c.gave?.text.length ?? 0]), [[2, 0], [0, 46]], 'what was given is kept with the breakdown');
+  assert.equal(now.rounds[0]!.before!.items[0]!.text, 'A promise.');
 });
 
 test('stopping a round puts its comments back to wait', async () => {

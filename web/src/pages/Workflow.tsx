@@ -109,10 +109,11 @@ function ModeInputs({ inputs, editable, onChange }: { inputs: ModeInput[]; edita
             <button type="button" className="w-x" aria-label={`Stop asking for ${input.label}`} onClick={() => onChange(inputs.filter((_, i) => i !== at))}><Icon svg={W.x} /></button>
             <input className="nin hint-in" aria-label="A hint shown under it" value={input.hint ?? ''} maxLength={240} placeholder="A hint shown under it" onChange={(e) => set(at, { hint: e.target.value || undefined })} />
             <label><input type="checkbox" checked={input.required} onChange={(e) => set(at, { required: e.target.checked })} /> Needed</label>
+            {input.type === 'links' && <input className="nin hint-in" aria-label="If the link is to something made of parts, what one part is called" value={input.parts ?? ''} maxLength={40} placeholder="Made of parts? Name one, such as slide" title="When set, the agent has to say how many there are and how many it read, and you are told when some were not." onChange={(e) => set(at, { parts: e.target.value.trim() ? e.target.value : undefined })} />}
             <span className="mono">{input.type === 'text' ? `{${input.key}}` : input.type === 'links' ? '{links}' : input.type === 'video' ? '{videos} {media}' : '{images} {media}'}</span>
           </li>
         ) : (
-          <li key={input.key}><b>{input.label}</b><span className="mono">{GIVE_NAME(input.type)}{input.required ? ' · needed' : ' · optional'}</span>{input.hint && <small>{input.hint}</small>}</li>
+          <li key={input.key}><b>{input.label}</b><span className="mono">{GIVE_NAME(input.type)}{input.required ? ' · needed' : ' · optional'}</span>{input.hint && <small>{input.hint}</small>}{input.parts && <small>Made of {input.parts}s: the agent has to say how many it read, and you are told when some were not.</small>}</li>
         ))}
       </ul>
       <p className="mono hint">A mode needs at least one of them given before it starts, and every one marked needed.</p>
@@ -198,6 +199,8 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
   const version = unsaved ? 'Draft, not saved' : fixed ? 'Shipped mode' : workflow.yours ? `Yours v${workflow.doc!.rev}` : 'Default';
   const runs = workflow.shelf !== 'making' && !mode;
   const cameFrom = unsaved ? breakdowns.find((b) => b.data.draftKey === workflow.key) : undefined;
+  // The breakdown it was drafted from, kept as the record of how it was made.
+  const record = workflow.doc && !unsaved ? breakdowns.filter((b) => b.data.workflowId === workflow.doc!.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] : undefined;
   const use = () => { pickMode(workspace.id, workflow.key); go('workflows', 'new'); };
 
   return (
@@ -257,6 +260,15 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
             <div className="side-b">
               <h5>Version</h5>
               <p className="say">{fixed ? 'A mode the studio ships. It is the same for every brand and is never changed, so what it does is always what you read here. To change how it works, make a copy: the copy is yours, with its own history.' : mode ? `${versionWords(workflow, all)}. A mode of ${workspace.data.name}’s own. Every save is a version you can go back to.` : <>{versionWords(workflow, all)}. {shipped ? (workflow.yours ? 'The studio’s default is kept, and Reset to default puts it back.' : `Change anything here and it becomes ${workspace.data.name}’s own version. The default is always kept.`) : 'Every save is a version you can go back to.'}</>}</p>
+              {record && (
+                <>
+                  <h5>How it was made</h5>
+                  <div className="made">
+                    <p className="say">Drafted {dayOf(record.createdAt)} with the mode “{record.data.modeTitle}”{record.data.mode?.version ? ` (${record.data.mode.version})` : ''}{record.data.title ? <>, from the breakdown “{record.data.title}”</> : null}. {record.data.kept?.from ? `${record.data.kept.from}. ` : ''}The canvas, your comments and answers, and what happened to each are kept with this workflow, whatever changes after.</p>
+                    <button type="button" className="btn sm" onClick={() => go('breakdown', record.id)}><Icon svg={W.hist} />See the breakdown it came from</button>
+                  </div>
+                </>
+              )}
               {mode && <ModeInputs inputs={inputs} editable={editable} onChange={(next) => change({ inputs: next })} />}
               {workflow.defaultUpdated && (
                 <div className="warnl">The studio’s default has changed since this version was made. <button type="button" className="lk" onClick={(e) => setPop({ what: 'default', el: e.currentTarget })}>See what changed</button></div>

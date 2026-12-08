@@ -116,6 +116,42 @@ editable and deletable while they wait, one press hands all of them over, and ea
 a note. A round that is stopped or fails puts its comments back to wait. An agent that finishes without closing a
 comment has it closed as no change with a note saying so, so none is left hanging.
 
+### When not all of it could be read
+
+An input can say it is made of parts (`parts`, for example `slide` on the carousel's link). For such an input
+the studio, not the agent, keeps count: `breakdown_save` is refused until the agent says how many parts there
+are and how many it could read, and the studio works out the notice from that. When fewer were read than
+there are, or the total is unknown, the person is told in the run's messages, at the top of the canvas, in the
+feedback panel and on the run page: how many were read, how many were not, and that the canvas is a study of
+only what was read. Nothing depends on the agent choosing to write it.
+
+### Giving what could not be read
+
+Anything the agent could not read can be given by the person, in any mode, their own included. The notice,
+every "Could not read" card and every source card that came back short has a button that opens one form:
+paste the words (a transcript, a caption, the comments), attach screenshots or files in order, add a link,
+and a note. It works like a comment: each thing given is saved and waits, several can be saved, and one Act
+sends them all with the comments and answers. The step that acts on comments is told what was given and
+restudies that part. What rests on it is marked with its own basis, "You gave", so it is never passed off as
+something the agent read. It is optional: the draft can be asked for without it, though not while something
+given is still waiting unstudied. What was given stays on the comment, with its outcome, and so stays in the
+kept record.
+
+### The record a workflow keeps
+
+A workflow saved through a mode keeps the breakdown it came from: the canvas with its frames, stickies and
+arrows, the comments and answers with what happened to each, what the person gave, the inputs, and the mode
+with its version and its steps as they were. The breakdown holds the workflow's id, a snapshot of each source
+as it was read, and a copy of the mode's steps, so it does not depend on the run, the draft, the live source
+or the mode still being there. It opens from the workflow's page under "How it was made", read only. It
+survives edits, versions and restore of the workflow, and removing or editing the mode or the run. Cloning a
+workflow or copying it to another brand carries a copy of the record; media is shared across brands, so the
+pictures stay. A record cannot be removed while its workflow exists.
+
+Earlier rounds are kept too: each round stores the canvas as it stood before the agent acted, so the page can
+show "As first laid out", "Before round N" and how it ended. For workflows saved before this existed, the
+record is filled in at startup from the breakdown and its history where that data is still there.
+
 ### Where the old one went
 
 `draft-workflow` is retired from the Upkeep shelf. It stays a default so old runs, links and stored versions keep
@@ -173,12 +209,19 @@ Rejected:
   changed; a copy can be changed, keeps versions and restores; a mode runs end to end with a stand-in agent
   (breakdown, a refused frame with no picture, comments that wait, Act, outcomes, another look, the draft, the
   save); stopping a round puts its comments back.
+- The same file covers the kept record (through an edit, a restore, removal of the run, a clone and a copy to
+  another brand, and the refusal to remove it), the count of parts read with its notice, and giving what was
+  missing (slides and pasted words, the refusal to draft while they wait, and the "You gave" basis).
 - Each shipped mode was also run for real on public content. Those outputs are kept outside the repository.
 
 ## Limits
 
 - A link the site will not show without signing in gives the agent less to read. The source card and a gap card
-  say what was missing. Uploading the slides, the video or a screenshot is the way round it.
+  say what was missing, and each offers a way to give it: paste it, attach it or link it.
 - The agent sees frames, a transcript and measurements. It does not watch playback or hear the sound itself.
 - Why a piece of content performed is a reading, not a finding. The canvas marks it so.
+- Counting what was read applies to inputs marked as made of parts. For anything else, what was missed is
+  whatever the source reading and the agent's "Could not read" cards say.
+- On the run page, answering the look step directly skips the check for things given but not yet studied.
+  The breakdown page is the place to answer it.
 - Arrows are placed from where items sit, and the layout is automatic. Items cannot be dragged yet.

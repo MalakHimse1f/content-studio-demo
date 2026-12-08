@@ -3,7 +3,8 @@
 // about with a hand-drawn arrow. Everything says how the agent knows it. It pans and zooms like the other canvases.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 
-import type { Breakdown, BreakdownItem, Doc } from '@studio/shared/domain';
+import type { Breakdown, BreakdownItem, BreakdownSource, Doc } from '@studio/shared/domain';
+import { partsNotice } from '@studio/shared/modes';
 import { timesUsual } from '@studio/shared/research';
 import { compact } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
@@ -18,6 +19,7 @@ export const BASIS: Record<BreakdownItem['basis'], { name: string; means: string
   read: { name: 'Read', means: 'It is in the words on the page or the post.' },
   measured: { name: 'Measured', means: 'The studio counted or timed it.' },
   told: { name: 'You said', means: 'It comes from what you wrote or answered.' },
+  given: { name: 'You gave', means: 'It rests on something you pasted or attached because the agent could not read it itself.' },
   inferred: { name: 'Agent’s reading', means: 'A judgement, not a fact. Correct it if it is wrong.' },
 };
 
@@ -37,8 +39,22 @@ const TOP = 28;
 
 type Props = {
   doc: Doc<'breakdown'>; captures: Doc<'capture'>[]; selected: string; working: string; canAnswer: boolean;
+  /** Room kept clear at the top for what sits over the canvas. */
+  top?: number;
+  /** Offered wherever something could not be read: the person gives it, for one item or for the whole. */
+  onGive?: (itemId: string) => void;
   onSelect: (id: string) => void; onAnswer: (itemId: string, answer: string) => void;
 };
+
+/** A source as the canvas shows it: read from the studio's record while it is there, and from the copy kept with the breakdown after. */
+function sourceOf(capture: Doc<'capture'>): BreakdownSource & { live: boolean } {
+  const c = capture.data;
+  return {
+    id: capture.id, title: c.title || c.url, url: c.url, account: c.account, platform: c.platform, kind: c.kind, status: c.status, durationSec: c.durationSec, thumb: c.thumb ?? c.frames[0]?.media ?? null, problem: c.problem,
+    stats: { views: c.stats.views ?? null, likes: c.stats.likes ?? null, comments: c.stats.comments ?? null, shares: c.stats.shares ?? null, saves: c.stats.saves ?? null },
+    timesUsual: timesUsual(c), missing: c.missing, needsSignIn: c.needsSignIn, live: true,
+  };
+}
 
 /** A box inside the world, whatever it is nested in. */
 function boxIn(el: HTMLElement, root: HTMLElement): Box {
@@ -51,7 +67,7 @@ function boxIn(el: HTMLElement, root: HTMLElement): Box {
   return { x, y, w: el.offsetWidth, h: el.offsetHeight };
 }
 
-export function BreakdownCanvas({ doc, captures, selected, working, canAnswer, onSelect, onAnswer }: Props) {
+export function BreakdownCanvas({ doc, captures, selected, working, canAnswer, top = TOP, onGive, onSelect, onAnswer }: Props) {
   const b = doc.data;
   const wrap = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
@@ -63,7 +79,12 @@ export function BreakdownCanvas({ doc, captures, selected, working, canAnswer, o
   const [wires, setWires] = useState<Array<{ key: string; line: string; head: string; faint: boolean }>>([]);
   const setCam = useCallback((next: Cam) => { kept.set(doc.id, next); setCamState(next); }, [doc.id]);
 
-  const sources = b.sources.flatMap((id) => captures.find((c) => c.id === id) ?? []);
+  const sources = b.sources.flatMap((id) => {
+    const live = captures.find((c) => c.id === id);
+    const held = b.kept?.sources.find((k) => k.id === id);
+    return live ? sourceOf(live) : held ? { ...held, live: false } : [];
+  });
+  const notice = partsNotice(b.parts);
   const counts = new Map<string, number>();
   for (const c of b.comments) if (c.itemId && c.state !== 'done') counts.set(c.itemId, (counts.get(c.itemId) ?? 0) + 1);
 
@@ -96,11 +117,11 @@ export function BreakdownCanvas({ doc, captures, selected, working, canAnswer, o
     const el = wrap.current;
     if (!el || !size.w) return;
     const across = (el.clientWidth - 48) / size.w;
-    const room = el.clientHeight - TOP - TOOLBAR;
+    const room = el.clientHeight - top - TOOLBAR;
     const k = clamp(Math.min(across, room / size.h, 1), whole ? MIN : Math.min(READABLE, across), 1);
-    setCam({ x: Math.max((el.clientWidth - size.w * k) / 2, 16), y: TOP, k, anim });
+    setCam({ x: Math.max((el.clientWidth - size.w * k) / 2, 16), y: top, k, anim });
   };
-  useEffect(() => { if (size.w && !held.current) fit(camera.current !== null); }, [size.w, size.h]);
+  useEffect(() => { if (size.w && !held.current) fit(camera.current !== null); }, [size.w, size.h, top]);
   useEffect(() => {
     const seen = new ResizeObserver(() => { if (!held.current) fit(false); });
     seen.observe(wrap.current!);
@@ -152,12 +173,20 @@ export function BreakdownCanvas({ doc, captures, selected, working, canAnswer, o
             </div>
             <div className="bd-given">
               {b.given.wanted && <div className="stk bd-stk" style={{ '--r': `${jitter(`${doc.id}w`, 1.2)}deg` } as CSSProperties}><span>{b.given.wanted.length > 260 ? `${b.given.wanted.slice(0, 257)}...` : b.given.wanted}</span><div className="by">you asked</div></div>}
-              {sources.map((s) => <SourceCard key={s.id} capture={s} />)}
-              {b.given.media.filter((m) => !sources.some((s) => s.data.video === m || s.data.thumb === m)).slice(0, sources.length ? 0 : 6).map((m) => (
+              {sources.map((s) => <SourceCard key={s.id} source={s} onGive={onGive} gave={b.comments.filter((c) => c.gave && c.outcome).length} />)}
+              {b.given.media.slice(0, sources.length ? 0 : 6).map((m) => (
                 <div className="refc bd-src" key={m}><div className="bd-pic"><img src={`/media/${m}`} alt="" onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }} /></div><div className="rs2">you gave this</div></div>
               ))}
             </div>
           </div>
+          {notice && (
+            <div className="bd-notice" role="alert">
+              <span className="tag warn"><Icon svg={W.x} />Not all of it was read</span>
+              <b>{notice.title}</b>
+              <p>{notice.text}</p>
+              {onGive ? <p><button type="button" className="btn sm pri" onClick={() => onGive('')}>Attach the {b.parts!.unit}s</button><span>{notice.offer}</span></p> : !b.outcome && !b.approvedAt && <p><span>You can attach the {b.parts!.unit}s when the agent has finished what it is doing.</span></p>}
+            </div>
+          )}
           {empty ? (
             <div className="bd-wait">{working ? <><i className="bar-load" role="status" aria-label="Working" /><b>{working}</b>What it learns shows here as it goes. Nothing is drafted until you ask.</> : <><b>Nothing on the canvas</b>The mode ended without laying anything out. Open the run to see what happened.</>}</div>
           ) : (
@@ -172,11 +201,11 @@ export function BreakdownCanvas({ doc, captures, selected, working, canAnswer, o
                     <div className="bd-gh"><b>{g.title}</b>{g.says && <span>{g.says}</span>}</div>
                     {rows.filter((i) => i.kind !== 'sticky').map((item) => (
                       <div className="bd-row" key={item.id}>
-                        <Item item={item} selected={selected === item.id} count={counts.get(item.id) ?? 0} canAnswer={canAnswer} onAnswer={onAnswer} />
-                        {notesOn(item.id).length > 0 && <div className={`bd-notes${notesOn(item.id).length > 3 ? ' many' : ''}`}>{notesOn(item.id).map((n) => <Item key={n.id} item={n} selected={selected === n.id} count={counts.get(n.id) ?? 0} canAnswer={canAnswer} onAnswer={onAnswer} />)}</div>}
+                        <Item item={item} selected={selected === item.id} count={counts.get(item.id) ?? 0} canAnswer={canAnswer} onAnswer={onAnswer} onGive={onGive} />
+                        {notesOn(item.id).length > 0 && <div className={`bd-notes${notesOn(item.id).length > 3 ? ' many' : ''}`}>{notesOn(item.id).map((n) => <Item key={n.id} item={n} selected={selected === n.id} count={counts.get(n.id) ?? 0} canAnswer={canAnswer} onAnswer={onAnswer} onGive={onGive} />)}</div>}
                       </div>
                     ))}
-                    {loose.length > 0 && <div className="bd-loose">{loose.map((n) => <Item key={n.id} item={n} selected={selected === n.id} count={counts.get(n.id) ?? 0} canAnswer={canAnswer} onAnswer={onAnswer} />)}</div>}
+                    {loose.length > 0 && <div className="bd-loose">{loose.map((n) => <Item key={n.id} item={n} selected={selected === n.id} count={counts.get(n.id) ?? 0} canAnswer={canAnswer} onAnswer={onAnswer} onGive={onGive} />)}</div>}
                   </section>
                 );
               })}
@@ -192,25 +221,24 @@ export function BreakdownCanvas({ doc, captures, selected, working, canAnswer, o
 }
 
 /** A source as the studio read it. Its numbers come from the reading, never from the agent. */
-function SourceCard({ capture }: { capture: Doc<'capture'> }) {
-  const c = capture.data;
-  const pic = c.thumb ?? c.frames[0]?.media ?? null;
-  const times = timesUsual(c);
+function SourceCard({ source: c, onGive, gave }: { source: BreakdownSource & { live: boolean }; onGive?: (itemId: string) => void; gave: number }) {
+  const short = c.needsSignIn || c.missing.length > 0 || c.status === 'blocked';
   const stats = ([['views', c.stats.views], ['likes', c.stats.likes], ['comments', c.stats.comments], ['shares', c.stats.shares], ['saves', c.stats.saves]] as const).filter(([, n]) => n !== null);
   return (
     <div className="refc bd-src">
-      <div className={`bd-pic${pic ? '' : ' nopic'}`}>{pic ? <img src={`/media/${pic}`} alt="" /> : c.kind}</div>
+      <div className={`bd-pic${c.thumb ? '' : ' nopic'}`}>{c.thumb ? <img src={`/media/${c.thumb}`} alt="" /> : c.kind}</div>
       <div className="rl">{c.title || c.url}</div>
       <div className="rs2">{[c.account, c.platform, c.durationSec ? clockOf(c.durationSec) : ''].filter(Boolean).join(' · ')}</div>
-      {stats.length > 0 ? <div className="bd-stats">{stats.map(([k, n]) => <span key={k}><b>{compact(n!)}</b>{k}</span>)}{times !== null && <span><b>{times.toFixed(1)}x</b>usual</span>}</div>
+      {stats.length > 0 ? <div className="bd-stats">{stats.map(([k, n]) => <span key={k}><b>{compact(n!)}</b>{k}</span>)}{c.timesUsual !== null && <span><b>{c.timesUsual.toFixed(1)}x</b>usual</span>}</div>
         : <div className="rs2">No numbers could be read for it.</div>}
-      {(c.needsSignIn || c.missing.length > 0 || c.status === 'blocked') && <div className="bd-miss">{c.needsSignIn ? 'The site wanted a sign-in. ' : ''}{c.status === 'blocked' ? (c.problem || 'It could not be read.') : c.missing.slice(0, 3).join(' ')}</div>}
-      <button type="button" className="lk" onClick={() => go('research', capture.id)}>Open the source</button>
+      {short && <div className="bd-miss">{c.needsSignIn ? 'The site wanted a sign-in. ' : ''}{c.status === 'blocked' ? (c.problem || 'It could not be read.') : c.missing.slice(0, 3).join(' ')}{gave > 0 && <span className="bd-since">You have given the agent {gave === 1 ? 'something' : `${gave} things`} since. What rests on it is marked You gave.</span>}{onGive && <button type="button" className="lk" onClick={() => onGive('')}>{gave > 0 ? 'Give it more' : 'Give it what is missing'}</button>}</div>}
+      {c.live ? <button type="button" className="lk" onClick={() => go('research', c.id)}>Open the source</button>
+        : c.url.startsWith('http') ? <a className="lk" href={c.url} target="_blank" rel="noreferrer">Open the original</a> : <span className="rs2">As it was read then</span>}
     </div>
   );
 }
 
-function Item({ item, selected, count, canAnswer, onAnswer }: { item: BreakdownItem; selected: boolean; count: number; canAnswer: boolean; onAnswer: (itemId: string, answer: string) => void }) {
+function Item({ item, selected, count, canAnswer, onAnswer, onGive }: { item: BreakdownItem; selected: boolean; count: number; canAnswer: boolean; onAnswer: (itemId: string, answer: string) => void; onGive?: (itemId: string) => void }) {
   const [own, setOwn] = useState<string | null>(null);
   const when = whenOf(item);
   const pin = count > 0 && <span className="bd-pin" title={`${count} ${count === 1 ? 'comment' : 'comments'} waiting`}>{count}</span>;
@@ -258,7 +286,9 @@ function Item({ item, selected, count, canAnswer, onAnswer }: { item: BreakdownI
     <div className={`bcard bd-card ${cls}`} data-item={item.id}>
       {pin}
       <div className="bk">{item.kind === 'gap' ? <span className="tag warn"><Icon svg={W.x} />Could not be read</span> : basis}{when && <span>{when}</span>}</div>
-      <div className="bb">{item.title && <span className="hk">{item.title}</span>}{item.text && <span>{item.text}</span>}</div>
+      <div className="bb">{item.title && <span className="hk">{item.title}</span>}{item.text && <span>{item.text}</span>}
+        {item.kind === 'gap' && onGive && <button type="button" className="btn sm bd-give" onClick={() => onGive(item.id)}>Give it what is missing</button>}
+      </div>
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { op } from '../lib/api.ts';
 import { ago, span } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
 import { readsOf } from '@studio/shared/knowledge';
+import { partsNotice } from '@studio/shared/modes';
 import { playbooksOf, workflowsFor } from '@studio/shared/workflows';
 import { effortName, modelName } from '../lib/agents.ts';
 import { useDoc, useDocs, useStudio } from '../lib/store.ts';
@@ -52,6 +53,9 @@ function Open({ workspace, run }: { workspace: Doc<'workspace'>; run: Run }) {
   const docs = useStudio((s) => s.docs);
   const provider = useStudio((s) => s.providers.find((p) => p.id === run.data.provider));
   const workflows = workflowsFor(useDocs('workflow', workspace.id), workspace.id);
+  // A run of a mode: its breakdown, and what the studio has to say about how much of what was shown was read.
+  const breakdown = useDocs('breakdown', workspace.id).find((b) => b.data.runId === run.id);
+  const notice = partsNotice(breakdown?.data.parts ?? null);
   const [selected, setSelected] = useState(() => {
     const wanted = wantedStep.get(run.id);
     wantedStep.delete(run.id);
@@ -112,6 +116,12 @@ function Open({ workspace, run }: { workspace: Doc<'workspace'>; run: Run }) {
           <span>{open ? `Step ${at} of ${all} · ${KINDS[open.kind].name}` : `Run · ${RUN_WORD[run.data.status]}`}</span>
           {open && <button type="button" className="icon-btn" onClick={() => setSelected('')} aria-label="Back to the run"><Icon svg={IC.x} /></button>}
         </div>
+        {breakdown && (
+          <div className="bw run-bd">
+            {notice && <div className="fbsum warn" role="alert"><b>{notice.title}.</b> {notice.text} Attach the {breakdown.data.parts!.unit}s on the breakdown to have all of them studied.</div>}
+            <button type="button" className="btn sm" onClick={() => go('breakdown', breakdown.id)}>Open the breakdown<Icon svg={IC.ar} /></button>
+          </div>
+        )}
         <div className="kr-b" key={open ? `step:${open.id}` : 'whole'}>
           {open ? <StepSide workspace={workspace} run={run} step={open} agent={agent} activity={looks[open.id]!.activity} kids={looks[open.id]!.children} busy={busy} setBusy={setBusy} find={find} onScreen={screen} />
             : (

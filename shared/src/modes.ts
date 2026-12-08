@@ -5,7 +5,7 @@
 //
 // The playbooks are written for this studio. Their methods draw on open source agent skills, all MIT licensed,
 // named in docs/superpowers/specs/2026-12-08-workflow-modes-design.md. No text was copied from them.
-import type { Step, Workflow } from './domain.ts';
+import type { Breakdown, Step, Workflow } from './domain.ts';
 import type { Builtin } from './playbooks.ts';
 
 type ModeDraft = Pick<Workflow, 'key' | 'title' | 'purpose'> & { shelf: 'modes'; inputs: Workflow['inputs']; steps: Step[] };
@@ -30,7 +30,7 @@ Save it with breakdown_save. It holds groups, and items inside them.
 - kind "gap": something you could not read, see or hear, said plainly: a login wall, a video with no words, comments that did not load.
 
 ## Say how you know
-Every item has a \`basis\`: seen (it is in a frame or picture you looked at), heard (it is in the transcript), read (it is in the caption, the page or the post), measured (the studio measured it: cuts, movement, loudness), told (the person said it), inferred (your own reading).
+Every item has a \`basis\`: seen (it is in a frame or picture you looked at), heard (it is in the transcript), read (it is in the caption, the page or the post), measured (the studio measured it: cuts, movement, loudness), told (the person said it), given (it rests on something the person pasted or attached because you could not read it yourself), inferred (your own reading).
 - Why something performs is always inferred, unless the source record shows the numbers. Say it as a reason you believe, with what you saw that makes you believe it.
 - Never type a view count, a like count or "x times usual". The canvas shows the numbers the studio read, on the source card. Where none were read, say so in a gap.
 - Never describe a moment you did not look at. If you describe a frame, you have taken that frame and looked at it.
@@ -265,13 +265,14 @@ ${CANVAS}`, ['breakdown-image']),
     key: 'mode-carousel', title: 'Carousel', purpose: 'A workflow that makes carousels like one you show, from its slides or a link to the post.', shelf: 'modes',
     inputs: [
       { key: 'images', label: 'The slides', type: 'images', required: false, hint: 'The slides in order, as pictures or screenshots.' },
-      { key: 'links', label: 'Or a link to the post', type: 'links', required: false, hint: 'A public carousel post. Some sites show only the cover without signing in.' },
+      { key: 'links', label: 'Or a link to the post', type: 'links', required: false, hint: 'A public carousel post. Some sites show only the cover without signing in.', parts: 'slide' },
       { key: 'wanted', label: 'What do you want from it?', type: 'text', required: false, hint: 'Optional.' },
     ],
     steps: [
       study('Study the carousel', 'An agent reads every slide it can, says what each one does and what holds the set together.',
         `I want a new workflow for {brand} that makes carousels like the one I am showing you.[if {wanted}: What I said about it: {wanted}]
 [if {images}: The slides are in the studio, in order, as {media}. Look at them with media_view, six at a time.][if {links}: Read {links} with capture_url and look at what it shows with capture_frames. If the site showed only part of the post, say which slides you could not see.]${KNOW}
+Each time you save the canvas, pass \`parts\`: how many slides the carousel has (null when you cannot tell) and how many you saw in full. I am told when some were not read, and can upload them.
 Break it down the way the playbook "breakdown-carousel" says: each slide as a frame in order with its role, then the cover's promise, what carries from slide to slide, the payoff and the style every slide shares. Ask me whether I want the structure, the look or both, and what our slides will be made from.
 ${CANVAS}`, ['breakdown-carousel']),
       look(LOOK), revise, draft, save,
@@ -349,6 +350,28 @@ export function modeMissing(inputs: ModeInput[], given: { text: Record<string, s
   if (!asked.some((i) => i.required) && things.length && !things.some(has)) return `Add ${things.map((i) => i.label.toLowerCase().replace(/^or /, '')).join(', or ')} first.`;
   if (!asked.some(has)) return 'Give it something to start from first.';
   return '';
+}
+
+export type Parts = NonNullable<Breakdown['parts']>;
+const many = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
+/**
+ * What the person is told when not every part of what they showed was read (the slides of a carousel behind a link).
+ * It is worked out by the studio from the counts, so it shows whatever the agent wrote on the canvas.
+ */
+export function partsNotice(parts: Breakdown['parts'] | undefined): { title: string; text: string; offer: string } | null {
+  if (!parts?.declared) return null;
+  const { unit, total, read, held, uploads } = parts;
+  const offer = `Attach the ${unit}s, as pictures or screenshots, and the agent studies every one when you press Act.`;
+  if (total === null) {
+    return { title: read ? `Only ${many(read, unit)} could be read` : `No ${unit} could be read`, text: `The link did not show the rest, or how many ${unit}s there are. Everything on this canvas comes from what was read, so it is not a study of the whole thing.`, offer };
+  }
+  if (read < total) {
+    return { title: read ? `Only ${read} of ${many(total, unit)} could be read` : `None of the ${many(total, unit)} could be read`, text: `The other ${total - read} could not be seen from the link. Everything on this canvas comes from what was read, so it is not a study of the whole thing.`, offer };
+  }
+  if (uploads < total && held < total) {
+    return { title: `Check that every ${unit} was read`, text: `The agent says it read all ${total}. The studio got ${held === 0 ? 'no picture' : many(held, 'picture')} from the link, so some of that may come from a preview and not from the ${unit}s themselves.`, offer };
+  }
+  return null;
 }
 
 /** The step a mode runs when the person presses Act, if it has one. */

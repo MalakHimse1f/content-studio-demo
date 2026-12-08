@@ -1171,6 +1171,8 @@ export const workflowInput = z.object({
   required: z.boolean().default(false),
   /** A line under the label, saying what to give. */
   hint: text(240).optional(),
+  /** Links: what one part of the thing behind the link is called, such as "slide". The agent must then say how many there are and how many it could read, and the person is told when some were not. */
+  parts: text(40).optional(),
 });
 export const step = z.object({
   id: stepId,
@@ -1272,8 +1274,8 @@ export const workflowRun = z.object({
   effort: text(30).optional(),
 });
 
-/** How an agent knows a thing it put on a breakdown: it saw it, heard it, read it, the studio measured it, the person said it, or it is the agent's own reading. */
-export const BASES = ['seen', 'heard', 'read', 'measured', 'told', 'inferred'] as const;
+/** How an agent knows a thing it put on a breakdown: it saw it, heard it, read it, the studio measured it, the person said it, the person gave it what it could not read itself, or it is the agent's own reading. */
+export const BASES = ['seen', 'heard', 'read', 'measured', 'told', 'given', 'inferred'] as const;
 const slug = z.string().regex(/^[a-z0-9-]{1,40}$/);
 export const breakdownItem = z.object({
   id: slug,
@@ -1298,6 +1300,13 @@ export const breakdownItem = z.object({
   /** The answer has been handed to the agent. */
   answerSent: z.boolean().default(false),
 });
+/** A source as it shows on a breakdown: what the studio read, numbers included, and what it could not. */
+export const breakdownSource = z.object({
+  id, title: text(500).default(''), url: text(1000).default(''), account: text(200).default(''), platform: text(80).default(''), kind: text(40).default(''), status: text(40).default(''),
+  durationSec: z.number().nullable().default(null), thumb: id.nullable().default(null), problem: text(600).default(''),
+  stats: z.object({ views: z.number().nullable().default(null), likes: z.number().nullable().default(null), comments: z.number().nullable().default(null), shares: z.number().nullable().default(null), saves: z.number().nullable().default(null) }).prefault({}),
+  timesUsual: z.number().nullable().default(null), missing: z.array(text(300)).default([]), needsSignIn: z.boolean().default(false),
+});
 /**
  * One go at making a new workflow with a mode: what the person gave, the breakdown the mode's agent laid out before
  * drafting, the person's comments on it, and the draft it led to. Nothing here is a workflow until the draft is saved.
@@ -1306,7 +1315,17 @@ export const breakdown = z.object({
   runId: id.nullable().default(null),
   modeKey: workflowKeyField,
   modeTitle: text(160).default(''),
-  given: z.object({ wanted: text(4000).default(''), links: z.array(text(1000)).max(12).default([]), media: z.array(id).max(12).default([]) }).prefault({}),
+  given: z.object({ wanted: text(4000).default(''), text: z.record(z.string(), text(4000)).default({}), links: z.array(text(1000)).max(12).default([]), media: z.array(id).max(60).default([]) }).prefault({}),
+  /** The mode as it stood when this started: its version and its steps, kept so the record reads the same after the mode is changed or removed. */
+  mode: z.object({ version: text(80).default(''), rev: z.number().int().nullable().default(null), shipped: z.boolean().default(false), steps: z.array(step).max(40).default([]) }).nullable().default(null),
+  /**
+   * When what was given is made of parts (the slides of a carousel): how many there are and how many were read, as
+   * the agent has to say each time, with what the studio itself holds. `total` is null when nobody could tell.
+   */
+  parts: z.object({
+    unit: text(40), total: z.number().int().min(0).nullable().default(null), read: z.number().int().min(0).default(0),
+    declared: z.boolean().default(false), uploads: z.number().int().default(0), held: z.number().int().default(0),
+  }).nullable().default(null),
   /** What was studied, in a few words, and the reading in short. */
   title: text(200).default(''),
   summary: text(1500).default(''),
@@ -1318,10 +1337,17 @@ export const breakdown = z.object({
     id: slug, itemId: slug.nullable().default(null), text: text(2000), at: iso,
     state: z.enum(['pending', 'acting', 'done']).default('pending'), round: z.number().int().nullable().default(null),
     outcome: z.enum(['', 'done', 'no-change']).default(''), outcomeNote: text(600).default(''),
+    /** What the person gave for something that could not be read: words they pasted, files they attached, links. It waits and is acted on like any comment. */
+    gave: z.object({ text: text(60000).default(''), media: z.array(id).max(24).default([]), links: z.array(text(1000)).max(8).default([]) }).nullable().default(null),
   })).max(300).default([]),
   rounds: z.array(z.object({
     n: z.number().int(), commentIds: z.array(slug).max(300), answers: z.number().int().default(0),
     status: z.enum(['acting', 'done', 'stopped']), startedAt: iso, endedAt: iso.default(''), messageId: id.nullable().default(null), summary: text(600).default(''),
+    /** The canvas as it stood before this round changed it. */
+    before: z.object({
+      title: text(200).default(''), summary: text(1500).default(''),
+      groups: z.array(z.object({ id: slug, title: text(80), says: text(300).default('') })).max(12).default([]), items: z.array(breakdownItem).max(160).default([]),
+    }).nullable().default(null),
   })).max(200).default([]),
   /** How many times the agent has laid the breakdown out or changed it. */
   laid: z.number().int().default(0),
@@ -1330,6 +1356,10 @@ export const breakdown = z.object({
   /** The key the draft is saved under, and what became of it. */
   draftKey: workflowKeyField.nullable().default(null),
   outcome: z.enum(['', 'saved', 'dropped']).default(''),
+  /** The workflow the draft was saved as. This breakdown is then the record of how that workflow was made. */
+  workflowId: id.nullable().default(null),
+  /** Written when the draft is saved: the sources as the studio read them then, so the record does not depend on them staying. */
+  kept: z.object({ at: iso, from: text(200).default(''), sources: z.array(breakdownSource).max(12).default([]) }).nullable().default(null),
 });
 
 export type StepKind = (typeof STEP_KINDS)[number];
@@ -1342,6 +1372,7 @@ export type Workflow = z.infer<typeof workflow>;
 export type WorkflowRun = z.infer<typeof workflowRun>;
 export type Breakdown = z.infer<typeof breakdown>;
 export type BreakdownItem = z.infer<typeof breakdownItem>;
+export type BreakdownSource = z.infer<typeof breakdownSource>;
 
 export const KINDS = {
   workspace, account, strategy, proposal, peer, capture, recipe, run, trend, concept, campaign, project,

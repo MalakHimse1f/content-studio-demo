@@ -6,9 +6,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 
-import { BASES, id, workflowKey, type Breakdown, type BreakdownItem, type Doc } from '@studio/shared/domain';
+import { BASES, id, workflowKey, type Breakdown, type BreakdownItem, type BreakdownSource, type Doc } from '@studio/shared/domain';
 import { KNOWLEDGE, knowledge } from '@studio/shared/knowledge';
-import { blankMode, isShippedMode, lookStep, modeMissing, reviseStep } from '@studio/shared/modes';
+import { blankMode, isShippedMode, lookStep, modeMissing, partsNotice, reviseStep } from '@studio/shared/modes';
 import { timesUsual } from '@studio/shared/research';
 import { modesFor, workflowsFor } from '@studio/shared/workflows';
 import { frameAt } from '../research/video.ts';
@@ -54,17 +54,141 @@ function draftKeyFor(ctx: OpContext, workspaceId: string, from: string): string 
 }
 
 /** One comment as the agent is told it. */
-const told = (b: Breakdown, c: Breakdown['comments'][number], n: number) => {
+const told = (ctx: OpContext, b: Breakdown, c: Breakdown['comments'][number], n: number) => {
   const item = c.itemId ? b.items.find((i) => i.id === c.itemId) : null;
-  return `${n}. Comment ${c.id}${item ? `, on the item ${item.id} (“${item.title || item.text.slice(0, 80)}”)` : c.itemId ? ', on an item that is no longer there' : ', on the breakdown as a whole'}: "${c.text}"`;
+  const where = item ? `, on the item ${item.id} (“${item.title || item.text.slice(0, 80)}”)` : c.itemId ? ', on an item that is no longer there' : ', on the breakdown as a whole';
+  if (!c.gave) return `${n}. Comment ${c.id}${where}: "${c.text}"`;
+  // Something the person gave because it could not be read: every part of it is named, and what to do with it.
+  const files = c.gave.media.flatMap((m) => ctx.media.find(m) ?? []);
+  const named = (list: typeof files) => list.map((f) => `${f.id} (${f.name})`).join(', ');
+  const pictures = files.filter((f) => f.mime.startsWith('image/'));
+  const videos = files.filter((f) => f.mime.startsWith('video/'));
+  const pasted = [c.gave.text, ...files.filter((f) => f.mime.startsWith('text/')).map((f) => `[${f.name}]\n${ctx.media.text(f.id).slice(0, 60_000)}`)].filter((t) => t.trim()).join('\n\n');
+  return [
+    `${n}. Comment ${c.id}${where}. This is something I am giving you because you could not read it yourself: "${c.text}"`,
+    pictures.length ? `   Pictures, in the order I attached them: ${named(pictures)}. Look at every one with media_view, six at a time.` : '',
+    videos.length ? `   Video: ${named(videos)}. Bring it in with capture_import, then call capture_get with wait: true until it is read.` : '',
+    c.gave.links.length ? `   Links: ${c.gave.links.join(' ')}. Read them with capture_url.` : '',
+    pasted ? `   Words I pasted (${pasted.length} characters), between the lines:\n-----\n${pasted}\n-----` : '',
+    '   Study it and redo that part of the breakdown from it. Give every item that rests on what I gave the basis `given`, never seen, heard or read, so the canvas shows it came from me. Take the gap it fills off the canvas, or say what is still missing.',
+  ].filter(Boolean).join('\n');
 };
 
 /** A source as the canvas and the agent see it: what the studio read, numbers included, and what it could not. */
-function sourceOf(ctx: OpContext, captureId: string) {
-  const doc = ctx.store.find('capture', captureId);
+function sourceOf(store: Store, captureId: string): BreakdownSource | null {
+  const doc = store.find('capture', captureId);
   if (!doc) return null;
   const c = doc.data;
-  return { id: doc.id, title: c.title || c.url, url: c.url, account: c.account, platform: c.platform, kind: c.kind, status: c.status, durationSec: c.durationSec, stats: c.stats, timesUsual: timesUsual(c), missing: c.missing, needsSignIn: c.needsSignIn };
+  return {
+    id: doc.id, title: c.title || c.url, url: c.url, account: c.account, platform: c.platform, kind: c.kind, status: c.status, durationSec: c.durationSec, thumb: c.thumb ?? c.frames[0]?.media ?? c.sheet ?? null, problem: c.problem,
+    stats: { views: c.stats.views ?? null, likes: c.stats.likes ?? null, comments: c.stats.comments ?? null, shares: c.stats.shares ?? null, saves: c.stats.saves ?? null },
+    timesUsual: timesUsual(c), missing: c.missing, needsSignIn: c.needsSignIn,
+  };
+}
+
+/** The canvas as it stands, kept before a round changes it. */
+const canvasOf = (b: Breakdown) => ({ title: b.title, summary: b.summary, groups: structuredClone(b.groups), items: structuredClone(b.items) });
+
+/**
+ * Makes a breakdown the record of how a workflow was made: it names the workflow by its record, not its key, and
+ * holds the sources as they were read. From then on it needs neither the run, the mode nor the sources to stay.
+ */
+function keep(store: Store, session: Session, workflow: Doc<'workflow'>, from = ''): void {
+  const run = session.data.runId ? store.find('workflowRun', session.data.runId) : null;
+  change(store, session.id, 'Kept the breakdown with the workflow it led to', (data) => {
+    data.workflowId = workflow.id;
+    data.outcome = 'saved';
+    const held = data.kept?.sources ?? [];
+    data.kept = { at: data.kept?.at || now(), from: from || data.kept?.from || '', sources: data.sources.map((s) => sourceOf(store, s) ?? held.find((h) => h.id === s)).filter((x): x is BreakdownSource => Boolean(x)) };
+    if (!data.mode) data.mode = { version: isShippedMode(data.modeKey) ? 'Shipped' : '', rev: null, shipped: isShippedMode(data.modeKey), steps: run?.data.steps ?? [] };
+    else if (!data.mode.steps.length && run) data.mode.steps = run.data.steps;
+  });
+}
+
+/**
+ * Breakdowns saved before records were kept get theirs: the workflow they led to, their sources, the mode's steps
+ * from the run, and the canvas before each round where the store still has that version.
+ */
+export function keepSaved(store: Store): void {
+  for (const session of store.list('breakdown')) {
+    const b = session.data;
+    if (b.outcome !== 'saved' || !b.draftKey) continue;
+    if (!b.workflowId || !b.kept) {
+      const workflow = b.workflowId ? store.find('workflow', b.workflowId) : store.list('workflow', session.workspaceId ?? undefined).find((d) => d.workspaceId === session.workspaceId && d.data.key === b.draftKey && !d.data.draft);
+      if (workflow) keep(store, session, workflow);
+    }
+    if (b.rounds.some((r) => !r.before && r.status !== 'acting')) {
+      const past = store.history(session.id).filter((h) => !h.deleted).sort((x, y) => x.rev - y.rev);
+      const before = new Map<number, ReturnType<typeof canvasOf>>();
+      for (const r of b.rounds) {
+        if (r.before) continue;
+        const last = [...past].reverse().find((h) => !(h.data as Breakdown).rounds.some((x) => x.n === r.n));
+        if (last) before.set(r.n, canvasOf(last.data as Breakdown));
+      }
+      if (before.size) change(store, session.id, 'Kept the canvas as it stood before each round', (data) => { for (const r of data.rounds) if (!r.before && before.has(r.n)) r.before = before.get(r.n)!; });
+    }
+  }
+}
+
+/** The record of how a workflow was made, when a mode made it. */
+export const recordOf = (store: Store, workflowId: string): Session | undefined =>
+  store.list('breakdown').filter((b) => b.data.workflowId === workflowId).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+
+/** A copy of a workflow takes the record of how it was made with it: another brand's copy gets its own, with the sources as they were read. */
+export function carryRecord(store: Store, fromWorkflowId: string, to: Doc<'workflow'>, from: string): void {
+  const record = recordOf(store, fromWorkflowId);
+  if (!record || recordOf(store, to.id)?.data.kept?.from === from) return;
+  const b = record.data;
+  store.write(SYSTEM, 'Copied the breakdown a workflow was made from', (w) => w.create('breakdown', {
+    ...structuredClone(b), runId: null, draftKey: to.data.key, workflowId: to.id, outcome: 'saved',
+    kept: { at: b.kept?.at || now(), from, sources: b.kept?.sources ?? b.sources.flatMap((s) => sourceOf(store, s) ?? []) },
+    mode: b.mode ?? { version: '', rev: null, shipped: isShippedMode(b.modeKey), steps: (b.runId ? store.find('workflowRun', b.runId)?.data.steps : null) ?? [] },
+  }, { workspaceId: to.workspaceId }));
+}
+
+/** How many pictures the studio itself holds of what was given: the ones the person attached, and the ones it got from each link. */
+function heldPictures(ctx: OpContext, b: Breakdown, sources: string[]): { uploads: number; held: number } {
+  const uploads = b.given.media.filter((m) => ctx.media.find(m)?.mime.startsWith('image/')).length;
+  const got = sources.reduce((n, s) => { const c = ctx.store.find('capture', s)?.data; return n + (c ? Math.max(c.frames.length, c.thumb || c.sheet ? 1 : 0) : 0); }, 0);
+  return { uploads, held: uploads + got };
+}
+
+/** What a run is told it holds, after the person has added to it. */
+const givenInputs = (ctx: OpContext, media: string[]) => {
+  const files = media.flatMap((m) => ctx.media.find(m) ?? []);
+  return files.length ? {
+    images: files.filter((f) => f.mime.startsWith('image/')).length, videos: files.filter((f) => f.mime.startsWith('video/')).length, files: files.length, oneFile: files.length === 1,
+    media: files.map((f) => `${f.id} (${f.mime.startsWith('video/') ? 'video' : f.mime.startsWith('image/') ? 'picture' : 'file'}, ${f.name})`).join('; '), attachments: files.map((f) => f.id),
+  } : {};
+};
+
+/** Hands every waiting comment and answer to the mode's step for comments, as one round. */
+function actOn(ctx: OpContext, session: Session) {
+  const b = session.data;
+  const run = b.runId ? ctx.store.find('workflowRun', b.runId) : null;
+  if (!run) throw new StoreError('conflict', 'This breakdown has no run to hand the comments to.');
+  if (b.rounds.some((r) => r.status === 'acting')) throw new StoreError('conflict', 'The comments are being acted on already. Stop that first, or wait for it to finish.');
+  const step = reviseStep(run.data.steps);
+  if (!step) throw new StoreError('invalid', 'This mode has no step that acts on comments. Add one to the mode (a step set to run on comments), or ask for the draft.');
+  const look = lookStep(run.data.steps);
+  if (run.data.status !== 'waiting' || (look && run.data.states[look.id]?.status !== 'waiting')) throw new StoreError('conflict', b.approvedAt ? 'You already asked for the draft. Comment on the draft’s steps instead, or start again.' : 'The breakdown is not ready for comments yet.');
+  const pending = b.comments.filter((c) => c.state === 'pending');
+  const answers = b.items.filter((i) => i.kind === 'question' && i.answer && !i.answerSent);
+  if (!pending.length && !answers.length) throw new StoreError('invalid', 'There are no comments or answers waiting.');
+  const n = Math.max(0, ...b.rounds.map((r) => r.n)) + 1;
+  ctx.runner.give(run.id, 'Handed over the comments', (inputs) => ({
+    ...inputs, comments: pending.map((c, i) => told(ctx, b, c, i + 1)).join('\n'), ...givenInputs(ctx, b.given.media),
+    answers: answers.map((i) => `- ${i.title || i.text} (question ${i.id}): ${i.answer}`).join('\n'),
+  }));
+  const label = [pending.length ? counted(pending.length, 'comment') : '', answers.length ? counted(answers.length, 'answer') : ''].filter(Boolean).join(' and ');
+  const sent = ctx.runner.side(run.id, step.id, { label: `Act on ${label}` });
+  change(ctx.store, session.id, `Asked an agent to act on ${label}`, (data) => {
+    const before = canvasOf(data);
+    for (const c of data.comments) if (c.state === 'pending') Object.assign(c, { state: 'acting', round: n });
+    for (const i of data.items) if (answers.some((a) => a.id === i.id)) i.answerSent = true;
+    data.rounds.push({ n, commentIds: pending.map((c) => c.id), answers: answers.length, status: 'acting', startedAt: now(), endedAt: '', messageId: sent?.messageId ?? null, summary: '', before });
+  }, ctx.actor);
+  return { round: n, comments: pending.length, answers: answers.length, ...(sent ?? {}) };
 }
 
 /** The real frame of a source at a moment: taken by the studio from the video it holds. */
@@ -136,7 +260,9 @@ export function attachModes(deps: { store: Store; runner: Runner; registry: Regi
     const workspaceId = (typeof input.workspaceId === 'string' ? input.workspaceId : null) ?? ctx.workspaceId;
     const session = workspaceId ? store.list('breakdown', workspaceId).find((b) => b.data.draftKey === input.key && !b.data.outcome) : null;
     if (!session) return;
-    change(store, session.id, name === 'workflow_save' ? 'The draft was saved as a workflow' : 'The draft was thrown away', (data) => { data.outcome = name === 'workflow_save' ? 'saved' : 'dropped'; });
+    const made = name === 'workflow_save' ? store.list('workflow', workspaceId!).find((d) => d.workspaceId === workspaceId && d.data.key === input.key && !d.data.draft) : undefined;
+    if (made) keep(store, session, made);
+    else change(store, session.id, name === 'workflow_save' ? 'The draft was saved as a workflow' : 'The draft was thrown away', (data) => { data.outcome = name === 'workflow_save' ? 'saved' : 'dropped'; });
     const run = session.data.runId ? store.find('workflowRun', session.data.runId) : null;
     const waiting = run?.data.steps.find((s) => s.kind === 'you' && run.data.states[s.id]?.status === 'waiting' && s.ask?.answeredBy.includes(name));
     if (run && waiting) runner.answer(run.id, waiting.id, { text: name === 'workflow_save' ? 'Saved the workflow.' : 'Threw the draft away.' });
@@ -174,9 +300,13 @@ export const modeOps: Op[] = [
       const wanted = (input.text.wanted ?? Object.values(input.text).find((t) => t.trim()) ?? '').trim();
       const draftKey = draftKeyFor(ctx, workspaceId, wanted || `${mode.title} workflow`);
       const reads = input.knowledge.filter((k) => knowledge(k));
+      // A link to something made of parts: the agent has to say how many it read.
+      const partsUnit = links.length ? mode.inputs.find((i) => i.type === 'links' && i.parts?.trim())?.parts?.trim() ?? '' : '';
       const session = ctx.store.write(ctx.actor, `Started a new workflow with “${mode.title}”`, (w) => w.create('breakdown', {
-        runId: null, modeKey: mode.key, modeTitle: mode.title, given: { wanted, links, media: input.media }, draftKey,
-        title: '', summary: '', sources: [], groups: [], items: [], comments: [], rounds: [], laid: 0, approvedAt: '', outcome: '',
+        runId: null, modeKey: mode.key, modeTitle: mode.title, given: { wanted, text: Object.fromEntries(Object.entries(input.text).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v)), links, media: input.media }, draftKey,
+        mode: { version: isShippedMode(mode.key) ? 'Shipped' : `Yours v${mode.rev}`, rev: mode.doc ? mode.rev : null, shipped: isShippedMode(mode.key), steps: mode.steps },
+        parts: partsUnit ? { unit: partsUnit, total: null, read: 0, declared: false, uploads: images, held: images } : null,
+        title: '', summary: '', sources: [], groups: [], items: [], comments: [], rounds: [], laid: 0, approvedAt: '', outcome: '', workflowId: null, kept: null,
       }, { workspaceId }));
       const inputs: Record<string, unknown> = {
         ...Object.fromEntries(Object.entries(input.text).map(([k, v]) => [k, v.trim()])), wanted, links, images, videos, files: files.length, oneFile: files.length === 1,
@@ -227,12 +357,19 @@ export const modeOps: Op[] = [
       sources: z.array(id).max(12).optional().describe('The sources you read for it (capture ids).'),
       groups: z.array(z.object({ id: slug, title: z.string().min(1).max(80), says: z.string().max(300).default('') })).max(12).optional(),
       items: z.array(itemIn).max(80).default([]), remove: z.array(slug).max(160).default([]),
+      parts: z.object({ total: z.number().int().min(0).max(200).nullable(), read: z.number().int().min(0).max(200) }).optional()
+        .describe('When what was shown is made of parts, such as the slides of a carousel: how many there are (`total`, null when you cannot tell) and how many you saw in full (`read`). A cover or a preview is one. The person is told when some were not read.'),
     }),
     run: async (ctx, input) => {
       const session = mine(ctx, input.breakdownId);
       const b = session.data;
       const workspaceId = session.workspaceId!;
       const sources = input.sources ?? b.sources;
+      const pictures = heldPictures(ctx, b, sources);
+      if (b.parts && !input.parts && (!b.parts.declared || b.parts.uploads !== pictures.uploads)) {
+        throw new StoreError('invalid', `Say how much of it you could read: pass \`parts\` with how many ${b.parts.unit}s there are (\`total\`, or null when you cannot tell) and how many you saw in full (\`read\`). Count a ${b.parts.unit} only when you saw the whole of it. The person is told when some were not read.`);
+      }
+      if (input.parts && input.parts.total !== null && input.parts.read > input.parts.total) throw new StoreError('invalid', `You cannot have read ${input.parts.read} of ${input.parts.total}. Put the counts right.`);
       for (const s of sources) if (ctx.store.find('capture', s)?.workspaceId !== workspaceId) throw new StoreError('not_found', `There is no source ${s} here. Pass the ids capture_url or capture_import gave you.`);
       const groups = input.groups ?? b.groups;
       const known = new Set(groups.map((g) => g.id));
@@ -267,11 +404,18 @@ export const modeOps: Op[] = [
         data.groups = groups;
         data.items = items;
         data.laid += 1;
+        if (data.parts) data.parts = { ...data.parts, ...(input.parts ? { total: input.parts.total, read: input.parts.read, declared: true } : {}), ...pictures };
       }, ctx.actor);
+      // Told in the run too, by the studio, whatever the agent wrote.
+      const notice = partsNotice(saved.data.parts);
+      const was = partsNotice(b.parts);
+      if (notice && notice.title !== was?.title && ctx.threadId) {
+        ctx.store.write(SYSTEM, 'Said what could not be read', (w) => w.create('message', { threadId: ctx.threadId!, role: 'event', parts: [{ type: 'text', text: `${notice.title}. ${notice.text} ${notice.offer}` }] }, { workspaceId }));
+      }
       const inferred = items.filter((i) => i.basis === 'inferred').length;
       return {
         id: saved.id, groups: groups.length, items: items.length, frames: items.filter((i) => i.kind === 'frame').length, framesTaken: frames, inferred,
-        questions: items.filter((i) => i.kind === 'question').length, ...(notSaved.length ? { notSaved, fix: 'Those items were not saved. Put right what is said and save only them again.' } : {}),
+        questions: items.filter((i) => i.kind === 'question').length, ...(notice ? { told: `The person is shown this on the canvas: "${notice.title}". Say the same wherever you describe what you read.` } : {}), ...(notSaved.length ? { notSaved, fix: 'Those items were not saved. Put right what is said and save only them again.' } : {}),
         next: 'The person reads it on the canvas, comments and answers. Nothing is drafted until they ask.',
       };
     },
@@ -285,10 +429,10 @@ export const modeOps: Op[] = [
       const b = session.data;
       return {
         id: session.id, mode: b.modeTitle, given: b.given, title: b.title, summary: b.summary, approved: Boolean(b.approvedAt), draftKey: b.draftKey,
-        sources: b.sources.flatMap((s) => sourceOf(ctx, s) ?? []),
+        sources: b.sources.flatMap((s) => sourceOf(ctx.store, s) ?? b.kept?.sources.find((k) => k.id === s) ?? []), ...(b.parts ? { parts: b.parts } : {}),
         groups: b.groups.map((g) => ({ ...g, items: b.items.filter((i) => i.group === g.id).map(({ answerSent: _sent, ...i }) => i) })),
         answers: b.items.filter((i) => i.kind === 'question').map((i) => ({ id: i.id, question: i.title || i.text, answer: i.answer || '(not answered)' })),
-        comments: b.comments.map((c) => ({ id: c.id, on: c.itemId, text: c.text, state: c.state, outcome: c.outcome, note: c.outcomeNote })),
+        comments: b.comments.map((c) => ({ id: c.id, on: c.itemId, text: c.text, state: c.state, outcome: c.outcome, note: c.outcomeNote, ...(c.gave ? { gave: { pictures: c.gave.media, links: c.gave.links, pastedCharacters: c.gave.text.length } } : {}) })),
       };
     },
   }),
@@ -307,7 +451,7 @@ export const modeOps: Op[] = [
       const commentId = current?.id ?? `c${session.data.comments.length + 1}-${Math.random().toString(36).slice(2, 7)}`;
       const saved = change(ctx.store, session.id, current ? 'Changed a comment' : 'Saved a comment', (data) => {
         if (current) data.comments.find((c) => c.id === current.id)!.text = text;
-        else data.comments.push({ id: commentId, itemId: input.itemId ?? null, text, at: now(), state: 'pending', round: null, outcome: '', outcomeNote: '' });
+        else data.comments.push({ id: commentId, itemId: input.itemId ?? null, text, at: now(), state: 'pending', round: null, outcome: '', outcomeNote: '', gave: null });
       }, ctx.actor);
       const waiting = saved.data.comments.filter((c) => c.state === 'pending').length;
       return { id: commentId, waiting, said: `Saved. I have ${counted(waiting, 'comment')} from you now. I will not start until you ask.` };
@@ -342,32 +486,40 @@ export const modeOps: Op[] = [
     name: 'breakdown_act', title: 'Act on the comments on a breakdown', personOnly: true,
     description: 'Hands the mode’s agent every comment waiting on a breakdown, and the answers not yet handed over, in one go. It corrects the canvas and closes each comment with what happened. Nothing is drafted.',
     input: z.object({ breakdownId: id }),
+    run: (ctx, input) => actOn(ctx, sessionOf(ctx, input.breakdownId)),
+  }),
+  defineOp({
+    name: 'breakdown_give', title: 'Give a breakdown what could not be read', personOnly: true,
+    description: 'The person supplies something the agent could not read: words they paste (a transcript, the text of a post), pictures or files they attach (the slides a link did not show, screenshots), or a link. It is saved on one item or on the whole breakdown and waits like a comment: nothing starts until the person presses Act.',
+    input: z.object({
+      breakdownId: id, itemId: slug.optional(), note: z.string().max(2000).default(''), text: z.string().max(60_000).default(''),
+      media: z.array(id).max(24).default([]), links: z.array(z.string().min(4).max(1000)).max(8).default([]),
+    }),
     run: (ctx, input) => {
       const session = sessionOf(ctx, input.breakdownId);
       const b = session.data;
-      const run = b.runId ? ctx.store.find('workflowRun', b.runId) : null;
-      if (!run) throw new StoreError('conflict', 'This breakdown has no run to hand the comments to.');
-      if (b.rounds.some((r) => r.status === 'acting')) throw new StoreError('conflict', 'The comments are being acted on already. Stop that first, or wait for it to finish.');
-      const step = reviseStep(run.data.steps);
-      if (!step) throw new StoreError('invalid', 'This mode has no step that acts on comments. Add one to the mode (a step set to run on comments), or ask for the draft.');
-      const look = lookStep(run.data.steps);
-      if (run.data.status !== 'waiting' || (look && run.data.states[look.id]?.status !== 'waiting')) throw new StoreError('conflict', b.approvedAt ? 'You already asked for the draft. Comment on the draft’s steps instead, or start again.' : 'The breakdown is not ready for comments yet.');
-      const pending = b.comments.filter((c) => c.state === 'pending');
-      const answers = b.items.filter((i) => i.kind === 'question' && i.answer && !i.answerSent);
-      if (!pending.length && !answers.length) throw new StoreError('invalid', 'There are no comments or answers waiting.');
-      const n = Math.max(0, ...b.rounds.map((r) => r.n)) + 1;
-      ctx.runner.give(run.id, 'Handed over the comments', (inputs) => ({
-        ...inputs, comments: pending.map((c, i) => told(b, c, i + 1)).join('\n'),
-        answers: answers.map((i) => `- ${i.title || i.text} (question ${i.id}): ${i.answer}`).join('\n'),
-      }));
-      const label = [pending.length ? counted(pending.length, 'comment') : '', answers.length ? counted(answers.length, 'answer') : ''].filter(Boolean).join(' and ');
-      const sent = ctx.runner.side(run.id, step.id, { label: `Act on ${label}` });
-      change(ctx.store, session.id, `Asked an agent to act on ${label}`, (data) => {
-        for (const c of data.comments) if (c.state === 'pending') Object.assign(c, { state: 'acting', round: n });
-        for (const i of data.items) if (answers.some((a) => a.id === i.id)) i.answerSent = true;
-        data.rounds.push({ n, commentIds: pending.map((c) => c.id), answers: answers.length, status: 'acting', startedAt: now(), endedAt: '', messageId: sent?.messageId ?? null, summary: '' });
+      if (b.approvedAt || b.outcome) throw new StoreError('conflict', 'You already asked for the draft. Start again from New workflow to study more.');
+      const item = input.itemId ? b.items.find((i) => i.id === input.itemId) : null;
+      if (input.itemId && !item) throw new StoreError('not_found', 'That item is no longer on the canvas.');
+      const pasted = input.text.trim();
+      const links = [...new Set(input.links.map((l) => l.trim()).filter(Boolean))];
+      const files = [...new Set(input.media)].map((m) => ctx.media.get(m));
+      if (!pasted && !links.length && !files.length) throw new StoreError('invalid', 'Paste the words, attach a file or add a link first.');
+      const stray = files.find((f) => !/^(image|video|text)\//.test(f.mime));
+      if (stray) throw new StoreError('invalid', `${stray.name} cannot be read here. Attach pictures, a video or a text file, or paste the words.`);
+      const fresh = files.filter((f) => !b.given.media.includes(f.id));
+      if (b.given.media.length + fresh.length > 60) throw new StoreError('invalid', 'That is more files than one breakdown can hold. Leave some out.');
+      const unit = b.parts?.unit ?? 'picture';
+      const pictures = files.filter((f) => f.mime.startsWith('image/')).length;
+      const what = [pictures ? counted(pictures, pictures === files.length && b.parts ? unit : 'picture') : '', files.length - pictures ? counted(files.length - pictures, 'file') : '', pasted ? `${pasted.length.toLocaleString('en-US')} characters of text` : '', links.length ? counted(links.length, 'link') : ''].filter(Boolean).join(', ');
+      const text = input.note.trim() || (item ? `Here is what you could not read for “${item.title || item.text.slice(0, 80)}”.` : 'Here is something you could not read.');
+      const commentId = `c${b.comments.length + 1}-${Math.random().toString(36).slice(2, 7)}`;
+      const saved = change(ctx.store, session.id, `Gave ${what} to study`, (data) => {
+        data.given.media = [...data.given.media, ...fresh.map((f) => f.id)];
+        data.comments.push({ id: commentId, itemId: item?.id ?? null, text, at: now(), state: 'pending', round: null, outcome: '', outcomeNote: '', gave: { text: pasted, media: files.map((f) => f.id), links } });
       }, ctx.actor);
-      return { round: n, comments: pending.length, answers: answers.length, ...(sent ?? {}) };
+      const waiting = saved.data.comments.filter((c) => c.state === 'pending').length;
+      return { id: commentId, gave: what, waiting, said: `Saved: ${what}. ${waiting === 1 ? 'It waits' : `It waits with ${counted(waiting - 1, 'other thing')} from you`} until you press Act. Then it is studied.` };
     },
   }),
   defineOp({
@@ -415,6 +567,8 @@ export const modeOps: Op[] = [
         data.approvedAt = now();
         for (const i of data.items) if (i.kind === 'question' && i.answer) i.answerSent = true;
       }, ctx.actor);
+      const unstudied = pending.filter((c) => c.gave);
+      if (unstudied.length) throw new StoreError('conflict', `You gave ${counted(unstudied.length, 'thing')} that ${unstudied.length === 1 ? 'has' : 'have'} not been studied yet. Press Act so the breakdown takes ${unstudied.length === 1 ? 'it' : 'them'} in, or delete ${unstudied.length === 1 ? 'it' : 'them'}, then ask for the draft.`);
       const said = pending.length ? ` ${counted(pending.length, 'comment')} still waiting: ${pending.map((c) => `"${c.text}"`).join('; ')}.` : '';
       ctx.runner.answer(run.id, look.id, { text: `The breakdown is right. Draft from it.${said}`.slice(0, 4000) });
       return { id: session.id, approved: true };
@@ -426,6 +580,8 @@ export const modeOps: Op[] = [
     input: z.object({ breakdownId: id }),
     run: (ctx, input) => {
       const session = sessionOf(ctx, input.breakdownId);
+      const made = session.data.workflowId ? ctx.store.find('workflow', session.data.workflowId) : null;
+      if (made) throw new StoreError('invalid', `This is the record of how “${made.data.title}” was made. It is kept for as long as that workflow is.`);
       const run = session.data.runId ? ctx.store.find('workflowRun', session.data.runId) : null;
       if (run && (run.data.status === 'running' || run.data.status === 'waiting')) {
         try { ctx.runner.stop(run.id); } catch (error) { console.error('[modes]', error); }
@@ -445,7 +601,7 @@ export const modeOps: Op[] = [
     run: (ctx, input) => {
       const workspaceId = workspaceOf(ctx, input.workspaceId);
       return ctx.store.list('breakdown', workspaceId).filter((b) => b.workspaceId === workspaceId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 60)
-        .map((b) => ({ id: b.id, mode: b.data.modeTitle, title: b.data.title, given: b.data.given, items: b.data.items.length, waiting: b.data.comments.filter((c) => c.state === 'pending').length, approved: Boolean(b.data.approvedAt), draftKey: b.data.draftKey, outcome: b.data.outcome, createdAt: b.createdAt }));
+        .map((b) => ({ id: b.id, mode: b.data.modeTitle, modeVersion: b.data.mode?.version ?? '', workflowId: b.data.workflowId, title: b.data.title, given: b.data.given, items: b.data.items.length, waiting: b.data.comments.filter((c) => c.state === 'pending').length, approved: Boolean(b.data.approvedAt), draftKey: b.data.draftKey, outcome: b.data.outcome, createdAt: b.createdAt }));
     },
   }),
 ];

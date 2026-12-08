@@ -20,7 +20,7 @@ import { Research } from './research/capture.ts';
 import { agentOps } from './ops/agents.ts';
 import { attachFeedback, feedbackOps } from './ops/feedback.ts';
 import { attachSetup, setupOps } from './ops/setup.ts';
-import { attachModes, modeOps } from './ops/modes.ts';
+import { attachModes, keepSaved, modeOps } from './ops/modes.ts';
 import { backupOps } from './ops/backup.ts';
 import { coreOps } from './ops/core.ts';
 import { formatOps } from './ops/formats.ts';
@@ -79,6 +79,7 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
   const offFeedback = attachFeedback({ store, agents, runner });
   const offSetup = attachSetup({ store, runner });
   const offModes = attachModes({ store, runner, registry });
+  try { keepSaved(store); } catch (error) { console.error('[modes]', error); }
 
   // Knowledge belongs to one brand. Notes once shared by every brand are dropped, through the usual remove so their history stays.
   const shared = store.list('note').filter((n) => n.workspaceId === null);

@@ -2,6 +2,7 @@
 // are never written to. Changing one makes this brand's own version under the same key, with every save kept as a
 // version; resetting writes the default back as a new one. An agent's change waits as a proposal until the person
 // accepts or turns it down.
+import { carryRecord } from './modes.ts';
 import { z } from 'zod';
 
 import { format, id, platform, SHELVES, step, workflowInput, workflowKey, type Data, type Doc, type Step } from '@studio/shared/domain';
@@ -173,10 +174,14 @@ export const workflowOps: Op[] = [
       const list = checked(ctx, to.id, input.key, flow.steps);
       const theirs = docOf(ctx, to.id, input.key);
       const data: Data<'workflow'> = { ...versionOf(flow), steps: list, changeNote: `Copied from ${ctx.store.get('workspace', workspaceId).data.name}` };
-      return ctx.store.write(ctx.actor, `Copied the workflow “${flow.title}” to ${to.data.name}`, (w) => {
+      const copied = ctx.store.write(ctx.actor, `Copied the workflow “${flow.title}” to ${to.data.name}`, (w) => {
         const saved = theirs ? w.update('workflow', theirs.id, data) : w.create('workflow', data, { workspaceId: to.id });
-        return { id: saved.id, rev: saved.rev, key: flow.key, to: to.data.name };
+        return { id: saved.id, rev: saved.rev, key: flow.key, to: to.data.name, saved };
       });
+      const { saved, ...result } = copied;
+      // The record of how it was made goes with it.
+      if (flow.doc) carryRecord(ctx.store, flow.doc.id, saved, `Copied from ${ctx.store.get('workspace', workspaceId).data.name}`);
+      return result;
     },
   }),
   defineOp({
@@ -194,10 +199,9 @@ export const workflowOps: Op[] = [
         key, title, purpose: source.purpose, shelf: source.shelf, fits: source.fits, inputs: source.inputs, steps: source.steps,
         from: { key: source.key, rev: source.rev }, shipped: false, proposal: null, changeNote: `Made from “${source.title}”`, draft: false, learned: [],
       };
-      return ctx.store.write(ctx.actor, `Made a copy of “${source.title}”`, (w) => {
-        const saved = w.create('workflow', data, { workspaceId });
-        return { id: saved.id, rev: saved.rev, key, title, from: data.from };
-      });
+      const saved = ctx.store.write(ctx.actor, `Made a copy of “${source.title}”`, (w) => w.create('workflow', data, { workspaceId }));
+      if (source.doc) carryRecord(ctx.store, source.doc.id, saved, `Copied from “${source.title}”`);
+      return { id: saved.id, rev: saved.rev, key, title, from: data.from };
     },
   }),
   defineOp({
