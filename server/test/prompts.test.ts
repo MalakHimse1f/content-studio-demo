@@ -1,4 +1,6 @@
 // What the old entry points ask an agent, kept word for word, so moving the prompts into workflows changes nothing.
+// Since the runner, each is one step of a run: after the same words come the playbooks to read, what earlier steps
+// did and the closing line.
 // Run with CAPTURE=1 to write the record again (only when a change to a prompt is meant).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

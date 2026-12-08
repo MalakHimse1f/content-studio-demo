@@ -59,6 +59,9 @@ export type SendInput = {
   boardSend?: Data<'message'>['boardSend'];
 };
 
+/** How one request's turn ended, for whatever was waiting on it (a workflow step, for one). */
+export type TurnEnd = { threadId: string; messageId: string; workspaceId: string | null; how: 'done' | 'failed' | 'stopped'; text: string; error: string };
+
 type Prefs = AgentPrefs & { connectors: Partial<Record<ProviderId, string[]>> };
 
 const VOICE = { '': '', rule: '', prefer: 'words to use: ', avoid: 'never: ', good_example: 'sounds right: ', bad_example: 'sounds wrong: ' } as const;
@@ -192,12 +195,29 @@ export class AgentManager {
   #naming: ReturnType<typeof setTimeout> | undefined;
   /** When each outside agent last read the web. It has no thread to remember that for it. */
   #outsideRead = new Map<string, number>();
+  #turnEnds = new Set<(end: TurnEnd) => void>();
 
   constructor(deps: ManagerDeps) {
     this.#deps = deps;
     this.#drivers = new Map(deps.drivers.map((d) => [d.id, d]));
     this.#titles = new Titles(deps.store, deps.config.workDir, () => this.#titleWriter());
     this.#recover();
+  }
+
+  /** Hears every request's turn end, however it ended, after it is saved. */
+  onTurnEnd(listener: (end: TurnEnd) => void): () => void {
+    this.#turnEnds.add(listener);
+    return () => this.#turnEnds.delete(listener);
+  }
+
+  #ended(end: TurnEnd): void {
+    for (const listener of this.#turnEnds) {
+      try {
+        listener(end);
+      } catch (error) {
+        console.error('[turn end]', error);
+      }
+    }
   }
 
   // Which agents this computer has ------------------------------------------------------------
@@ -371,6 +391,7 @@ export class AgentManager {
     const unsent: string[] = [];
     const attachments: string[] = [];
     const queued = live.queue.splice(0);
+    const takenBack: TurnEnd[] = [];
     if (queued.length) {
       this.#deps.store.write(USER, 'Took back a message', (w) => {
         for (const id of queued) {
@@ -382,6 +403,7 @@ export class AgentManager {
             continue;
           }
           endRun(w, message.workspaceId, id, 'stopped');
+          takenBack.push({ threadId, messageId: id, workspaceId: message.workspaceId, how: 'stopped', text: '', error: '' });
           endMaking(w, message.workspaceId, id);
           endReview(w, message.workspaceId, id, 'stopped');
           endCommentRequest(w, message.workspaceId, id, 'stopped');
@@ -394,6 +416,7 @@ export class AgentManager {
         }
       });
     }
+    for (const end of takenBack) this.#ended(end);
     for (const resolve of [...live.asks.values()]) resolve('expired');
     await live.session?.interrupt().catch(() => {});
     return { unsent: unsent.join('\n\n'), attachments };
@@ -620,6 +643,8 @@ export class AgentManager {
     this.#settle(live);
     reply.finish(result.reason === 'failed');
     live.reply = null;
+    const how = result.reason === 'failed' ? 'failed' as const : result.reason === 'stopped' ? 'stopped' as const : 'done' as const;
+    const lastText = reply.parts.findLast((p) => p.type === 'text');
     store.write(SYSTEM, 'Finished', (w) => {
       if (result.reason === 'stopped') w.create('message', { threadId, role: 'event', turn: reply.turn, parts: [{ type: 'text', text: 'You stopped this.' }] }, { workspaceId: thread.workspaceId });
       // A question about which style to use waits for the person, like any other ask.
@@ -634,6 +659,7 @@ export class AgentManager {
     });
     live.at = null;
     this.#setActivity(threadId, 'idle', '');
+    this.#ended({ threadId, messageId, workspaceId: thread.workspaceId, how, text: lastText?.type === 'text' ? lastText.text : '', error: result.reason === 'failed' ? result.error : '' });
   }
 
   #event(threadId: string, live: Live, reply: Reply, running: Map<string, string>, event: AgentEvent): void {

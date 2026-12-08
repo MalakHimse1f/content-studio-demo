@@ -5,6 +5,7 @@ import { concept, id, type Data, type Doc } from '@studio/shared/domain';
 import { FORMATS_IN, typeOf, typesFor, typesInWords } from '@studio/shared/posts';
 import { droppedSource, formatGap } from '@studio/shared/research';
 import { sameIdea, stems, tooClose } from '@studio/shared/similar';
+import { makingKeyFor } from '@studio/shared/workflows';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { capped, citable, strongestFor, type Strength } from './evidence.ts';
 import { humanized, ideaWords } from './humanized.ts';
@@ -175,7 +176,7 @@ export const ideaOps: Op[] = [
       const project = projectFor(w, workspaceId, current.id);
       if (status === 'accepted' && !project) {
         const { title, accountId, platform, format, campaignId } = current.data;
-        w.create('project', { conceptId: current.id, title, accountId, platform, format, campaignId }, { workspaceId });
+        w.create('project', { conceptId: current.id, title, accountId, platform, format, campaignId, workflowKey: makingKeyFor(format) }, { workspaceId });
       }
       // A piece nobody has started on goes with the idea; one already being made stays.
       if (status !== 'accepted' && project?.data.stage === 'todo') w.remove(project.id);

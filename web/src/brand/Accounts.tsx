@@ -87,7 +87,7 @@ function OwnPosts({ workspace, account }: { workspace: Doc<'workspace'>; account
         <div><b>{own.length ? `${own.length} ${own.length === 1 ? 'post' : 'posts'} ${who} wrote` : `Posts ${who} wrote`}</b><span>{own.length ? 'The voice is learned from these.' : `Paste a few real posts and agents write the way ${who} do${account.data.type === 'person' ? '' : 'es'}.`}</span></div>
         <div className="own-a">
           {!adding && <button type="button" className="btn sm" onClick={() => setAdding(true)}>Add a post</button>}
-          {own.length > 0 && <button type="button" className="btn sm pri" disabled={!task.ready || task.busy} onClick={() => void task.run(learn.label, learn.text)}>Learn the voice</button>}
+          {own.length > 0 && <button type="button" className="btn sm pri" disabled={!task.ready || task.busy} onClick={() => void task.run(learn)}>Learn the voice</button>}
         </div>
       </div>
       {own.length > 0 && <ul className="own-l">{own.slice(-4).reverse().map((c) => <li key={c.id}>{c.data.caption.split('\n').find((l) => l.trim())?.slice(0, 140)}</li>)}</ul>}
@@ -157,7 +157,7 @@ export function Accounts({ workspace, selected }: { workspace: Doc<'workspace'>;
         <div className="nextup">
           <div><b>Who posts?</b><span>The brand’s own account, and anyone who posts for it.</span></div>
           <div className="nextup-a">
-            {find && <button type="button" className="btn" disabled={!task.ready || task.busy} onClick={() => { go('brand'); void task.run(find.label, find.text); }}>{find.label}</button>}
+            {find && <button type="button" className="btn" disabled={!task.ready || task.busy} onClick={() => { go('brand'); void task.run(find); }}>{find.label}</button>}
             <button type="button" className="btn pri" onClick={() => setEditing('new')}>Add an account</button>
           </div>
         </div>
