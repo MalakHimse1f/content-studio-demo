@@ -1,270 +1,333 @@
 # Ideas, formats and workflows: how they fit together
 
-Date: 2026-12-08. Revision 2. Design only. No app code was changed for this.
+Date: 2026-12-08. Revision 3. Design only. No app code was changed for this.
 
 Sketches: `docs/wireframes/2026-12-08-ideas-and-workflows.html`
 
-Revision 1 offered three options. The owner then described the picture they want. This revision fleshes out that
-picture and drops the options. What happens today, and the four bugs, are kept at the end.
+Revision 2 fleshed out the owner's picture and listed seven gaps. The owner answered them. This revision closes
+each one, adds the shipped formats, and audits every way a piece comes into being.
 
-## The concept, in the owner's words
+## The one rule
 
-- A workflow makes a specific piece of content. It does not need an idea from Generate ideas.
-- Studying content results in a **format**, and a **workflow** that can make it.
-- Generate ideas looks at everything popular among the brand's sources. It is not limited to formats the brand has.
-  - An idea that matches a format the brand has uses that format's workflow.
-  - An idea that matches none is shown as **needs study**. Studying the original makes the format and workflow.
-- The person can start from a format and ask for ideas in it.
-- Making a kept idea goes through its workflow, as a backlog item does now.
+**Nothing is made without a format, and no format exists without its workflow.**
+
+- Every piece has a format from the moment it exists. Its workflow is that format's workflow. There is no other
+  way to choose one.
+- Every idea carries a format decision from the moment it is saved: a format the brand has, or "needs study".
+- An idea that needs study is not a piece yet. It becomes one when the study is saved.
+- There is no general workflow, no default by kind of post, and no "make it anyway".
+
+The studio checks this itself, in one place each, so it does not depend on an agent behaving.
 
 ## The things
 
-| Thing | In plain words | Where it lives |
-| --- | --- | --- |
-| **Source** | A real post the studio has read | Brand, Sources read |
-| **Study** | Breaking one post down to learn what makes it good and why it performed. Done with a mode. | Opens from an idea, a source or a format |
-| **Format** | What a study leaves behind, as a pair: *what makes it work* and *how we make it* | One page (below) |
-| **Workflow** | The "how we make it" half: the steps | Workflows, Making |
-| **Idea** | A pitch for one piece, with the post that inspired it and the format it is in | Backlog |
-| **Piece** | An idea being made, or something made straight from a format | Studio |
-
-How they relate:
+| Thing | In plain words |
+| --- | --- |
+| **Source** | A real post the studio has read. |
+| **Study** | Breaking down one or more posts to learn what makes them good and why they performed. Done with a mode. |
+| **Format** | A pair: *what makes it work*, and *how we make it* (its workflow). Writing has formats like everything else. |
+| **Idea** | A pitch for one piece, in a format, usually inspired by a real post. |
+| **Piece** | An idea being made, or something made straight from a format. |
 
 ```
 post that did well --study--> FORMAT = what makes it work  +  workflow (how we make it)
                                  ^                                 |
-idea (inspired by a post) -------+ matches, or "needs study"       v
+idea ----------------------------+ in a format, or "needs study"   v
                                                             piece in Studio
 ```
 
-One format has exactly one workflow. Many ideas share one format. A workflow can also be run with no idea at all.
+**On screen a format is one page with two halves.** Underneath they stay two records, so the knowledge half is
+Brand knowledge and the steps half is a workflow with versions. The same page opens from Brand and from Workflows.
 
-### One thing or two on screen? Recommended: one page, two halves
+### Where a format comes from, always shown
 
-The person sees **one thing called a format**, on one page with two halves:
-
-- **What makes it work**: what makes it good, why we think it performed, the shape to carry over, the examples,
-  and "How it was studied" (the kept breakdown canvas). This half is knowledge.
-- **How we make it**: the workflow's steps, readable and editable in the usual step panel, with history.
-
-Underneath they stay two records, so the standing rule holds: the knowledge half is Brand knowledge that steps
-read, the steps half is a workflow with versions. The same page opens from Brand (Formats) and from Workflows
-(Making). Nobody has to learn that a format "points at" a workflow, because they are never shown apart.
-
-This is close to what `main` already does. A workflow saved through a mode keeps its breakdown
-(`server/src/ops/modes.ts:99,134`), and that canvas already leads with "What makes it good", "Why we think it
-performed" and "The format to carry over" (`shared/src/modes.ts:34`). The format half exists. It is just only
-reachable as "How it was made" on a workflow page, and nothing matches ideas to it.
-
-### Three kinds of workflow, said plainly
-
-| Kind | Examples | Can an idea match it? |
+| Origin | What it means | Shown as |
 | --- | --- | --- |
-| **Studied format** | Anything saved from a study | Yes |
-| **Shipped format** | Reaction video, Demo to camera, Video that looks like a person made it, Voiceover commentary, Motion graphic, the screen-in-hand one | Yes. Each ships with a short written "what it is", marked "Shipped, not studied from a post" |
-| **General workflow** | Short video, Carousel and image post, Text post, Article | Never automatically. See gap 1 |
+| **Shipped** | Written by the studio from common practice. No real post is behind it. | "Shipped. Not studied from real posts." |
+| **Studied** | Made by a study of real posts. The breakdown is kept. | "Studied from 3 posts" |
+| **Described by you** | Made with the Prompt mode from your own words, no post. | "Described by you. No post behind it." |
+
+This is how the earlier decision "formats are never typed" (2026-12-07) is kept. What that decision protects is
+that nothing invented passes as evidence. So: a person still cannot type a format into Brand, and an agent can
+never save one outside a study. A shipped format makes no claim about performance. Where a studied format says
+"Why we think it performed", a shipped one says "Why this usually works", marked "The studio's general advice,
+not measured for you". It shows no numbers and no examples until the brand adds some.
+
+## Shipped formats
+
+So Generate ideas works on day one, the studio ships 24 formats, each paired with its workflow. They are specific
+on purpose. A catch-all format would be the old general workflow under another name.
+
+Each can be read in full. A brand changes one by making a copy ("Yours"), which has version history. The shipped
+one is always kept and can be gone back to. A brand can switch any of them off. This is the same pattern shipped
+modes already follow on `main`.
+
+**Short video** (8)
+
+| Format | What makes it work | Its workflow comes from |
+| --- | --- | --- |
+| Talking head, one point | One person, one claim said in the first three seconds, one proof, done. | New, drafted from Demo to camera |
+| Show how it works | The result first, then the steps in the hand, in real time. | Demo to camera (`camera-demo`) |
+| Customer style video | Looks like a person made it: a phone, a real room, an honest reaction. | `ugc` |
+| Reaction | A source moment gives the host something specific to answer. | `reaction` |
+| Story told over clips | A real voice carries a story while the pictures prove it. | `voice-commentary` |
+| Animated explainer | One idea drawn step by step in text, charts and motion. | `motion-video` |
+| The real app in someone's hand | A person uses the product on a device and the screen shows the real thing. | `screen-in-hand` |
+| Scene by scene story | A small story in four to six shots, each shot one beat. | `short-video` |
+
+**Long video** (2)
+
+| Format | What makes it work | Its workflow comes from |
+| --- | --- | --- |
+| Deep dive in chapters | A promise up front, chapters that each pay something off, a recap. | New, drafted from `voice-commentary` |
+| Full tutorial | One job done from start to finish, mistakes included. | New, drafted from `camera-demo` |
+
+**Image** (3)
+
+| Format | What makes it work | Its workflow comes from |
+| --- | --- | --- |
+| One bold line | A single sentence that stands alone, set large. | `carousel` (single image) |
+| Real photo, caption tells the story | An unpolished photo stops the scroll and the caption gives it meaning. | `carousel` with the real photo playbook |
+| Meme with our twist | A template people already know, with a punchline only this brand could write. | `carousel` (single image) |
+
+**Carousel** (3)
+
+| Format | What makes it work | Its workflow comes from |
+| --- | --- | --- |
+| Step by step | One step per slide, the result on the last. | `carousel` |
+| Myths and fixes | The belief on one slide, the fix on the next, strongest first. | `carousel` |
+| Before and after | The problem, what changed, the result with a number. | `carousel` |
+
+**Text post**, LinkedIn and X (4)
+
+| Format | What makes it work | Its workflow comes from |
+| --- | --- | --- |
+| A story with a lesson | Opens in the middle of a moment, turns once, ends on what changed. | `text-post` |
+| The contrarian take | Names what everyone believes, says why it is wrong, brings its own proof. | `text-post` |
+| The practical list | A promise in the first line, three to seven short points, a one line close. | `text-post` |
+| One sharp thought | A single observation with no set-up, short enough to quote. | `text-post` |
+
+**Article** (4)
+
+| Format | What makes it work | Its workflow comes from |
+| --- | --- | --- |
+| How-to guide | A problem the reader has, the steps in order, an example for each. | `article` |
+| The argument | One claim, three supports, the best objection answered. | `article` |
+| Case study | Who, the problem, what was done, the numbers. | `article` |
+| Newsletter issue | One main piece and a few short items, in one voice. | New, drafted from `article` |
+
+Notes, said honestly:
+
+- Twenty of the 24 reuse the steps of a workflow that ships today, with the board and draft steps rewritten to
+  name the format's shape. Four need new steps: Talking head, the two long videos and the newsletter. Real
+  photo may need a "you bring the photo" step. The long videos are the biggest: today a long video quietly
+  follows the short video steps (`shared/src/workflows.ts:63,124`).
+- Writing 24 good ones is real work. A first dozen that covers every kind of post but long video: Talking head,
+  Show how it works, Customer style video, Scene by scene story, Animated explainer, One bold line, Step by
+  step, Myths and fixes, A story with a lesson, The practical list, How-to guide, The argument.
+- Today's general workflows (Short video, Carousel and image post, Text post, Article) stop being things a
+  piece can be put on. Their steps live on as the "how" half of the formats above.
+
+### How a studied format relates to a shipped one
+
+- **Grounding.** On a shipped format: "Study a post in this format". The brand's copy gains real examples and a
+  "What worked for accounts like yours" part. It then reads "Yours. Grounded in 2 posts." The shipped one stays.
+- **Starting point.** A study of a new format drafts its workflow from the closest format's workflow and keeps
+  the step ids. The page says "Came from: Talking head, one point (shipped)".
+- **Same thing.** A study first checks every format, shipped ones included: "This looks like Myths and fixes.
+  Add this post to it as an example instead?"
 
 ## The journeys
 
 ### 1. Generate ideas
 
-Unchanged for the person: one button, then keep or turn down.
+One button, then keep or turn down. Unchanged for the person.
 
 1. Find who to learn from. As now.
-2. Find what is working. As now, across all the brand's sources, with no limit to known formats. It stops
-   saving formats of its own. It only reads and breaks down.
-3. Pitch ideas. For each idea the agent has just read the original, so it also says which format the original is
-   in. One of three results is saved on the idea, each with one sentence of reason:
-   - **Matches** a format the brand has. "Ready to make with Founder walk and talk."
-   - **Could be** one of two. Settled when the idea is opened (journey 2).
-   - **New format.** The agent names it in a few words and says why none of the brand's formats fit.
-4. Keep ideas. Each card shows the line. The run ends with a count: "6 ready to make. 3 need 2 formats studied."
+2. Find what is working, across all the brand's sources, not limited to known formats. It reads and breaks
+   down posts. **It no longer saves formats.** Where several posts share a shape no format covers, it adds a
+   **format to study**: a name, one line, the posts. That is a note of what was seen, not a format.
+3. Pitch ideas. The agent has just read the original, so it says which format it is in, with one sentence of
+   reason. Exactly one of two results, and the idea is refused without one:
+   - **In a format** the brand has, shipped or its own. Ready to make.
+   - **Needs study**, under a format to study.
 
-Keep and Turn down work the same on every card. Keeping an idea that needs study is allowed: it means "I want
-this". It then waits under its format until the format is studied.
+   When two formats are close the agent picks the closer and names the other in its reason. The person fixes
+   it in one click. There is no third "undecided" state.
+4. Keep ideas. Ready ones come first. The run ends with a count: "7 ready to make. 2 need 1 format studied."
+
+Keep on a ready idea makes the piece, on its format's workflow. Keep on a needs-study idea means "I want this":
+it waits under its format to study, and no piece exists yet. Turn down works the same on both.
 
 ### 2. Open or start a kept idea
 
-Settled by the owner: the agent looks at the original, picks if it is obvious, otherwise asks.
+The format was settled when the idea was saved, so a ready idea just starts. No agent looks again.
 
-- **Matched already.** It starts on that format's workflow. No agent run is needed, because the look already
-  happened when it was pitched. The reason is on the piece.
-- **Could be one of two, or no match recorded** (an idea typed by the person, an old idea, a campaign piece,
-  an idea whose format was switched off): the agent looks at the original now. If one format clearly fits, it
-  picks it and writes the reason. If not, it asks: the candidates with a reason each, plus "It is a new format,
-  study it".
-- **Needs study.** It does not start. The piece page says: "To make this properly the studio needs to study the
-  post it came from." One button, **Study it** (journey 3). See gap 1 for whether there is a second button.
+The owner's "the agent looks at the original, picks if obvious, otherwise asks" is kept for the ideas that have
+no decision: ones saved before this existed, and ones whose format was since switched off or removed. It runs
+once, as a short visible workflow, "Find its format". Obvious: it picks and writes why. Not obvious: it asks,
+with the candidates and "it is a new format, study it". An idea with no original post behind it (the person's
+own idea) can never be "needs study", since there is nothing to study: the agent picks from what the idea
+describes, or asks.
 
-The pick is a short shipped workflow, "Choose how to make it", readable and editable like any other.
+A needs-study idea shows one thing: what is missing and **Study it**.
 
 ### 3. Study, starting from an idea
 
-1. **Study it** on the idea, the piece or the group of ideas.
-2. The original post goes into the mode that fits what it is: a video into Video, a set of slides into
-   Carousel, a picture into Image, a post of words into Post. If the brand has its own mode for that kind, the
-   brand's choice is used. The start screen shows which mode and why, with Change. The post is not read a second
-   time: the study starts from the source the studio already holds.
-3. Before any work, the study checks the formats the brand has: "This looks like Founder walk and talk. Use
-   that instead?" Yes ends it there and matches the ideas.
-4. The mode runs as it does now: breakdown canvas, comments, Act, Draft the workflow.
-5. **Save** makes the format: the breakdown becomes "What makes it work", the drafted steps become "How we make
-   it". The workflow is marked as fitting only that kind of post.
-6. The person lands **back on the idea they came from**, now "Ready to make with <format>", with Start. Every
-   other idea waiting on the same format flips too.
-7. Throw away: nothing is saved and the ideas still say needs study.
+1. **Study it** on the idea or on the group.
+2. The original goes into the mode that fits what it is (video, carousel, image, post of words). The start
+   screen says which mode and why, with Change. The other posts in the group go in as further examples.
+3. It checks every format first, shipped included (see "Same thing" above).
+4. The mode runs as now: canvas, comments, Act, draft the workflow.
+5. **Save format** saves the pair together. Neither half can be saved without the other. The workflow is
+   marked with the kind of post it fits.
+6. Every kept idea waiting on it becomes a piece. The person lands back on the idea they came from, with Start.
+7. Throw away: nothing is saved, the ideas still need study.
 
 ### 4. Generate ideas from a format
 
-On a format's page: **Generate ideas in this format**. It runs the same Generate ideas workflow with the format
-given. The agent still reads the brand's sources and strategy for what to talk about, but every idea comes back
-in that format and already matched. Example: the format "Viral cat video featuring the product" gives five ideas,
-the person keeps two, and each is made with that format's workflow.
+On a format's page. The same Generate ideas workflow with the format given. Every idea comes back in it.
 
-### 5. Make something with no idea
+### 5. Make a piece with no idea
 
-On a format's page, or on any making workflow: **Make a piece**. It asks for a title, what it is about, and the
-account. The piece opens in Studio on that workflow. Its reason line reads "You picked it".
+On a format's page: **Make a piece**. Title, what it is about, the account. The piece is created through the
+same door as a kept idea, so it carries the format and its workflow.
 
 ## Matching: decided, shown, corrected
 
-**Decided** by the pitch step, in words a person can read and change. It gets the list of formats, each with its
-name, kind of post and "the format to carry over" lines, and compares the original post to them. Beside that the
-studio checks mechanically, with no agent: the format must be switched on, and its workflow must fit the idea's
-kind of post and platform. A match that fails the check is refused.
+- **Decided** when an idea is saved, by whoever saves it, using words in the pitch step that anyone can read
+  and change. The studio checks mechanically that the format is on and that its workflow fits the idea's kind of
+  post and platform.
+- **Shown** as one line on the card, the idea page and the Studio header: the format, its origin, the reason,
+  and who decided (the agent, you, a study).
+- **Corrected** from that line: "Not right" (pick another, or "it is a new format") and "It is one I have".
+  A correction can be kept as a line under "What counts as this format", which the next match reads.
+- On a piece, **changing the format changes the workflow.** They are never changed apart.
 
-**Shown** as one line on the idea card, the idea page and the Studio header:
+## One post or several
 
-- "Founder walk and talk. Matched by the agent: the original is one take, moving, one claim."
-- "Needs study: Split screen blind test. None of your formats has two takes side by side."
+A study takes one or more posts of the same format. One is enough to save. The page says how many it rests on.
+"Why we think it performed" is marked as the agent's reading until the format rests on three posts from two
+accounts and one ordinary post to compare. That is the bar learned formats already had
+(`shared/src/domain.ts:257`). It becomes a mark of strength on the page instead of a gate. "Add an example"
+strengthens a format later.
 
-It always says who decided: the agent, you, or the study.
+## Many formats, without a mess
 
-**Corrected** from that line:
+One workflow per format is the picture, so the number of workflows is the number of formats. Three things keep
+that tidy:
 
-- **Not right**: pick another format, or "It is a new format".
-- On a needs-study idea: **It is one I have**, then pick it.
-- A correction can be kept as a line on the format, under "What counts as this format" ("Counts even when
-  filmed sitting down"). The next match reads it. That line is visible and editable.
+- **Studied once.** Ideas needing the same new format are grouped under one format to study. The pitch step
+  reads that list and reuses a name before adding one. "Same as..." folds two together.
+- **Checked first.** Every study checks for a format that already covers it.
+- **Kept in step.** Each format's workflow records which workflow it came from and keeps the step ids. When the
+  one it came from changes, the format's page says so and offers the change step by step. This reuses the
+  "Default updated" notice brand versions already have (`shared/src/workflows.ts:608-612`).
 
-## Studying once: how ideas that need the same new format are grouped
+The Making shelf lists formats grouped by kind of post, not a flat list of workflows.
 
-- A new format named by the agent becomes a **format to study**: a name, one line, the kind of post, the posts
-  it was seen in, and the ideas waiting on it. It is listed under Formats, in a section "To study".
-- Before naming a new one, the pitch step reads that list and reuses a name that fits. The same discipline
-  already stops an idea being pitched twice.
-- The Backlog groups kept ideas that need study under their format: "Split screen blind test, 3 ideas waiting,
-  Study it". One study covers the group. The strongest example is studied, the rest are attached as examples.
-- Two groups that turn out to be the same: **Same as...** folds one into the other, or into a format the brand has.
-- The check in journey 3, step 3, catches a study that would repeat a format the brand has.
+## Audit: every way a piece comes into being or gets made
 
-So the count of workflows grows with the number of formats the brand has chosen to study, never with ideas.
+Read on `origin/main` at `fb81808`. "Covered by" says how the one rule reaches it.
 
-## What happens to what exists
+| Path today | Where | Covered by |
+| --- | --- | --- |
+| Generate ideas pitches an idea | `concept_save`, `server/src/ops/ideas.ts:162`, through `saveIdea` `:111` | The format decision is required in `saveIdea`, as a cited post already is (`:96-97`) |
+| An agent in chat or the side pane pitches or revises an idea | Same `concept_save`. Pane buttons at `web/src/agent/context.ts:160,175,189` | Same check. Outside a run an agent need not even cite a post today (`ideas.ts:85-89`) |
+| The person changes an idea | `web/src/idea/IdeaDetail.tsx:23`. A person's saves skip the agent checks (`ideas.ts:112-125`) | The format rule applies to everyone. A person picks from the list |
+| A campaign plans a piece | `campaign_piece_save`, `server/src/ops/campaigns.ts:159,195,200`, through `saveIdea` | Same check |
+| Brand setup's first ideas | The last setup step runs Generate ideas, `shared/src/workflows.ts:498` | Same as Generate ideas. Shipped formats make them ready on day one |
+| Setup and research save a format with no workflow | `recipe_save` asked for at `workflows.ts:304,385,471` | Removed from all three. They add a format to study. A format is saved only by a study, with its workflow |
+| **Keeping an idea creates the piece** | `concept_decide`, `ideas.ts:179`. The only place a piece is created | The one door. A piece is created only from a ready idea, with the format's workflow. `makingKeyFor` goes |
+| Idea to post starts making each kept idea | `server/src/workflows/runner.ts:556-568` | Starts ready ones only and says which wait on a study |
+| Starting a workflow directly | `run_start`, `server/src/ops/workflows.ts:316`. It cannot create a piece today | "Make a piece" uses the one door. Parts such as Mend a clip run on a piece, which has a format |
+| Changing how a piece is made by hand | `piece_workflow`, `ops/workflows.ts:339`, Studio header | Becomes "change the format". The workflow follows |
+| Buttons in Studio when a step cannot run | Fallbacks at `server/src/ops/studio.ts:611,630` ask the agent with the default workflow's words | Removed. If the step is not in the piece's workflow, the button is not offered |
+| The fresh look | `server/src/ops/review.ts:79` uses the default workflow's words | Uses the piece's workflow (bug 2) |
+| **Asking an agent about a piece in chat** | `studio.ts:559,654`. The agent can then call `board_add` (`:335`), `draft_save` (`:439`), `version_start` (`server/src/ops/versions.ts:562`). None checks that a step is running | Every agent turn on a piece runs as a named step of its workflow: the step asked for, or the step that owns what is being changed, "again, with what you said". The writing actions refuse otherwise. **This is the one path today where content is made outside any workflow** |
+| Acting on comments | `server/src/ops/feedback.ts:29` | Already runs as the piece's step. Stays |
+| Making pictures or video | `media_make`, `versions.ts:500`, step at `:193` | Same rule as the Studio buttons. Not traced in full |
+| Repurposing or duplicating a piece | None found. No action creates a piece from another | If added, it goes through the one door |
+| Old pieces with no recorded workflow | `runner.ts:56` falls back to `makingKeyFor` | A one-time, visible pass gives each old piece the shipped format whose steps it is already on, marked "Set when formats arrived". Nothing in progress changes |
+| Old pieces with no idea | Allowed for (`ideas.ts:22`) | Same pass |
+| Old learned formats with no workflow | `recipe` | Become formats to study, with their posts already attached. "Finish it" runs the study |
+| Old workflows made from a prompt, with no breakdown | `draft-workflow` | Become formats marked "Described by you" |
+| Backup and restore | `server/src/backup`. Not read | Must run the same pass after a restore |
 
-| Exists today | What happens |
-| --- | --- |
-| Pieces in progress | Nothing changes. They keep the workflow they are on. The reason line reads "Chosen before formats". |
-| Kept ideas not started | Go through journey 2 when opened. |
-| Undecided ideas | Shown without a match until opened or until "Match these" is pressed on the Backlog. Their loose format words (`seenFormat`) become formats to study where two or more share them. |
-| Learned formats in Brand (`recipe`), no workflow | Shown as "Format with no way to make it yet". One button, **Finish it**, opens a study with its example posts already in. Until then ideas in it count as needs study. |
-| Workflows saved through a mode | Already a pair. They become formats as they are. Each needs its kind of post set once (bug 4). |
-| Workflows written by hand or from a prompt, no example | Stay workflows with no format. Usable in journey 5 and pickable by the person. Not matched automatically unless the person describes what it makes, which is marked "Described by you". |
-| Shipped specific workflows | Get a shipped written description and are matchable. |
-| Shipped general workflows | Stay. Used for pieces made before, for journey 5, and as an explicit choice if gap 1 allows. |
-| "Learn a format" (the research workflow that needs three posts) | Becomes a way into Study with several examples. It no longer saves a format with no workflow. |
-| "Patterns" (`trend`) | Unchanged. Out of scope here. |
+## How each gap from revision 2 is closed
+
+1. **Day one.** 24 shipped formats, each with its workflow. No escape button.
+2. **Writing.** Text posts and articles have formats like everything else: eight are shipped, and the Post mode
+   studies more. Revision 2 was wrong to treat them as formatless.
+3. **Pitch or open.** The format is decided once, when the idea is saved. "Pick or ask" on open remains only for
+   ideas that have no decision.
+4. **Generate ideas saving formats.** It stops. Only a study saves a format, with its workflow, in one save.
+5. **One post or several.** One or more. One is enough. The page says how many and marks the "why" accordingly.
+6. **Formats are never typed.** Kept, as: nothing invented passes as evidence. Three origins, always shown.
+7. **Workflows multiplying.** Grouped by format, studied once, checked first, kept in step with where they came from.
 
 ## What changes on screen
 
-- **Idea card and idea page**: one line for the format with its reason, and "Not right".
-- **Backlog**: a count after a run, and kept ideas that need study grouped under their format with one Study it.
-- **Studio header**: the workflow menu gains the reason line and who chose. A piece that needs study shows the
-  study prompt instead of Next.
-- **Formats** (Brand): three sections. Ready, To study, No way to make it yet.
-- **Format page**: one page, two halves, with Generate ideas in this format and Make a piece.
-- **Workflows, Making**: studied and shipped formats, then general workflows, then parts of the making.
-- **New workflow** (modes): can be entered with a post already in it, says which mode and why, checks for a
-  format the brand has, and returns to where the person came from.
+- **Idea card and page**: one line for the format, its origin and the reason. "Not right".
+- **Backlog**: ready ideas first, a count after a run, needs-study ideas grouped under their format to study.
+- **Studio header**: the format and its reason where the workflow menu is today. Change format.
+- **Formats**: grouped by kind of post, with a To study section. Origin on every row.
+- **Format page**: two halves, origin, how many posts it rests on, "Came from", Generate ideas in this format,
+  Make a piece, Study a post in this format, Make a copy to change (shipped).
+- **Workflows, Making**: formats by kind of post, then parts of the making. No general workflows.
+- **New workflow** becomes **Study**: can open with posts already in it, says which mode and why, checks for a
+  format that covers it, saves a format, returns to where the person came from.
 
 ## Build slices, in order
 
-1. **Fix and show.** No new concept.
-   - Bug 2: every place uses the workflow the piece follows, not the default for its format.
-   - Bug 3: changing a kept idea's format settles its workflow again.
-   - Bug 1: newsletters stop landing on Carousel.
-   - The piece records who chose its workflow and why, shown in the Studio header with Change.
-   - The five fixed lines of `makingKeyFor` become a visible, editable list of general workflows per kind of post.
-2. **The format page.** A mode-made workflow and its breakdown shown as one format, two halves. Shipped specific
-   workflows get their written descriptions. Bug 4: a workflow saved from a study is marked with the kind of
-   post it fits, and existing ones are asked for it once. Make a piece (journey 5).
-3. **Pick or ask on open** (journey 2). The workflow "Choose how to make it". Works for every existing idea, so
-   it is useful before Generate ideas changes.
-4. **Matching in Generate ideas** (journey 1). The pitch step matches, with reason and the mechanical check.
-   Generate ideas stops saving formats of its own. The line on the card, and corrections.
-5. **Needs study** (journey 3). Formats to study, grouping, Study it carrying the post into the right mode, the
-   check for a format the brand has, the return to the idea, and the block on starting.
-6. **Ideas from a format** (journey 4).
-7. **Tidy.** Finish it for old learned formats. "Learn a format" folded into Study. Same as. Wording.
-
-## Gaps and conflicts in the picture, with a suggested answer
-
-1. **Day one.** A new brand has studied nothing. If only studied formats count, every first idea says needs
-   study and setup ends on a backlog where nothing can be made. *Suggested:* the shipped specific workflows count
-   as formats from the start, so much matches on day one. For the rest, allow one explicit, visible way out on
-   the piece: "Make it anyway with the general Short video workflow", never chosen quietly, and recorded as "You
-   chose the general workflow, format not studied". The owner may prefer no way out at all.
-2. **Plain posts.** A plain text post or article has no viral shape to study. Calling it needs study would be
-   wrong. *Suggested:* Text post and Article are matchable as they are, when the original is plain writing.
-   Short video and Carousel are not.
-3. **Two moments for one decision.** The agent can look at the original when it pitches the idea, and again when
-   the idea is opened. Doing both costs twice. *Suggested:* decide at pitch, since the agent has just read the
-   post. Look again on open only when there is no confident match.
-4. **Formats that Generate ideas saves itself.** Today its second step can save a format from three posts, with
-   no workflow. That contradicts "a study results in a format and a workflow". *Suggested:* it stops. It only
-   names formats to study.
-5. **One post or several.** A mode studies one post. A format rests more safely on several, and "why it
-   performed" is a guess from one. *Suggested:* study the strongest example, attach the others, and let "Add an
-   example" strengthen the format later. The page says how many examples it rests on.
-6. **"Formats are never typed"** was decided on 2026-12-07. Shipped descriptions and "Described by you" bend it.
-   *Suggested:* allow both, each clearly marked as not studied from a post.
-7. **Workflows still multiply, by format.** One workflow per format is the picture. Most will share most steps.
-   *Suggested:* a study drafts from the closest workflow the brand has and keeps its step ids (modes already
-   can), so a later fix to shared steps can be offered to the others. Not needed for the first slices.
+1. **Shipped formats and the one door.** The first dozen formats as pairs. A piece is created only with a
+   format. The one-time pass for old pieces. `makingKeyFor` removed, which takes three bugs with it:
+   bug 1 (newsletters get a real format), bug 2 (the three places use the piece's workflow), bug 3 (changing an
+   idea's format settles the piece again). The reason line in the Studio header.
+2. **The format page and origins.** Mode-made workflows shown as studied formats. Copy to change. Bug 4: a
+   studied workflow is marked with the kind of post it fits, and existing ones are asked for it once.
+3. **The format decision on every idea.** The check in `saveIdea`. Matching in the pitch step with its reason.
+   Generate ideas, setup and Learn a format stop saving formats. "Find its format" for ideas with no decision.
+4. **Needs study.** Formats to study, grouping, Study it into the right mode, the check first, pieces created
+   on save, back to the idea.
+5. **Every agent turn on a piece is a step.** The chat path and the Studio fallbacks closed.
+6. **Ideas from a format. Make a piece.**
+7. **The other dozen shipped formats.** Grounding a shipped format. Kept in step. Same as.
 
 ## Questions for the owner
 
-1. Gap 1: is there a "make it anyway with the general workflow" button, or must every unmatched idea be studied?
-2. Gap 2: do plain text posts and articles count as matched without a study?
-3. Can an idea that needs study be kept before the study (suggested: yes), or only after?
-4. When the agent matches without asking, is the line with its reason enough, or should the first few matches
-   for a brand be confirmed?
-5. Is "format" the word on screen for the pair, with "workflow" used for its steps half and for general ones?
-6. After a study started from an idea, return to that idea (suggested) or stay on the new format's page?
-7. Old learned formats with no workflow: keep them listed until finished, or hide them?
+1. The shipped list: are these the right 24, and is a first dozen then the rest acceptable?
+2. Long video has no making steps of its own today. Build the two long formats early, or hold long video ideas
+   back until they exist?
+3. Closing the chat path means an agent asked about a piece always works as one of its steps. Freehand "just
+   write me a draft" outside the steps goes away. That follows from the principle. Confirm it is wanted.
+4. "Described by you" (the Prompt mode, no post behind it): allowed as a third origin, or must every format that
+   is not shipped rest on a real post?
+5. May an idea that needs study be kept before the study (assumed yes), or only after?
 
 ## What happens today
 
-Read from code at `main` before the modes merge, and checked again on `origin/main` at `fb81808`.
+Read from code before the modes merge, and checked again on `origin/main` at `fb81808`.
 
 - **Generate ideas** is four steps (`shared/src/workflows.ts:347-359`): find who to learn from, find what is
   working (may save a format and "patterns"), pitch ideas (each cites a real post and names a format as a
   learned format or loose words, `server/src/ops/ideas.ts:96-97`), keep ideas. No step reads the workflows.
 - **A learned format** is a `recipe` (`shared/src/domain.ts:257`): knowledge, with no link to a workflow.
 - **Keep** creates the piece with `workflowKey: makingKeyFor(format)` (`ideas.ts:179`). That is five fixed
-  lines (`workflows.ts:578`, now `:579`) that look only at the technical format. They ignore the idea's
+  lines (`workflows.ts:579` on `origin/main`) that look only at the technical format. They ignore the idea's
   format, the platform, the brand's own workflows and the other shipped ones. This is why a kept idea does not
   get the right workflow. The person can change it by hand in the Studio header
   (`web/src/studio/StudioHead.tsx:150-160`), and nothing says why it was chosen.
-- **A mode** studies one example and saves a workflow with its breakdown kept (`server/src/ops/modes.ts`).
-  No idea is ever matched to that workflow.
+- **A mode** studies one example and saves a workflow with its breakdown kept (`server/src/ops/modes.ts:99,134`).
+  The canvas already leads with what makes it good, why it performed and the format to carry over
+  (`shared/src/modes.ts:34`). No idea is ever matched to that workflow.
 
 ### Bugs
 
 1. Newsletter ideas get the Carousel workflow, which does not list newsletter among what it fits
    (`workflows.ts:582`, `:140`; `shared/src/posts.ts:20,183`). Slice 1.
 2. A changed workflow is ignored in three places: `server/src/ops/review.ts:79` and
-   `server/src/ops/studio.ts:611,630` use the default for the format. Still so on `origin/main`. Slice 1.
+   `server/src/ops/studio.ts:611,630` use the default for the format. Slice 1.
 3. Revising a kept idea's format updates the piece's format but not its workflow (`ideas.ts:129`). Slice 1.
 4. A workflow saved with no "fits" fits everything (`server/src/ops/workflows.ts:222`, `workflows.ts:590-591`),
    so one studied from a carousel is offered for videos. Slice 2.
@@ -272,10 +335,12 @@ Read from code at `main` before the modes merge, and checked again on `origin/ma
 ## Not checked
 
 - Nothing was run: no app, no agent, no tests. Everything is from reading code.
-- `origin/main` was read at `fb81808`, mostly the modes files and the lines cited. The rest was read before the merge.
-- Whether a piece can be started today with no idea. No action for it was found, and the search was short.
-- Whether a mode can start from a source the studio already holds, or reads the link again.
-- How well an agent matches a post to a format, and what a match or a pick costs per idea.
+- The audit searched for where pieces and ideas are created and for the actions that write boards, drafts and
+  versions. It did not read every action an agent can call, nor backup and restore, nor `media_make` in full.
+- Whether the writing actions really accept a call when no step is running was read from their first lines, not
+  traced to the end.
+- Whether the shipped formats' shapes are good enough to make strong content. They are proposals in one line each.
+- Whether a mode can start from a source the studio already holds, and take several posts at once.
+- How well an agent matches a post to one of 24 or more formats, and what that costs per idea.
 - How long a study takes a person, which decides how heavy "needs study" feels.
-- Bug 2 was not traced through every caller. Campaign pieces were not traced.
 - The sketch was not opened in a browser.
