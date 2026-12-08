@@ -30,6 +30,7 @@ import { Source } from './pages/Source.tsx';
 import { Studio } from './studio/Studio.tsx';
 import { Welcome } from './pages/Welcome.tsx';
 import { Watch } from './research/Watch.tsx';
+import { RunPage } from './pages/Run.tsx';
 import { Workflow } from './pages/Workflow.tsx';
 import { Workflows } from './pages/Workflows.tsx';
 import { GenerateHost } from './backlog/Generate.tsx';
@@ -130,6 +131,7 @@ export function App() {
     : route.page === 'how' ? <HowMade workspace={current} selected={book?.key ?? ''} />
     : route.page === 'workflows' ? <Workflows workspace={current} />
     : route.page === 'workflow' ? <Workflow workspace={current} workflowKey={route.id} />
+    : route.page === 'run' ? <RunPage workspace={current} runId={route.id} />
     : route.page === 'library' ? (
       thing?.kind === 'libraryItem' && thing.workspaceId === current.id ? <Sheet key={thing.id} workspace={current} item={thing as Doc<'libraryItem'>} />
       : <Library workspace={current} />
@@ -164,8 +166,8 @@ export function App() {
   // Knowledge and How things get made have no pane to ask from: the right side is what is being read, or nothing.
   const note = route.page === 'knowledge' && thing?.kind === 'note' ? thing as Doc<'note'> : null;
   const reading = route.page === 'how' && book ? book : null;
-  const alone = route.page === 'agents' || route.page === 'backup' || route.page === 'workflows' || route.page === 'workflow' || (route.page === 'knowledge' && !note) || (route.page === 'how' && !reading);
-  const paneless = ['agents', 'backup', 'knowledge', 'how', 'workflows', 'workflow'].includes(route.page);
+  const alone = route.page === 'agents' || route.page === 'backup' || route.page === 'workflows' || route.page === 'workflow' || route.page === 'run' || (route.page === 'knowledge' && !note) || (route.page === 'how' && !reading);
+  const paneless = ['agents', 'backup', 'knowledge', 'how', 'workflows', 'workflow', 'run'].includes(route.page);
   return (
     <div className="app">
       <div className={`shell live${alone ? ' solo' : ''}${note || reading ? ' reading' : ''}${route.page === 'deck' ? ' deciding' : ''}${route.page === 'project' ? ' making' : ''}${sidebar.folded ? ' navc' : ''}${sidebar.over ? ' navo' : ''}${paneOpen ? ' paneo' : ''}`}>

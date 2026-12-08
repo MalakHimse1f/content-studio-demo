@@ -6,6 +6,7 @@ import { go, type Route } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { today } from '../lib/format.ts';
 import { StudioHead } from '../studio/StudioHead.tsx';
+import { runWords } from '../workflows/live.ts';
 
 const PAGES: Record<string, string> = { campaign: 'New campaign', backlog: 'Backlog', deck: 'Ideas to decide', research: 'Research', library: 'Library', brand: 'Brand', agents: 'Agents', schedule: 'Schedule', records: 'Records', knowledge: 'Knowledge', how: 'How things get made', backup: 'Backup', workflows: 'Workflows' };
 
@@ -20,6 +21,7 @@ export function Header({ workspace, route }: { workspace: Doc<'workspace'>; rout
   const parent = route.page === 'deck' || route.page === 'campaign' ? 'backlog' : route.page === 'style' ? 'how' : route.page === 'workflow' ? 'workflows' : route.page;
   const note = route.page === 'brand' ? (strategy ? `strategy v${strategy.data.version}, locked` : workspace.data.name) : route.page === 'agents' ? 'who does the work' : route.page === 'backlog' || route.page === 'schedule' ? today() : route.page === 'records' ? 'every brand and client' : '';
   if (route.page === 'project') return <header className="chead"><StudioHead key={route.id} workspace={workspace} projectId={route.id} /></header>;
+  if (route.page === 'run') return <header className="chead"><RunCrumb run={thing?.kind === 'workflowRun' ? thing as Doc<'workflowRun'> : undefined} /></header>;
   return (
     <header className="chead">
       <div className="crumb2">
@@ -28,5 +30,18 @@ export function Header({ workspace, route }: { workspace: Doc<'workspace'>; rout
         {!inside && note && <span className="tag">{note}</span>}
       </div>
     </header>
+  );
+}
+
+/** A run's crumb: back to the piece it makes, or to Research, then the run and how it stands. */
+function RunCrumb({ run }: { run: Doc<'workflowRun'> | undefined }) {
+  const project = useStudio((s) => (run?.data.target.projectId ? s.docs.get(run.data.target.projectId) as Doc<'project'> | undefined : undefined));
+  const live = run && (run.data.status === 'running' || run.data.status === 'waiting');
+  return (
+    <div className="crumb2">
+      {project ? <button onClick={() => go('project', project.id)}>{project.data.title}</button> : <button onClick={() => go('research')}>Research</button>}<i />
+      <b>{run?.data.title ?? 'Run'}</b>
+      {run && <span className={`tag run-tag s-${run.data.status}${live ? ' f' : ''}`}>{runWords(run.data)}</span>}
+    </div>
   );
 }
