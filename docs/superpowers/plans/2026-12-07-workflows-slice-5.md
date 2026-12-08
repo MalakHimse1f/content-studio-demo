@@ -49,3 +49,41 @@ every research button runs its workflow.
 ## Not in this slice
 
 Steps running in parallel within one run, scheduling, and the Library sheet jobs.
+
+## Status (stopped 2026-12-08, 03:12 UTC, for an account switch)
+
+**Done and committed.** Steps 1 to 5 are built and tested.
+- The screen shot asks and the campaign asks moved into workflows.
+- Generate ideas runs anywhere.
+- In the runner, the parent waits on its children, a child failing shows on the parent, trying the step again picks the children back up, and stop cascades.
+- research_start takes `chain`, and the Generate ideas popover has "Make the ideas I keep".
+- Research and the workflow pages have Start research.
+- The run page lists child runs and sums them up, and has "Go on with the ones I kept".
+
+Fixes the proof runs turned up:
+- the run page named a workflow by its key ("Runs generate-ideas");
+- a node with one child repeated that child's line;
+- Generate ideas offered types the locked strategy plans none of, and research then pitched nothing. It now warns about those types.
+
+Checks: `pnpm typecheck` exit 0, and `pnpm test` gives tests 289, pass 289, fail 0. `node work/check.mjs` has not run yet.
+
+**Proof runs so far.** The studio was a temp copy at port 4324. The Claude runs were on Opus 5.5 Medium (the default) and Codex on GPT-6.2-Sol Medium.
+
+| Brand | Workflow | Agent | Outcome |
+|---|---|---|---|
+| Fernway | Idea to post | Codex | 1st try: 0 ideas, because Text was asked and the strategy plans none (the warning fixes this). 2nd try: 2 ideas, kept the carousel, and its child reached Pick a draft in about 10 min |
+| Harbor | Idea to post | Claude | 1 idea (no readable carousel example), kept it, and the text-post child reached Add what only you know in 15 min |
+| Corner Loaf | Idea to post | Claude | 2 ideas, kept the meme, "Go on" moved past the rest, and the child reached Pick a draft in 19 min |
+| Fernway | Find creators | Claude | done in 2.2 min |
+| Harbor | Find competitors | Codex | done in 9.0 min |
+| Corner Loaf | Find competitors | Claude | done in 7.5 min |
+| Harbor, Corner Loaf | Idea to post | Codex | stopped by hand at Generate ideas (the new rule, then the stop) |
+
+The evidence is in `C:\Users\Lane\AppData\Local\Temp\studio-proof-s5`, so keep it. Screenshots (not committed) are in `.playwright-mcp/s5-*.png`: parent-with-child, child-waiting, research-run-done and generate-offplan-warning.
+
+**Next steps.**
+1. New rule: Claude runs use Sonnet at Low effort, and Codex is on hold. Re-run the three Idea to post runs and one research workflow per brand on Sonnet Low: copy the handoff studio again, run `pnpm build`, and start the server at 4324. Record the model and effort for each run.
+2. Write `2026-12-07-workflows-proof.md` with the table. List the Codex rows as "held: Sonnet-only test rule", and commit it.
+3. Run `node work/check.mjs`, then typecheck and test again.
+4. Clean up: delete the temp copy(s), and delete the `.playwright-mcp/page-2026-12-08T02-45*` and later snapshot files in `C:\Users\Lane\content-studio-demo`.
+5. Smaller things: the agent picker in the Generate popover opens over the popover, and a done workflow node with one child says "is done" twice.
