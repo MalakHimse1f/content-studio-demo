@@ -379,3 +379,23 @@ test('a piece no run is moving still moves along when the person works on it by 
   assert.equal(studio.store.get('project', project.id).data.stage, 'board');
   assert.equal(studio.store.get('project', project.id).data.runId, undefined);
 });
+
+test('a piece can follow another making workflow that fits it, and its next step starts a run of that one', async () => {
+  const ws = await workspace('Larch');
+  const project = await piece(ws, 'text_post', 'linkedin');
+  await op('board_build', { projectId: project.id }, ws);
+  await idle();
+  const first = studio.runner.runOf(studio.store.get('project', project.id))!;
+  assert.equal(first.data.workflowKey, 'text-post');
+  await op('workflow_clone', { workspaceId: ws, key: 'text-post', newKey: 'text-post-short', title: 'Short text post' }, ws);
+  await assert.rejects(op('piece_workflow', { projectId: project.id, key: 'text-post-short' }, ws), /Stop it first/, 'not while a run is making it');
+  await assert.rejects(op('piece_workflow', { projectId: project.id, key: 'short-video' }, ws), /doesn’t make a piece like this one/);
+  await op('run_stop', { id: first.id }, ws);
+  await op('piece_workflow', { projectId: project.id, key: 'text-post-short' }, ws);
+  assert.equal(studio.store.get('project', project.id).data.workflowKey, 'text-post-short');
+  await op('board_build', { projectId: project.id }, ws);
+  await idle();
+  const next = studio.runner.runOf(studio.store.get('project', project.id))!;
+  assert.notEqual(next.id, first.id);
+  assert.deepEqual([next.data.workflowKey, next.data.status, next.data.at], ['text-post-short', 'waiting', 'notes']);
+});

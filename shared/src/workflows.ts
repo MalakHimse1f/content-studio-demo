@@ -372,6 +372,13 @@ export function makingKeyFor(format: Format): string {
   return isVideoFormat(format) ? 'short-video' : 'carousel';
 }
 
+/** Whether a making workflow can make this piece: its format and platform are among those it fits, or it names none. */
+export function fitsPiece(workflow: Pick<Workflow, 'shelf' | 'fits'>, piece: { format: Format; platform: Data<'project'>['platform'] }): boolean {
+  if (workflow.shelf !== 'making') return false;
+  const { formats, platforms } = workflow.fits;
+  return (!formats?.length || formats.includes(piece.format)) && (!platforms?.length || platforms.includes(piece.platform));
+}
+
 const fingerprint = (text: string) => {
   let sum = 5381;
   for (let i = 0; i < text.length; i++) sum = ((sum * 33) ^ text.charCodeAt(i)) >>> 0;

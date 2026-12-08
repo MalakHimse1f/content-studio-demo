@@ -5,7 +5,7 @@ import { z } from 'zod';
 
 import { format, id, platform, SHELVES, step, workflowInput, workflowKey, type Data, type Doc, type Step } from '@studio/shared/domain';
 import { playbooksFor } from '@studio/shared/playbooks';
-import { isBuiltinWorkflow, proposalDiff, stepsRev, workflowProblems, workflowsFor, type WorkflowInForce } from '@studio/shared/workflows';
+import { fitsPiece, isBuiltinWorkflow, proposalDiff, stepsRev, workflowProblems, workflowsFor, type WorkflowInForce } from '@studio/shared/workflows';
 import { now, StoreError } from '../store/store.ts';
 import { defineOp, workspaceOf, type Op, type OpContext } from './registry.ts';
 
@@ -219,6 +219,25 @@ export const workflowRunOps: Op[] = [
       const inputs = input.attachments.length ? { ...input.inputs, attachments: input.attachments } : input.inputs;
       const { run, sent } = ctx.runner.start(input.key, target, inputs, { provider: input.provider, model: input.model, effort: input.effort }, { place: input.place, label: input.label, strict: true });
       return { ...runBrief(run), ...(sent ?? {}) };
+    },
+  }),
+  defineOp({
+    name: 'piece_workflow', title: 'Change how a piece gets made', personOnly: true,
+    description: 'Changes the making workflow a piece follows, to one that fits its format and platform. Not while a run is making it: stop that first.',
+    input: z.object({ projectId: id, key: workflowKey }),
+    run: (ctx, input) => {
+      const project = ctx.store.get('project', input.projectId);
+      if (ctx.workspaceId && project.workspaceId !== ctx.workspaceId) throw new StoreError('invalid', 'That piece belongs to another brand.');
+      const workflow = found(ctx, project.workspaceId, input.key);
+      if (!fitsPiece(workflow, project.data)) throw new StoreError('invalid', `“${workflow.title}” doesn’t make a piece like this one. Pick one that fits it.`);
+      const running = ctx.runner.runOf(project);
+      if (running && (running.data.status === 'running' || running.data.status === 'waiting') && running.data.workflowKey !== workflow.key) {
+        throw new StoreError('conflict', `“${project.data.title}” is going through “${running.data.title}” now. Stop it first.`);
+      }
+      return ctx.store.write(ctx.actor, `“${project.data.title}” now follows “${workflow.title}”`, (w) => {
+        w.update('project', project.id, { workflowKey: workflow.key });
+        return { projectId: project.id, key: workflow.key, title: workflow.title };
+      });
     },
   }),
   defineOp({

@@ -714,6 +714,8 @@ export class Runner {
   pieceStep(project: Doc<'project'>, stepId: string, options: { inputs?: Record<string, unknown>; choice?: Choice; label?: string; answering?: string; made?: Made[] } = {}): { run: Run; sent: Sent | null; ran: boolean } {
     const choice = Object.fromEntries(Object.entries(options.choice ?? {}).filter(([, v]) => v)) as Choice;
     let run = this.runOf(project);
+    // A piece told to follow another workflow starts a run of that one, once the old run has stopped moving.
+    if (run && run.data.workflowKey !== makingKeyOf(project) && !LIVE.has(run.data.status)) run = null;
     if (!run) run = this.start(makingKeyOf(project), { workspaceId: project.workspaceId!, projectId: project.id }, options.inputs ?? {}, choice, { hold: true }).run;
     else if (options.inputs || Object.keys(choice).length) {
       run = this.#change(run.id, 'Kept what was asked', (data) => {
