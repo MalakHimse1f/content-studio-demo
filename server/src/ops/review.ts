@@ -148,7 +148,7 @@ export const reviewOps: Op[] = [
       });
       // A look a workflow's check asked for is that check's verdict.
       const serious = input.findings.filter((f) => f.serious).map((f) => f.seen);
-      ctx.runner.verdict(look.data.messageId, input.passes ? 'pass' : 'back', input.passes ? input.summary : [input.summary, ...serious].join(' '));
+      if (ctx.actor.type === 'agent' && ctx.actor.threadId === ctx.threadId) ctx.runner.verdict({ threadId: ctx.threadId, messageId: look.data.messageId }, input.passes ? 'pass' : 'back', input.passes ? input.summary : [input.summary, ...serious].join(' '));
       return { recorded: true };
     },
   }),

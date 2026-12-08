@@ -175,6 +175,44 @@ test('a check sends back once, the step it names runs again knowing why, then it
   assert.match(asked.find((a) => a.includes('Check it over (look)'))!, /End by calling step_verdict/);
 });
 
+test('a verdict is taken only from the turn of the running check: another thread, the person and a later turn are refused', async () => {
+  const ws = await workspace('Brine');
+  await own(ws, 'guarded-check', [agentStep('write', 'Write the guarded thing.'), checkStep('guard', 'write', 1)]);
+  let checking!: () => void;
+  const checkRuns = new Promise<void>((resolve) => { checking = resolve; });
+  let sneaked!: (said: { ok: boolean; text: string }) => void;
+  const sneak = new Promise<{ ok: boolean; text: string }>((resolve) => { sneaked = resolve; });
+  // An agent busy in another thread, at the same time as the check, tries to give the check's verdict.
+  on(/A turn somewhere else/, async (use) => {
+    await checkRuns;
+    sneaked(await use('step_verdict', { verdict: 'pass', reason: 'Looks fine from here.' }));
+  });
+  let runId = '';
+  on(/Check it over \(guard\)/, async (use) => {
+    checking();
+    const other = await sneak;
+    assert.equal(other.ok, false, 'an agent in another thread cannot give the verdict');
+    assert.match(other.text, /No check is waiting for a verdict here/);
+    assert.equal(runOf(runId).data.states.guard!.result?.verdict, undefined, 'nothing was recorded');
+    // The person, through the app, has no turn to give it from.
+    await assert.rejects(op('step_verdict', { verdict: 'pass', reason: 'I say so.' }, ws), /No check is waiting/);
+    assert.ok((await use('step_verdict', { verdict: 'pass', reason: 'It holds up.' })).ok, 'the check\'s own turn gives it');
+  });
+  studio.agents.send({ workspaceId: ws, place: 'brand', text: 'A turn somewhere else.', attachments: [], provider: 'claude' });
+  runId = (await op('run_start', { key: 'guarded-check', place: 'research' }, ws)).id;
+  await idle();
+  const run = runOf(runId);
+  assert.deepEqual([run.data.status, run.data.states.guard!.result!.verdict, run.data.states.guard!.result!.reason], ['done', 'pass', 'It holds up.']);
+
+  // Once the check has settled, a turn in its own thread can't give another.
+  on(/Too late for it/, async (use) => {
+    assert.match((await use('step_verdict', { verdict: 'back', reason: 'Changed my mind.' })).text, /No check is waiting/);
+  });
+  studio.agents.send({ workspaceId: ws, place: 'research', text: 'Too late for it.', attachments: [], provider: 'claude' });
+  await idle();
+  assert.equal(runOf(runId).data.states.guard!.result!.verdict, 'pass');
+});
+
 test('a check that keeps sending back fails once its tries run out, and one with no verdict fails', async () => {
   const ws = await workspace('Loaf');
   await own(ws, 'strict', [agentStep('write', 'Write it strictly.'), checkStep('look', 'write', 1)]);

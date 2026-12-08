@@ -286,8 +286,10 @@ export const workflowRunOps: Op[] = [
     description: 'For an agent doing a check step of a workflow: pass when it is right, or back to send the run back to an earlier step to put it right, with the reason in one sentence the person can act on.',
     input: z.object({ verdict: z.enum(['pass', 'back']), reason: z.string().min(3).max(600) }),
     run: (ctx, input) => {
-      const messageId = ctx.threadId ? ctx.agents.current(ctx.threadId) : null;
-      const found = ctx.runner.verdict(messageId, input.verdict, input.reason);
+      // Only from the agent turn that belongs to the running check: the caller's own thread, on the turn it is on now.
+      const own = ctx.actor.type === 'agent' && ctx.threadId && ctx.actor.threadId === ctx.threadId;
+      const messageId = own ? ctx.agents.current(ctx.threadId!) : null;
+      const found = own ? ctx.runner.verdict({ threadId: ctx.threadId, messageId }, input.verdict, input.reason) : null;
       if (!found) throw new StoreError('invalid', 'No check is waiting for a verdict here. Only a check step of a workflow gives one.');
       return { recorded: input.verdict, next: input.verdict === 'pass' ? 'Say in one short sentence that it passes.' : 'Say in one short sentence what has to change.' };
     },

@@ -588,10 +588,18 @@ export class Runner {
     });
   }
 
-  /** A check's verdict, from step_verdict or a fresh look's report. False when no check is waiting on this turn. */
-  verdict(messageId: string | null, verdict: 'pass' | 'back', reason: string): { step: Step } | null {
+  /**
+   * A check's verdict, from step_verdict or a fresh look's report. It is taken only from the turn that belongs to the
+   * running check: the thread asking must be the one that turn is in, and that turn must be the one it is on now.
+   * Null when no check is waiting on this turn.
+   */
+  verdict(turn: { threadId: string | null; messageId: string | null }, verdict: 'pass' | 'back', reason: string): { step: Step } | null {
+    const { threadId, messageId } = turn;
+    if (!threadId || !messageId) return null;
+    if (this.#services().agents.current(threadId) !== messageId) return null;
+    if (this.#store.find('message', messageId)?.data.threadId !== threadId) return null;
     const found = this.#runningFor(messageId);
-    if (!found) return null;
+    if (!found || !LIVE.has(found.run.data.status)) return null;
     if (found.step.kind !== 'check') throw new StoreError('invalid', `“${found.step.title}” is not a check, so it gives no verdict. Just do the step.`);
     this.#setState(found.run.id, found.step.id, 'A check gave its verdict', (state) => {
       state.result = { text: '', made: [], ...state.result, verdict, reason: short(reason.trim(), 600) };
