@@ -2268,3 +2268,87 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .kmenu-l button,.cbx-l li{border-radius:8px}
 .kmenu-l button svg{color:var(--t2)}
 .kmenu-l button:hover svg,.kmenu-l button:focus-visible svg{color:var(--ink)}
+
+/* ---------- workflows: the shelves, and one workflow on its canvas ---------- */
+.wf-shelf{margin-top:26px}
+.wf-shelf:first-of-type{margin-top:6px}
+.wf-shelf-h{gap:10px}
+.wf-shelf-h h2{font-size:15px;font-weight:600;letter-spacing:-.01em}
+.wf-card .ncard-s svg{color:var(--ink)}
+
+.wf-page{position:absolute;inset:0;display:grid;grid-template-columns:minmax(0,1fr) 372px;background:var(--bg);container:wfpage / inline-size}
+.wf-stage{position:relative;min-width:0;min-height:0;overflow:hidden}
+.wf-side{display:flex;flex-direction:column;min-width:0;min-height:0;border-left:1px solid var(--bd);background:var(--chrome);animation:insec .4s var(--glide) backwards}
+.wf-side .kr-b{gap:7px}
+.wf-side .kr-b h5{margin-top:12px}
+.wf-side .kr-b>.kr-say{margin-top:2px}
+/* Left, so the agent button in the corner never covers them. */
+.wf-side .kr-f{justify-content:flex-start}
+.wf-side .kr-f .lk{margin:0 0 0 6px}
+.wf-h2{font-size:18px;line-height:1.28;letter-spacing:-.02em;font-weight:600;outline:none}
+.wf-means{display:flex;align-items:center;gap:7px}
+.wf-note{padding:9px 11px;border-radius:9px;background:var(--f2);font-size:12.5px!important;color:var(--ink)!important;line-height:1.5}
+.wf-note b{font-weight:600;margin-right:4px}
+.wf-note .lk{font-size:12.5px;margin-left:2px}
+.wf-mono{font-family:var(--mono)!important;font-size:12px!important}
+.wf-words{font-size:12.5px!important;line-height:1.55!important;padding:10px 12px;border:1px solid var(--hair);border-radius:9px;background:var(--paper);max-height:340px;overflow:auto}
+.wf-words.was{color:var(--t3)!important;text-decoration:line-through;text-decoration-color:var(--bd)}
+.wf-uses{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.wf-uses .chip{display:inline-flex;align-items:center;gap:6px}
+.wf-uses .chip svg{width:8px;height:8px}
+.wf-uses .cbx{--cbx-h:26px;min-width:120px}
+.wf-form.kform{padding:0;border:0;background:none;animation:none;gap:12px}
+.wf-form .cbx{--cbx-h:36px;width:100%}
+.wf-form textarea.nin{min-height:0}
+.wf-form .wf-title{font-size:15px;font-weight:600}
+.wf-field{display:flex;flex-direction:column;gap:5px}
+.wf-field>span{font-size:12px;color:var(--t2)}
+.wf-step-acts{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding-top:12px;margin-top:2px;border-top:1px solid var(--hair)}
+.wf-step-acts .lk{margin-left:auto;color:var(--t2)}
+.wf-prop{display:flex;flex-direction:column;gap:6px;margin-top:6px;padding:12px 13px;border:1px solid var(--ink);border-radius:11px;background:var(--paper)}
+.wf-prop h5{margin:0!important;color:var(--t2)!important}
+.wf-problems{display:flex;flex-direction:column;gap:4px}
+.wf-problems p{font-size:12.5px!important;color:var(--warn-text)!important}
+.wf-legend{list-style:none;padding:0;display:flex;flex-direction:column;gap:7px;margin-top:2px}
+.wf-legend li{display:grid;grid-template-columns:18px 64px minmax(0,1fr);align-items:center;gap:8px;font-size:12.5px;color:var(--t2)}
+.wf-legend b{font-weight:500;color:var(--ink)}
+
+/* The canvas: one column of steps, and the loops around them. */
+.canvas.flow{background-color:var(--bg)}
+.wf-col{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;padding-top:8px;padding-bottom:8px}
+.wf-node.bcard{position:relative;z-index:2;width:300px;flex:none;cursor:default;animation:insec .45s var(--glide) backwards;animation-delay:var(--at,0ms);transition:border-color .2s,opacity .3s,box-shadow .3s}
+.wf-node.sel{outline:1.5px solid var(--ink);outline-offset:4px}
+.wf-node .bk{gap:8px}
+.wf-kind{display:flex;align-items:center;gap:7px;min-width:0}
+.wf-n{margin-left:auto;font:500 10.5px var(--mono);color:var(--t3)}
+.wf-node .bb{gap:4px;padding:10px 12px 12px}
+.wf-node h3{font-size:13.5px;line-height:1.3;font-weight:600;letter-spacing:-.005em;color:var(--ink)}
+.wf-node h3 button{text-align:left;font:inherit;letter-spacing:inherit;cursor:pointer;overflow-wrap:anywhere}
+.wf-node .bb>p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font-size:12px;line-height:1.4}
+.wf-runs,.wf-moves{font-size:11.5px;color:var(--t3)}
+.wf-node .lk.wf-runs{align-self:flex-start;color:var(--ink);margin-top:2px}
+.wf-node.m-added{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink),0 12px 26px -18px rgba(0,0,0,.45)}
+.wf-node.m-changed,.wf-node.m-moved{border-color:var(--ink)}
+.wf-node.m-removed{opacity:.55;border-style:dashed;box-shadow:none}
+.wf-node.m-removed h3{text-decoration:line-through;text-decoration-color:var(--t3)}
+.wf-node .bk .tag{flex:none}
+
+/* What kind a step is, at a glance. */
+.wf-mk{flex:none;display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1.3px solid var(--ink);color:var(--ink);background:var(--paper)}
+.wf-mk svg{width:10px;height:10px}
+.wf-mk.k-agent{background:var(--ink);color:var(--on-ink)}
+.wf-mk.k-agent svg{width:9px;height:9px}
+.wf-mk.k-studio{border-radius:5px}
+.wf-mk.k-check{border-radius:5px;background:var(--ink);color:var(--on-ink)}
+.wf-mk.k-check svg{width:9px;height:9px}
+.wf-mk.k-workflow{border-radius:5px;box-shadow:0 0 0 2px var(--paper),0 0 0 3px var(--ink);width:16px;height:16px;margin:0 1px}
+.wf-mk.k-workflow svg{width:9px;height:9px}
+
+.wf-loop{z-index:0;border-radius:18px;border-color:var(--t3)}
+.wf-loop-l{position:absolute;z-index:1;font:400 14px var(--hand);color:var(--t2);white-space:nowrap;pointer-events:none}
+
+@container wfpage (max-width:760px){
+  .wf-page{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,46%)}
+  .wf-side{border-left:0;border-top:1px solid var(--bd)}
+}
+@media (prefers-reduced-motion:reduce){.wf-node.bcard,.wf-side{animation:none}}
