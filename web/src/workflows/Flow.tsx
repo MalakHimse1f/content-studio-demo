@@ -260,7 +260,6 @@ function NodeLive({ look, title, agent, onAnswer }: { look: NodeLook; title: str
     const answer = look.answer;
     return (
       <div className="wf-wait">
-        <small>{look.line}</small>
         {onAnswer && (
           <div className="wf-wait-a">
             {answer?.screen && <button type="button" className="btn sm pri" onClick={() => onAnswer(answer.screen)}>{title}<Icon svg={IC.ar} /></button>}

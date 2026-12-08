@@ -17,7 +17,7 @@ const TODO: State = { status: 'todo', tries: 0 };
 export const stateOf = (run: Pick<WorkflowRun, 'states'> | null | undefined, stepId: string): State => run?.states[stepId] ?? TODO;
 const short = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 /** The first line of what a step said, plain. */
-export const firstLine = (text: string, max = 140) => short(text.replace(/[#*_`>]/g, '').split(/\n+/).map((l) => l.trim()).find(Boolean) ?? '', max);
+export const firstLine = (text: string, max = 140) => short((text.replace(/[#*_`>]/g, '').split(/\n+/).map((l) => l.trim()).find(Boolean) ?? '').replace(/:$/, '.'), max);
 
 /** Where a step waiting on the person is answered: the screen that answers it, and whether a few words do too. */
 export type Screen = 'deck' | 'board' | 'draft' | 'final' | 'recording';
@@ -111,7 +111,8 @@ export function stripOf(steps: Step[], run: RunLike | null): Strip {
   const at = run.steps.findIndex((s) => s.id === run.at);
   const live = run.status === 'running' || run.status === 'waiting';
   const { over, all } = progressOf(run);
-  const summary = live && at >= 0 ? (run.status === 'waiting' ? `Waiting for you: ${run.steps[at]!.title}` : `Step ${at + 1} of ${all}: ${run.steps[at]!.title}`)
+  // The step itself is named on the strip, so the line only says where it is.
+  const summary = live && at >= 0 ? (run.status === 'waiting' ? `Step ${at + 1} of ${all}, waiting for you` : `Step ${at + 1} of ${all}`)
     : run.status === 'done' ? `Done, ${all} of ${all}`
     : run.status === 'failed' ? `Failed at ${titleAt(run) || 'a step'}`
     : `Stopped, ${over} of ${all} done`;

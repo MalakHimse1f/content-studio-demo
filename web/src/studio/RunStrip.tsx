@@ -105,8 +105,7 @@ export function RunStrip({ workspace, project }: { workspace: Doc<'workspace'>; 
           </li>
         ))}
       </ol>
-      <span className="tl-sep" />
-      <span className="rs-sum" role="status">{strip.summary}</span>
+      {run && <><span className="tl-sep" /><span className="rs-sum" role="status">{strip.summary}</span></>}
       {!run && <button type="button" className="btn sm pri rs-go" disabled={busy || !choice.provider} onClick={start} title={choice.provider ? undefined : 'Connect an agent first'}>Start</button>}
     </div>
   );

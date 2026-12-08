@@ -78,8 +78,8 @@ test('the strip in a piece: each step with its state and one line; with no run e
   const states: States = { board: { status: 'done', tries: 0 }, notes: { status: 'waiting', tries: 0 } };
   const waiting = stripOf(textPost.steps, runOf(textPost.steps, states, 'waiting', 'notes'));
   assert.deepEqual(waiting.items.slice(0, 3).map((i) => [i.n, i.title, i.status]), [[1, 'Put the board together', 'done'], [2, 'Add what only you know', 'waiting'], [3, 'Write drafts', 'todo']]);
-  assert.deepEqual([waiting.summary, waiting.live], ['Waiting for you: Add what only you know', true]);
-  assert.equal(stripOf(textPost.steps, runOf(textPost.steps, { board: { status: 'running', tries: 0 } }, 'running', 'board')).summary, 'Step 1 of 6: Put the board together');
+  assert.deepEqual([waiting.summary, waiting.live], ['Step 2 of 6, waiting for you', true]);
+  assert.equal(stripOf(textPost.steps, runOf(textPost.steps, { board: { status: 'running', tries: 0 } }, 'running', 'board')).summary, 'Step 1 of 6');
   assert.equal(stripOf(textPost.steps, runOf(textPost.steps, {}, 'done', null)).summary, 'Done, 6 of 6');
   assert.equal(stripOf(textPost.steps, runOf(textPost.steps, { board: { status: 'failed', tries: 0 } }, 'failed', 'board')).summary, 'Failed at Put the board together');
   assert.equal(stripOf(textPost.steps, runOf(textPost.steps, states, 'stopped', 'notes')).summary, 'Stopped, 1 of 6 done');
@@ -105,6 +105,7 @@ test('what a step made opens on the right screen, and something gone has no link
   assert.deepEqual(madeLink({ kind: 'workflowRun', id: 'r1' }, find).opens, { page: 'run', id: 'r1' });
   assert.deepEqual(madeLink({ kind: 'draft', id: 'gone' }, find), { what: 'Draft', title: 'No longer here', opens: null });
   assert.equal(firstLine('\n\n**Done.** Two drafts.\nMore'), 'Done. Two drafts.');
+  assert.equal(firstLine('I saved two drafts:\n- A\n- B'), 'I saved two drafts.', 'a line that leads into a list ends as a sentence');
 });
 
 test('a piece can follow only the making workflows that fit its format and platform', () => {
