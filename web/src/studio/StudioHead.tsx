@@ -16,6 +16,7 @@ import { editedDraft, editOf, hasEdit } from './edit.ts';
 import { goTo, usePiece, useView, wanted } from './piece.ts';
 import { makeDrafts, sendBoard } from './send.ts';
 import { ProductionEntry } from './Production.tsx';
+import { useStep } from './RunStrip.tsx';
 import { makeMedia, makingWords, useDrawing, useVersions } from './versions.ts';
 
 /** The way on from where the person is. */
@@ -46,6 +47,9 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
   }, [menu]);
   const { project, drafts, board, unsent } = piece;
   const { final } = useFinalVersion(project, versions);
+  // The buttons that ask an agent run a step of the piece's workflow, and say so.
+  const draftsStep = useStep(workspace, project, 'drafts');
+  const mediaStep = [useStep(workspace, project, 'stills'), useStep(workspace, project, 'pictures'), useStep(workspace, project, 'motion')].find(Boolean) ?? null;
   if (!project) return <div className="crumb2"><button onClick={() => go('backlog')}>Backlog</button></div>;
 
   const article = project.data.format === 'blog_post';
@@ -137,11 +141,11 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
         {drafts.length === 0
           ? <>
             {article && <button type="button" className="btn sm" disabled={startingArticle} onClick={() => void writeArticle()}><Icon svg={IC.pencil} /><span>Write article</span></button>}
-            <button type="button" className="btn sm pri" disabled={!ready || board.length === 0} onClick={() => void makeDrafts(workspace.id, projectId, choice, project.data.format === 'text_post' ? 3 : 2)}><Icon svg={IC.spark} /><span>{busy && board.length > 0 ? 'Working' : 'Make drafts'}</span></button>
+            <button type="button" className="btn sm pri" disabled={!ready || board.length === 0} title={draftsStep?.says} onClick={() => void makeDrafts(workspace.id, projectId, choice, project.data.format === 'text_post' ? 3 : 2)}><Icon svg={IC.spark} /><span>{draftsStep?.running ? 'Running' : busy && board.length > 0 ? 'Working' : 'Make drafts'}</span></button>
           </>
           : !finishing && (<>
             <div className="wsw end newd">
-              <button type="button" className="btn sm" disabled={!ready && !article} onClick={() => setMenu(menu === 'new' ? '' : 'new')} aria-expanded={menu === 'new'} title="New draft"><Icon svg={IC.plus} /><span className="t">New draft</span></button>
+              <button type="button" className="btn sm" disabled={!ready && !article} onClick={() => setMenu(menu === 'new' ? '' : 'new')} aria-expanded={menu === 'new'} title={draftsStep ? `New draft. ${draftsStep.says}` : 'New draft'}><Icon svg={IC.plus} /><span className="t">New draft</span></button>
               <div className={`wsm wide${menu === 'new' ? ' on' : ''}`}>
                 {article && <button type="button" className="btn sm" disabled={startingArticle} onClick={() => void writeArticle()}>Write it myself</button>}
                 <form onSubmit={(e) => { e.preventDefault(); if (ready) another(); }}>
@@ -152,8 +156,8 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
             </div>
             {here !== 'board' && !final && target && pictured && (
               <div className="wsw end">
-                <button type="button" className={`btn sm${shown || recordingNext ? '' : ' pri'}`} disabled={!choice.provider || underway} onClick={() => setMenu(menu === 'make' ? '' : 'make')} aria-expanded={menu === 'make'} aria-label={makeLabel} title={makeLabel}>
-                  <Icon svg={IC.spark} /><span className="t">{makeLabel}</span>
+                <button type="button" className={`btn sm${shown || recordingNext ? '' : ' pri'}`} disabled={!choice.provider || underway} onClick={() => setMenu(menu === 'make' ? '' : 'make')} aria-expanded={menu === 'make'} aria-label={makeLabel} title={mediaStep ? `${makeLabel}. ${mediaStep.says}` : makeLabel}>
+                  <Icon svg={IC.spark} /><span className="t">{mediaStep?.running && !underway ? 'Running' : makeLabel}</span>
                 </button>
                 <div className={`wsm wide make${menu === 'make' ? ' on' : ''}`}>
                   <p><b>{will || `Draft ${target.data.label}`}</b> {makingWords(provider, target.data.video?.style === 'motion')}</p>
