@@ -51,7 +51,7 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
           <h2>Read before every idea</h2>
           {known.length > 0 && <ul className="known">{known.map((k, i) => <li key={i}>{k}</li>)}</ul>}
           <div className="form-f">
-            {site && <button className="btn sm" disabled={!task.ready || task.busy} onClick={() => task.run(site.label, site.text)}>{site.label}</button>}
+            {site && <button className="btn sm" disabled={!task.ready || task.busy} onClick={() => task.run(site)}>{site.label}</button>}
             <button className="lk" onClick={onLearning}>{notes.length > 3 ? `All ${notes.length} notes` : 'All notes'}</button>
           </div>
         </section>

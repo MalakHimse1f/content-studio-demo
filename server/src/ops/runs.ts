@@ -3,11 +3,12 @@
 import { z } from 'zod';
 
 import { format, id, trend, type Data, type Doc } from '@studio/shared/domain';
-import { asksFor, MOST_OF_A_TYPE, POST_TYPES, TEXT_STUDY, typeOf, typesAsk, typesFor, typesInWords, wantsText, type Ask } from '@studio/shared/posts';
+import { asksFor, MOST_OF_A_TYPE, POST_TYPES, typeOf, typesFor, typesInWords, type Ask } from '@studio/shared/posts';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { citable } from './evidence.ts';
 import { humanized } from './humanized.ts';
 import { defineOp, workspaceOf, type Op, type OpContext } from './registry.ts';
+import { builtinStep, researchContext, sourcesOf, type Sources, type Steer } from '../workflows/context.ts';
 
 const provider = z.enum(['claude', 'codex', 'antigravity']);
 const maybeWorkspace = { workspaceId: id.optional().describe('Defaults to the workspace the person is in.') };
@@ -25,64 +26,10 @@ export function endRun(w: Writer, workspaceId: string | null, messageId: string,
   if (run) w.update('run', run.id, { status, finishedAt: now(), summary: summary.slice(0, 2000) });
 }
 
-const EACH = 'For each idea write several openings, drop any that another business could post just as well, keep the strongest as the hook and two or three others in altHooks. Save each with concept_save, citing what it borrows and carrying the trendId of the pattern it uses and the pillar it serves. Put anything only the person can answer in that idea’s questions.';
-const STUDY = 'Read the best with capture_url, look at their frames and comments, and save a breakdown of each with capture_analyze. Where several share a shape, save it as a format with recipe_save. Whenever two or more posts show the same thing working, save the pattern with trend_save as soon as you see it, before you pitch.';
+export type { Steer, Sources } from '../workflows/context.ts';
 
-/** How a run ends: the card shows the first sentence and opens the rest in sections, so it is written for the person, short. */
-export const REPORT = [
-  'Finish with a short report for the person, in plain words and these sections, each under its own "## " heading, with short bullet points:',
-  '## What happened: start with one sentence saying how many ideas of each type concept_save accepted (never count a refused one), and if any type came back short or empty, why. Name any link or image you could not read.',
-  '## What I found and why it wasn’t enough: only when a type came back short or empty: the accounts and posts you read and why none was good enough to pitch from.',
-  '## Sources: the accounts you read, and the ones you added to their list.',
-  '## What would help next time: only when something came back short: what they could give or change.',
-].join('\n');
-
-export type Steer = { prompt: string; links: string[]; images: number };
-/** Who the brand already watches, and who the person removed. */
-export type Sources = { listed: Array<{ kind: 'competitor' | 'creator'; name: string }>; dropped: string[] };
-
-/** Research finds its own sources: the list the person keeps is a start, never the limit. */
-export function sourcesAsk(sources: Sources, onlyText: boolean): string {
-  const named = (kind: 'competitor' | 'creator') => sources.listed.filter((p) => p.kind === kind).map((p) => p.name);
-  const [competitors, creators] = [named('competitor'), named('creator')];
-  const have = sources.listed.length
-    ? `Their list has ${competitors.length ? `competitors ${competitors.join(', ')}` : 'no competitors'} and ${creators.length ? `creators ${creators.join(', ')}` : 'no creators'}: read their recent posts.`
-    : 'They have saved no competitors or creators yet.';
-  const who = onlyText ? 'the direct competitors and the people who post text in this niche (founders, experts and creators on LinkedIn or X)' : 'the direct competitors and the creators and influencers its audience follows';
-  return [
-    `${have} ${sources.listed.length >= 3 ? `Also look beyond the list for ${who}.` : `Find ${who} yourself, at least three in all.`} Read their recent posts, and save each account you learned from with peer_save (kind, name, platform, handle, and fit: why you picked it, in one line).`,
-    sources.dropped.length ? `They removed ${sources.dropped.join(', ')}: never read, cite or add them again.` : '',
-  ].filter(Boolean).join(' ');
-}
-
-const wantedOf = (asks: Ask[]) => asks.map((a) => `${a.count} ${typesInWords([a.type])}${a.note ? ` (they want: “${a.note}”)` : ''}`).join('; ');
-
-/** What a research run asks of its agent. */
-export function research(name: string, asks: Ask[], steer: Steer, sources: Sources = { listed: [], dropped: [] }): string {
-  const types = asks.map((a) => a.type);
-  const read = 'First read the strategy (strategy_get), the team notes, concepts_list (including why ideas were turned down, and never pitch what a reason ruled out), peer_list, captures_list and any formats already learned (read kind recipe).';
-  const onlyText = types.length === 1 && types[0] === 'text_post';
-  const steering = [
-    steer.prompt ? `They said: “${steer.prompt}”. Let it steer what you look for.` : '',
-    steer.links.length ? `They pointed at ${steer.links.join(', ')}. Read each with capture_url first; where an idea draws on one, cite it in inspiredBy.` : '',
-    steer.images ? `They attached ${steer.images === 1 ? 'an image' : `${steer.images} images`} of what they like. Look at ${steer.images === 1 ? 'it' : 'them'}.` : '',
-  ].filter(Boolean);
-  const like = steering.length ? ` Make ideas like what they pointed to, in ${name}’s own way, never a copy of it.` : '';
-  const where = onlyText ? 'Then find the text posts working right now for people like the ones who post here.' : 'Then find what is working right now in this niche, for each type asked for: scan at least three accounts, including a direct competitor, for posts far above their usual.';
-  const find = sourcesAsk(sources, onlyText);
-  return [
-    `Find new ideas for ${name}: ${wantedOf(asks)}.`,
-    typesAsk(types),
-    `${read}${steering.length ? ` ${steering.join(' ')}${like}` : ''}`,
-    find,
-    `${where} ${onlyText ? '' : STUDY}${wantsText(types) ? ` ${TEXT_STUDY}` : ''}`.trim(),
-    `Make the content and formats you see working your own: each idea is ${name}’s original version of real posts you read, in their format (a motion graphic, a UGC style, a talking head, a viral trend, whatever it is), and names that format in seenFormat. Where a playbook covers that kind of content (playbooks_list), follow it as well.`,
-    'Every idea cites at least one real post you read in inspiredBy, and how that post did against its account’s usual (account_scan). Never save an idea of a type you found no real example for.',
-    `${EACH} Every idea must serve a pillar, account and format the locked strategy allows, if one is locked.`,
-    'When concept_save refuses an idea, it was not saved: read why, then pitch a different one (another post or angle) until you have the number asked for or no real example is left.',
-    REPORT,
-  ].filter(Boolean).join('\n');
-}
+/** What a research run asks of its agent: the Generate ideas step, filled. */
+export const research = (name: string, asks: Ask[], steer: Steer, sources?: Sources): string => builtinStep('generate-ideas', 'ideas', researchContext(name, asks, steer, sources));
 
 /** The kinds asked for this time, or what the workspace asks for. */
 export function typesAsked(ctx: OpContext, workspaceId: string) {
@@ -92,10 +39,23 @@ export function typesAsked(ctx: OpContext, workspaceId: string) {
 type Format = Data<'concept'>['format'];
 const ask = z.object({ type: z.enum(POST_TYPES as [Format, ...Format[]]), note: z.string().max(300).default(''), count: z.number().int().min(1).max(MOST_OF_A_TYPE).default(1) });
 
+/** Why a run, or a run it started, failed. */
+function failure(ctx: OpContext, runId: string): string {
+  const run = ctx.store.find('workflowRun', runId);
+  if (!run) return '';
+  for (const step of run.data.steps) {
+    const state = run.data.states[step.id];
+    if (state?.status !== 'failed') continue;
+    const kids = (state.result?.made ?? []).filter((m) => m.kind === 'workflowRun').map((m) => failure(ctx, m.id)).filter(Boolean);
+    return kids[0] ?? state.error ?? '';
+  }
+  return '';
+}
+
 export const runOps: Op[] = [
   defineOp({
     name: 'research_start', title: 'Generate ideas',
-    description: 'Has an agent find what is working in the brand’s niche and pitch ideas from real examples, in the types and numbers the person chose for this brand. Steer it with `prompt`, `links` and `images` (media ids) when the person asked for something in particular. Only the person chooses the types: leave `asks` out.',
+    description: 'Has an agent find what is working in the brand’s niche and pitch ideas from real examples, in the types and numbers the person chose for this brand. Steer it with `prompt`, `links` and `images` (media ids) when the person asked for something in particular. Only the person chooses the types: leave `asks` out. With `chain`, it runs Idea to post instead: each idea the person keeps then goes straight into the making workflow that fits it.',
     input: z.object({
       workspaceId: id.optional(),
       asks: z.array(ask).min(1).max(POST_TYPES.length).optional().describe('Person only. The types wanted, each with how many ideas and what is wanted from it. Left out: what the brand chose.'),
@@ -103,6 +63,7 @@ export const runOps: Op[] = [
       links: z.array(z.string().url().max(1000)).max(5).default([]),
       images: z.array(id).max(4).default([]),
       trigger: z.enum(['button', 'ask', 'setup']).default('button'), provider: provider.optional(), model: z.string().max(80).optional(), effort: z.string().max(30).optional(),
+      chain: z.boolean().default(false).describe('Carry the ideas the person keeps straight into making (the workflow Idea to post).'),
     }),
     run: (ctx, input) => {
       const workspaceId = workspaceOf(ctx, input.workspaceId);
@@ -119,18 +80,18 @@ export const runOps: Op[] = [
       const asks = given ?? asksFor(workspace, typesAsked(ctx, workspaceId));
       const prompt = input.prompt.trim();
       const links = [...new Set(input.links)];
-      const sent = ctx.agents.send({
-        workspaceId, place: 'backlog', attachments: input.images,
-        text: research(workspace.data.name, asks, { prompt, links, images: input.images.length }, {
-          listed: ctx.store.list('peer', workspaceId).filter((p) => p.workspaceId === workspaceId).map((p) => ({ kind: p.data.kind, name: p.data.name })),
-          dropped: workspace.data.droppedPeers.map((d) => d.name),
-        }),
-        label: prompt ? `Ideas: ${prompt}`.slice(0, 200) : `Ideas: ${typesInWords(asks.map((a) => a.type))}`.slice(0, 200),
-        provider: input.provider, model: input.model, effort: input.effort,
-      });
-      return ctx.store.write(ctx.actor, 'Started research', (w) => brief(w.create('run', {
+      // A run of Generate ideas (or of Idea to post, which runs it first): its first step is this request, its last
+      // waits for the person to keep ideas.
+      const context = researchContext(workspace.data.name, asks, { prompt, links, images: input.images.length }, sourcesOf(ctx, workspaceId));
+      const label = prompt ? `Ideas: ${prompt}`.slice(0, 200) : `Ideas: ${typesInWords(asks.map((a) => a.type))}`.slice(0, 200);
+      const choice = { provider: input.provider, model: input.model, effort: input.effort };
+      const started = ctx.runner.start(input.chain ? 'idea-to-post' : 'generate-ideas', { workspaceId }, { ...context, asks, attachments: input.images }, choice, { place: 'backlog', label, strict: true });
+      const sent = started.sent;
+      if (!sent) throw new StoreError('invalid', failure(ctx, started.run.id) || 'Research could not start.');
+      const record = ctx.store.write(ctx.actor, 'Started research', (w) => brief(w.create('run', {
         trigger: person ? input.trigger : 'agent', prompt, formats: asks.map((a) => a.type), asks, links, images: input.images, status: 'running', threadId: sent.threadId, messageId: sent.messageId, startedAt: now(),
       }, { workspaceId })));
+      return { ...record, runId: started.run.id };
     },
   }),
   defineOp({

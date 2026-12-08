@@ -67,7 +67,7 @@ function Breakdown({ source, seek }: { source: Doc<'capture'>; seek?: (t: number
     return (
       <div className="nextup lead">
         <div><b>{task.doing(ask.label) ? 'Being broken down' : 'Not broken down yet'}</b><span>{task.doing(ask.label) ? 'It appears here as soon as it is saved.' : 'The hook, the beats and why it works.'}</span></div>
-        {task.doing(ask.label) ? <i className="bar-load wide" role="status" aria-label="Working" /> : <button type="button" className="btn pri" disabled={!task.ready || task.busy} onClick={() => task.run(ask.label, ask.text)}>{ask.label}</button>}
+        {task.doing(ask.label) ? <i className="bar-load wide" role="status" aria-label="Working" /> : <button type="button" className="btn pri" disabled={!task.ready || task.busy} onClick={() => task.run(ask)}>{ask.label}</button>}
       </div>
     );
   }

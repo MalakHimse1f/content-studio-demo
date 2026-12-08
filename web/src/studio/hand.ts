@@ -24,14 +24,14 @@ export function edge(r: Box, tx: number, ty: number): [number, number] {
   return [cx + dx * s, cy + dy * s];
 }
 
-/** A bowed curve with a little wobble, and a sketched arrowhead. */
-export function handPath(x1: number, y1: number, x2: number, y2: number, seed: string) {
+/** A bowed curve with a little wobble, and a sketched arrowhead. It bows to whichever side the seed says, unless told. */
+export function handPath(x1: number, y1: number, x2: number, y2: number, seed: string, side?: 1 | -1) {
   const dx = x2 - x1;
   const dy = y2 - y1;
   const length = Math.hypot(dx, dy) || 1;
   const nx = -dy / length;
   const ny = dx / length;
-  const bow = (hash(seed) > 0.5 ? 1 : -1) * Math.min(64, length * 0.15 + 6);
+  const bow = (side ?? (hash(seed) > 0.5 ? 1 : -1)) * Math.min(64, length * 0.15 + 6);
   const cx = (x1 + x2) / 2 + nx * bow;
   const cy = (y1 + y2) / 2 + ny * bow;
   const steps = Math.max(6, Math.round(length / 34));
@@ -54,4 +54,11 @@ export function handPath(x1: number, y1: number, x2: number, y2: number, seed: s
   const by = -ty / reach;
   const barb = (angle: number, size: number) => `${(x2 + (bx * Math.cos(angle) - by * Math.sin(angle)) * size).toFixed(1)},${(y2 + (bx * Math.sin(angle) + by * Math.cos(angle)) * size).toFixed(1)}`;
   return { line: `M${points.join(' L')}`, head: `M${barb(0.47 + jitter(`${seed}a`, 0.07), 11)} L${x2.toFixed(1)},${y2.toFixed(1)} L${barb(-0.5 + jitter(`${seed}b`, 0.07), 9.5)}` };
+}
+
+/** A connector from one box to another, leaving and arriving at their edges. */
+export function wireBetween(from: Box, to: Box, seed: string) {
+  const [x1, y1] = edge(from, to.x + to.w / 2, to.y + to.h / 2);
+  const [x2, y2] = edge(to, from.x + from.w / 2, from.y + from.h / 2);
+  return handPath(x1, y1, x2, y2, seed);
 }

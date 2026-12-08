@@ -71,7 +71,7 @@ export function Peers({ workspace, kind, selected }: { workspace: Doc<'workspace
   const [platform, setPlatform] = useState('instagram');
   const look = () => {
     go('brand');
-    void task.run(find.label, find.text);
+    void task.run(find);
   };
   const add = (e: FormEvent) => {
     e.preventDefault();

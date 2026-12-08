@@ -33,6 +33,7 @@ type Row = { id: string; kind: string; workspace_id: string | null; rev: number;
 const PREFIX: Partial<Record<Kind, string>> = {
   workspace: 'ws', account: 'acc', concept: 'idea', project: 'pc', boardItem: 'bi', connector: 'ln', draft: 'dr', version: 'v',
   capture: 'cap', libraryItem: 'lib', note: 'note', suggestion: 'sug', playbook: 'pb', thread: 'th', message: 'msg', slot: 'sl', estimate: 'est', charge: 'chg',
+  workflow: 'wf', workflowRun: 'wfrun',
 };
 
 export const newId = (kind: string) => `${PREFIX[kind as Kind] ?? kind.toLowerCase().slice(0, 6)}_${randomBytes(6).toString('hex')}`;

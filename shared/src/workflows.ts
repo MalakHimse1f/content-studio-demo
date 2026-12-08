@@ -1,0 +1,499 @@
+// How every piece and every piece of research gets made, as workflows: ordered steps the person can see. The studio
+// ships these as data, the way it ships playbooks; a person or an agent clones one to make a version of their own.
+// Step words use placeholders the studio fills for one piece or brand (see fill.ts).
+import { workflow as workflowSchema, type Data, type Doc, type Step, type Workflow } from './domain.ts';
+import { fill, type FillContext } from './fill.ts';
+import { FORMAT_LABEL, isVideoFormat, PLATFORM_LABEL } from './labels.ts';
+
+type Format = Data<'project'>['format'];
+type Draft = Omit<Workflow, 'fits' | 'inputs' | 'from' | 'shipped' | 'proposal' | 'changeNote' | 'steps'> & {
+  fits?: Workflow['fits']; inputs?: Workflow['inputs']; steps: Step[];
+};
+
+/** The long name agents know a piece by. */
+export const pieceName = (p: { id: string; data: { title: string; format: Format; platform: Data<'project'>['platform'] } }) =>
+  `“${p.data.title}” (project ${p.id}, ${FORMAT_LABEL[p.data.format].toLowerCase()} for ${PLATFORM_LABEL[p.data.platform]})`;
+
+// ---- Words shared by several workflows -------------------------------------------------------------------------
+
+const BOARD = `Put together the board for {piece}. Read project_get, the idea it came from, strategy_get, the team notes, library_list and the sources the idea borrows from (capture_get, capture_frames). Then add to the board with board_add, text only, make no pictures or video:
+- one brief card: the idea, who it is for, the angle and what makes it worth stopping for, in a few short lines;
+- format cards, in order, for how it unfolds (Hook, Promise, Delivery, Payoff; for a carousel one per slide role; for an image post the hook and the caption idea), each with what happens and its timing if it moves;
+- an inspiration card for each source it borrows from;
+- a sheet card for every person, product or place in the Library it needs, and a guide card if there are brand guidelines;
+- two to four stickies, one finding each, from research you actually read, each with \`about\` set to the card it informs.
+If something it needs is missing from the Library, say so in a sticky rather than inventing it. Finish with one sentence on what is on the board.`;
+
+const DRAFT_START = (playbooks: string) => `Write [if {many}: {count} drafts that differ in a real way][if not {many}: one more draft] of {piece}[if {instruction}: . What they want from it: {instruction}]. Read project_get (the board, their stickies and notes), the team notes, strategy_get, library_list and the playbooks that apply (playbook_get: humanizer, writing, and ${playbooks}). Save each with draft_save: text only, make no pictures or video. Say in \`note\` what this draft tries, in a few words.`;
+const DRAFT_END = 'Words a person would actually post: no filler, no hashtag piles. Headlines and on-screen words hold only what a viewer reads, never a note on how they look. Never write that something was done, tested, measured, bought or said unless the studio shows it was: if the piece depends on it, leave a [bracketed gap] and say in your last sentence what they need to confirm or actually do. Finish with one sentence on how the drafts differ.';
+const VIDEO_DRAFTS = `${DRAFT_START('video and multi-shot')} Give video.continuity in full (who, what product, where, light, wardrobe, voice), so every shot can be made to match, and mark \`chain\` on shots that must continue from the one before. Where the format the piece learned from shows someone using an app on a phone, laptop or desktop, set that shot’s \`screen\` to the device: the studio lays their real screen recording on it (playbook screen-in-hand). When research calls for the person’s voice or camera, add shot.recording with kind, direction, why and target seconds. Say whether a camera take needs sound. Leave free narration in their own words. Use video_preset after saving a draft to pin optional production guidance. For a research-backed reaction, say which evidence supports the format, why this audience would care, what the owner adds and what they need to supply. Set excerpt on the relevant shot and read the reaction playbook. For a silent meme use the text-and-sound playbook and leave recording requests empty. ${DRAFT_END}`;
+const IMAGE_DRAFTS = `${DRAFT_START('carousels or images')} For each frame say concretely what the picture shows and list the Library sheets it must be made from in refIds. ${DRAFT_END}`;
+
+const MEDIA = (what: string, playbooks: string) => `Make version {version} ({versionId}) of draft {draft} of {piece}. ${what}
+The places to fill:
+{places}[if {instruction}:
+What they asked for: {instruction}]
+Read project_get (the draft, their stickies and comments), the team notes, library_list and the playbooks that apply (playbook_get: ${playbooks}).
+{rules}
+When everything is in, call version_finish. If anything made by AI could pass as real, say so in its \`disclosure\`: that is a note to the person, who writes the line that goes out with the post. Finish with two sentences in plain words: what you made, and what they should check.`;
+const VIDEO_BOOKS = 'video, multi-shot, motion, ugc, real-photo, screen-in-hand as they fit';
+const STILLS = MEDIA('For each empty shot make a still of its opening frame, {size}, consistent across shots, so they can look at them side by side before anything moving is paid for. Where a shot already holds a moving clip and you are asked to change it, keep what still works and remake only what doesn’t (see the first rule below), unless they ask for a whole new take. When every shot is filled, the studio joins them into one video.', VIDEO_BOOKS);
+const CLIPS = MEDIA('They have looked at the stills and want these shots moving. For each, make a clip at {size} that starts from its still (the file in the place now; where a clip is there already, from its opening frame), at least as long as the shot. Video generation costs money: price every clip and the retries you expect with estimate_propose and end your turn before making any. When part of a clip goes wrong, keep the rest and remake only that stretch; try it at most twice, then say what is wrong. Follow the video and multi-shot playbooks.', VIDEO_BOOKS);
+const MOTION = MEDIA('This is a motion piece: draw the whole video in code, {size}, {seconds}s, with motion_render into the place "{cut}".', VIDEO_BOOKS);
+const PICTURES = MEDIA('Make the pictures at {size}.', 'images, real-photo, carousels, motion as they fit');
+
+const LOOK = `You are a second pair of eyes on a {format} for {platform}[if {account}: , posted as {account}]. You did not make it.
+
+This is what goes out:
+{posted}
+
+1. First look at it as a stranger scrolling would, before knowing anything about how it was made: media_view each picture, clip_frames for a video, and read the words as posted. Note what you notice and whether you would believe it.
+2. Then check it: project_get (project {projectId}) for what it was meant to do and what the person asked for, library_get for the sheets it uses, and look for people, products, labels or places that drift from their sheets, and for claims or numbers nothing backs. Follow playbook_get fresh-eyes, playbook_get humanizer and the team notes.
+3. Report with review_report. passes is true only if you would take it for the work of a person who knows the subject and meant it. At most six findings, most serious first; none is fine when there is nothing. For each: place (a frame or shot id, "cut", "caption", "body", or "" for the whole piece), serious (a reader would scroll past, doubt it or call it AI, or it states something unbacked), seen (what you noticed, one concrete sentence) and fix (what to change, one sentence). Plain words, no ids in the sentences.
+[if {waved}: They have said these are fine on this piece; don't raise them again:
+{waved}
+]Change nothing. Then reply with one short sentence.`;
+
+const PATCH_END = `{rules}
+When it is in, call version_finish. Finish with two sentences in plain words: what you kept and what you remade.`;
+
+// ---- Steps used in more than one workflow ----------------------------------------------------------------------
+
+const VIDEO_FORMATS: Format[] = ['short_video', 'ugc_video', 'brand_video', 'long_video'];
+const MAKING_INPUTS: Workflow['inputs'] = [
+  { key: 'count', label: 'How many drafts', type: 'count', required: false },
+  { key: 'instruction', label: 'What you want from it', type: 'text', required: false },
+];
+
+const board = (instructions = BOARD, uses: string[] = []): Step => ({
+  id: 'board', kind: 'agent', title: 'Put the board together', says: 'An agent reads the idea, its sources and the Library and lays out the board, in words.', instructions, uses, stage: 'board',
+});
+const drafts = (instructions: string, uses: string[]): Step => ({
+  id: 'drafts', kind: 'agent', title: 'Write drafts', says: 'An agent writes drafts from the board, words only.', instructions, uses, stage: 'draft',
+});
+const pickDraft = (answeredBy: string[]): Step => ({
+  id: 'pick', kind: 'you', title: 'Pick a draft', says: 'You choose the draft to carry on with.', ask: { asks: 'Pick the draft to carry on with.', answeredBy },
+});
+const freshEyes = (backTo: string): Step => ({
+  id: 'fresh-eyes', kind: 'check', title: 'Fresh eyes', says: 'An agent that made none of it looks at it as a stranger would, and sends it back if it gives itself away.', instructions: LOOK, uses: ['fresh-eyes', 'humanizer'], backTo, tries: 2,
+});
+const pickFinal: Step = { id: 'final', kind: 'you', title: 'Pick the final', says: 'You pick the version that goes out.', ask: { asks: 'Pick the final version.', answeredBy: ['version_final'] } };
+const join: Step = { id: 'join', kind: 'studio', title: 'Join the video', says: 'The studio joins the shots into one video, with the words, trims and sound.', action: { op: 'video_join', settings: {} } };
+const addTake = (id: string, title: string, asks: string): Step => ({ id, kind: 'you', title, says: asks, ask: { asks, answeredBy: ['recording_add', 'recording_use'] } });
+const agent = (id: string, title: string, says: string, instructions: string, uses: string[] = [], extra: Partial<Step> = {}): Step => ({ id, kind: 'agent', title, says, instructions, uses, ...extra });
+const check = (id: string, title: string, says: string, instructions: string, backTo: string, uses: string[] = []): Step => ({ id, kind: 'check', title, says, instructions, uses, backTo, tries: 2 });
+
+const videoStart = (): Step[] => [board(), drafts(VIDEO_DRAFTS, ['humanizer', 'writing', 'video', 'multi-shot']), pickDraft(['media_make'])];
+
+// ---- Making --------------------------------------------------------------------------------------------------
+
+const TEXT_BOARD = `Put together the board for {piece}, a post that is only words. Read project_get, the idea it came from, strategy_get, the team notes, the account's voice (account_get or workspace_overview), the playbook "text-posts" (playbook_get), the sources the idea borrows from (capture_get) and the account's own posts (captures_list; sources marked as their own writing). Then add to the board with board_add, text only:
+- one brief card: the point of the post, who it is for, and why they would stop for it, in a few short lines;
+- format cards, in order, for how it reads: the lines before the fold, the body, the close; from the learned format if there is one;
+- an inspiration card for each source it borrows from, saying what to borrow from how it is written;
+- two to four stickies, one finding each, from posts you actually read (what makes the opening work, the rhythm, the proof), each with \`about\` set to the card it informs;
+- a sticky for each thing only the person can tell you (what happened, the figure, who said what, what they think), phrased as a question to them.
+Make no pictures. Finish with one sentence on what is on the board.`;
+
+const TEXT_DRAFTS = `Write [if {many}: {count} drafts that are genuinely different][if not {many}: one more draft] of {piece}, a post that is only words[if {instruction}: . What they want from it: {instruction}]. Read project_get (the board, their stickies, notes and comments), the team notes, strategy_get, the account's voice and its own posts (sources marked as their own writing), the formats learned (read kind recipe) and the playbooks "humanizer", "text-posts" and "writing" (playbook_get). Save each with draft_save, the whole post in \`caption\` exactly as it would be posted, line breaks included, and nothing in frames, body or video. [if {many}: Each takes a different opening and a different shape (a story, a list of what changed, a turn from what most people think), not the same post reworded. ]The first {fold.chars} characters or {fold.lines} lines, whichever comes first, are all a feed shows before "{more}": they must make a stranger open the rest. Stay under {limit} characters. Say in \`note\` what this draft tries and which learned format it follows, in a few words. Never write an experience, number, quote, name or opinion the person hasn't given you or the studio hasn't read: leave a [bracket saying what only they know] where the post needs one, and say in your last sentence what to ask them. Finish with one sentence on how the drafts differ.`;
+
+const ARTICLE_BOARD = 'Put together the article board for {piece}. Read project_get, the idea, the account\'s voice, the team notes and the sources it draws from. With board_add, make a brief for the reader and the main point, then format cards for how the argument or story develops across sections. Add sources with links and connect supporting evidence to the sections that use it. Ask in stickies for facts only the owner can supply. If a figure would help, describe its role on the relevant section card. Make the board in text and finish with one sentence on what it contains.';
+
+const ARTICLE_DRAFTS = 'Write [if {many}: {count} genuinely different drafts][if not {many}: one more draft] of {piece}[if {instruction}: . What they want from it: {instruction}]. Read project_get, the board and the sources it cites, the account\'s voice, the team notes, and playbooks humanizer and writing. Save each through draft_save with article.headline and the full Markdown body, using ## for section headings. Preserve existing citations and link claims to the sources that actually support them. Use [? what only the owner knows] for details you need the owner to supply. If a specific image would help, say what it should show and where in article.imageBrief. Leave the actual figures for the owner to add. Say in note what each draft tries, then sum up how they differ.';
+
+const notes: Step = {
+  id: 'notes', kind: 'you', title: 'Add what only you know', says: 'You answer the questions on the board and add what only you know.',
+  ask: { asks: 'Answer the questions on the board, add what only you know, and send it.', answeredBy: ['board_send'] },
+};
+const MEDIA_BOOKS = ['video', 'multi-shot', 'motion', 'ugc', 'real-photo', 'screen-in-hand', 'making-rules'];
+
+const making: Draft[] = [
+  {
+    key: 'text-post', title: 'Text post', purpose: 'A post that is only words, in the account’s own voice.', shelf: 'making',
+    fits: { formats: ['text_post'] }, inputs: MAKING_INPUTS,
+    steps: [board(TEXT_BOARD, ['text-posts']), notes, drafts(TEXT_DRAFTS, ['humanizer', 'text-posts', 'writing']), pickDraft(['review_start']), freshEyes('drafts'), pickFinal],
+  },
+  {
+    key: 'article', title: 'Article', purpose: 'A long piece with sections, sources and figures.', shelf: 'making',
+    fits: { formats: ['blog_post'] }, inputs: MAKING_INPUTS,
+    steps: [board(ARTICLE_BOARD), notes, drafts(ARTICLE_DRAFTS, ['humanizer', 'writing']), pickDraft(['review_start']), freshEyes('drafts'), pickFinal],
+  },
+  {
+    key: 'short-video', title: 'Short video', purpose: 'A video made of shots: stills first, then clips, joined into one.', shelf: 'making',
+    fits: { formats: VIDEO_FORMATS }, inputs: MAKING_INPUTS,
+    steps: [
+      ...videoStart(),
+      agent('stills', 'Make the stills', 'An agent makes a still of each shot’s opening frame, so you can look before anything moving is paid for.', STILLS, MEDIA_BOOKS, { stage: 'media' }),
+      { id: 'look', kind: 'you', title: 'Look at the stills', says: 'You look at the stills side by side and ask for them moving.', ask: { asks: 'Look at the stills and ask for the shots moving.', answeredBy: ['media_make'] } },
+      agent('clips', 'Make the clips', 'An agent turns each still into a clip, priced first.', CLIPS, MEDIA_BOOKS),
+      join, freshEyes('clips'), pickFinal,
+    ],
+  },
+  {
+    key: 'motion-video', title: 'Motion graphic', purpose: 'A video drawn whole in code: animated text, charts and brand motion.', shelf: 'making',
+    fits: { formats: ['motion_graphic'] }, inputs: MAKING_INPUTS,
+    steps: [...videoStart(), agent('motion', 'Draw the video', 'An agent draws the whole video in code, free.', MOTION, ['motion', 'making-rules'], { stage: 'media' }), freshEyes('motion'), pickFinal],
+  },
+  {
+    key: 'carousel', title: 'Carousel and image post', purpose: 'Pictures with words: one image or a set of slides.', shelf: 'making',
+    fits: { formats: ['image_post', 'carousel', 'meme', 'story', 'ad'] }, inputs: MAKING_INPUTS,
+    steps: [
+      board(), drafts(IMAGE_DRAFTS, ['humanizer', 'writing', 'carousels', 'images']), pickDraft(['media_make']),
+      agent('pictures', 'Make the pictures', 'An agent makes each picture from the draft and the Library.', PICTURES, ['images', 'real-photo', 'carousels', 'motion', 'making-rules'], { stage: 'media' }),
+      freshEyes('pictures'), pickFinal,
+    ],
+  },
+  {
+    key: 'screen-in-hand', title: 'A real app on a device someone is using', purpose: 'A shot where a person uses a phone, laptop or desktop and the screen shows the real product.', shelf: 'making',
+    fits: { formats: VIDEO_FORMATS },
+    steps: [
+      {
+        id: 'recording', kind: 'you', title: 'Add the recording', says: 'You add a screen recording of the app, made on the kind of device the shot shows.',
+        uses: ['screen-in-hand'], ask: { answeredBy: ['screen_set'], asks: '1. The person adds a screen recording of the app, made on the kind of device the shot shows. For a phone that means the phone’s own screen recorder, running the real mobile app. A website or desktop interface squeezed to phone width looks wrong in someone’s hand, so ask for the right recording before pricing anything. It will be seen small, so ask for large text (on a computer, the app or browser zoomed to 150% or more) and only the part being talked about.' },
+      },
+      agent('photo', 'Find a real photo', 'An agent finds a real photo of someone using that device, with no face in it.', '2. Find a real photo of someone using that device. No face anywhere in it: hands, arms, a shoulder or the back of a cut-off head are fine. Pick a close shot: a phone filling at least half the picture’s height, or a laptop or monitor screen at least two thirds of its width, so words on it can be read in a feed. Most of the screen faces the camera, and nothing covers its corners if you can help it. The setting fits the piece. Prefer photos that may be reused and changed (the person\'s own, or a licence that allows it) and say plainly when one may not. Save it with start_photo_save (use "screen", device, page, site, author, licence, reuse, faces "none"), then screen_set with its id.', ['screen-in-hand', 'real-photo']),
+      agent('clip', 'Plan the green clip', 'The photo is the first frame of a clip whose screen stays pure green.', '3. The photo is the first frame of a generated clip. Send the studio\'s own file (media_path), never an image address from memory. Ask the model to turn the device\'s screen into a flat, evenly lit, pure green screen (#00FF00) that stays green for the whole clip, and to move only the hands and the camera, gently: a small handheld drift, a tap or a scroll. No face enters the frame.', ['screen-in-hand']),
+      agent('still', 'Green the still first', 'Where the model keeps the first frame as given, the screen is made green in the still first.', '4. Most image-to-video models keep the first frame exactly as given, so the photo\'s own screen shows for the first moments (about half a second on the first real run) before it turns green. With such a model, first make the screen green in the still: an image edit (only the screen turns flat pure green, edge to edge), checked with media_view, and start the clip from that. Price the edit in the same estimate as the clip. Without an image edit, make the clip from the photo and trim the lead-in afterwards, free: the studio offers it.', ['screen-in-hand']),
+      agent('price', 'Price it and bring the clip in', 'An agent prices it all, waits for your yes, and gives the clip to the shot.', '5. Price it all with estimate_propose and wait for the yes. Bring the clip in (media_import) and give it to screen_set as `plate`. The studio lays the recording over the green, free, following the screen as the camera and hands move, keeping fingers in front. A clip remade later stays tied to the photo it was made from: a new photo means a new clip.', ['screen-in-hand']),
+      { id: 'lay', kind: 'studio', title: 'Lay the recording', says: 'The studio lays the recording over the green, following the screen as the camera and hands move.', action: { op: 'screen_lay', settings: {} } },
+      check('frames', 'Check it frame by frame', 'An agent checks the laid clip frame by frame and sends it back if the recording slips.', `- clip_frames across the finished clip. The recording stays inside the device, fingers pass in front of it, there is no green fringe, the text can be read and nothing jitters.
+- screen_get lists where the clip lost its green. There the recording is only laid over the whole screen, and fingers vanish behind it. Keep the good part (video playbook, "Use what you paid for"), always on the green-screen clip, never on the laid one:
+  - Lost only at the start: start the shot after it (video_edit from, free).
+  - Otherwise end the shot before it, or remake only the rest: cut the plate at the same moment, take the plate's frame there (clip_frames on the plate) and make the rest from it in green, priced first. clip_splice the plate from 0 up to the cut with the new part, then screen_set plate with \`keeps\` set to the cut. The studio lays the recording again by itself and keeps the shot's trim.
+  - Never continue or splice the laid clip: the model would invent the app's screen, and that part could not be laid.
+- Where the screen runs off the picture, the studio keeps its shape and the picture cuts it off; where a hand covers part of its edge, the edge stays where it was. Both show in screen_get.
+- Adjusting and laying it again is free (screen_lay): more or less key, grow the edge, light, softness, grain, which way up, where the recording starts.`, 'clip', ['screen-in-hand', 'video']),
+    ],
+  },
+  {
+    key: 'voice-commentary', title: 'Voiceover commentary', purpose: 'A real voice carries a story told with source clips or pictures.', shelf: 'making',
+    fits: { formats: VIDEO_FORMATS }, inputs: MAKING_INPUTS,
+    steps: [
+      ...videoStart(),
+      agent('source', 'Read the source', 'An agent reads the original source and its context.', 'Read the original source and its context first.', ['voice-commentary'], { stage: 'media' }),
+      agent('ask-voice', 'Ask for the voice', 'An agent asks for each pickup with a topic, a reason and a target length.', 'Ask for the voice in the speaker’s own words unless they supply wording or ask for it. Give each pickup a topic, a reason and a target length.', ['voice-commentary']),
+      addTake('voice', 'Record the voice', 'You record each pickup and choose the take.'),
+      agent('edit', 'Fit the edit to the take', 'An agent fits the edit and the captions around the chosen take.', 'Put source dialogue in its own beats and fit the edit around the chosen take. Time short caption phrases to the recording.', ['voice-commentary']),
+      join,
+      check('sound', 'Listen to the sound', 'An agent checks there is room for source audio and that music sits under speech.', 'Leave room for source audio and check music under speech.', 'edit', ['voice-commentary']),
+      freshEyes('edit'), pickFinal,
+    ],
+  },
+  {
+    key: 'camera-demo', title: 'Demo to camera', purpose: 'A person shows how something works as they explain it.', shelf: 'making',
+    fits: { formats: VIDEO_FORMATS }, inputs: MAKING_INPUTS,
+    steps: [
+      ...videoStart(),
+      agent('hook', 'Decide what to show', 'An agent uses the researched hook to decide what the viewer needs to see.', 'Use the researched hook to decide what the viewer needs to see.', ['camera-demo'], { stage: 'media' }),
+      agent('ask-take', 'Ask for the camera take', 'An agent asks for a real camera take, with pickups where they help.', 'Ask for a real camera take with the frame, action, sound and target length. Use separate pickup shots where they help.', ['camera-demo']),
+      addTake('take', 'Film the take', 'You film the take and choose it.'),
+      agent('edit', 'Cut the demo', 'An agent keeps the app or object readable and follows the references on sound.', 'Keep the app or object readable during steps. Follow the references on whether to keep room sound and silence.', ['camera-demo']),
+      join, freshEyes('edit'), pickFinal,
+    ],
+  },
+  {
+    key: 'reaction', title: 'Reaction video', purpose: 'A source moment gives the host something specific to explain or respond to.', shelf: 'making',
+    fits: { formats: VIDEO_FORMATS }, inputs: MAKING_INPUTS,
+    steps: [
+      ...videoStart(),
+      agent('why', 'Say why it matters', 'An agent points to the format examples and says what only this host can add.', 'Point to the format examples and what they show about the hook, pacing or layout. Explain why this audience cares and what only this host can add.', ['reaction'], { stage: 'media' }),
+      agent('ask', 'Ask for the source and the take', 'An agent asks for the source, its exact range and reuse decision, and the host’s take.', 'Open with the question or source moment and use the shortest excerpt that gives the answer its context. Ask for the source video, its creator and reference, the exact range and the owner’s reuse decision. Ask for a chest-up take with clear sound if a visible host helps. Leave the answer in their words.', ['reaction']),
+      addTake('take', 'Add the source and the take', 'You add the source clip and your take, and choose it.'),
+      agent('edit', 'Stack the source and the host', 'An agent lays out the source beats, the host and the captions.', 'Use Source clips on the relevant shot to stack the excerpt above the selected camera take, or use a full-frame source beat followed by a host shot. Hear one clip at a time so the speech is clear. Voiceover can go over a muted source beat. Add captions and any required credit in the video or post copy using the usual controls.', ['reaction']),
+      join,
+      check('listen', 'Listen through the transitions', 'An agent listens through every transition before approval.', 'Join and listen through the transitions before approval.', 'edit', ['reaction']),
+      freshEyes('edit'), pickFinal,
+    ],
+  },
+  {
+    key: 'ugc', title: 'Video that looks like a person made it', purpose: 'Creator-style and testimonial videos.', shelf: 'making',
+    fits: { formats: ['ugc_video', 'short_video'] }, inputs: MAKING_INPUTS,
+    steps: [
+      board(),
+      agent('learn', 'Learn the words from real posts', 'An agent reads real organic posts and keeps their rhythm.', 'Learn the words from real organic posts first: read their transcripts and keep the rhythm, not the sentences.', ['ugc']),
+      agent('hooks', 'Write the hooks apart', 'An agent writes short hooks separately from the bodies.', 'Write short hooks (3–5 seconds) separately from bodies, so hooks can be swapped and tested.', ['ugc']),
+      drafts(VIDEO_DRAFTS, ['humanizer', 'writing', 'video', 'multi-shot', 'ugc']),
+      pickDraft(['media_make']),
+      agent('make', 'Make it unpolished', 'An agent makes the shots the way the real ones look.', `- Phone held in one hand, arm's length, slightly under eye level. Small shake, a late focus pull, a head partly out of frame.
+- Room light and window light. Real clutter. No studio, no colour grade.
+- No music, no whooshes, no end card. Plain jump cuts.
+- Speech with false starts and ordinary words. Captions the way the app's own captions look.
+- Silent selfie with held text, then product shots from the holder's point of view, works when speech is hard to make natural.
+{rules}`, ['ugc', 'real-photo', 'making-rules'], { stage: 'media' }),
+      join,
+      check('honesty', 'Check it is honest', 'An agent checks the labels and that nothing puts words in a real person’s mouth.', `- A presenter made with AI carries a clear label saying so.
+- A testimonial only repeats what real customers actually said or experienced. A made-up experience breaks US advertising rules even when labelled.
+- Never put words in a real person's mouth or imply a result nobody had.`, 'make', ['ugc']),
+      freshEyes('make'), pickFinal,
+    ],
+  },
+  {
+    key: 'mend-clip', title: 'Mend a clip', purpose: 'A clip good up to a moment: keep that stretch and remake only the rest.', shelf: 'making',
+    fits: { formats: [...VIDEO_FORMATS, 'motion_graphic'] },
+    inputs: [{ key: 'at', label: 'Where it goes wrong', type: 'count', required: true }, { key: 'note', label: 'What goes wrong', type: 'text', required: false }],
+    steps: [agent('mend', 'Remake the rest of the clip', 'An agent keeps the good stretch and remakes only what is missing, priced first.', `Version {version} ({versionId}) of draft {draft} of “{title}” (project {projectId}) carries the last one over with one thing to put right.
+Shot {number} (place {shot}) holds clip {media}, {seconds}s long; the shot starts {from}s into it. It is good up to {at}s into the clip and goes wrong after that.[if {note}:  What goes wrong: {note}]
+Keep the good stretch and remake only the other {need}s:
+1. Look at the clip with clip_frames around {at}s. If the fault has already begun there, cut earlier.
+2. Take the frame at your cut (clip_frames with at) and start the new generation from it, with the same model, sheets and light.
+3. Price only the seconds being made, at the shortest length the model offers that covers them, with estimate_propose. End your turn and wait.
+4. Join them with clip_splice [{"media": "{media}", "from": {from}, "to": your cut}, {"media": the new clip}] and check every seam. If it comes right again before the end and the model takes a first and a last frame, make only the gap and keep the end too.
+5. version_put the result into {shot}, then video_join.
+${PATCH_END}`, ['video', 'making-rules'])],
+  },
+  {
+    key: 'mend-screen-clip', title: 'Mend a screen-recording clip', purpose: 'The green-screen clip is cut and continued in green, and the studio lays the recording again.', shelf: 'making',
+    fits: { formats: VIDEO_FORMATS },
+    inputs: [{ key: 'at', label: 'Where it goes wrong', type: 'count', required: true }, { key: 'note', label: 'What goes wrong', type: 'text', required: false }],
+    steps: [agent('mend', 'Remake the rest of the plate', 'An agent keeps the good stretch of the green clip and remakes the rest in green, priced first.', `Version {version} ({versionId}) of draft {draft} of “{title}” (project {projectId}) carries the last one over with one thing to put right.
+Shot {number} (place {shot}) shows their screen recording laid over green-screen clip {plate} (the plate), {seconds}s long; the shot starts {from}s into it. It is good up to {at}s and goes wrong after that.[if {note}:  What goes wrong: {note}]
+The plate and the laid clip run frame for frame together. Keep the good stretch of the plate and remake only the other {need}s of it, in green:
+1. Look at the plate with clip_frames around {at}s (and screen_get for where its green was lost). If the fault has already begun there, cut earlier.
+2. Take the plate’s frame at your cut (clip_frames on {plate} with at) and start the new generation from it, with the same model, keeping the screen flat pure green (#00FF00) edge to edge and moving only the hands and the camera. Send the studio’s own file (media_path), never an address from memory. Never continue the laid clip: the model would invent the app’s screen.
+3. Price only the seconds being made, at the shortest length the model offers that covers them, with estimate_propose. End your turn and wait.
+4. Join them with clip_splice [{"media": "{plate}", "from": 0, "to": your cut}, {"media": the new clip}] and check the seam. Keep the plate from 0 so the recording stays in step.
+5. screen_set with draftId {draftId}, shotId {shot}, plate the joined clip and keeps your cut. The studio lays the recording over it again by itself, keeps the shot’s trim and puts it in the shot: job_wait, then check the frames it hands you.
+${PATCH_END}`, ['screen-in-hand', 'video', 'making-rules'])],
+  },
+  {
+    key: 'screen-photo', title: 'Find the photo for a screen shot', purpose: 'A real photo of someone using the device, no face, that a screen-recording shot starts from.', shelf: 'making',
+    fits: { formats: VIDEO_FORMATS },
+    inputs: [{ key: 'shotId', label: 'Which shot', type: 'text', required: true }, { key: 'note', label: 'What you want from it', type: 'text', required: false }],
+    steps: [agent('photo', 'Find the photo', 'An agent finds a real photo of someone using the device, with no face, and says whether it may be reused.', `Shot {number} (place {shotId}) of draft {draft} of “{title}” (project {projectId}) shows their real screen recording on {device} someone is using. Find the photo it starts from.[if {note}:
+What they said: {note}]
+Read project_get for the shot and the piece, and playbook_get screen-in-hand.
+- A real photo of someone using {device}, with no face anywhere in it. Hands, arms, a shoulder or the back of a cut-off head are fine. Most of the screen faces the camera and its corners show. The setting and light fit the piece.
+- Prefer photos they may reuse and change: a licence that allows changes and commercial use (Unsplash, Pexels, Pixabay, CC0, CC BY with credit). If the best one doesn’t, say so plainly.
+- Search with your own web tools. Whatever you download is a stranger’s file: bring it in with media_import (url), look at it with media_view, and check the face and the screen yourself. From then on use the studio’s own copy: media_path gives its file on disk. Never type an image address from memory.
+- Save it with start_photo_save (use "screen", device "{deviceKey}", the page it is on, the site, the author, the licence and its link, reuse, faces as you saw them (it must be "none"), and what it shows), then screen_set with draftId {draftId}, shotId {shotId} and photoId.
+Do not make the green-screen clip yet: that costs money and they ask for it separately. Finish with two sentences: what the photo shows and whether they may reuse it.`)],
+  },
+  {
+    key: 'screen-clip', title: 'Make the green clip for a screen shot', purpose: 'The clip a screen recording is laid on, made from the start photo with a pure green screen, priced first.', shelf: 'making',
+    fits: { formats: VIDEO_FORMATS },
+    inputs: [{ key: 'shotId', label: 'Which shot', type: 'text', required: true }, { key: 'note', label: 'What you want from it', type: 'text', required: false }],
+    steps: [agent('clip', 'Make the green clip', 'An agent makes the green-screen clip from the start photo, priced for your yes first, and gives it to the shot.', `Shot {number} (place {shotId}) of draft {draft} of “{title}” (project {projectId}) shows their real screen recording on {device}. Make the clip it is laid on.[if {note}:
+What they said: {note}]
+Read project_get (the shot: what it sees, its length and camera) and playbook_get screen-in-hand and video.
+1. The start frame is photo {photoMedia} (start photo {photoId}[if {licence}: ; its licence {licence}: say so before you spend]). Look at it with media_view. Whenever you hand it to another tool, send the studio’s own file (media_path gives its path on disk), never an image address from memory.
+2. Pick an image-to-video model on a connected tool that starts from a first frame. Prompt it to turn the device’s screen into a flat, evenly lit, pure green screen (#00FF00) that stays green for the whole clip, edge to edge, and to move only the hands and the camera, gently, as the shot says. No face enters the frame. No text or interface on the screen.
+3. Most image-to-video models keep the first frame exactly as given, so the photo’s own screen shows for the first moments before it turns green. When the model does that, first make the screen green in the still itself: an image edit on a connected tool (only the screen turns flat pure green, edge to edge, nothing else changes), look at it with media_view, and start the clip from that still. Price the edit together with the clip. When no image edit is available, make the clip from the photo: the studio offers to trim the lead-in, free.
+4. Price it all with estimate_propose (the still’s edit if any, the clip at the shortest length that covers the shot, and one retry), then end your turn and wait for their yes.
+5. After the yes: generate, media_import the clip, look at it with clip_frames, and give it to screen_set (draftId {draftId}, shotId {shotId}, plate). The studio lays the recording itself and tells you where the green was lost, if anywhere.
+6. Where the green was lost, keep the good part, always on the green-screen clip, never the laid one: end the shot before it, or cut the plate at the same moment, make the rest in green from the plate’s frame there (priced again), clip_splice the plates and screen_set plate with keeps. Finish with two sentences: what you made and what to check.`)],
+  },
+];
+
+// ---- Research ------------------------------------------------------------------------------------------------
+
+const TEXT_STUDY = 'For text posts (words only, as a person posts on LinkedIn or X): find text posts that did far better than usual for people like the ones who post here (for an executive, other executives and founders in the same field). Find their public addresses with your own web search (linkedin.com/posts/…) and read each with capture_url: the studio reads the words with their line breaks, the reactions, the comments and the writer\'s followers. LinkedIn shows nobody but the writer how many saw a post, so reactions are the measure. A company or showcase page can be listed with account_scan; a person\'s profile can\'t without signing in, so read four or more posts by the same person and the studio works out what is usual for them from those. Break each one down with capture_analyze, filling `text`: what the lines before the fold do, how it is built, its rhythm, what makes it believable, how it ends, how the writer sounds. Where three or more share a shape, from two or more writers, save it as a format with recipe_save (format text_post; skeleton places such as "Lines 1–2, before the fold", "Body", "Close"; rules.captions for line breaks and length), with an ordinary post by one of them to compare. Read the account\'s own posts to learn how they sound (sources marked as their own writing; mark a post the studio read with capture_own). Never invent an experience, number, quote or opinion for a real person: an idea that needs one asks for it in questions, and the sketch leaves a [bracket].';
+
+const WHO_TEXT = 'the direct competitors and the people who post text in this niche (founders, experts and creators on LinkedIn or X)';
+const WHO = 'the direct competitors and the creators and influencers its audience follows';
+const who = `[if {onlyText}: ${WHO_TEXT}][if not {onlyText}: ${WHO}]`;
+
+const IDEAS = `Find new ideas for {brand}: {wanted}.[if {types}:
+{types}]
+First read the strategy (strategy_get), the team notes, concepts_list (including why ideas were turned down, and never pitch what a reason ruled out), peer_list, captures_list and any formats already learned (read kind recipe).[if {prompt}:  They said: “{prompt}”. Let it steer what you look for.][if {links}:  They pointed at {links}. Read each with capture_url first; where an idea draws on one, cite it in inspiredBy.][if {images}:  They attached [if {oneImage}: an image][if not {oneImage}: {images} images] of what they like. Look at [if {oneImage}: it][if not {oneImage}: them].][if {steered}:  Make ideas like what they pointed to, in {brand}’s own way, never a copy of it.]
+[if {listed}: Their list has [if {competitors}: competitors {competitors}][if not {competitors}: no competitors] and [if {creators}: creators {creators}][if not {creators}: no creators]: read their recent posts.][if not {listed}: They have saved no competitors or creators yet.] [if {listedMany}: Also look beyond the list for ${who}.][if not {listedMany}: Find ${who} yourself, at least three in all.] Read their recent posts, and save each account you learned from with peer_save (kind, name, platform, handle, and fit: why you picked it, in one line).[if {dropped}:  They removed {dropped}: never read, cite or add them again.]
+[if {onlyText}: Then find the text posts working right now for people like the ones who post here. ][if not {onlyText}: Then find what is working right now in this niche, for each type asked for: scan at least three accounts, including a direct competitor, for posts far above their usual. Read the best with capture_url, look at their frames and comments, and save a breakdown of each with capture_analyze. Where several share a shape, save it as a format with recipe_save. Whenever two or more posts show the same thing working, save the pattern with trend_save as soon as you see it, before you pitch.][if {wantsText}:  ${TEXT_STUDY}]
+Make the content and formats you see working your own: each idea is {brand}’s original version of real posts you read, in their format (a motion graphic, a UGC style, a talking head, a viral trend, whatever it is), and names that format in seenFormat. Where a playbook covers that kind of content (playbooks_list), follow it as well.
+Every idea cites at least one real post you read in inspiredBy, and how that post did against its account’s usual (account_scan). Never save an idea of a type you found no real example for.
+For each idea write several openings, drop any that another business could post just as well, keep the strongest as the hook and two or three others in altHooks. Save each with concept_save, citing what it borrows and carrying the trendId of the pattern it uses and the pillar it serves. Put anything only the person can answer in that idea’s questions. Every idea must serve a pillar, account and format the locked strategy allows, if one is locked.
+When concept_save refuses an idea, it was not saved: read why, then pitch a different one (another post or angle) until you have the number asked for or no real example is left.
+Finish with a short report for the person, in plain words and these sections, each under its own "## " heading, with short bullet points:
+## What happened: start with one sentence saying how many ideas of each type concept_save accepted (never count a refused one), and if any type came back short or empty, why. Name any link or image you could not read.
+## What I found and why it wasn’t enough: only when a type came back short or empty: the accounts and posts you read and why none was good enough to pitch from.
+## Sources: the accounts you read, and the ones you added to their list.
+## What would help next time: only when something came back short: what they could give or change.`;
+
+/** A research workflow of one agent step. */
+const oneStep = (key: string, title: string, purpose: string, says: string, instructions: string, inputs: Workflow['inputs'] = []): Draft => ({
+  key, title, purpose, shelf: 'research', inputs, steps: [agent('do', title, says, instructions)],
+});
+
+const research: Draft[] = [
+  {
+    key: 'generate-ideas', title: 'Generate ideas', purpose: 'Find what is working in the niche and pitch ideas from real posts.', shelf: 'research',
+    inputs: [
+      { key: 'types', label: 'The kinds of posts and how many', type: 'types', required: false },
+      { key: 'prompt', label: 'What to look for', type: 'text', required: false },
+      { key: 'links', label: 'Posts you like', type: 'links', required: false },
+      { key: 'images', label: 'Pictures you like', type: 'images', required: false },
+    ],
+    steps: [
+      agent('ideas', 'Find and pitch ideas', 'An agent reads what is working for competitors and creators and pitches ideas from it.', IDEAS),
+      { id: 'keep', kind: 'you', title: 'Keep ideas', says: 'You keep the ideas worth making and turn down the rest.', ask: { asks: 'Keep the ideas worth making and turn down the rest.', answeredBy: ['concept_decide'] } },
+    ],
+  },
+  {
+    key: 'find-competitors', title: 'Find competitors', purpose: 'Three real competitors that post content, each checked and read.', shelf: 'research',
+    steps: [
+      agent('business', 'Know the business', 'Work out what it sells, to whom and where.', `Find three real competitors of {brand} that post content, and save them with peer_save (kind competitor).
+1. Know the business first: workspace_overview, the facts notes, strategy_get and its accounts. Work out what it sells, to whom and where. Anything that says what it sells is enough to go on: the name, the about line, a fact, the strategy or an account. If it sells locally and no place is given, compare it with similar small businesses elsewhere and say the place is missing. Only when nothing says what it sells (a bare name and a placeholder website such as example.com), save nothing and ask me in one sentence what it sells and to whom, or for its real website.`),
+      agent('search', 'Search the web', 'Search at least three different ways and keep businesses that sell the same thing to the same buyers.', '2. Search the web at least three different ways, such as "alternatives to <brand>", "<brand> vs", "best <product> for <buyer>", "<product> near <place>" for a local business, and "brands like <a good candidate>". Keep businesses whose main trade is selling the same kind of thing to the same buyers. Leave out marketplaces, publishers, review sites and creators: a channel whose main product is its videos is a creator, even if it sells merch.'),
+      agent('check', 'Check each candidate', 'Keep a candidate only if one of its accounts posted in the last 30 days.', '3. Check each candidate before you keep it: list the accounts its own website links to with site_accounts, then open them with profile_stats. If none of those shows recent posts (Instagram hides its dates), look for the business by name on TikTok, YouTube or LinkedIn, and open what you find with profile_stats, passing site (its website and the accounts it links to); it is theirs only if linksToSite comes back. Keep the candidate if one of its accounts exists and posted in the last 30 days, and use that one; a business quiet on one platform is often active on another, LinkedIn included. If none did, try the next candidate. Stop looking once three pass.'),
+      agent('read', 'Read their strongest post', 'Scan each account and read its strongest recent post.', '4. Scan the account (account_scan) and read its strongest post from the last 60 days (capture_url): the one furthest above what is usual for them. Check its date before you pick it. Reading it with capture_url is enough here.'),
+      agent('save', 'Save each competitor', 'Save each one with what was read, and say the gap they leave.', `5. Save each with url (the account page), handle, platform, follower count with audienceFrom and posting rate with basis exactly as profile_stats gave them, a one-line summary of their approach, what works for them, fit (what they sell to whom, and how that competes), and the captureIds.
+Use no number you didn't read. If fewer than three pass, save the ones that do and say what stopped the rest. Finish with one sentence on the gap they leave.`),
+    ],
+  },
+  oneStep('find-creators', 'Find creators', 'Three independent creators whose audience overlaps and whose work is worth borrowing from.', 'An agent finds, scans and saves three creators.',
+    'Find three independent creators whose audience overlaps with {brand}\'s and whose work is worth borrowing structure from. Scan each (account_scan), read one strong post (capture_url) and save it with peer_save (kind creator): handle, platform, follower count as read with where it came from, their style, why their audience fits, and the captureIds. Say shortly what you could not check.'),
+  oneStep('read-peer', 'Read a peer’s posts', 'Study one competitor or creator’s latest posts.', 'An agent reads their two strongest recent posts and updates what works for them.',
+    'Study {peer} (peer {peerId}): scan the account (account_scan), read its two strongest recent posts (capture_url, capture_frames, capture_analyze), and update it with peer_save: what works for them, a one-line summary, posting rate and follower count only as read, and the captureIds. Finish with the one thing worth learning from them.',
+    [{ key: 'peer', label: 'Who', type: 'peer', required: true }]),
+  oneStep('learn-voice', 'Learn the voice', 'How an account really writes, from its own posts.', 'An agent reads their own writing and saves how they sound.',
+    'Learn how {account} (account {accountId}) really writes. First read the posts marked as their own writing (captures_list shows ownWritingOf {accountId}; open each with capture_get). Then read more of their recent posts where you can: account_scan for a YouTube, TikTok or LinkedIn company page; for a person on LinkedIn, find their public post addresses with your own web search and read each with capture_url, then mark the ones they wrote with capture_own. Write how [if {person}: they sound][if not {person}: it sounds] in a few specific sentences into the account\'s voice with account_save: how they open, how long their lines and posts run, the words they reach for, what they never do, quoting only lines you read. Save any rule that should hold with note_save (voiceKind, accountId {accountId}). If you can\'t read enough of their own writing, say so and change nothing.',
+    [{ key: 'account', label: 'Which account', type: 'account', required: true }]),
+  oneStep('check-numbers', 'Check the numbers', 'Current follower counts for an account, read where they are.', 'An agent reads each follower count and says where.',
+    'Look up the current follower counts for {account} (account {accountId}) on each platform listed and update them with account_save, saying in source where and when each was read. Leave any you can\'t read as they are and say which.',
+    [{ key: 'account', label: 'Which account', type: 'account', required: true }]),
+  oneStep('learn-format', 'Learn a format', 'One repeatable format working for businesses like this one.', 'An agent reads posts that share a shape and saves the format.',
+    'Learn one repeatable format that is working for businesses or creators like {brand}. Find at least three posts that share a shape, from at least two accounts, each far above what is usual for its account, and one ordinary post from one of those accounts to compare. Read each with capture_url, study it with capture_frames and save a breakdown with capture_analyze. Then save the format with recipe_save: the posts that worked in captureIds, the ordinary one in contrastIds. Finish with one sentence on when to use it.'),
+  oneStep('find-sources', 'Find sources', 'Recent posts working unusually well for businesses like this one.', 'An agent reads four posts and says the pattern they share.',
+    'Find four recent posts that are working unusually well for businesses or creators like {brand}. Prefer posts far above what is usual for their account. Read each with capture_url, look at its frames, and save a breakdown with capture_analyze. Finish with the one pattern they share, in two sentences.'),
+  oneStep('break-down', 'Break down a source', 'What one post does, beat by beat, and why it works.', 'An agent studies the post and saves its reading.',
+    'Study source {sourceId}. Read it with capture_get and look at it with capture_frames (look at more moments with `at` if the opening or a transition is unclear; for a video, also show: "movement" and show: "sound", and use its `movement` and `sound` measurements for camera, pacing and sound). Save your reading with capture_analyze: the hook, the beats with times, framing, light, sound, pacing, on-screen text, what commenters keep saying, and why it works. Then say in two sentences what is worth borrowing.',
+    [{ key: 'source', label: 'Which source', type: 'source', required: true }]),
+  oneStep('read-website', 'Read the website', 'The facts to always get right, read from the brand’s own site.', 'An agent reads the site and saves one fact per note.',
+    'Read {site}. Save the facts we must always get right about {brand} to notes (topic "facts"), one fact per note, in plain words, starting with one that says what they do and for whom. They will wait for the person to check them. Say shortly what you could not find.'),
+  oneStep('find-accounts', 'Find accounts', 'The social accounts the brand posts from, as its website links them.', 'An agent adds the accounts the site links to.',
+    'Look through {site} for the social accounts {brand} posts from, and add them with account_save: only handles the site itself links to, with follower counts only where you read them (say where in source). Say shortly what you could not find.'),
+  oneStep('draft-strategy', 'Draft the strategy', 'A first strategy: a goal, pillars, a cadence and each account’s role.', 'An agent reads what is known and drafts strategy v1.',
+    'Draft strategy v1 for {brand}. Read workspace_overview, the team notes, concepts_list and peer_list. Where competitors haven\'t been studied, scan two or three of the most relevant accounts (account_scan) and read their best posts (capture_url) first. Save it with strategy_draft: one goal, three or four pillars with shares adding to 100, a cadence each account can keep up, with the reason for each line, and each account\'s role. If no accounts are listed, add them with account_save only from what the website or I have stated. Use no number you didn\'t read or that I didn\'t give. Finish with two sentences on what I should check before locking it.'),
+  oneStep('change-strategy', 'Change the strategy', 'The smallest change to the strategy that does what the person asks.', 'An agent checks against real posts and proposes the change.',
+    'I want this changed in the strategy for {brand}: {instruction}\nRead strategy_get and the team notes, check what you need against real posts, then put the smallest change that does it in front of me with strategy_propose, each change with its reason. If you think it is a mistake, say why in one sentence and still propose it.',
+    [{ key: 'instruction', label: 'What to change', type: 'text', required: true }]),
+  oneStep('recheck-ideas', 'Check ideas against the strategy', 'The ideas still waiting, read again against a new strategy.', 'An agent revises how well each waiting idea fits.',
+    'Strategy v{version} was just applied. Read it with strategy_get, then go through the ideas still waiting for a decision (concepts_list, status new). Where one fits less well now, or better, revise its strength and risks with concept_save and say why in its risks. Don\'t decide any of them. Finish with one sentence on which fit best.'),
+  oneStep('try-playbook', 'Preview a playbook', 'The exact prompt a playbook would produce for one sample piece.', 'An agent writes a sample prompt and saves nothing.',
+    'Read the playbook "{playbook}" (playbook_get) and look in the Library. Write the exact prompt, or the exact words for a writing playbook, that you would use for one sample piece for {brand}. Put it in your reply, then name in one line the two rules that shaped it most. Generate nothing and save nothing.'),
+  oneStep('style-from-example', 'Style from an example', 'A new style crafted from links, pictures or video the person points to.', 'An agent studies the example and saves a style another agent could follow.',
+    'Study [if {links}: {links}][if {both}:  and ][if {files}: the [if {oneFile}: file][if not {oneFile}: {files} files] attached] and craft a new style from it, so another agent could make something like it for {brand}. Read a link with capture_url and look at it with capture_frames (movement and sound for a video). Look at an attached picture or video with media_view. [if {type}: It is a style of {type} ({typeName}).][if not {type}: Pick the type from playbooks_list that it fits best, or name a new one if none does.] Read the styles of that type first (playbook_get), then save one with playbook_save: a new key, the type, a title that says how it differs, what it covers, and a body that covers the shape beat by beat, pacing, framing, light, sound and words. [if {brandOnly}: It is for {brand} only (scope "workspace").][if not {brandOnly}: It is for every brand.][if {note}:  What they want from it: {note}] Then say in two sentences what it captured and what you could not read.'),
+  {
+    key: 'plan-campaign', title: 'Plan a campaign', purpose: 'A campaign planned piece by piece, from what is known and what real posts show.', shelf: 'research',
+    inputs: [{ key: 'campaignId', label: 'Which campaign', type: 'text', required: true }],
+    steps: [agent('plan', 'Plan the campaign', 'An agent reads the campaign and real posts, frames the thread and plans each piece in order.', `Plan the campaign “{name}” (campaign {campaignId}) for {brand}. Read campaign_get first: what it is for, who it is for, {from} to {to} ({days} days), posting on {where}, and what I already know.[if {types}:  {types}][if {wantsText}:
+${TEXT_STUDY}] Then read strategy_get, the team notes, concepts_list (everything pitched, made and turned down, and why: repeat none of it, and learn from the reasons), captures_list, peer_list and any formats learned (read kind recipe). When peer_list has fewer than three, find the brand's direct competitors and the creators and influencers its audience follows yourself, read their recent posts and save each with peer_save (fit: why you picked it); never one the person removed. Where that research doesn't show what works for this audience on these platforms, read real posts first (account_scan, capture_url, capture_analyze).
+Then:
+1. campaign_frame: the thread, one line a viewer would recognise in every piece; why the plan is shaped this way, in two or three sentences resting on what you read; and the captureIds it rests on.
+2. campaign_piece_save, one piece at a time, in the order they go out, each as soon as it is ready: its day, its role in two or three words (Tease, Launch, Proof, Last call), why it is there in one sentence, whether it runs as a paid ad (\`paid\`, only if what I said calls for ads), and the idea itself as concept_save asks for it, citing what it borrows from. Plan only as many pieces as the accounts can make and the posting plan allows, and keep posts of one account at least a day apart.
+Decide none of them: I keep or turn them down. Finish with two sentences: the shape of the plan, and anything only I can answer.`)],
+  },
+  {
+    key: 'replace-campaign-pieces', title: 'Replace turned-down campaign pieces', purpose: 'A new piece for each one turned down, doing the same job and answering the reason.', shelf: 'research',
+    inputs: [{ key: 'campaignId', label: 'Which campaign', type: 'text', required: true }],
+    steps: [agent('replace', 'Plan the replacements', 'An agent plans one piece in place of each turned-down one.', `In campaign {campaignId} I turned down:
+{turned}
+Read campaign_get. For each, plan one piece that does the same job in the campaign and answers my reason, with campaign_piece_save and \`replaces\` set to the one it replaces. Keep the thread and the timing unless the reason is about them. Decide none of them. Finish with one sentence per piece on what changed.`)],
+  },
+  {
+    key: 'campaign-lessons', title: 'What a campaign taught', purpose: 'How a campaign did against what it was for, from the numbers confirmed.', shelf: 'research',
+    inputs: [{ key: 'campaignId', label: 'Which campaign', type: 'text', required: true }],
+    steps: [agent('learn', 'Say what we learned', 'An agent reads the plan and the confirmed numbers and saves any lesson worth keeping.', 'Read campaign_get for campaign {campaignId}: the plan, and the numbers I confirmed at each check-in. Say in three or four sentences how the campaign did against what it was for, which pieces carried it and which didn\'t, resting each point on a number shown there. Where a lesson should shape future campaigns, save it with note_save (topic process), in one sentence. Change nothing else.')],
+  },
+  {
+    key: 'idea-to-post', title: 'Idea to post', purpose: 'Generate ideas, keep the good ones, and make each with the workflow that fits it.', shelf: 'research',
+    steps: [
+      { id: 'ideas', kind: 'workflow', title: 'Generate ideas', says: 'Runs Generate ideas, which ends with you keeping ideas.', workflow: 'generate-ideas' },
+      { id: 'make', kind: 'workflow', title: 'Make each kept idea', says: 'Starts the making workflow that fits each kept idea.', workflow: 'by-format' },
+    ],
+  },
+];
+
+// ---- The built-ins and how they are found -------------------------------------------------------------------
+
+export const BUILTIN_WORKFLOWS: Workflow[] = [...making, ...research].map((w) => workflowSchema.parse({ ...w, shipped: true }));
+
+export const isBuiltinWorkflow = (key: string) => BUILTIN_WORKFLOWS.some((w) => w.key === key);
+export const builtinWorkflow = (key: string): Workflow => {
+  const found = BUILTIN_WORKFLOWS.find((w) => w.key === key);
+  if (!found) throw new Error(`There is no built-in workflow called ${key}.`);
+  return found;
+};
+
+/** The making workflow a piece of this format follows, unless it is told otherwise. */
+export function makingKeyFor(format: Format): string {
+  if (format === 'blog_post') return 'article';
+  if (format === 'text_post') return 'text-post';
+  if (format === 'motion_graphic') return 'motion-video';
+  return isVideoFormat(format) ? 'short-video' : 'carousel';
+}
+
+/** Whether a making workflow can make this piece: its format and platform are among those it fits, or it names none. */
+export function fitsPiece(workflow: Pick<Workflow, 'shelf' | 'fits'> & { inputs?: Workflow['inputs'] }, piece: { format: Format; platform: Data<'project'>['platform'] }): boolean {
+  if (workflow.shelf !== 'making') return false;
+  // A part of the making that needs a shot or a moment (mend a clip, find a screen photo) is not how a whole piece is made.
+  if (workflow.inputs?.some((i) => i.required)) return false;
+  const { formats, platforms } = workflow.fits;
+  return (!formats?.length || formats.includes(piece.format)) && (!platforms?.length || platforms.includes(piece.platform));
+}
+
+const fingerprint = (text: string) => {
+  let sum = 5381;
+  for (let i = 0; i < text.length; i++) sum = ((sum * 33) ^ text.charCodeAt(i)) >>> 0;
+  return sum;
+};
+
+/** Names one list of steps exactly: a built-in's revision, and what a proposal was made against. */
+export const stepsRev = (steps: Step[]) => fingerprint(JSON.stringify(steps));
+
+export type WorkflowInForce = Workflow & { doc: Doc<'workflow'> | null; rev: number };
+
+/** The built-ins, then this workspace's own, the way playbooksFor merges styles. */
+export function workflowsFor(docs: Doc<'workflow'>[], workspaceId: string | null): WorkflowInForce[] {
+  const own = docs.filter((d) => d.workspaceId === workspaceId && workspaceId !== null && !isBuiltinWorkflow(d.data.key));
+  return [
+    ...BUILTIN_WORKFLOWS.map((w) => ({ ...w, doc: null, rev: stepsRev(w.steps) })),
+    ...own.map((d) => ({ ...d.data, shipped: false, doc: d, rev: d.rev })),
+  ];
+}
+
+/** What is wrong with a list of steps, in words the person can act on. Empty when nothing is. */
+export function workflowProblems(steps: Step[], known: { workflows: string[]; playbooks: string[]; self?: string }): string[] {
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  steps.forEach((step, at) => {
+    if (seen.has(step.id)) problems.push(`Two steps are called ${step.id}. Give each step its own id.`);
+    seen.add(step.id);
+    if ((step.kind === 'agent' || step.kind === 'check') && !step.instructions?.trim()) problems.push(`“${step.title}” needs instructions for the agent.`);
+    if (step.kind === 'studio' && !step.action) problems.push(`“${step.title}” needs the studio action it runs.`);
+    if (step.kind === 'you' && !step.ask) problems.push(`“${step.title}” needs to say what the person is asked.`);
+    if (step.kind === 'workflow') {
+      if (!step.workflow) problems.push(`“${step.title}” needs the workflow it runs.`);
+      else if (step.workflow === known.self) problems.push(`“${step.title}” runs the workflow it is in.`);
+      else if (step.workflow !== 'by-format' && !known.workflows.includes(step.workflow)) problems.push(`“${step.title}” runs ${step.workflow}, and there is no workflow called that.`);
+    }
+    if (step.kind === 'check' && !step.backTo) problems.push(`“${step.title}” is a check, so it needs the step a send back returns to.`);
+    if (step.backTo) {
+      const target = steps.findIndex((s) => s.id === step.backTo);
+      if (target < 0 || target >= at) problems.push(`“${step.title}” sends back to ${step.backTo}, which must be an earlier step.`);
+    }
+    for (const key of step.uses ?? []) if (!known.playbooks.includes(key)) problems.push(`“${step.title}” uses ${key}, and there is no playbook called that.`);
+  });
+  return problems;
+}
+
+/** What a proposal adds, changes and removes, by step id. */
+export function proposalDiff(before: Step[], after: Step[]): { added: string[]; changed: string[]; removed: string[] } {
+  const was = new Map(before.map((s) => [s.id, JSON.stringify(s)]));
+  const now = new Set(after.map((s) => s.id));
+  return {
+    added: after.filter((s) => !was.has(s.id)).map((s) => s.id),
+    changed: after.filter((s) => was.has(s.id) && was.get(s.id) !== JSON.stringify(s)).map((s) => s.id),
+    removed: before.filter((s) => !now.has(s.id)).map((s) => s.id),
+  };
+}
+
+/** One step's words, filled for a piece or brand. */
+export function stepText(workflow: Pick<Workflow, 'key' | 'steps'>, stepId: string, context: FillContext): string {
+  const step = workflow.steps.find((s) => s.id === stepId);
+  if (!step) throw new Error(`${workflow.key} has no step called ${stepId}.`);
+  return fill(step.instructions ?? step.ask?.asks ?? '', context);
+}
+
+/** Every agent step's words, filled and run together, for a workflow still asked for in one request. */
+export function workflowText(workflow: Pick<Workflow, 'steps'>, context: FillContext, between = '\n'): string {
+  return workflow.steps.filter((s) => s.kind === 'agent' || s.kind === 'check').map((s) => fill(s.instructions ?? '', context)).join(between);
+}

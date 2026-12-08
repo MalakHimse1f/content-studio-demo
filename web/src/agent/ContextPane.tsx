@@ -60,7 +60,7 @@ export function ContextPane({ workspace, place, onLearning, onAsk }: Props) {
   const act = (a: Action) => {
     if (a.kind === 'learning') return onLearning();
     if (a.kind === 'research') return void openGenerate(workspace.id, document.activeElement instanceof HTMLElement ? document.activeElement : null);
-    send(workspace.id, place, choice, { label: a.label, text: a.text }).catch(failed);
+    send(workspace.id, place, choice, { label: a.label, text: a.text, workflow: a.workflow }).catch(failed);
   };
 
   const { budget } = workspace.data;
