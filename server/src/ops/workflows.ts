@@ -341,6 +341,20 @@ export const workflowRunOps: Op[] = [
     },
   }),
   defineOp({
+    name: 'piece_restart', title: 'Follow the workflow as it is now', personOnly: true,
+    description: 'A run follows its steps as they were when it started. This lets a piece whose run has stopped follow its workflow as it is now: the next step starts a new run. The old run and what it made are kept.',
+    input: z.object({ projectId: id }),
+    run: (ctx, input) => {
+      const project = ctx.store.get('project', input.projectId);
+      if (ctx.workspaceId && project.workspaceId !== ctx.workspaceId) throw new StoreError('invalid', 'That piece belongs to another brand.');
+      const running = ctx.runner.runOf(project);
+      if (!running) return { projectId: project.id, was: null };
+      if (running.data.status === 'running' || running.data.status === 'waiting') throw new StoreError('conflict', `“${project.data.title}” is going through “${running.data.title}” now. Stop it first.`);
+      ctx.store.write(ctx.actor, `“${project.data.title}” follows its workflow as it is now`, (w) => w.update('project', project.id, { runId: null }));
+      return { projectId: project.id, was: running.id };
+    },
+  }),
+  defineOp({
     name: 'run_get', title: 'Read a run', readOnly: true,
     description: 'One run of a workflow in full: each step with what it is doing now (to do, running, waiting for the person, done, failed or skipped), its tries, and its result: what it said, what it made, and a check\'s verdict.',
     input: z.object({ id }),

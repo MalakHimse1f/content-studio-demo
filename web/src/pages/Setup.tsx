@@ -4,6 +4,7 @@
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import type { Doc, Step } from '@studio/shared/domain';
+import { ALWAYS_BOOKS } from '@studio/shared/playbooks';
 import { playbooksOf, workflowsFor } from '@studio/shared/workflows';
 import { AgentPicker } from '../agent/AgentPicker.tsx';
 import { LiveStatus } from '../agent/Activity.tsx';
@@ -315,10 +316,10 @@ function Detail({ workspace, run, step, n, found }: { workspace: Doc<'workspace'
       {step.id === 'review' && state.status === 'waiting' && <Review workspace={workspace} run={run} found={found} />}
       {step.id === 'review' && state.status === 'todo' && <p className="w-live">You will see everything the agents found here, each with Keep and No. One pass.</p>}
       {step.id === 'lock' && state.status === 'waiting' && <div className="addrow"><button type="button" className="btn pri" onClick={() => go('brand', 'strategy')}>Open the strategy</button><span className="mono">Locking it there answers this step.</span></div>}
-      {step.id === 'ideas' && (state.status === 'waiting' || state.status === 'running') && <div className="addrow"><button type="button" className="btn sm" onClick={() => go('backlog')}>Open the Backlog</button><span className="mono">Ideas land there for you to keep.</span></div>}
+      {step.id === 'ideas' && (state.status === 'waiting' || state.status === 'running') && <div className="addrow"><button type="button" className="btn sm" onClick={() => go('backlog')}>Open the Backlog</button><span className="mono">Ideas land there. Setup is done once each one is kept or turned down.</span></div>}
       {made.length > 0 && (
         <>
-          <h5>What it found</h5>
+          <h5>{state.status === 'running' ? 'What it found so far' : 'What it found'}</h5>
           <div className="krows">
             {made.map(({ m, link }) => (
               <div key={`${m.kind}:${m.id}`} className="krow flat">
@@ -336,7 +337,7 @@ function Detail({ workspace, run, step, n, found }: { workspace: Doc<'workspace'
       {(step.kind === 'agent' || step.kind === 'check') && (
         <>
           <h5>How it does it<button type="button" className="lk" onClick={() => go('workflow', run.data.workflowKey)}>Open this step</button></h5>
-          <div className="kcs"><Chips workspace={workspace} books={books} /><span className="tag">{state.used ? [state.used.model, state.used.effort].filter(Boolean).join(' · ') : step.model ? 'Model set on this step' : 'Your default model'}</span></div>
+          <div className="kcs"><Chips workspace={workspace} books={[...books, ...ALWAYS_BOOKS.filter((k) => !books.includes(k))]} /><span className="tag">{state.used ? [state.used.model, state.used.effort].filter(Boolean).join(' · ') : step.model ? 'Model set on this step' : 'Your default model'}</span></div>
         </>
       )}
       <h5>The brand so far</h5>

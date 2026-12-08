@@ -54,6 +54,13 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
     if (next === key) return;
     void doing(op<{ title: string }>('piece_workflow', { projectId, key: next }, workspace.id).then((r) => toast(`Now made with “${r.title}”.`)).catch(failed));
   };
+  // A run follows its steps as they were when it started. When the workflow has changed since and the run has
+  // stopped, the piece can follow it as it is now: the next step starts a new run, and the old one is kept.
+  const behind = Boolean(run && !live && workflow && JSON.stringify(run.data.steps) !== JSON.stringify(workflow.steps));
+  const refresh = () => {
+    setMenu('');
+    void doing(op('piece_restart', { projectId }, workspace.id).then(() => toast(`Now follows “${workflow?.title ?? 'the workflow'}” as it is now. The earlier run is kept.`)).catch(failed));
+  };
   const writeArticle = async () => {
     setStartingArticle(true);
     try {
@@ -105,6 +112,8 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
       const by = step.ask?.answeredBy ?? [];
       const onDraft = Boolean(target) && (viewing === 'drafts' || viewing === 'edit') && here !== 'board' && !here.startsWith('view:');
       const then = making.dots.slice(n).find((d) => d.step.kind !== 'you');
+      // A draft that asks for recordings takes those first: Production is the one action until they are in.
+      if (onDraft && by.includes('media_make') && recordingNext) return null;
       if (onDraft && by.includes('media_make')) {
         return (
           <button type="button" className={`btn sm act-step${main}`} disabled={!ready} title={`${says} Answers this step${then ? `, and “${then.step.title}” starts` : ''}.`}
@@ -145,6 +154,7 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
               </button>
             ))}
             <hr />
+            {behind && <button type="button" disabled={working} onClick={refresh} title="This run follows the steps as they were when it started. The workflow has changed since."><span /><span>Follow it as it is now</span><small>changed since</small></button>}
             {run && <button type="button" onClick={() => { setMenu(''); openRun(run.id); }}><span /><span>Open the run</span><small /></button>}
             <button type="button" onClick={() => { setMenu(''); go('workflow', key); }}><span /><span>See the workflow</span><small /></button>
             {live && <p className="rs-note">Stop the run to follow another workflow.</p>}

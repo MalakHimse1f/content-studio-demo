@@ -608,5 +608,8 @@ Found by setting up two real brands on Sonnet, effort Low, and fixed in the same
 - **A command an agent wants to run asks on the setup step**, not only in the chat, so setup never waits where nobody is looking. The site step is told to read the stylesheet with the web reader and to run a command only if nothing else can.
 - **Run on a setup workflow opens the setup screen**, from the workflow page and from "Fill what is missing" on Brand, so the tray is there while it runs.
 - **Colors and type both read is a filled look** on the Brand meter.
+- **A piece can follow its workflow as it is now.** A run follows its steps as they were when it started, so changing a workflow does not change a run already going. Once that run has stopped, the workflow menu in the Studio offers "Follow it as it is now" when the workflow has changed since: the next step starts a new run, and the old run and what it made are kept (`piece_restart`).
+- **A draft that asks for recordings takes those first.** The one action is then "Next: Recordings". "Pick draft" shows once they are in, because picking starts the making.
+- **The default "Fresh eyes" check asks a different agent** from the one that made the work, when two are connected. That is a setting on the step ("Model and effort"), shown in the workflow and changed there like anything else.
 - **For anyone working on the studio:** `pnpm dev` restarts the server when a file under `server/src` or `shared/src` is read on Windows, which stops running agent turns. Run `pnpm start` for a long run.
 

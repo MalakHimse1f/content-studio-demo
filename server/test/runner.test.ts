@@ -415,6 +415,16 @@ test('a piece can follow another making workflow that fits it, and its next step
   const next = studio.runner.runOf(studio.store.get('project', project.id))!;
   assert.notEqual(next.id, first.id);
   assert.deepEqual([next.data.workflowKey, next.data.status, next.data.at], ['text-post-short', 'waiting', 'notes']);
+  // A run follows its steps as they were when it started. Once stopped, the piece can follow the workflow as it is now.
+  await assert.rejects(op('piece_restart', { projectId: project.id }, ws), /Stop it first/);
+  await op('run_stop', { id: next.id }, ws);
+  assert.equal(((await op('piece_restart', { projectId: project.id }, ws)) as { was: string }).was, next.id);
+  await op('board_build', { projectId: project.id }, ws);
+  await idle();
+  const third = studio.runner.runOf(studio.store.get('project', project.id))!;
+  assert.notEqual(third.id, next.id);
+  assert.equal(third.data.workflowKey, 'text-post-short');
+  assert.equal(studio.store.get('workflowRun', next.id).data.status, 'stopped', 'the old run is kept');
 });
 
 test('Idea to post: research, keep one idea, and the piece it becomes gets the making workflow that fits it as a child run', async () => {
