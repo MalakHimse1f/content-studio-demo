@@ -40,6 +40,9 @@ h1{font-size:17px;font-weight:600;margin-bottom:4px}
 .tag{display:inline-block;padding:1px 7px;border-radius:99px;border:1px solid var(--bd);font-size:11px;color:var(--t2);white-space:nowrap}
 .tag.dash{border-style:dashed}
 .tag.ink{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
+.half{border-top:1px solid var(--hair);margin-top:12px;padding-top:4px}
+.grp{border:1px dashed var(--bd);border-radius:12px;padding:10px;margin-top:10px}
+.mini{border:1px solid var(--hair);border-radius:9px;background:var(--paper);padding:7px 9px;margin-top:6px}
 .t2{color:var(--t2)}.t3{color:var(--t3);font-size:12px}
 h2{font-size:14px;font-weight:600;margin-bottom:6px}
 h3{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--t3);margin:12px 0 5px}
@@ -68,226 +71,247 @@ ol.steps li{margin:3px 0}
 </head>
 <body>
 <div class="wbar">
-  <b>Sketches: ideas, formats, workflows</b>
+  <b>Sketches: ideas, formats, workflows (rev 2)</b>
   <button data-s="s0" class="on">0 The picture</button>
-  <button data-s="s1">1 Idea, format known</button>
-  <button data-s="s2">2 Idea, format not studied</button>
+  <button data-s="s1">1 Ideas after a run</button>
+  <button data-s="s2">2 Backlog: grouped</button>
   <button data-s="s3">3 Opened: pick or ask</button>
-  <button data-s="s4">4 Brand: formats</button>
-  <button data-s="s5">5 One format</button>
-  <button data-s="s6">6 What makes what</button>
-  <button data-s="s7">7 End of a study</button>
+  <button data-s="s4">4 Needs study</button>
+  <button data-s="s5">5 Study from an idea</button>
+  <button data-s="s6">6 Formats</button>
+  <button data-s="s7">7 One format</button>
+  <button data-s="s8">8 Correct a match</button>
 </div>
 
-<!-- 0 -->
 <section class="screen on" id="s0">
   <h1>The picture</h1>
-  <p class="lede">A format is the bridge. Many ideas share one format. Many formats share one workflow. An idea never needs a workflow of its own.</p>
+  <p class="lede">Studying a post leaves a format: what makes it work, and the workflow that makes it. Ideas either match a format the brand has, or need study. A workflow can also be run with no idea.</p>
   <div class="flow">
-    <div class="box"><b>A post that did well</b><span class="t2">Read by Generate ideas, or one you point at.</span></div>
+    <div class="box"><b>A post that did well</b><span class="t2">Found by Generate ideas, or one you point at.</span></div>
+    <div class="arr">study &rarr;</div>
+    <div class="box" style="flex:2 1 340px"><b>Format</b><span class="t2">One page, two halves.</span>
+      <div class="row" style="margin-top:6px;gap:8px"><div class="mini col"><b>What makes it work</b><span class="t3">Knowledge. Brand.</span></div><div class="mini col"><b>How we make it</b><span class="t3">The workflow's steps.</span></div></div>
+    </div>
     <div class="arr">&rarr;</div>
-    <div class="box"><b>Format</b><span class="t2">Brand. What it is, why it works, real examples. Spotted or learned.</span></div>
-    <div class="arr">&rarr;</div>
-    <div class="box"><b>Workflow</b><span class="t2">How we make it. Usually the general one for that kind of post.</span></div>
+    <div class="box"><b>Piece</b><span class="t2">Made in Studio, step by step.</span></div>
   </div>
   <div class="flow">
-    <div class="box"><b>Idea</b><span class="t2">"Our own version of this format." Keep or turn down.</span></div>
+    <div class="box"><b>Idea</b><span class="t2">Inspired by a real post.</span></div>
     <div class="arr">&rarr;</div>
-    <div class="box"><b>Piece</b><span class="t2">Made with the workflow its format names. The reason is written on it.</span></div>
+    <div class="box"><b>Matches a format</b><span class="t2">Ready to make. The reason is on the card.</span></div>
+    <div class="arr">or</div>
+    <div class="box"><b>Needs study</b><span class="t2">Study the original once. Every idea waiting on it becomes ready.</span></div>
   </div>
   <div class="card">
-    <h2>How a kept idea gets its workflow</h2>
+    <h2>Five ways in</h2>
     <ol class="steps">
-      <li>You picked one. That always wins.</li>
-      <li>Its format names one.</li>
-      <li>When you open or start it, an agent looks at the original post. If it is obvious, it picks, and says why.</li>
-      <li>Otherwise it asks you (screen 3). Nothing fits: study the original, or use the general workflow (screen 6).</li>
+      <li>Generate ideas, then keep or turn down (1, 2).</li>
+      <li>Open a kept idea: the agent picks if it is obvious, or asks (3).</li>
+      <li>Study from an idea that needs it, and come back to the idea (4, 5).</li>
+      <li>Generate ideas in a format (7).</li>
+      <li>Make a piece from a format with no idea (7).</li>
     </ol>
-    <p class="t3" style="margin-top:8px">Today it is five fixed lines in code that look only at the technical format.</p>
   </div>
 </section>
 
-<!-- 1 -->
 <section class="screen" id="s1">
-  <h1>Backlog: an idea whose format is known</h1>
-  <p class="lede">Generate ideas is unchanged: one button, then keep or turn down. The card gains one block that says how it will be made and why.</p>
+  <h1>Ideas after a run</h1>
+  <p class="lede">Generate ideas is still one button, then keep or turn down. Each card gains one line: the format and why. Both kinds of card are kept or turned down the same way.</p>
+  <p class="t2" style="margin-bottom:10px"><b>9 ideas.</b> 6 ready to make. 3 need 2 formats studied.</p>
   <div class="row">
-    <div class="col card" style="max-width:520px">
+    <div class="col card">
       <span class="tag">Short video</span> <span class="tag">Instagram</span>
       <h2 style="margin-top:8px">Why our kettle pours slower on purpose</h2>
-      <p class="t2">Hook: "This kettle is slow, and that is the point." Then the pour, side by side with a fast one.</p>
-      <h3>From these posts</h3>
-      <div class="thumbs"><div class="thumb"></div><div class="thumb"></div></div>
-      <div class="made">
-        <dl>
-          <dt>Format</dt><dd><b>Founder walk and talk</b> <span class="tag ink">Learned</span> <span class="t3">from 4 posts</span></dd><dd><button class="lk">Open</button></dd>
-          <dt>Made with</dt><dd><b>Demo to camera</b> <span class="t3">7 steps</span></dd><dd><button class="lk">Change</button></dd>
-          <dt></dt><dd class="why">Because the format "Founder walk and talk" uses it.</dd>
-        </dl>
-      </div>
+      <p class="t2">Hook: "This kettle is slow, and that is the point."</p>
+      <h3>From this post</h3><div class="thumbs"><div class="thumb"></div></div>
+      <div class="made"><dl>
+        <dt>Format</dt><dd><b>Founder walk and talk</b> <span class="tag ink">Ready to make</span></dd><dd><button class="lk">Not right</button></dd>
+        <dt></dt><dd class="why">Matched by the agent: the original is one take, moving, one claim.</dd>
+      </dl></div>
       <div class="acts"><button class="btn">Turn down</button><button class="btn pri">Keep</button></div>
     </div>
-    <div class="col">
-      <div class="note">Keep stays instant. Nothing is asked. The format already names its workflow, so this is the "obvious" case and no agent has to look.</div>
-      <div class="note">The same line sits in the Studio header once the piece exists, with the same Change.</div>
-    </div>
-  </div>
-</section>
-
-<!-- 2 -->
-<section class="screen" id="s2">
-  <h1>Backlog: an idea in a format not studied yet</h1>
-  <p class="lede">The clear path when nothing suitable exists: use the general default, or study the post it came from. Neither blocks Keep.</p>
-  <div class="row">
-    <div class="col card" style="max-width:520px">
+    <div class="col card">
       <span class="tag">Short video</span> <span class="tag">TikTok</span>
       <h2 style="margin-top:8px">Three brews, one bean, blind taste</h2>
       <p class="t2">Hook: "Same bean. Three brews. One of them is terrible."</p>
-      <h3>From these posts</h3>
-      <div class="thumbs"><div class="thumb"></div></div>
-      <div class="made">
-        <dl>
-          <dt>Format</dt><dd><b>Split screen blind test</b> <span class="tag dash">Spotted</span> <span class="t3">seen in 1 post, not studied</span></dd><dd></dd>
-          <dt>Made with</dt><dd><b>Chosen when you open it</b></dd><dd><button class="lk">Pick now</button></dd>
-          <dt></dt><dd class="why">This format names no workflow yet. When you open the kept idea, an agent looks at the original post and picks one if it is obvious, or asks you.</dd>
-        </dl>
-        <div class="acts" style="margin-top:8px"><button class="btn">Study the post it came from</button><span class="t3" style="align-self:center">Opens a study with that post already in it. About 5 minutes.</span></div>
-      </div>
-      <div class="acts"><button class="btn">Turn down</button><button class="btn pri">Keep</button></div>
+      <h3>From this post</h3><div class="thumbs"><div class="thumb"></div></div>
+      <div class="made"><dl>
+        <dt>Format</dt><dd><b>Split screen blind test</b> <span class="tag dash">Needs study</span></dd><dd><button class="lk">It is one I have</button></dd>
+        <dt></dt><dd class="why">None of your formats has two takes side by side. The studio needs to study this post to make it properly. 2 other ideas wait on the same format.</dd>
+      </dl></div>
+      <div class="acts"><button class="btn">Turn down</button><button class="btn pri">Keep</button><button class="btn">Study it now</button></div>
     </div>
-    <div class="col">
-      <div class="note">A spotted format is one line in Brand, not a workflow. Ten ideas in this shape still mean one format and zero new workflows.</div>
-      <div class="note">After a study, every idea in this format (this one and later ones) shows "Learned" and follows what the study decided.</div>
+  </div>
+  <div class="note">Keep on a needs-study idea means "I want this". It waits under its format (screen 2). Nothing is put on a general workflow quietly.</div>
+</section>
+
+<section class="screen" id="s2">
+  <h1>Backlog: kept ideas</h1>
+  <p class="lede">Ready ideas are listed as now. Ideas that need study sit under the format they wait on, so it is studied once.</p>
+  <div class="card">
+    <h3 style="margin-top:0">Ready to make</h3>
+    <div class="mini"><b>Why our kettle pours slower on purpose</b> <span class="t3">Founder walk and talk</span> <button class="lk">Start</button></div>
+    <div class="mini"><b>The five minute descale</b> <span class="t3">Numbered myth carousel</span> <button class="lk">Start</button></div>
+    <div class="grp">
+      <b>Split screen blind test</b> <span class="tag dash">To study</span> <span class="t3">seen in 2 posts</span>
+      <button class="btn" style="float:right">Study it</button>
+      <div class="mini">Three brews, one bean, blind taste</div>
+      <div class="mini">Cheap grinder against ours, same cup</div>
+      <div class="mini">Tap water or filtered: can you tell</div>
+      <p class="t3" style="margin-top:6px">One study covers all three. <button class="lk">Same as a format I have</button></p>
+    </div>
+    <div class="grp">
+      <b>Receipt style price breakdown</b> <span class="tag dash">To study</span> <span class="t3">seen in 1 post</span>
+      <button class="btn" style="float:right">Study it</button>
+      <div class="mini">What a 40 dollar kettle really costs to make</div>
     </div>
   </div>
 </section>
 
-<!-- 3 -->
 <section class="screen" id="s3">
   <h1>A kept idea is opened: the agent picks, or asks</h1>
-  <p class="lede">An agent looks at the original post. Left: it was obvious, so the piece just starts and the reason is on it. Right: it was not, so one question waits.</p>
+  <p class="lede">Only when no confident match was recorded: an idea you typed, an old idea, or one the agent marked "could be one of two". The agent looks at the original post.</p>
   <div class="row">
     <div class="col card">
       <h3 style="margin-top:0">Obvious: Studio header</h3>
-      <p><span class="t3">Backlog /</span> <b>Three brews, one bean, blind taste</b></p>
-      <div class="made">
-        <dl>
-          <dt>Made with</dt><dd><b>Reaction video</b> <span class="tag">Agent picked</span></dd><dd><button class="lk">Change</button></dd>
-          <dt></dt><dd class="why">Because the original is a host reacting to a clip on a split screen, and Reaction video is the only workflow of yours built for that.</dd>
-          <dt></dt><dd class="why"><label><input type="checkbox"> Use this for every idea in the format "Split screen blind test"</label></dd>
-        </dl>
-      </div>
-      <p class="t3" style="margin-top:8px">Change lists every workflow that fits a short video. The tag reads You picked, From the format, Agent picked or Default.</p>
+      <p><span class="t3">Backlog /</span> <b>Our barista reacts to latte art fails</b></p>
+      <div class="made"><dl>
+        <dt>Made with</dt><dd><b>Reaction video</b> <span class="tag">Agent picked</span></dd><dd><button class="lk">Change</button></dd>
+        <dt></dt><dd class="why">Because the original is a host reacting to a clip, and Reaction video is the only format of yours built for that.</dd>
+      </dl></div>
+      <p class="t3" style="margin-top:8px">The tag reads You picked, Agent picked, From a study, or Chosen before formats.</p>
     </div>
     <div class="col card">
       <h3 style="margin-top:0">Not obvious: one question, also under Waiting for you</h3>
-      <h2>How should this one be made?</h2>
-      <p class="t2">I looked at the original: two people, a split screen, a voice over the top. Two of your workflows could make it.</p>
+      <h2>Which format is this?</h2>
+      <p class="t2">I looked at the original: a person talking over clips of someone else.</p>
       <div style="margin-top:8px">
-        <button class="opt on"><b>Reaction video</b> <span class="tag">Closest</span><small>Matches the split screen. Needs a source clip to react to.</small></button>
-        <button class="opt"><b>Voiceover commentary</b><small>Matches the voice over the top. No one on camera.</small></button>
-        <button class="opt"><b>Short video, the general workflow</b><small>Always works. Follows the format as far as it has been described.</small></button>
-        <button class="opt"><b>None of these: study the original</b><small>Opens a study with that post already in it. Ends with a format, and a workflow if one is needed.</small></button>
+        <button class="opt on"><b>Reaction video</b> <span class="tag">Closest</span><small>Matches reacting to a clip. The host is on camera in yours, off camera in the original.</small></button>
+        <button class="opt"><b>Voiceover commentary</b><small>Matches the voice over clips. No reaction beats.</small></button>
+        <button class="opt"><b>It is a new format: study it</b><small>Opens a study with that post already in it.</small></button>
       </div>
-      <label><input type="checkbox" checked> Use this for every idea in the format "Split screen blind test"</label>
       <div class="acts"><button class="btn pri">Start with it</button></div>
     </div>
   </div>
-  <div class="note">The tick is the answer to "not one workflow per idea": the choice lands on the format, so the agent looks once and you are asked once.</div>
-  <div class="note">The pick is a short workflow of its own, "Choose how to make it". Its words can be read and changed like any other.</div>
+  <div class="note">The pick is a short shipped workflow, "Choose how to make it". Its words can be read and changed.</div>
 </section>
 
-<!-- 4 -->
 <section class="screen" id="s4">
-  <h1>Brand: Formats</h1>
-  <p class="lede">One list of every format the brand knows, including the ones Generate ideas only spotted. Today the spotted ones are loose words on single ideas and nobody can see them together.</p>
-  <div class="card">
-    <table>
-      <tr><th>Format</th><th>Kind of post</th><th>State</th><th>Made with</th><th>Ideas</th><th></th></tr>
-      <tr><td><b>Founder walk and talk</b><br><span class="t3">One take, moving, one claim.</span></td><td>Short video</td><td><span class="tag ink">Learned</span> <span class="t3">4 posts</span></td><td><span class="sel">Demo to camera</span></td><td>6</td><td><button class="lk">Open</button></td></tr>
-      <tr><td><b>Numbered myth carousel</b><br><span class="t3">Myth on the slide, fix on the next.</span></td><td>Carousel</td><td><span class="tag ink">Learned</span> <span class="t3">3 posts</span></td><td><span class="sel">Carousel and image post</span> <span class="t3">default</span></td><td>4</td><td><button class="lk">Open</button></td></tr>
-      <tr><td><b>Split screen blind test</b><br><span class="t3">Seen in 1 post by a competitor.</span></td><td>Short video</td><td><span class="tag dash">Spotted</span></td><td><span class="sel">Short video</span> <span class="t3">default</span></td><td>2</td><td><button class="btn">Study it</button></td></tr>
-      <tr><td><b>Screenshot with a one line take</b><br><span class="t3">Seen in 2 posts.</span></td><td>Image</td><td><span class="tag dash">Spotted</span></td><td><span class="sel">Carousel and image post</span> <span class="t3">default</span></td><td>1</td><td><button class="btn">Study it</button></td></tr>
-    </table>
-    <div class="acts"><button class="btn">Study a post</button><button class="btn">Have an agent learn a format</button></div>
+  <h1>Opening an idea that needs study</h1>
+  <p class="lede">It does not start, and it does not fall back quietly. The page says what is missing and offers the way forward.</p>
+  <div class="card" style="max-width:620px">
+    <p><span class="t3">Backlog /</span> <b>Three brews, one bean, blind taste</b></p>
+    <div class="made">
+      <h2>This needs a format the studio has not studied</h2>
+      <p class="t2">It is a <b>Split screen blind test</b>. To make it properly, the studio needs to study the post it came from. That makes the format and the workflow, once, for this idea and the 2 others waiting.</p>
+      <div class="thumbs" style="margin-top:8px"><div class="thumb"></div></div>
+      <div class="acts"><button class="btn pri">Study it</button><button class="btn">It is a format I have</button></div>
+      <p class="t3" style="margin-top:10px">Owner to decide whether this exists: <button class="lk">Make it anyway with the general Short video workflow</button>. Never chosen for you, and the piece would say "format not studied".</p>
+    </div>
   </div>
-  <div class="note">Each row can be switched off, and has history, like the rest of Brand.</div>
 </section>
 
-<!-- 5 -->
 <section class="screen" id="s5">
-  <h1>One format</h1>
-  <p class="lede">What makes it good and why it performed live here, in Brand. How to make it is a workflow, named once on this page.</p>
+  <h1>Study, starting from an idea</h1>
+  <p class="lede">The original post is carried into the right mode. Afterwards the person is back on the idea.</p>
   <div class="row">
     <div class="col card">
-      <h2>Founder walk and talk <span class="tag ink">Learned</span></h2>
-      <p class="t2">Short video. From 4 posts by 3 accounts, each at least twice its account's usual.</p>
-      <h3>How it runs</h3>
-      <ol class="steps"><li>0 to 3 s: the claim, said while already moving.</li><li>3 to 20 s: one proof, shown in the hand.</li><li>Last 3 s: the payoff, no call to action.</li></ol>
-      <h3>Why it works <span class="tag dash">Agent's reading</span></h3>
-      <p class="t2">Movement holds the first seconds. One claim keeps it short. Ordinary posts from the same accounts open standing still.</p>
-      <h3>Make it yours, not a copy</h3>
-      <p class="t2">Always: one take, one claim. Yours to change: the place, the product, the words.</p>
-      <h3>Examples</h3>
-      <div class="thumbs"><div class="thumb"></div><div class="thumb"></div><div class="thumb"></div><div class="thumb"></div></div>
-      <p style="margin-top:8px"><button class="lk">How it was studied</button> <span class="t3">the breakdown canvas, read only</span></p>
+      <h3 style="margin-top:0">A. Start</h3>
+      <div class="note" style="margin-top:0">This looks like your format "Founder walk and talk". <button class="lk">Use that instead</button></div>
+      <h2>Study: Split screen blind test</h2>
+      <div class="thumbs"><div class="thumb"></div><div class="thumb"></div></div>
+      <p class="t3" style="margin-top:4px">The post already read, plus 1 more example from the group.</p>
+      <div class="made"><dl>
+        <dt>Mode</dt><dd><b>Video</b></dd><dd><button class="lk">Change</button></dd>
+        <dt></dt><dd class="why">Because the original is a video.</dd>
+      </dl></div>
+      <div class="acts"><button class="btn pri">Study it</button></div>
     </div>
-    <div class="col" style="max-width:330px">
-      <div class="card">
-        <h2>Made with</h2>
-        <p><span class="sel">Demo to camera</span></p>
-        <p class="t3" style="margin-top:6px">Every idea in this format uses it unless you pick another on the idea.</p>
-        <div class="acts"><button class="btn">Open the workflow</button><button class="btn">Give it its own workflow</button></div>
-      </div>
-      <div class="card" style="margin-top:12px">
-        <h2>Ideas in this format</h2>
-        <p class="t2">6 ideas: 2 kept, 1 made, 3 waiting.</p>
-        <div class="acts"><button class="btn">Pitch an idea in this format</button></div>
-      </div>
+    <div class="col card">
+      <h3 style="margin-top:0">B. The mode, as it is now</h3>
+      <ol class="steps"><li>Breakdown canvas: what makes it good, why it performed, the format to carry over.</li><li>Your comments, Act.</li><li>Draft the workflow.</li></ol>
+      <div class="acts"><button class="btn">Throw away</button><button class="btn pri">Save format</button></div>
+      <p class="t3" style="margin-top:6px">Save makes the pair. The workflow is marked as fitting short videos only.</p>
+    </div>
+    <div class="col card">
+      <h3 style="margin-top:0">C. Back on the idea</h3>
+      <p><b>Three brews, one bean, blind taste</b></p>
+      <div class="made"><dl>
+        <dt>Format</dt><dd><b>Split screen blind test</b> <span class="tag ink">Ready to make</span></dd><dd></dd>
+        <dt></dt><dd class="why">From the study you just saved. 2 other ideas are ready too.</dd>
+      </dl></div>
+      <div class="acts"><button class="btn pri">Start</button></div>
     </div>
   </div>
 </section>
 
-<!-- 6 -->
 <section class="screen" id="s6">
-  <h1>Workflows: What makes what</h1>
-  <p class="lede">The defaults that are fixed in code today, shown as a table anyone can change. Ships filled in. Every change is a version you can go back to.</p>
+  <h1>Formats</h1>
+  <p class="lede">One list. Opens from Brand and from Workflows, Making.</p>
   <div class="card">
     <table>
-      <tr><th>Kind of post</th><th>Default workflow</th><th>Formats that use another</th></tr>
-      <tr><td>Text</td><td><span class="sel">Text post</span></td><td class="t2">none</td></tr>
-      <tr><td>Article and newsletter</td><td><span class="sel">Article</span></td><td class="t2">none</td></tr>
-      <tr><td>Image</td><td><span class="sel">Carousel and image post</span></td><td class="t2">none</td></tr>
-      <tr><td>Carousel</td><td><span class="sel">Carousel and image post</span></td><td class="t2">none</td></tr>
-      <tr><td>Short video</td><td><span class="sel">Short video</span></td><td class="t2">Founder walk and talk: Demo to camera<br>Customer selfie review: Video that looks like a person made it</td></tr>
-      <tr><td>Long video</td><td><span class="sel">Short video</span></td><td class="t2">none</td></tr>
+      <tr><th>Format</th><th>Kind of post</th><th>Rests on</th><th>Ideas</th><th></th></tr>
+      <tr><td colspan="5"><h3 style="margin:0">Ready</h3></td></tr>
+      <tr><td><b>Founder walk and talk</b></td><td>Short video</td><td>Studied from 1 post, 3 more examples</td><td>6</td><td><button class="lk">Open</button></td></tr>
+      <tr><td><b>Numbered myth carousel</b></td><td>Carousel</td><td>Studied from 1 post</td><td>4</td><td><button class="lk">Open</button></td></tr>
+      <tr><td><b>Reaction video</b></td><td>Short video</td><td>Shipped, not studied from a post</td><td>1</td><td><button class="lk">Open</button></td></tr>
+      <tr><td colspan="5"><h3 style="margin:0">To study</h3></td></tr>
+      <tr><td><b>Split screen blind test</b></td><td>Short video</td><td>Seen in 2 posts</td><td>3 waiting</td><td><button class="btn">Study it</button></td></tr>
+      <tr><td><b>Receipt style price breakdown</b></td><td>Image</td><td>Seen in 1 post</td><td>1 waiting</td><td><button class="btn">Study it</button></td></tr>
+      <tr><td colspan="5"><h3 style="margin:0">No way to make it yet</h3></td></tr>
+      <tr><td><b>Before and after in one cut</b><br><span class="t3">Learned earlier, before formats had workflows.</span></td><td>Short video</td><td>3 posts</td><td>2</td><td><button class="btn">Finish it</button></td></tr>
     </table>
-    <div class="acts"><button class="btn">History</button><button class="btn">Reset to the studio's defaults</button></div>
+    <div class="acts"><button class="btn">Study a post</button></div>
   </div>
-  <div class="note">This is what "the general workflow" means when the agent finds nothing better, and what is used when no agent is connected. Option B adds the right-hand column.</div>
+  <div class="note">General workflows (Short video, Carousel and image post, Text post, Article) are listed under Workflows, Making, below the formats.</div>
 </section>
 
-<!-- 7 -->
 <section class="screen" id="s7">
-  <h1>End of a study</h1>
-  <p class="lede">The last step of a mode, after the breakdown is approved. The result is a format first. A workflow of its own is a choice, not the default.</p>
-  <div class="row">
-    <div class="col card">
-      <div class="note" style="margin-top:0">This looks like your format "Founder walk and talk". <button class="lk">Add this post as another example instead</button></div>
-      <h2>Save what was learned</h2>
-      <h3>Format, saved to Brand</h3>
-      <p><span class="sel" style="min-width:240px">Split screen blind test</span></p>
-      <p class="t3" style="margin-top:4px">What it is, why it works and the example come from the breakdown you approved.</p>
-      <h3>Made with</h3>
-      <button class="opt on"><b>Short video, the general workflow</b> <span class="tag">Suggested</span><small>The steps are the same. The workflow reads this format and follows it.</small></button>
-      <button class="opt"><b>Another workflow you have</b><small>Pick one that fits short videos.</small></button>
-      <button class="opt"><b>Its own workflow</b><small>Only when the making really differs. A draft is shown for you to read before anything is saved.</small></button>
-      <div class="acts"><button class="btn">Throw away</button><button class="btn pri">Save format</button></div>
+  <h1>One format: one page, two halves</h1>
+  <p class="lede">The person never sees a format and its workflow apart.</p>
+  <div class="card">
+    <div class="row" style="align-items:center">
+      <div class="col"><h2 style="margin:0">Founder walk and talk <span class="tag ink">Ready</span></h2><span class="t3">Short video. Studied 3 December from 1 post, 3 more examples.</span></div>
+      <div class="acts" style="margin:0"><button class="btn pri">Generate ideas in this format</button><button class="btn">Make a piece</button></div>
     </div>
-    <div class="col" style="max-width:330px">
-      <div class="note">2 ideas already in this format will switch to what you save here. They are listed before you confirm.</div>
-      <div class="note">A workflow made here is marked as fitting short videos only, so it is not offered for carousels.</div>
+    <div class="row half">
+      <div class="col">
+        <h3>What makes it work</h3>
+        <p class="t2"><b>What makes it good.</b> Opens already moving. One claim. Proof in the hand.</p>
+        <p class="t2" style="margin-top:4px"><b>Why we think it performed</b> <span class="tag dash">Agent's reading</span> Movement holds the first seconds.</p>
+        <p class="t2" style="margin-top:4px"><b>What counts as this format.</b> One take, one claim. Counts even when filmed sitting down. <button class="lk">Edit</button></p>
+        <h3>Examples</h3>
+        <div class="thumbs"><div class="thumb"></div><div class="thumb"></div><div class="thumb"></div><div class="thumb"></div></div>
+        <p style="margin-top:6px"><button class="lk">How it was studied</button> <button class="lk">Add an example</button></p>
+      </div>
+      <div class="col">
+        <h3>How we make it</h3>
+        <ol class="steps"><li>Put the board together</li><li>Add what only you know <span class="tag">You</span></li><li>Write the drafts</li><li>Record the take <span class="tag">You</span></li><li>Join and caption</li><li>Fresh eyes</li><li>Pick the final <span class="tag">You</span></li></ol>
+        <p style="margin-top:6px"><button class="lk">Edit steps</button> <button class="lk">History</button></p>
+        <h3>Ideas in this format</h3>
+        <p class="t2">6 ideas: 2 kept, 1 made, 3 waiting.</p>
+      </div>
     </div>
+  </div>
+  <div class="note">Make a piece asks for a title, what it is about and the account. No idea is needed.</div>
+</section>
+
+<section class="screen" id="s8">
+  <h1>Correct a match</h1>
+  <p class="lede">From "Not right" or "It is one I have" on any idea, and from Change in the Studio header.</p>
+  <div class="card" style="max-width:540px">
+    <h2>Which format is this idea?</h2>
+    <p class="t3">The agent said: Founder walk and talk, because the original is one take, moving, one claim.</p>
+    <div style="margin-top:8px">
+      <button class="opt"><b>Founder walk and talk</b><small>Short video. 6 ideas.</small></button>
+      <button class="opt on"><b>Video that looks like a person made it</b><small>Short video. Shipped.</small></button>
+      <button class="opt"><b>It is a new format</b><small>Name it, or add it to one waiting to be studied.</small></button>
+    </div>
+    <p class="t3">Only formats that fit a short video on Instagram are listed.</p>
+    <h3>Why, in a line (optional)</h3>
+    <p><span class="sel" style="display:block">It is filmed by a customer, not the founder</span></p>
+    <label style="display:block;margin-top:6px"><input type="checkbox" checked> Keep this as a line on the format, so the next match reads it</label>
+    <div class="acts"><button class="btn pri">Use it</button></div>
   </div>
 </section>
 
