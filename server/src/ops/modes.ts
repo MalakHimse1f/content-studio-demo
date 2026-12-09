@@ -7,7 +7,7 @@ import path from 'node:path';
 import { z } from 'zod';
 
 import { BASES, id, workflowKey, type Breakdown, type BreakdownItem, type BreakdownSource, type Data, type Doc } from '@studio/shared/domain';
-import { formatKindOf, formatsFor, POSTS_OF, type FormatKind } from '@studio/shared/formats';
+import { formatKindOf, formatsFor, makesWholePiece, POSTS_OF, type FormatKind } from '@studio/shared/formats';
 import { KNOWLEDGE, knowledge } from '@studio/shared/knowledge';
 import { blankMode, isShippedMode, lookStep, modeMissing, partsNotice, reviseStep } from '@studio/shared/modes';
 import { timesUsual } from '@studio/shared/research';
@@ -44,15 +44,35 @@ function mine(ctx: OpContext, breakdownId?: string): Session {
 const change = (store: Store, breakdownId: string, summary: string, work: (data: Breakdown) => void, actor: OpContext['actor'] = SYSTEM) =>
   store.write(actor, summary, (w) => w.update('breakdown', breakdownId, (data) => (work(data), data)));
 
-/** A key for the draft, from what was asked for, taken by no workflow here. */
-function draftKeyFor(ctx: OpContext, workspaceId: string, from: string): string {
-  const taken = new Set([...workflowsFor(ctx.store.list('workflow', workspaceId), workspaceId).map((w) => w.key), ...ctx.store.list('workflow', workspaceId).map((d) => d.data.key),
-    ...ctx.store.list('breakdown', workspaceId).flatMap((b) => b.data.draftKey ?? [])]);
+/** A key for the draft, from what was asked for, taken by no workflow here (`mine` is a key this draft may keep). */
+function draftKeyFor(store: Store, workspaceId: string, from: string, mine = ''): string {
+  const taken = new Set([...workflowsFor(store.list('workflow', workspaceId), workspaceId).map((w) => w.key), ...store.list('workflow', workspaceId).map((d) => d.data.key),
+    ...store.list('breakdown', workspaceId).flatMap((b) => b.data.draftKey ?? [])]);
+  taken.delete(mine);
   const stem = words(from.split(/\s+/).slice(0, 6).join(' ')).slice(0, 48).replace(/-+$/, '') || 'new-workflow';
   for (let n = 1; ; n++) {
     const key = n === 1 ? (stem.length >= 2 ? stem : `workflow-${stem}`) : `${stem}-${n}`;
     if (!taken.has(key)) return key;
   }
+}
+
+/**
+ * Re-keys a draft just made under `key` to a key from its name, when they differ. The breakdown's earlier draft under
+ * that name (the same draft step run again) is replaced, so only the newest draft is left. Returns the key it ends under.
+ */
+function nameKey(store: Store, session: Session, key: string, name: string): string {
+  const workspaceId = session.workspaceId!;
+  const drafts = store.list('workflow', workspaceId).filter((d) => d.workspaceId === workspaceId && d.data.draft);
+  const made = drafts.find((d) => d.data.key === key);
+  if (!made || !words(name)) return key;
+  const earlier = session.data.draftKey && session.data.draftKey !== key ? drafts.find((d) => d.data.key === session.data.draftKey) : undefined;
+  const wanted = draftKeyFor(store, workspaceId, name, earlier?.data.key ?? (session.data.draftKey === key ? key : ''));
+  if (wanted === key) return key;
+  store.write(SYSTEM, `Named the draft “${made.data.title}” by its name`, (w) => {
+    if (earlier && earlier.data.key === wanted) w.remove(earlier.id);
+    w.update('workflow', made.id, { key: wanted });
+  });
+  return wanted;
 }
 
 /** One comment as the agent is told it. */
@@ -139,7 +159,8 @@ const MODE_KIND: Record<string, FormatKind> = { 'mode-video': 'short_video', 'mo
  */
 function pairUp(store: Store, session: Session, workflow: Doc<'workflow'>): void {
   const workspaceId = workflow.workspaceId;
-  if (!workspaceId || workflow.data.shelf !== 'making' || workflow.data.inputs.some((i) => i.required)) return;
+  // Not a way of making a whole piece: saved as a workflow only. The draft says why before it is saved (whyNoFormat).
+  if (!workspaceId || !makesWholePiece(workflow.data)) return;
   const b = store.get('breakdown', session.id).data;
   const posts = b.sources.filter((s) => store.find('capture', s)?.workspaceId === workspaceId);
   const study = b.studyId ? store.find('formatStudy', b.studyId) : null;
@@ -311,9 +332,12 @@ export function attachModes(deps: { store: Store; runner: Runner; registry: Regi
     if (name === 'workflow_draft' && ctx.actor.type === 'agent' && ctx.threadId && typeof input.key === 'string') {
       const at = runner.stepFor(ctx.threadId);
       const from = at ? store.list('breakdown', at.run.workspaceId).find((b) => b.data.runId === at.run.id) : null;
-      if (from && from.data.draftKey !== input.key) change(store, from.id, 'Linked the draft to its breakdown', (data) => { data.draftKey = input.key as string; });
-      // The other half of the pair, as the draft step wrote it: kept with the study until the person saves.
       const said = input.format as Breakdown['format'] | undefined;
+      // The key comes from the name the draft was given, not from the words it was asked for with. A study of a format
+      // to study keeps the key of the name it was noted under.
+      const key = from && !from.data.studyId ? nameKey(store, from, input.key as string, said?.name || (typeof input.title === 'string' ? input.title : '')) : input.key as string;
+      if (from && from.data.draftKey !== key) change(store, from.id, 'Linked the draft to its breakdown', (data) => { data.draftKey = key; });
+      // The other half of the pair, as the draft step wrote it: kept with the study until the person saves.
       if (from && said) change(store, from.id, 'Kept what makes the format work', (data) => { data.format = { name: said.name ?? '', kind: said.kind ?? '', works: said.works ?? '', why: said.why ?? '', shape: said.shape ?? [] }; });
       return;
     }
@@ -392,7 +416,7 @@ export const modeOps: Op[] = [
       if (missing) throw new StoreError('invalid', missing);
       const wanted = (input.text.wanted ?? Object.values(input.text).find((t) => t.trim()) ?? '').trim();
       // A studied format is keyed by what it was called when it was noted, not by the mode that studied it.
-      const draftKey = draftKeyFor(ctx, workspaceId, study?.data.name || wanted || `${mode.title} workflow`);
+      const draftKey = draftKeyFor(ctx.store, workspaceId, study?.data.name || wanted || `${mode.title} workflow`);
       const reads = input.knowledge.filter((k) => knowledge(k));
       // A link to something made of parts: the agent has to say how many it read.
       const partsUnit = links.length ? mode.inputs.find((i) => i.type === 'links' && i.parts?.trim())?.parts?.trim() ?? '' : '';
@@ -592,7 +616,7 @@ export const modeOps: Op[] = [
     run: (ctx, input) => {
       const session = sessionOf(ctx, input.breakdownId);
       const b = session.data;
-      if (b.approvedAt || b.outcome) throw new StoreError('conflict', 'You already asked for the draft. Start again from New workflow to study more.');
+      if (b.approvedAt || b.outcome) throw new StoreError('conflict', 'You already asked for the draft. Start a new one from the Workflows page to study more.');
       const item = input.itemId ? b.items.find((i) => i.id === input.itemId) : null;
       if (input.itemId && !item) throw new StoreError('not_found', 'That item is no longer on the canvas.');
       const pasted = input.text.trim();

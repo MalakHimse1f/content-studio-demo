@@ -364,7 +364,9 @@ All slices are built on `feat/formats`. Where the doc left a detail open, this i
 - **Ideas saved by a person** need a format decision too. There is no hand-typed "add idea" form in this build.
 - **Recipes.** No new recipes are saved. Old ones can still be revised and read.
 - **A workflow saved from a draft outside a study** gets a format "Described by you".
-- **A studied format's key** comes from the name the study was noted under.
+- **A studied format's key** comes from the name the study was noted under. Any other draft from a mode is keyed by the
+  name it was drafted under ("One tip, shown and explained" is `one-tip-shown-and-explained`), not by the words it was
+  asked for with. Formats saved before keep their keys.
 - **Formats made from recorded footage** refuse "Make a piece" with no idea and say what to do instead.
 - **The chat guard** applies to agents working in a thread. When the step that owns a comment is already running,
   a new comment is queued on that thread instead of being refused.
@@ -451,3 +453,29 @@ A video study of three posts, on the test brand. The agent laid out the breakdow
 - Whether a connected generation tool accepts the picked assets as reference images. No generation tool was connected for the test.
 - The roles dialog and the roles editor by hand beyond a look at each screen.
 - The questions on ideas and campaigns, which still use their form.
+
+## Format clarity (2026-12-09)
+
+A walk through the built app found that New workflow never said what its saved format is for, and that some names
+and lists disagreed. Fixed:
+
+- **One name per screen.** On the Making shelf the screen, its crumb, its next step and the Workflows button all say
+  **Study a format**. On Research and Upkeep, where no format is made, they say **New workflow** and the next step says
+  **Start the new workflow** (`web/src/modes/naming.ts`).
+- **What saving makes is said before saving.** The screen's intro and the Save step say "Saved, it becomes a format
+  Generate ideas can pitch ideas in" only when it will. When it will not (another shelf, or an input it must be given
+  before it starts), the Save step says "This workflow is saved without a format because ..." and what to do
+  (`whyNoFormat` in `shared/src/formats.ts`, which the server's pairing uses too).
+- **Brand and Workflows list the same formats.** Brand's "Content types and formats" lists the brand's own formats,
+  the ones to study and the shipped ones, as the Making shelf does, with the same count. Old learned formats (recipes)
+  show as "To study", as on Workflows, and "To study" is said in plain words on both.
+- **A shipped format that fits is offered first.** When the breakdown names a shipped format as the closest fit, the
+  Agent popover offers to use it as it is, copy it (with the posts read as its examples), or draft a new one. Doing
+  nothing goes on as before (`web/src/modes/fits.ts`).
+
+### Not checked
+
+- The Save step's "without a format" words were checked in tests and by reading, not on a screen (no draft on another
+  shelf in the test data).
+- "Use it as it is" and "Copy it" from the offer were not pressed; "Draft a new one" was.
+- No AI runs, so the re-key of a new draft by its name was proven by the server test, not by a real agent.

@@ -17,6 +17,7 @@ import { openChat } from '../agent/Chat.tsx';
 import { InChat } from '../agent/InChat.tsx';
 import { BASIS, BreakdownCanvas, nameOf, USE, whenOf } from '../modes/BreakdownCanvas.tsx';
 import { DraftView, useDraft } from '../modes/DraftView.tsx';
+import { shippedFit } from '../modes/fits.ts';
 import { breakdownNext, CREATE_STEPS } from '../modes/journey.ts';
 import { HeadSlot } from '../shell/HeadSlot.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
@@ -44,7 +45,7 @@ const showView = (id: string, view: 'breakdown' | 'draft') => { location.hash = 
 export function Breakdown({ workspace, breakdownId }: { workspace: Doc<'workspace'>; breakdownId: string }) {
   const doc = useDoc('breakdown', breakdownId);
   if (!doc || doc.workspaceId !== workspace.id) {
-    return <div className="doc-in"><div className="kn-none"><h3>This breakdown is gone</h3><button type="button" className="btn sm" onClick={() => go('workflows', 'new')}>Back to New workflow</button></div></div>;
+    return <div className="doc-in"><div className="kn-none"><h3>This breakdown is gone</h3><button type="button" className="btn sm" onClick={() => go('workflows', 'making')}>Back to Workflows</button></div></div>;
   }
   return <Open key={doc.id} workspace={workspace} doc={doc} />;
 }
@@ -76,6 +77,8 @@ function Open({ workspace, doc }: { workspace: Doc<'workspace'>; doc: Doc<'break
   const [fold, setFold] = useState<HTMLElement | null>(null);
   const [, bump] = useState(0);
   const drafted = useDraft(workspace, draft, () => showView(doc.id, 'breakdown'));
+  // The breakdown says a shipped format fits: before a near-copy is drafted, the person may take that one instead.
+  const [ownWay, setOwnWay] = useState(false);
 
   const steps = run?.data.steps ?? b.mode?.steps ?? [];
   const look = lookStep(steps);
@@ -133,6 +136,18 @@ function Open({ workspace, doc }: { workspace: Doc<'workspace'>; doc: Doc<'break
     draft && !b.outcome ? 'drop' : '',
     run ? 'run' : '',
   ].filter(Boolean);
+  const fit = looking && !b.approvedAt && !b.outcome && !b.formatFrom && !ownWay ? shippedFit(b, formats) : undefined;
+  const takeFit = (copy: boolean) => {
+    if (!fit) return;
+    const posts = b.sources.some((s) => captures.some((c) => c.id === s));
+    setBusy(copy ? 'Making your copy' : 'Opening the format');
+    // A copy with the posts read here as its examples ends this study; a plain copy, or using it as it is, leaves it.
+    const done = copy
+      ? (posts ? op<{ formatKey: string }>('study_fold', { breakdownId: doc.id, formatKey: fit.key }, workspace.id).then((r) => r.formatKey)
+        : op<{ key: string }>('format_copy', { workspaceId: workspace.id, key: fit.key }, workspace.id).then((r) => r.key))
+      : (b.studyId ? op('study_is', { id: b.studyId, formatKey: fit.key }, workspace.id) : Promise.resolve()).then(() => fit.key);
+    void done.then((key) => go('format', key)).catch(failed).finally(() => setBusy(''));
+  };
   const selectItem = (id: string) => { if (past) return; setSelected(id); if (!id) setGiving(false); };
 
   return (
@@ -163,6 +178,18 @@ function Open({ workspace, doc }: { workspace: Doc<'workspace'>; doc: Doc<'break
       {asking > 0 && (
         <InChat id={`bd-asks:${doc.id}:${b.laid}`} waiting={`${counted(asking, 'question')} to answer`} open title="The agent asks">
           <p>{asking === 1 ? 'A question about the breakdown is' : `${counted(asking, 'question')} about the breakdown are`} in the conversation below. Answer, ask back, or go on to the draft without answering. What you decide is put on the canvas.</p>
+        </InChat>
+      )}
+      {fit && (
+        <InChat id={`bd-fit:${doc.id}:${fit.key}`} open title="A shipped format may fit">
+          <p>The breakdown names <b>“{fit.name}”</b>, a format the studio ships, as the closest fit. {fit.works}</p>
+          <p>Drafting a new format may give you a near-copy of it. Which do you want?</p>
+          <div className="bd-giverow bd-fitrow">
+            <button type="button" className="btn sm" disabled={Boolean(busy)} onClick={() => takeFit(false)}>Use “{fit.name}” as it is</button>
+            <button type="button" className="btn sm" disabled={Boolean(busy)} onClick={() => takeFit(true)}>{b.sources.length ? 'Copy it, with these posts as examples' : 'Make a copy to change'}</button>
+            <button type="button" className="btn sm" onClick={() => setOwnWay(true)}>Draft a new one</button>
+          </div>
+          <p className="mono">{b.sources.length ? 'Copying ends this study and keeps the shipped one as it is. ' : ''}Choosing nothing goes on as before: Draft the format is at the top right.</p>
         </InChat>
       )}
       {toGive && !giving && (
@@ -275,7 +302,7 @@ function Comments({ workspace, doc, target, looking, acting, hasRevise, ended, a
       {acting ? <div className="fbsum"><b>Working on {now.length ? `${counted(now.length, 'thing')} together` : 'your answers'}.</b> The agent corrects the canvas and says here what happened to each one. A comment you save now waits for the next round.</div>
         : n ? <div className="fbsum"><b>{actLabel} saved.</b> Nothing has started. Add more, on any item. When all of it is in, press <b>{hasRevise ? `Act on ${actLabel}` : 'Draft the format'}</b> at the top right{hasRevise ? '' : ' (this mode has no step for comments, so they go with the draft)'}.</div>
         : b.outcome ? <div className="fbsum"><b>{b.outcome === 'saved' ? 'Saved as a workflow.' : 'The draft was thrown away.'}</b> The breakdown is kept as the record of how it was made{b.kept?.at ? `, ${dayOf(b.kept.at)}` : ''}. {b.kept?.from ? `${b.kept.from}. ` : ''}Nothing in it can be changed.</div>
-        : b.approvedAt ? <div className="fbsum"><b>You asked for the draft.</b> From here, change the draft’s steps, or start again from New workflow.</div>
+        : b.approvedAt ? <div className="fbsum"><b>You asked for the draft.</b> From here, change the draft’s steps, or start a new one from Workflows.</div>
         : ended ? <div className="fbsum"><b>This run has ended.</b> The breakdown is kept as it was.</div>
         : rounds[0] ? <div className="fbsum"><b>{rounds[0].status === 'stopped' ? 'Stopped' : 'Finished'}, {ago(rounds[0].endedAt || rounds[0].startedAt)}.</b> {rounds[0].summary} Look at the canvas again: comment more, or ask for the draft.</div>
         : looking ? <div className="fbsum">Click anything on the canvas to comment on it: “this is wrong”, “leave this out”, “this is not there”, “you missed something”. Or comment on the whole here.</div>
@@ -407,7 +434,7 @@ function How({ workspace, doc, run, steps }: { workspace: Doc<'workspace'>; doc:
   const modeThere = workflowsFor(useDocs('workflow', workspace.id), workspace.id).some((w) => w.key === doc.data.modeKey);
   const uses = doc.data.items.some((i) => i.use);
   return (
-    <Details kind={`New workflow · started ${ago(doc.createdAt)}`} title={`How “${doc.data.modeTitle}” works`}
+    <Details kind={`Breakdown · started ${ago(doc.createdAt)}`} title={`How “${doc.data.modeTitle}” works`}
       about={<>It follows the mode{doc.data.mode?.version ? ` (${doc.data.mode.version})` : ''} as it stood when you started, kept here even if the mode changes later. Select anything on the canvas to see its details.</>}>
       <p className="dt-links">{modeThere && <button type="button" className="lk" onClick={() => go('workflow', doc.data.modeKey)}>Open the mode as it is now</button>}{run && <button type="button" className="lk" onClick={() => go('run', run.id)}>Watch the run</button>}</p>
       <h5>What you gave it</h5>

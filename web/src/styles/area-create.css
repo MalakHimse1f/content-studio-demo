@@ -46,3 +46,10 @@
 /* ---------- the draft: nothing in the panel moves the journey on ---------- */
 .bd-draft .draft-sum{margin-top:12px;color:var(--t2)}
 .in-chat .bd-giverow{display:flex;margin-top:8px}
+
+/* ---------- what saving makes: a format Generate ideas uses, or a workflow only and why ---------- */
+.newf .w-sub.new-after{margin-top:-14px;color:var(--ink)}
+.bd-draft .draft-format{margin:8px 0 0;font-size:12.5px}
+.bd-draft .draft-noformat{margin:10px 0 4px;padding:8px 10px;border:1px solid var(--hair);border-left:3px solid var(--t2);border-radius:6px;font-size:12.5px;line-height:1.5}
+.bd-draft .draft-noformat p + p{margin-top:4px;color:var(--t2)}
+.in-chat .bd-fitrow{flex-wrap:wrap;gap:6px}
