@@ -233,6 +233,11 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
       actions: [run({ label: 'Find what’s missing', text: `Look at what the studio knows about ${name} (workspace_overview, strategy_get, notes_list, peer_list) and tell me, shortly, the three most useful things still missing.` }), remember],
     };
   }
+  // Setup, workflows, formats, runs and the like: the agent is asked about what is on screen, not for ideas.
+  const page = place.split(':')[0] ?? '';
+  if (page && !['backlog', 'deck', 'campaign', 'research', 'library', 'knowledge'].includes(page)) {
+    return { eyebrow: '', title: name, blurb: '', placeholder: 'Ask about what is on screen', actions: [remember] };
+  }
   return {
     eyebrow: 'Backlog',
     title: name,

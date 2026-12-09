@@ -21,6 +21,7 @@ import { formatIcon, IC, Icon } from '../ui/icons.tsx';
 import { useFormatWord } from '../formats/IdeaFormat.tsx';
 import { answerWords } from '../idea/Questions.tsx';
 import { NeedsYou } from '../ui/NeedsYou.tsx';
+import { HeadNext } from '../ui/NextStep.tsx';
 
 type Gone = { id: string; kept: boolean; firstIdea?: boolean };
 type Idea = Doc<'concept'>;
@@ -95,7 +96,7 @@ function Settled({ idea, workspace }: { idea: Idea; workspace: Doc<'workspace'> 
           <div className="dk-b end">
             <button type="button" className="btn" onClick={() => go('backlog')}>Back to Backlog</button>
             {undoable && <button type="button" className={`btn${kept ? '' : ' pri'}`} disabled={busy} onClick={reopen}><Icon svg={IC.undo} /> {kept ? 'Undo keep' : 'Bring back'}</button>}
-            {kept && project && <button type="button" className="btn pri" onClick={() => go('project', project.id)}>Open in studio</button>}
+            {kept && project && <HeadNext label="Open in studio" onClick={() => go('project', project.id)} />}
           </div>
         </div>
       </div>
@@ -112,7 +113,6 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
   const [history, setHistory] = useState<Gone[]>([]);
   const [confirmed, setConfirmed] = useState('');
   const [undoing, setUndoing] = useState(false);
-  const openStudio = useRef<HTMLButtonElement>(null);
   const [leaving, setLeaving] = useState<(Gone & { idea: Idea; x: number }) | null>(null);
   const [came, setCame] = useState<Gone | null>(null);
   const [why, setWhy] = useState('');
@@ -159,7 +159,7 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
   useEffect(() => {
     if (!firstHandoff || !firstKept || !firstProject || leaving) return;
     setConfirmed(firstKept);
-    openStudio.current?.focus();
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('#head-next .next-b')?.focus());
   }, [firstHandoff, firstKept, firstProject?.id, leaving]);
 
   useEffect(() => {
@@ -309,7 +309,8 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
             {firstProject ? <>
               <h3>Idea kept</h3>
               <p>{firstProject.data.title}</p>
-              <button type="button" className="btn pri" disabled={undoing} ref={openStudio} onClick={() => go('project', firstProject.id)}>Open in studio</button>
+              <HeadNext label="Open in studio" working={undoing ? 'Undoing' : undefined} onClick={() => go('project', firstProject.id)} />
+              <p>Open it in the studio from the top right.</p>
               <div className="row2">
                 <button type="button" className="btn sm" disabled={undoing} onClick={undo}>Undo</button>
                 <button type="button" className="btn sm" onClick={() => go('backlog')}>Back to Backlog</button>
@@ -317,7 +318,7 @@ export function Deck({ workspace, selected }: { workspace: Doc<'workspace'>; sel
             </> : <p role="status">Keeping your idea…</p>}
           </div>
         ) : history.length > 0 ? (
-          <div className="dk-end"><h3>That’s every idea</h3><p>{kept} kept · {history.length - kept} turned down</p></div>
+          <div className="dk-end"><h3>That’s every idea</h3><p>{kept} kept · {history.length - kept} turned down</p><HeadNext label="Back to Backlog" onClick={() => go('backlog')} /></div>
         ) : null}
         {!firstHandoff && <div className="dk-foot">
         {asked?.data.status === 'rejected' && <WhyNot key={asked.id} idea={asked} onDone={() => setWhy('')} />}

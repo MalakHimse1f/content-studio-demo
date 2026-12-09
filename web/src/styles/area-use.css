@@ -52,5 +52,5 @@ tr.bt-r[data-you]{box-shadow:inset 3px 0 0 var(--you-edge)}
 .chead .run-stop .icn svg{width:11px;height:11px}
 .chead:has(.run-tag) .crumb2>button{flex:0 1 auto;min-width:4em;overflow:hidden;text-overflow:ellipsis}
 .chead:has(.run-tag) .crumb2>b{min-width:4em}
-@container chead (max-width:1180px){.chead .run-stop>span{display:none}.chead .run-stop{padding-inline:8px}}
-@container app (max-width:760px){.chead .run-stop>span{display:none}.chead .run-stop{padding-inline:8px}.chead:has(.run-tag) .crumb2{min-width:0}}
+@container chead (max-width:1180px){.chead .run-stop-t{display:none}.chead .run-stop{padding-inline:8px}}
+@container app (max-width:760px){.chead .run-stop-t{display:none}.chead .run-stop{padding-inline:8px}.chead:has(.run-tag) .crumb2{min-width:0}}
