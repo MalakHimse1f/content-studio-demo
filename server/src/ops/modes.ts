@@ -95,13 +95,34 @@ const canvasOf = (b: Breakdown) => ({ title: b.title, summary: b.summary, groups
  * Makes a breakdown the record of how a workflow was made: it names the workflow by its record, not its key, and
  * holds the sources as they were read. From then on it needs neither the run, the mode nor the sources to stay.
  */
+/**
+ * The conversation over a breakdown: what the person said in the agent's panel and what the agent replied, in order.
+ * The step requests the studio itself sent are left out. Kept with the record when the format is saved.
+ */
+export function talkOf(store: Store, session: Session): NonNullable<Breakdown['kept']>['talk'] {
+  const threads = new Set(store.list('thread', session.workspaceId ?? undefined).filter((t) => t.data.place === `breakdown:${session.id}`).map((t) => t.id));
+  if (!threads.size) return session.data.kept?.talk ?? [];
+  const words = (m: Doc<'message'>) => m.data.parts.flatMap((p) => (p.type === 'text' ? p.text : [])).join('\n').trim();
+  const said = store.list('message', session.workspaceId ?? undefined).filter((m) => threads.has(m.data.threadId) && (m.data.role === 'user' || m.data.role === 'agent')).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const talk: NonNullable<Breakdown['kept']>['talk'] = [];
+  // A step's own request opens each turn the studio started: the person did not type it, so it is not conversation.
+  let fromStep = false;
+  for (const m of said) {
+    const text = words(m);
+    if (m.data.role === 'user') { fromStep = Boolean(m.data.prompt); if (fromStep || !text) continue; }
+    if (!text) continue;
+    talk.push({ who: m.data.role === 'user' ? 'you' : 'agent', by: m.data.role === 'agent' ? m.data.by ?? '' : '', text: text.slice(0, 8000), at: m.createdAt });
+  }
+  return talk.slice(-300);
+}
+
 function keep(store: Store, session: Session, workflow: Doc<'workflow'>, from = ''): void {
   const run = session.data.runId ? store.find('workflowRun', session.data.runId) : null;
   change(store, session.id, 'Kept the breakdown with the workflow it led to', (data) => {
     data.workflowId = workflow.id;
     data.outcome = 'saved';
     const held = data.kept?.sources ?? [];
-    data.kept = { at: data.kept?.at || now(), from: from || data.kept?.from || '', sources: data.sources.map((s) => sourceOf(store, s) ?? held.find((h) => h.id === s)).filter((x): x is BreakdownSource => Boolean(x)) };
+    data.kept = { at: data.kept?.at || now(), from: from || data.kept?.from || '', sources: data.sources.map((s) => sourceOf(store, s) ?? held.find((h) => h.id === s)).filter((x): x is BreakdownSource => Boolean(x)), talk: talkOf(store, session) };
     if (!data.mode) data.mode = { version: isShippedMode(data.modeKey) ? 'Shipped' : '', rev: null, shipped: isShippedMode(data.modeKey), steps: run?.data.steps ?? [] };
     else if (!data.mode.steps.length && run) data.mode.steps = run.data.steps;
   });
@@ -176,7 +197,7 @@ export function carryRecord(store: Store, fromWorkflowId: string, to: Doc<'workf
   const b = record.data;
   store.write(SYSTEM, 'Copied the breakdown a workflow was made from', (w) => w.create('breakdown', {
     ...structuredClone(b), runId: null, draftKey: to.data.key, workflowId: to.id, outcome: 'saved',
-    kept: { at: b.kept?.at || now(), from, sources: b.kept?.sources ?? b.sources.flatMap((s) => sourceOf(store, s) ?? []) },
+    kept: { at: b.kept?.at || now(), from, sources: b.kept?.sources ?? b.sources.flatMap((s) => sourceOf(store, s) ?? []), talk: b.kept?.talk ?? talkOf(store, record) },
     mode: b.mode ?? { version: '', rev: null, shipped: isShippedMode(b.modeKey), steps: (b.runId ? store.find('workflowRun', b.runId)?.data.steps : null) ?? [] },
   }, { workspaceId: to.workspaceId }));
 }
@@ -254,6 +275,7 @@ const itemIn = z.object({
   about: slug.optional().describe('The id of the item this one is about. An arrow is drawn to it.'),
   spot: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional().describe('Where on that item’s picture the arrow lands, from the top left.'),
   options: z.array(z.string().min(1).max(200)).max(8).default([]),
+  answer: z.string().max(1500).optional().describe('For kind question only: what the person decided, in their own words, as they said it in the conversation. A question is put on the canvas only once it is decided.'),
 });
 
 /** Ends a round: comments nobody closed are closed for it, or wait again when it was cut short. */
@@ -328,6 +350,7 @@ export function passLook(ctx: OpContext, runId: string, stepId: string): void {
   if (session.data.rounds.some((r) => r.status === 'acting')) throw new StoreError('conflict', 'Your comments are being acted on. Wait for that to finish, or stop it.');
   change(ctx.store, session.id, 'Asked for the draft', (data) => {
     data.approvedAt = now();
+    data.asking = 0;
     for (const i of data.items) if (i.kind === 'question' && i.answer) i.answerSent = true;
   }, ctx.actor);
 }
@@ -431,6 +454,7 @@ export const modeOps: Op[] = [
       sources: z.array(id).max(12).optional().describe('The sources you read for it (capture ids).'),
       groups: z.array(z.object({ id: slug, title: z.string().min(1).max(80), says: z.string().max(300).default('') })).max(12).optional(),
       items: z.array(itemIn).max(80).default([]), remove: z.array(slug).max(160).default([]),
+      asking: z.number().int().min(0).max(6).optional().describe('How many questions you are asking the person in your reply, right now. The studio opens the conversation for them. Leave it out when you ask nothing.'),
       parts: z.object({ total: z.number().int().min(0).max(200).nullable(), read: z.number().int().min(0).max(200) }).optional()
         .describe('When what was shown is made of parts, such as the slides of a carousel: how many there are (`total`, null when you cannot tell) and how many you saw in full (`read`). A cover or a preview is one. The person is told when some were not read.'),
     }),
@@ -465,8 +489,10 @@ export const modeOps: Op[] = [
           frames++;
         }
         if (!item.title.trim() && !item.text.trim() && item.kind !== 'frame') { notSaved.push({ id: item.id, why: 'It says nothing: give it a title or text.' }); continue; }
-        const { source: _source, media: _media, ...rest } = item;
-        next.set(item.id, { ...rest, use: item.kind === 'question' || item.kind === 'gap' ? '' : item.use ?? '', media, at: item.at ?? null, to: item.to ?? null, about: item.about ?? null, spot: item.spot ?? null, answer: was?.kind === 'question' ? was.answer : '', answerSent: was?.kind === 'question' ? was.answerSent : false });
+        // Questions are asked in the conversation. The canvas carries only what the person decided.
+        if (item.kind === 'question' && !(item.answer ?? (was?.kind === 'question' ? was.answer : '')).trim()) { notSaved.push({ id: item.id, why: 'A question is asked in your reply, not on the canvas. Ask it there and count it in `asking`. Once the person has decided, put it here with `answer`, what they decided in their own words.' }); continue; }
+        const { source: _source, media: _media, answer: decided, ...rest } = item;
+        next.set(item.id, { ...rest, use: item.kind === 'question' || item.kind === 'gap' ? '' : item.use ?? '', media, at: item.at ?? null, to: item.to ?? null, about: item.about ?? null, spot: item.spot ?? null, answer: item.kind === 'question' ? (decided ?? (was?.kind === 'question' ? was.answer : '')).trim() : '', answerSent: item.kind === 'question' ? true : false });
       }
       // An arrow needs something to land on.
       const items: BreakdownItem[] = [...next.values()].map((i) => (i.about && (!next.has(i.about) || i.about === i.id) ? { ...i, about: null, spot: null } : i));
@@ -478,6 +504,7 @@ export const modeOps: Op[] = [
         data.groups = groups;
         data.items = items;
         data.laid += 1;
+        data.asking = input.asking ?? 0;
         if (data.parts) data.parts = { ...data.parts, ...(input.parts ? { total: input.parts.total, read: input.parts.read, declared: true } : {}), ...pictures };
       }, ctx.actor);
       // Told in the run too, by the studio, whatever the agent wrote.
@@ -494,13 +521,14 @@ export const modeOps: Op[] = [
         ...(sorted.length && unsorted.length ? { unsorted: unsorted.map((i) => i.id).slice(0, 40), sort: 'Those items do not say whether they are format or belong to this example only. Save them again with `use`.' } : {}),
         id: saved.id, groups: groups.length, items: items.length, frames: items.filter((i) => i.kind === 'frame').length, framesTaken: frames, inferred,
         questions: items.filter((i) => i.kind === 'question').length, ...(notice ? { told: `The person is shown this on the canvas: "${notice.title}". Say the same wherever you describe what you read.` } : {}), ...(notSaved.length ? { notSaved, fix: 'Those items were not saved. Put right what is said and save only them again.' } : {}),
-        next: 'The person reads it on the canvas, comments and answers. Nothing is drafted until they ask.',
+        ...(input.asking ? { asking: input.asking, ask: 'Ask those questions in your reply now, numbered. The conversation is opened for the person, who answers there and can ask back.' } : {}),
+        next: 'The person reads it on the canvas and comments. Questions and answers go through the conversation. Nothing is drafted until they ask.',
       };
     },
   }),
   defineOp({
     name: 'breakdown_get', title: 'Read a breakdown', readOnly: true,
-    description: 'The canvas as it stands: its groups and items, the person’s answers to the questions, every comment and how it ended, and the sources with the numbers the studio read.',
+    description: 'The canvas as it stands: its groups and items, what the person decided in the conversation, every comment and how it ended, and the sources with the numbers the studio read.',
     input: z.object({ breakdownId: id.optional() }),
     run: (ctx, input) => {
       const session = mine(ctx, input.breakdownId);
@@ -509,7 +537,7 @@ export const modeOps: Op[] = [
         id: session.id, mode: b.modeTitle, given: b.given, title: b.title, summary: b.summary, approved: Boolean(b.approvedAt), draftKey: b.draftKey,
         sources: b.sources.flatMap((s) => sourceOf(ctx.store, s) ?? b.kept?.sources.find((k) => k.id === s) ?? []), ...(b.parts ? { parts: b.parts } : {}),
         groups: b.groups.map((g) => ({ ...g, items: b.items.filter((i) => i.group === g.id).map(({ answerSent: _sent, ...i }) => i) })),
-        answers: b.items.filter((i) => i.kind === 'question').map((i) => ({ id: i.id, question: i.title || i.text, answer: i.answer || '(not answered)' })),
+        decided: b.items.filter((i) => i.kind === 'question' && i.answer).map((i) => ({ id: i.id, question: i.title || i.text, decision: i.answer })),
         comments: b.comments.map((c) => ({ id: c.id, on: c.itemId, text: c.text, state: c.state, outcome: c.outcome, note: c.outcomeNote, ...(c.gave ? { gave: { pictures: c.gave.media, links: c.gave.links, pastedCharacters: c.gave.text.length } } : {}) })),
       };
     },
@@ -546,18 +574,6 @@ export const modeOps: Op[] = [
       if (current.state !== 'pending') throw new StoreError('conflict', current.state === 'acting' ? 'This comment is being acted on.' : 'A closed comment stays as the record of what was asked.');
       change(ctx.store, session.id, 'Deleted a comment', (data) => { data.comments = data.comments.filter((c) => c.id !== current.id); }, ctx.actor);
       return { removed: current.id };
-    },
-  }),
-  defineOp({
-    name: 'breakdown_answer', title: 'Answer a question on a breakdown', personOnly: true,
-    description: 'The person’s answer to a question the agent put on the canvas. It waits with the comments, and goes to the agent when they press Act or ask for the draft.',
-    input: z.object({ breakdownId: id, itemId: slug, answer: z.string().max(1500) }),
-    run: (ctx, input) => {
-      const session = sessionOf(ctx, input.breakdownId);
-      const item = session.data.items.find((i) => i.id === input.itemId && i.kind === 'question');
-      if (!item) throw new StoreError('not_found', 'That question is no longer on the canvas.');
-      change(ctx.store, session.id, 'Answered a question', (data) => { Object.assign(data.items.find((i) => i.id === item.id)!, { answer: input.answer.trim(), answerSent: false }); }, ctx.actor);
-      return { id: item.id, answer: input.answer.trim() };
     },
   }),
   defineOp({

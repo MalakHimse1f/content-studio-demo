@@ -25,6 +25,7 @@ import { backupOps } from './ops/backup.ts';
 import { coreOps } from './ops/core.ts';
 import { formatOps } from './ops/formats.ts';
 import { contentFormatOps, formatsArrived } from './ops/contentFormats.ts';
+import { castOps } from './ops/cast.ts';
 import { ideaOps } from './ops/ideas.ts';
 import { brandOps } from './ops/brand.ts';
 import { campaignOps } from './ops/campaigns.ts';
@@ -61,7 +62,7 @@ export async function createStudio(overrides: { home?: string; port?: number; dr
   const media = new Media(store, config.mediaDir);
   const hub = new Hub();
   const tokens = new Tokens(config.agentToken);
-  const registry = new Registry().add(...coreOps, ...agentOps, ...researchOps, ...ideaOps, ...campaignOps, ...formatOps, ...contentFormatOps, ...libraryOps, ...playbookOps, ...workflowOps, ...workflowRunOps, ...setupOps, ...feedbackOps, ...modeOps, ...brandOps, ...runOps, ...studioOps, ...productionOps, ...versionOps, ...screenOps, ...scheduleOps, ...reviewOps, ...backupOps);
+  const registry = new Registry().add(...coreOps, ...agentOps, ...researchOps, ...ideaOps, ...campaignOps, ...formatOps, ...contentFormatOps, ...castOps, ...libraryOps, ...playbookOps, ...workflowOps, ...workflowRunOps, ...setupOps, ...feedbackOps, ...modeOps, ...brandOps, ...runOps, ...studioOps, ...productionOps, ...versionOps, ...screenOps, ...scheduleOps, ...reviewOps, ...backupOps);
   registry.add(...suggestionOps(registry));
   let port = () => config.port;
   // Steps left running when the studio closed are settled before the agents tidy their threads up.

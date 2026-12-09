@@ -9,8 +9,9 @@ import { GENERAL_WORKFLOWS, isShippedFormat, POSTS_OF, shippedFormat, SHIPPED_FO
 import { isShippedMode, MODE_WORKFLOWS, RETIRED_WORKFLOWS } from './modes.ts';
 
 type Format = Data<'project'>['format'];
-type Draft = Omit<Workflow, 'fits' | 'inputs' | 'from' | 'shipped' | 'proposal' | 'changeNote' | 'steps' | 'draft' | 'learned'> & {
-  fits?: Workflow['fits']; inputs?: Workflow['inputs']; steps: Step[];
+export type Role = Workflow['roles'][number];
+type Draft = Omit<Workflow, 'fits' | 'inputs' | 'roles' | 'from' | 'shipped' | 'proposal' | 'changeNote' | 'steps' | 'draft' | 'learned'> & {
+  fits?: Workflow['fits']; inputs?: Workflow['inputs']; roles?: Role[]; steps: Step[];
 };
 
 /** The long name agents know a piece by. */
@@ -23,19 +24,25 @@ const BOARD = `Put together the board for {piece}. Read project_get, the idea it
 - one brief card: the idea, who it is for, the angle and what makes it worth stopping for, in a few short lines;
 - format cards, in order, for how it unfolds (Hook, Promise, Delivery, Payoff; for a carousel one per slide role; for an image post the hook and the caption idea), each with what happens and its timing if it moves;
 - an inspiration card for each source it borrows from;
-- a sheet card for every person, product or place in the Library it needs, and a guide card if there are brand guidelines;
+- a sheet card for every asset picked for a role of this piece, and a guide card if there are brand guidelines;
 - two to four stickies, one finding each, from research you actually read, each with \`about\` set to the card it informs.
-If something it needs is missing from the Library, say so in a sticky rather than inventing it. Finish with one sentence on what is on the board.`;
+If something it needs is missing from the Library, say so in a sticky, as a file to add or a sheet to make, never as something to film. Never invent a product or an app screen.[if {roles}: 
+The roles this format needs filled from Brand, and what fills each for this piece so far:
+{roles}
+For each role still open, suggest the Brand asset that fits with piece_cast and one sentence of reason (library_list shows what there is), or say that a new one should be made. Suggest, never decide: the person confirms the picks on the piece before anything is made.] Finish with one sentence on what is on the board.`;
 
 const DRAFT_START = (playbooks: string) => `Write [if {many}: {count} drafts that differ in a real way][if not {many}: one more draft] of {piece}[if {instruction}: . What they want from it: {instruction}]. Read project_get (the board, their stickies and notes), {brand.notes}, {brand.voice}, {brand.strategy}, {brand.assets} and the playbooks that apply (playbook_get: humanizer, writing, and ${playbooks}). Save each with draft_save: text only, make no pictures or video. Say in \`note\` what this draft tries, in a few words.`;
 const DRAFT_END = 'Words a person would actually post: no filler, no hashtag piles. Headlines and on-screen words hold only what a viewer reads, never a note on how they look. Never write that something was done, tested, measured, bought or said unless the studio shows it was: if the piece depends on it, leave a [bracketed gap] and say in your last sentence what they need to confirm or actually do. Finish with one sentence on how the drafts differ.';
-const VIDEO_DRAFTS = `${DRAFT_START('video and multi-shot')} Give video.continuity in full (who, what product, where, light, wardrobe, voice), so every shot can be made to match, and mark \`chain\` on shots that must continue from the one before. Where the format the piece learned from shows someone using an app on a phone, laptop or desktop, set that shot’s \`screen\` to the device: the studio lays their real screen recording on it (playbook screen-in-hand). When research calls for the person’s voice or camera, add shot.recording with kind, direction, why and target seconds. Say whether a camera take needs sound. Leave free narration in their own words. Use video_preset after saving a draft to pin optional production guidance. For a research-backed reaction, say which evidence supports the format, why this audience would care, what the owner adds and what they need to supply. Set excerpt on the relevant shot and read the reaction playbook. For a silent meme use the text-and-sound playbook and leave recording requests empty. ${DRAFT_END}`;
+const VIDEO_DRAFTS = `${DRAFT_START('video and multi-shot')} Give video.continuity in full (who, what product, where, light, wardrobe, voice), so every shot can be made to match, and mark \`chain\` on shots that must continue from the one before. Where the format the piece learned from shows someone using an app on a phone, laptop or desktop, set that shot’s \`screen\` to the device: the studio lays their real screen recording on it (playbook screen-in-hand). Every shot is made with AI from the Brand assets picked for this piece’s roles[if {roles}:  ({roles})]: list the sheets each shot is made from in its refIds, and write what is said as a script in the shot’s \`voice\`, in the brand’s voice. Add shot.recording only to a shot the person said they want to film or record themselves, never because research shows a real person. Use video_preset after saving a draft to pin optional production guidance. For a research-backed reaction, say which evidence supports the format, why this audience would care, what the owner adds and which Brand assets it needs. Set excerpt on the relevant shot and read the reaction playbook. For a silent meme use the text-and-sound playbook and leave recording requests empty. ${DRAFT_END}`;
 const IMAGE_DRAFTS = `${DRAFT_START('carousels or images')} For each frame say concretely what the picture shows and list the Library sheets it must be made from in refIds. ${DRAFT_END}`;
 
 const MEDIA = (what: string, playbooks: string) => `Make version {version} ({versionId}) of draft {draft} of {piece}. ${what}
 The places to fill:
 {places}[if {instruction}:
-What they asked for: {instruction}]
+What they asked for: {instruction}][if {roles}:
+What fills each role of this format, as the person confirmed for this piece:
+{roles}
+Make from exactly these. library_get each one, attach its pictures as reference images to every generation call that shows it, repeat its promptText unchanged, and list it in refIds. A role marked to be made new gets its sheet first (playbook sheets), then set it on the piece with piece_cast. A skipped role is left out. Never swap in another asset: if one does not work, say so and stop.]
 Read project_get (the draft, their stickies and comments), {brand.notes}, {brand.look}, {brand.assets} and the playbooks that apply (playbook_get: ${playbooks}).
 {rules}
 When everything is in, call version_finish. If anything made by AI could pass as real, say so in its \`disclosure\`: that is a note to the person, who writes the line that goes out with the post. Finish with two sentences in plain words: what you made, and what they should check.`;
@@ -82,7 +89,6 @@ const freshEyes = (backTo: string): Step => ({
 });
 const pickFinal: Step = { id: 'final', kind: 'you', title: 'Pick the final', says: 'You pick the version that goes out.', view: 'final', ask: { asks: 'Pick the final version.', answeredBy: ['version_final'] } };
 const join: Step = { id: 'join', kind: 'studio', title: 'Join the video', says: 'The studio joins the shots into one video, with the words, trims and sound.', action: { op: 'video_join', settings: {} } };
-const addTake = (id: string, title: string, asks: string): Step => ({ id, kind: 'you', title, says: asks, ask: { asks, answeredBy: ['recording_add', 'recording_use'] } });
 const agent = (id: string, title: string, says: string, instructions: string, playbooks: string[] = [], extra: Partial<Step> = {}): Step => ({ id, kind: 'agent', title, says, instructions, playbooks, ...extra });
 const check = (id: string, title: string, says: string, instructions: string, backTo: string, playbooks: string[] = []): Step => ({ id, kind: 'check', title, says, instructions, playbooks, backTo, tries: 2 });
 
@@ -123,8 +129,8 @@ const inShape = (key: string, words: string) => `${words}\n${shapeOf(key)}`;
 
 const SCREEN_STEPS: Step[] = [
       {
-        id: 'recording', kind: 'you', title: 'Add the recording', says: 'You add a screen recording of the app, made on the kind of device the shot shows.',
-        playbooks: ['screen-in-hand'], ask: { answeredBy: ['screen_set'], asks: '1. The person adds a screen recording of the app, made on the kind of device the shot shows. For a phone that means the phone’s own screen recorder, running the real mobile app. A website or desktop interface squeezed to phone width looks wrong in someone’s hand, so ask for the right recording before pricing anything. It will be seen small, so ask for large text (on a computer, the app or browser zoomed to 150% or more) and only the part being talked about.' },
+        id: 'recording', kind: 'you', title: 'Choose the screen recording', says: 'You pick a real screen recording or screenshots of the app from Brand, or add one. The app’s screen is never made up.',
+        playbooks: ['screen-in-hand'], ask: { answeredBy: ['screen_set'], asks: '1. The shot needs a real screen recording of the app, or real screenshots of it, made on the kind of device the shot shows: the role Screen capture of this piece. Pick one from Brand, or add one. The app’s screen is never generated. For a phone that means the phone’s own screen recorder, running the real mobile app. A website or desktop interface squeezed to phone width looks wrong in someone’s hand, so ask for the right recording before pricing anything. It will be seen small, so ask for large text (on a computer, the app or browser zoomed to 150% or more) and only the part being talked about.' },
       },
       agent('photo', 'Find a real photo', 'An agent finds a real photo of someone using that device, with no face in it.', '2. Find a real photo of someone using that device. No face anywhere in it: hands, arms, a shoulder or the back of a cut-off head are fine. Pick a close shot: a phone filling at least half the picture’s height, or a laptop or monitor screen at least two thirds of its width, so words on it can be read in a feed. Most of the screen faces the camera, and nothing covers its corners if you can help it. The setting fits the piece. Prefer photos that may be reused and changed (the person\'s own, or a licence that allows it) and say plainly when one may not. Save it with start_photo_save (use "screen", device, page, site, author, licence, reuse, faces "none"), then screen_set with its id.', ['screen-in-hand', 'real-photo']),
       agent('clip', 'Plan the green clip', 'The photo is the first frame of a clip whose screen stays pure green.', '3. The photo is the first frame of a generated clip. Send the studio\'s own file (media_path), never an image address from memory. Ask the model to turn the device\'s screen into a flat, evenly lit, pure green screen (#00FF00) that stays green for the whole clip, and to move only the hands and the camera, gently: a small handheld drift, a tap or a scroll. No face enters the frame.', ['screen-in-hand']),
@@ -139,28 +145,42 @@ const SCREEN_STEPS: Step[] = [
 - Where the screen runs off the picture, the studio keeps its shape and the picture cuts it off; where a hand covers part of its edge, the edge stays where it was. Both show in screen_get.
 - Adjusting and laying it again is free (screen_lay): more or less key, grow the edge, light, softness, grain, which way up, where the recording starts.`, 'clip', ['screen-in-hand', 'video']),
 ];
-const VOICE_STEPS: Step[] = [
-      agent('source', 'Read the source', 'An agent reads the original source and its context.', 'Read the original source and its context first.', ['voice-commentary'], { stage: 'media' }),
-      agent('ask-voice', 'Ask for the voice', 'An agent asks for each pickup with a topic, a reason and a target length.', 'Ask for the voice in the speaker’s own words unless they supply wording or ask for it. Give each pickup a topic, a reason and a target length.', ['voice-commentary']),
-      addTake('voice', 'Record the voice', 'You record each pickup and choose the take.'),
-      agent('edit', 'Fit the edit to the take', 'An agent fits the edit and the captions around the chosen take.', 'Put source dialogue in its own beats and fit the edit around the chosen take. Time short caption phrases to the recording.', ['voice-commentary']),
-      join,
-      check('sound', 'Listen to the sound', 'An agent checks there is room for source audio and that music sits under speech.', 'Leave room for source audio and check music under speech.', 'edit', ['voice-commentary']),
-];
-const CAMERA_STEPS: Step[] = [
-      agent('hook', 'Decide what to show', 'An agent uses the researched hook to decide what the viewer needs to see.', 'Use the researched hook to decide what the viewer needs to see.', ['camera-demo'], { stage: 'media' }),
-      agent('ask-take', 'Ask for the camera take', 'An agent asks for a real camera take, with pickups where they help.', 'Ask for a real camera take with the frame, action, sound and target length. Use separate pickup shots where they help.', ['camera-demo']),
-      addTake('take', 'Film the take', 'You film the take and choose it.'),
-      agent('edit', 'Cut the demo', 'An agent keeps the app or object readable and follows the references on sound.', 'Keep the app or object readable during steps. Follow the references on whether to keep room sound and silence.', ['camera-demo']),
-];
-const REACTION_STEPS: Step[] = [
+// Every video is made with AI from Brand assets. These are the words each format adds to the making steps, so a
+// person reads them on the step and changes them in a copy.
+const MADE = 'Every shot is made, from the sheets in Brand. Nothing here asks the person to film or record. Where they attached a take of their own to a shot, use it as it is and make the rest.';
+const PRESENTER = `${MADE}
+The presenter is whoever fills the role Presenter for this piece ({role.presenter}): chest up, eyes near the top third, a plain room with light from the front, saying the script of the draft they picked, with the claim as the first thing said and no greeting before it. When that role asks for a new one, make the presenter sheet first (playbook sheets) and say it is a draft until they approve it. Use a tool that makes the speech with the picture when one is connected. Otherwise make the voice in its own step and say plainly where lips will not match, or carry the claim as on-screen words over the presenter. A presenter made with AI is never presented as a real customer, employee or expert, and the \`disclosure\` says the presenter is made with AI.`;
+const DEMO = `${MADE}
+Each shot shows the thing itself, close enough to read: the role Product ({role.product}), with the hands, person and place from the other roles where they are filled. A product is never invented: its sheet is made only from real photos of it, so when there are none, ask for them and stop. A step done in an app or on a website uses a real screenshot or screen recording from Brand (the shot’s \`screen\`, playbook screen-in-hand), never a generated screen. Show only what the product really does, and no result nobody got.`;
+const HOST = `${MADE}
+The source excerpt is the real clip, used as the person allowed. Only the host is made: whoever fills the role Host ({role.host}), chest up with clear sound, saying the answer they approved in the draft, or a voice over the muted source when no visible host is needed. A host made with AI is never presented as a real expert, employee or customer, and the \`disclosure\` says so.`;
+const PICTURES_UNDER_VOICE = `${MADE}
+The voice carries it and the pictures prove it. Make each shot from Brand assets, or draw it in code (charts, words, diagrams: motion_render, free) where a drawing explains it better than a picture. Source clips are real and used only as the person allowed.`;
+const LONG = `${PICTURES_UNDER_VOICE}
+This is a long video, and generated video is paid by the second: draw what can be drawn, hold stills where nothing has to move, and keep generated clips for the moments that need them. Say in the estimate how many seconds are generated and how many are drawn or held.`;
+
+const voiceStep = (words = ''): Step => agent('voice', 'Make the voice', 'An agent makes the narration with the connected voice tool, priced first.', `Make the voice for {piece} from the script in the draft they picked (project_get: each shot’s \`voice\`).${words ? ` ${words}` : ''} Use the voice picked for the role Voice ({role.voice}). When that role asks for a new one, propose it and keep it as a sheet, so it is the same next time. Never imitate a real person’s voice unless they added it to Brand themselves. Voice generation costs money: price it with estimate_propose and end your turn before making any. Bring each file in with media_import, record where it came from with sound_asset_save, and time it to its shot. When no voice tool is connected, say so plainly, offer to connect one under Settings, and carry the words as timed captions (video_caption) so the piece still works. Do not ask them to record it. Use their own recorded voice only where they attached a take themselves.`, ['voice-commentary', 'making-rules'], { writes: [{ what: 'The voice, priced first', to: 'studio' }] });
+const SOURCE_STEPS: Step[] = [
       agent('why', 'Say why it matters', 'An agent points to the format examples and says what only this host can add.', 'Point to the format examples and what they show about the hook, pacing or layout. Explain why this audience cares and what only this host can add.', ['reaction'], { stage: 'media' }),
-      agent('ask', 'Ask for the source and the take', 'An agent asks for the source, its exact range and reuse decision, and the host’s take.', 'Open with the question or source moment and use the shortest excerpt that gives the answer its context. Ask for the source video, its creator and reference, the exact range and the owner’s reuse decision. Ask for a chest-up take with clear sound if a visible host helps. Leave the answer in their words.', ['reaction']),
-      addTake('take', 'Add the source and the take', 'You add the source clip and your take, and choose it.'),
-      agent('edit', 'Stack the source and the host', 'An agent lays out the source beats, the host and the captions.', 'Use Source clips on the relevant shot to stack the excerpt above the selected camera take, or use a full-frame source beat followed by a host shot. Hear one clip at a time so the speech is clear. Voiceover can go over a muted source beat. Add captions and any required credit in the video or post copy using the usual controls.', ['reaction']),
+      agent('source', 'Find the source moment', 'An agent finds the source clip, the shortest stretch that gives the answer its context, and who made it.', 'Open with the question or source moment and use the shortest excerpt that gives the answer its context. Take the source video from {brand.sources} or from what the idea cites, and set it on the shot with video_excerpt: its creator and reference, and the exact range. If the studio does not hold the clip, ask for the link or the file, never for a recording of it. Say what reusing it would need, and leave the decision to the person.', ['reaction']),
+      { id: 'reuse', kind: 'you', title: 'Say if the source may be used', says: 'You check the source clip the agent chose and say whether it may be used. Nothing needs filming.', ask: { asks: 'Check the source excerpt and say whether it may be used.', answeredBy: ['video_excerpt', 'media_make'] } },
+];
+const STACK_STEPS: Step[] = [
+      agent('edit', 'Stack the source and the host', 'An agent lays out the source beats, the host and the captions.', 'Use Source clips on the relevant shot to stack the excerpt above the host shot, or use a full-frame source beat followed by a host shot. Hear one clip at a time so the speech is clear. Voiceover can go over a muted source beat. Add captions and any required credit in the video or post copy using the usual controls.', ['reaction']),
       join,
       check('listen', 'Listen through the transitions', 'An agent listens through every transition before approval.', 'Join and listen through the transitions before approval.', 'edit', ['reaction']),
 ];
+const VOICE_EDIT: Step[] = [
+      agent('edit', 'Fit the edit to the voice', 'An agent fits the edit and the captions around the narration.', 'Put source dialogue in its own beats and fit the edit around the narration. Time short caption phrases to the voice.', ['voice-commentary']),
+      join,
+      check('sound', 'Listen to the sound', 'An agent checks there is room for source audio and that music sits under speech.', 'Leave room for source audio and check music under speech.', 'edit', ['voice-commentary']),
+];
+const HONEST_PRESENTER: Step[] = [
+      check('honest', 'Check it is honest', 'An agent checks that a presenter made with AI is labelled and claims nothing a real person did.', `- A presenter made with AI carries a clear label saying so, and is never called a customer, an employee or an expert.
+- Nothing is said to have been tried, tested, bought or measured unless the studio shows it was.
+- A real person in Brand says only the words the person approved in the draft.`, 'clips', ['ugc']),
+];
+
 const UGC_WORDS: Step[] = [
       agent('learn', 'Learn the words from real posts', 'An agent reads real organic posts and keeps their rhythm.', 'Learn the words from real organic posts first: read their transcripts and keep the rhythm, not the sentences.', ['ugc']),
       agent('hooks', 'Write the hooks apart', 'An agent writes short hooks separately from the bodies.', 'Write short hooks (3–5 seconds) separately from bodies, so hooks can be swapped and tested.', ['ugc']),
@@ -179,10 +199,10 @@ const UGC_MAKE = MEDIA(`Make each shot the way real ones look, {size}:
 Video generation costs money: price every clip with estimate_propose and end your turn before making any.`, 'ugc, real-photo, video as they fit');
 
 const videoStartIn = (key: string, books: string[] = []): Step[] => [board(inShape(key, BOARD)), drafts(inShape(key, VIDEO_DRAFTS), ['humanizer', 'writing', 'video', 'multi-shot', ...books]), pickDraft(['media_make'])];
-const stillsAndClips = (): Step[] => [
-  agent('stills', 'Make the stills', 'An agent makes a still of each shot’s opening frame, so you can look before anything moving is paid for.', STILLS, MEDIA_BOOKS, { stage: 'media', view: 'edit', writes: [{ what: 'Stills', to: 'studio' }] }),
+const stillsAndClips = (more = ''): Step[] => [
+  agent('stills', 'Make the stills', 'An agent makes a still of each shot’s opening frame, so you can look before anything moving is paid for.', more ? `${STILLS}\n${more}` : STILLS, MEDIA_BOOKS, { stage: 'media', view: 'edit', writes: [{ what: 'Stills', to: 'studio' }] }),
   { id: 'look', kind: 'you', title: 'Look at the stills', says: 'You look at the stills side by side and ask for them moving.', ask: { asks: 'Look at the stills and ask for the shots moving.', answeredBy: ['media_make'] } },
-  agent('clips', 'Make the clips', 'An agent turns each still into a clip, priced first.', CLIPS, MEDIA_BOOKS, { writes: [{ what: 'Clips, priced first', to: 'studio' }] }),
+  agent('clips', 'Make the clips', 'An agent turns each still into a clip, priced first.', more ? `${CLIPS}\n${more}` : CLIPS, MEDIA_BOOKS, { writes: [{ what: 'Clips, priced first', to: 'studio' }] }),
 ];
 const textSteps = (key: string): Step[] => [board(inShape(key, TEXT_BOARD), ['text-posts']), notes, drafts(inShape(key, TEXT_DRAFTS), ['humanizer', 'text-posts', 'writing']), pickDraft(['review_start']), freshEyes('drafts'), pickFinal];
 const articleSteps = (key: string, extra: Step[] = []): Step[] => [board(inShape(key, ARTICLE_BOARD)), notes, drafts(inShape(key, ARTICLE_DRAFTS), ['humanizer', 'writing']), pickDraft(['review_start']), ...extra, freshEyes('drafts'), pickFinal];
@@ -192,25 +212,52 @@ const pictureSteps = (key: string, more = '', before: Step[] = [], pictures = PI
   freshEyes('pictures'), pickFinal,
 ];
 const ONE_IMAGE = '\nThis format is a single image: every draft has exactly one frame.';
-const OWN_PHOTO = MEDIA('The picture is the real photo the person put on the board. Put it in the place as it is with version_put, fitted to {size}. Generate nothing and retouch nothing: an unpolished photo is the point of this format. If no photo is on the board, say so and stop.', 'real-photo, images as they fit');
+const PLAIN_PHOTO = MEDIA('The picture is one plain photograph, {size}. If the person put a real photo on the board or there is one in Brand that fits, use it as it is with version_put and retouch nothing. Otherwise make it from what fills this piece’s roles, the way a person would take it on a phone (playbook real-photo): room light, nothing staged, no polish, because an unpolished photo is the point of this format. Write no words onto it. A photo made with AI is never said to show a real moment, customer or result, and its \`disclosure\` says it was made.', 'real-photo, images as they fit');
+
+const role = (key: string, name: string, kind: Role['kind'], says: string, required = false, count = 1): Role => ({ key, name, kind, for: says, required, count });
+const SETTING = role('setting', 'Setting', 'environment', 'Where it happens, so every shot is in the same place.');
+const STYLE = role('style', 'Style reference', 'style', 'The look to hold to: colour, type, finish.');
+const VOICE = role('voice', 'Voice', 'voice', 'The voice that reads the script, the same every time.');
+const PRODUCT = (required: boolean) => role('product', 'Product', 'product', 'The real product shown. Never invented: its sheet comes from real photos.', required, 3);
+/**
+ * The roles each shipped format needs filled from Brand, by its key. A role is a slot, never a particular asset: the
+ * person picks what fills it for each piece, before anything is made.
+ */
+const ROLES: Record<string, Role[]> = {
+  'talking-head': [role('presenter', 'Presenter', 'character', 'The person on screen who says the claim.', true), SETTING, VOICE],
+  'camera-demo': [PRODUCT(true), role('hands', 'Person or hands', 'character', 'Whoever handles the product on screen.'), SETTING, VOICE],
+  ugc: [role('creator', 'Creator', 'character', 'The person holding the phone. Made with AI and labelled, never a real customer.', true), PRODUCT(true), SETTING],
+  reaction: [role('host', 'Host', 'character', 'The person who answers the source moment.'), VOICE],
+  'voice-commentary': [{ ...VOICE, required: true }, STYLE],
+  'motion-video': [STYLE, role('brand-kit', 'Brand kit', 'brand_kit', 'Logo, colours and type for what is drawn.')],
+  'screen-in-hand': [role('screen', 'Screen capture', 'reference', 'A real screen recording or screenshots of the app. Never generated.', true), SETTING],
+  'short-video': [role('person', 'Person', 'character', 'Whoever appears in the story.', false, 2), PRODUCT(false), SETTING],
+  'deep-dive': [{ ...VOICE, required: true }, STYLE, PRODUCT(false)],
+  'full-tutorial': [PRODUCT(true), role('screen', 'Screen capture', 'reference', 'Real screenshots or a screen recording, for steps done in an app or on a website. Never generated.'), { ...VOICE, required: true }, SETTING],
+  'bold-line': [STYLE, role('brand-kit', 'Brand kit', 'brand_kit', 'Logo, colours and type.')],
+  'photo-caption': [role('subject', 'Subject', 'product', 'What the photo is of.', false, 2), role('person', 'Person', 'character', 'Whoever is in the photo.'), SETTING],
+  'meme-twist': [],
+  'step-by-step': [STYLE, PRODUCT(false)],
+  'myths-fixes': [STYLE, PRODUCT(false)],
+  'before-after': [STYLE, PRODUCT(false)],
+};
+export const shippedRoles = (key: string): Role[] => ROLES[key] ?? [];
 
 /** The steps of each shipped format, by its key. */
 const HOW: Record<string, Step[]> = {
-  'talking-head': [
-    ...videoStartIn('talking-head'),
-    agent('ask-take', 'Ask for the take to camera', 'An agent asks for one take to camera: the frame, the claim to open on, and the target length.', 'Ask for one real take to camera for the draft they picked. Say how to frame it (chest up, eyes near the top third, a plain room with light from the front), that the claim is the first thing said with no greeting before it, and the target length. Leave the words to them unless the draft was approved as a script: ask for it said the way they would say it to one person. Ask for a second take of only the first sentence, so the opening can be swapped.', ['camera-demo'], { stage: 'media' }),
-    addTake('take', 'Film the take', 'You film the take to camera and choose it.'),
-    agent('edit', 'Cut it to the one point', 'An agent cuts everything that is not the claim, the proof or the close, and times the captions to the voice.', 'Cut the chosen take to the claim, the one proof and the close. Take out greetings, restarts and any second point. Keep jump cuts plain. Time short caption phrases to the voice, and put the claim on screen as text for the first three seconds. Say what you cut and why.', ['camera-demo']),
-    join, freshEyes('edit'), pickFinal,
-  ],
-  'camera-demo': [...videoStartIn('camera-demo'), ...CAMERA_STEPS, join, freshEyes('edit'), pickFinal],
+  'talking-head': [...videoStartIn('talking-head'), ...stillsAndClips(PRESENTER), voiceStep('Skip this step when the clips already carry the speech.'), join, ...HONEST_PRESENTER, freshEyes('clips'), pickFinal],
+  'camera-demo': [...videoStartIn('camera-demo', ['camera-demo']), ...stillsAndClips(DEMO), voiceStep('Skip this step when the draft has no narration.'), join, freshEyes('clips'), pickFinal],
   ugc: [
     board(inShape('ugc', BOARD)), ...UGC_WORDS, drafts(inShape('ugc', VIDEO_DRAFTS), ['humanizer', 'writing', 'video', 'multi-shot', 'ugc']), pickDraft(['media_make']),
     agent('make', 'Make it unpolished', 'An agent makes the shots the way the real ones look, priced first.', UGC_MAKE, ['ugc', 'real-photo', 'making-rules'], { stage: 'media', view: 'edit', writes: [{ what: 'The shots, priced first', to: 'studio' }] }),
     join, ...UGC_HONESTY, freshEyes('make'), pickFinal,
   ],
-  reaction: [...videoStartIn('reaction'), ...REACTION_STEPS, freshEyes('edit'), pickFinal],
-  'voice-commentary': [...videoStartIn('voice-commentary'), ...VOICE_STEPS, freshEyes('edit'), pickFinal],
+  reaction: [...videoStartIn('reaction', ['reaction']), ...SOURCE_STEPS, ...stillsAndClips(HOST), voiceStep('Skip this step when the clips already carry the speech.'), ...STACK_STEPS, freshEyes('edit'), pickFinal],
+  'voice-commentary': [
+    ...videoStartIn('voice-commentary', ['voice-commentary']),
+    agent('source', 'Read the source', 'An agent reads the original source and its context.', 'Read the original source and its context first.', ['voice-commentary'], { stage: 'media' }),
+    ...stillsAndClips(PICTURES_UNDER_VOICE), voiceStep(), ...VOICE_EDIT, freshEyes('edit'), pickFinal,
+  ],
   'motion-video': [
     board(inShape('motion-video', BOARD)), drafts(`${inShape('motion-video', VIDEO_DRAFTS)}\nThis format is drawn whole in code: set video.style to "motion" on every draft, and write each shot as what appears on screen and how it moves.`, ['humanizer', 'writing', 'video', 'multi-shot', 'motion']), pickDraft(['media_make']),
     agent('motion', 'Draw the video', 'An agent draws the whole video in code, free.', MOTION, ['motion', 'making-rules'], { stage: 'media', view: 'edit', writes: [{ what: 'The video', to: 'studio' }] }), freshEyes('motion'), pickFinal,
@@ -219,32 +266,30 @@ const HOW: Record<string, Step[]> = {
   'short-video': [...videoStartIn('short-video'), ...stillsAndClips(), join, freshEyes('clips'), pickFinal],
   'deep-dive': [
     board(inShape('deep-dive', BOARD)),
-    agent('outline', 'Outline the chapters', 'An agent writes the promise and each chapter with its question, its payoff and its length, before any script.', 'Outline {piece} before anything is scripted. Read project_get (the board) and the sources the idea draws on. Add to the board with board_add, text only: one format card for the promise made in the first thirty seconds, then one format card per chapter, in order, each with the question it opens on, the payoff it ends on, and its length in minutes in the title. Three to six chapters. A chapter with no payoff of its own is cut or folded into another. Put on a sticky anything a chapter needs that only the person has: footage, a figure, a name. Finish with the running time and the one chapter you are least sure of.', ['video'], { stage: 'board', view: 'board', writes: [{ what: 'The chapters, on the board', to: 'studio' }] }),
+    agent('outline', 'Outline the chapters', 'An agent writes the promise and each chapter with its question, its payoff and its length, before any script.', 'Outline {piece} before anything is scripted. Read project_get (the board) and the sources the idea draws on. Add to the board with board_add, text only: one format card for the promise made in the first thirty seconds, then one format card per chapter, in order, each with the question it opens on, the payoff it ends on, and its length in minutes in the title. Three to six chapters. A chapter with no payoff of its own is cut or folded into another. Put on a sticky anything a chapter needs that only the person has: a figure, a name, a file to add to Brand. Never ask for footage. Finish with the running time and the one chapter you are least sure of.', ['video'], { stage: 'board', view: 'board', writes: [{ what: 'The chapters, on the board', to: 'studio' }] }),
     { id: 'chapters', kind: 'you', title: 'Check the chapters', says: 'You read the chapters, change or cut any, answer what only you know, and send it.', view: 'board', ask: { asks: 'Read the chapters on the board. Change or cut any, answer the stickies, and send it.', answeredBy: ['board_send', 'drafts_make'] } },
-    drafts(`${inShape('deep-dive', VIDEO_DRAFTS)}\nThis is a long video: write it chapter by chapter from the chapter cards on the board. Each chapter is one or more shots, the first of them named with the chapter's title, and the script for narration goes in each shot's \`voice\`. A long video is carried by the person's own voice and footage: add a recording request to every shot that needs them, and generate nothing for it.`, ['humanizer', 'writing', 'video', 'multi-shot', 'voice-commentary']),
+    drafts(`${inShape('deep-dive', VIDEO_DRAFTS)}\nThis is a long video: write it chapter by chapter from the chapter cards on the board. Each chapter is one or more shots, the first of them named with the chapter's title, and the script for narration goes in each shot's \`voice\`, in the brand's voice. It is made the way a short one is, with AI from Brand assets: say for each shot whether it is drawn in code, a held still or a generated clip, and keep generated clips for the moments that need them.`, ['humanizer', 'writing', 'video', 'multi-shot', 'voice-commentary']),
     pickDraft(['media_make']),
-    ...VOICE_STEPS.slice(0, 4),
+    ...stillsAndClips(LONG), voiceStep(),
     agent('markers', 'Mark the chapters', 'An agent puts each chapter’s title on screen where it starts and lists the times for the description.', 'Put each chapter’s title on screen for its first seconds with the usual caption controls, and write the list of chapters with their start times, first one at 0:00, into the caption so it can go in the description. Keep the recap as its own last chapter.', ['video']),
     join,
-    check('payoffs', 'Check every chapter pays off', 'An agent checks that the promise is kept, that each chapter ends on its payoff, and that no stretch drags.', 'Go through the joined video chapter by chapter (clip_frames, and the script). The promise in the first thirty seconds is kept by the end. Each chapter ends on the payoff its card names. No stretch of more than about forty seconds passes with nothing new said or shown. The recap names every payoff. Send it back with the chapter and the time where it fails.', 'edit', ['video']),
-    freshEyes('edit'), pickFinal,
+    check('payoffs', 'Check every chapter pays off', 'An agent checks that the promise is kept, that each chapter ends on its payoff, and that no stretch drags.', 'Go through the joined video chapter by chapter (clip_frames, and the script). The promise in the first thirty seconds is kept by the end. Each chapter ends on the payoff its card names. No stretch of more than about forty seconds passes with nothing new said or shown. The recap names every payoff. Send it back with the chapter and the time where it fails.', 'clips', ['video']),
+    freshEyes('clips'), pickFinal,
   ],
   'full-tutorial': [
     board(inShape('full-tutorial', BOARD)),
-    agent('outline', 'List the steps of the job', 'An agent writes the job out step by step, with what is needed first and where people go wrong.', 'Write out the job {piece} teaches, before anything is scripted. Read project_get (the board) and the sources the idea draws on. Add to the board with board_add, text only: one format card for what the viewer needs before starting, then one format card per step of the job, in the order it is really done, each saying what is done and what it should look like when it worked. Mark on a sticky each step where people usually go wrong and how to tell. Leave nothing out because it seems obvious: a viewer following along stops at the first gap. Ask on a sticky for anything only the person knows. Finish with how long the job takes for real.', ['camera-demo'], { stage: 'board', view: 'board', writes: [{ what: 'The steps of the job, on the board', to: 'studio' }] }),
+    agent('outline', 'List the steps of the job', 'An agent writes the job out step by step, with what is needed first and where people go wrong.', 'Write out the job {piece} teaches, before anything is scripted. Read project_get (the board) and the sources the idea draws on. Add to the board with board_add, text only: one format card for what the viewer needs before starting, then one format card per step of the job, in the order it is really done, each saying what is done and what it should look like when it worked. Mark on a sticky each step where people usually go wrong and how to tell. Leave nothing out because it seems obvious: a viewer following along stops at the first gap. Ask on a sticky for anything only the person knows, and for any screenshot or screen recording a step needs that Brand does not have. Never ask for footage. Finish with how long the job takes for real.', ['camera-demo'], { stage: 'board', view: 'board', writes: [{ what: 'The steps of the job, on the board', to: 'studio' }] }),
     { id: 'steps', kind: 'you', title: 'Check the steps', says: 'You read the steps of the job, correct them, and send it.', view: 'board', ask: { asks: 'Read the steps on the board. Correct any that are wrong or missing, answer the stickies, and send it.', answeredBy: ['board_send', 'drafts_make'] } },
-    drafts(`${inShape('full-tutorial', VIDEO_DRAFTS)}\nThis is a long video: one or more shots per step card on the board, in the same order, each asking for a real camera or screen take of that step (shot.recording). Narration stays in their own words: write what each step has to get across, not a script to read. Generate nothing for it.`, ['humanizer', 'writing', 'video', 'multi-shot', 'camera-demo']),
+    drafts(`${inShape('full-tutorial', VIDEO_DRAFTS)}\nThis is a long video: one or more shots per step card on the board, in the same order. Each is made with AI from the product sheets in Brand, or, for a step done in an app or on a website, from a real screenshot or screen recording in Brand (the shot's \`screen\`). Never show a result the product does not give. The narration is a script in the brand's voice in each shot's \`voice\`, saying what that step has to get across.`, ['humanizer', 'writing', 'video', 'multi-shot', 'camera-demo']),
     pickDraft(['media_make']),
-    ...CAMERA_STEPS,
+    ...stillsAndClips(`${DEMO}\nThis is a long video, and generated video is paid by the second: hold a still or a screenshot where nothing has to move.`), voiceStep(),
     join,
-    check('follow', 'Follow it from start to finish', 'An agent follows the tutorial as a beginner would and sends it back where a step is missing or cannot be seen.', 'Follow the joined video as someone doing the job for the first time (clip_frames, and what is said). Every step on the board is shown, in order. Each can be seen clearly enough to copy. The mistakes are in it, with how each was put right. The result at the end matches the one promised at the start. Send it back with the step and the time where a beginner would be lost.', 'edit', ['camera-demo']),
-    freshEyes('edit'), pickFinal,
+    check('follow', 'Follow it from start to finish', 'An agent follows the tutorial as a beginner would and sends it back where a step is missing or cannot be seen.', 'Follow the joined video as someone doing the job for the first time (clip_frames, and what is said). Every step on the board is shown, in order. Each can be seen clearly enough to copy. The mistakes are in it, with how each was put right. The result at the end matches the one promised at the start, and nothing shown is something the product does not do. Send it back with the step and the time where a beginner would be lost.', 'clips', ['camera-demo']),
+    freshEyes('clips'), pickFinal,
   ],
+
   'bold-line': pictureSteps('bold-line', ONE_IMAGE),
-  'photo-caption': pictureSteps('photo-caption', `${ONE_IMAGE} The frame is the person’s own photo, from the board: describe it as it is and write no text onto it. The caption does the work.`, [{
-    id: 'photo', kind: 'you', title: 'Bring the photo', says: 'You add the real photo to the board. This format is not made from a generated picture.', view: 'board',
-    ask: { asks: 'Add the real photo to the board (drop it on, or pick it from Assets), say what is in it on a sticky if it is not obvious, and send it.', answeredBy: ['board_send', 'drafts_make'] },
-  }], OWN_PHOTO),
+  'photo-caption': pictureSteps('photo-caption', `${ONE_IMAGE} The frame is one plain photograph: say what it shows and which of this piece’s roles it is made from, and write no text onto it. The caption does the work.`, [], PLAIN_PHOTO),
   'meme-twist': pictureSteps('meme-twist', `${ONE_IMAGE} Name the template in the draft's \`note\`, and keep its words where people expect them.`),
   'step-by-step': pictureSteps('step-by-step'),
   'myths-fixes': pictureSteps('myths-fixes'),
@@ -263,7 +308,7 @@ const HOW: Record<string, Step[]> = {
 
 const shippedFormats: Draft[] = SHIPPED_FORMATS.map((f) => ({
   key: f.key, title: f.name, purpose: f.works, shelf: 'making',
-  fits: { formats: [...(f.posts ?? POSTS_OF[f.kind])] }, inputs: MAKING_INPUTS, steps: HOW[f.key]!,
+  fits: { formats: [...(f.posts ?? POSTS_OF[f.kind])] }, inputs: MAKING_INPUTS, roles: ROLES[f.key] ?? [], steps: HOW[f.key]!,
 }));
 
 // The general workflows a piece could be put on before formats. No piece is put on them now: they stay so old runs,

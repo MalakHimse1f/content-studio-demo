@@ -24,7 +24,7 @@ export const BASIS: Record<BreakdownItem['basis'], { name: string; means: string
   heard: { name: 'Heard', means: 'It is in what was said.' },
   read: { name: 'Read', means: 'It is in the words on the page or the post.' },
   measured: { name: 'Measured', means: 'The studio counted or timed it.' },
-  told: { name: 'You said', means: 'It comes from what you wrote or answered.' },
+  told: { name: 'You said', means: 'It comes from what you wrote or said in the conversation.' },
   given: { name: 'You gave', means: 'It rests on something you pasted or attached because the agent could not read it itself.' },
   inferred: { name: 'Agent’s reading', means: 'A judgement, not a fact. Correct it if it is wrong.' },
 };
@@ -44,12 +44,12 @@ const TOOLBAR = 76;
 const TOP = 28;
 
 type Props = {
-  doc: Doc<'breakdown'>; captures: Doc<'capture'>[]; selected: string; working: string; canAnswer: boolean;
+  doc: Doc<'breakdown'>; captures: Doc<'capture'>[]; selected: string; working: string;
   /** Room kept clear at the top for what sits over the canvas. */
   top?: number;
   /** Offered wherever something could not be read: the person gives it, for one item or for the whole. */
   onGive?: (itemId: string) => void;
-  onSelect: (id: string) => void; onAnswer: (itemId: string, answer: string) => void;
+  onSelect: (id: string) => void;
 };
 
 /** A source as the canvas shows it: read from the studio's record while it is there, and from the copy kept with the breakdown after. */
@@ -73,7 +73,7 @@ function boxIn(el: HTMLElement, root: HTMLElement): Box {
   return { x, y, w: el.offsetWidth, h: el.offsetHeight };
 }
 
-export function BreakdownCanvas({ doc, captures, selected, working, canAnswer, top = TOP, onGive, onSelect, onAnswer }: Props) {
+export function BreakdownCanvas({ doc, captures, selected, working, top = TOP, onGive, onSelect }: Props) {
   const b = doc.data;
   const wrap = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
@@ -207,11 +207,11 @@ export function BreakdownCanvas({ doc, captures, selected, working, canAnswer, t
                     <div className="bd-gh"><b>{g.title}</b>{g.says && <span>{g.says}</span>}</div>
                     {rows.filter((i) => i.kind !== 'sticky').map((item) => (
                       <div className="bd-row" key={item.id}>
-                        <Item item={item} selected={selected === item.id} count={counts.get(item.id) ?? 0} canAnswer={canAnswer} onAnswer={onAnswer} onGive={onGive} />
-                        {notesOn(item.id).length > 0 && <div className={`bd-notes${notesOn(item.id).length > 3 ? ' many' : ''}`}>{notesOn(item.id).map((n) => <Item key={n.id} item={n} selected={selected === n.id} count={counts.get(n.id) ?? 0} canAnswer={canAnswer} onAnswer={onAnswer} onGive={onGive} />)}</div>}
+                        <Item item={item} selected={selected === item.id} count={counts.get(item.id) ?? 0} onGive={onGive} />
+                        {notesOn(item.id).length > 0 && <div className={`bd-notes${notesOn(item.id).length > 3 ? ' many' : ''}`}>{notesOn(item.id).map((n) => <Item key={n.id} item={n} selected={selected === n.id} count={counts.get(n.id) ?? 0} onGive={onGive} />)}</div>}
                       </div>
                     ))}
-                    {loose.length > 0 && <div className="bd-loose">{loose.map((n) => <Item key={n.id} item={n} selected={selected === n.id} count={counts.get(n.id) ?? 0} canAnswer={canAnswer} onAnswer={onAnswer} onGive={onGive} />)}</div>}
+                    {loose.length > 0 && <div className="bd-loose">{loose.map((n) => <Item key={n.id} item={n} selected={selected === n.id} count={counts.get(n.id) ?? 0} onGive={onGive} />)}</div>}
                   </section>
                 );
               })}
@@ -244,7 +244,7 @@ function SourceCard({ source: c, onGive, gave }: { source: BreakdownSource & { l
   );
 }
 
-function Item({ item, selected, count, canAnswer, onAnswer, onGive }: { item: BreakdownItem; selected: boolean; count: number; canAnswer: boolean; onAnswer: (itemId: string, answer: string) => void; onGive?: (itemId: string) => void }) {
+function Item({ item, selected, count, onGive }: { item: BreakdownItem; selected: boolean; count: number; onGive?: (itemId: string) => void }) {
   const [own, setOwn] = useState<string | null>(null);
   const when = whenOf(item);
   const pin = count > 0 && <span className="bd-pin" title={`${count} ${count === 1 ? 'comment' : 'comments'} waiting`}>{count}</span>;
@@ -271,20 +271,15 @@ function Item({ item, selected, count, canAnswer, onAnswer, onGive }: { item: Br
     );
   }
   if (item.kind === 'question') {
-    const save = (e: FormEvent) => { e.preventDefault(); if (own?.trim()) { onAnswer(item.id, own.trim()); setOwn(null); } };
+    // Questions are asked and answered in the conversation. The canvas keeps what was decided.
     return (
       <div className={`bcard bd-card ${cls}`} data-item={item.id}>
         {pin}
-        <div className="bk"><b>The agent asks you</b>{item.answer ? <span className="tag ink">Answered</span> : <span className="tag">Not answered</span>}</div>
+        <div className="bk"><b>{item.answer ? 'You decided' : 'Asked earlier'}</b>{item.answer ? <span className="tag ink">In the conversation</span> : <span className="tag">Not decided</span>}</div>
         <div className="bb">
-          <span className="hk">{item.title}</span>
-          {item.text && <span>{item.text}</span>}
-          {item.options.length > 0 && <div className="bd-opts">{item.options.map((o) => <button type="button" key={o} className={`w-kc${item.answer === o ? ' on' : ''}`} disabled={!canAnswer} aria-pressed={item.answer === o} onClick={() => onAnswer(item.id, item.answer === o ? '' : o)}>{o}</button>)}</div>}
-          {item.answer && !item.options.includes(item.answer) && <span className="bd-ans">You said: {item.answer}</span>}
-          {canAnswer && (own === null
-            ? <button type="button" className="lk" onClick={() => setOwn(item.options.includes(item.answer) ? '' : item.answer)}>{item.answer && !item.options.includes(item.answer) ? 'Change your answer' : item.options.length ? 'Answer in your own words' : 'Answer'}</button>
-            : <form className="bd-own" onSubmit={save}><input autoFocus value={own} maxLength={1500} onChange={(e) => setOwn(e.target.value)} placeholder="Your answer" aria-label="Your answer" /><button className="btn sm" disabled={!own.trim()}>Save</button></form>)}
-          {item.answer && !item.answerSent && <span className="rs2">Saved. It goes to the agent when you press Act or ask for the draft.</span>}
+          <span className="hk">{item.title || item.text}</span>
+          {item.title && item.text && <span>{item.text}</span>}
+          {item.answer ? <span className="bd-ans">{item.answer}</span> : <span className="rs2">Answer it in the conversation with the agent, or go on without.</span>}
         </div>
       </div>
     );

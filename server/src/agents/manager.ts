@@ -979,7 +979,7 @@ export class AgentManager {
       if (doc?.kind === 'concept') return `The user has the idea "${(doc as Doc<'concept'>).data.title}" open (id ${doc.id}). Read it with read before changing it.`;
       if (doc?.kind === 'breakdown') {
         const b = (doc as Doc<'breakdown'>).data;
-        return `The user is making a new workflow with the mode "${b.modeTitle}" and has its breakdown open (breakdown ${doc.id}): the canvas of what was learned from what they gave. Read it with breakdown_get and change it with breakdown_save. Their comments on it wait until they press Act. Nothing is saved as a workflow until they save the draft themselves.`;
+        return `The user is making a new workflow with the mode "${b.modeTitle}" and has its breakdown open (breakdown ${doc.id}): the canvas of what was learned from what they gave. Read it with breakdown_get and change it with breakdown_save. This chat is the conversation about it: answer what they ask, and when they answer a question of yours, follow the playbook "breakdown-canvas", under Questions (playbook_get): change the canvas and record what they decided on it. Their pinned comments wait until they press Act. Nothing is saved as a workflow until they save the draft themselves.`;
       }
       if (doc?.kind === 'capture') {
         const c = (doc as Doc<'capture'>).data;

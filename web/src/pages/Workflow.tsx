@@ -2,6 +2,7 @@
 // can be changed in place. Changing one of the studio's defaults makes this brand's own version: the default is
 // kept, every save is a version, and Reset to default or History brings any of them back. An agent's proposed
 // change shows on the canvas until the person accepts or turns it down.
+import { RolesEditor } from '../workflows/Roles.tsx';
 import { useEffect, useRef, useState } from 'react';
 
 import type { Doc, Step, Workflow as WorkflowData } from '@studio/shared/domain';
@@ -29,7 +30,7 @@ import { StepPanel } from '../workflows/StepPanel.tsx';
 import { pickMode } from './NewWorkflow.tsx';
 import { versionWords } from './Workflows.tsx';
 
-type Draft = { title: string; purpose: string; steps: Step[]; inputs: WorkflowData['inputs'] };
+type Draft = { title: string; purpose: string; steps: Step[]; inputs: WorkflowData['inputs']; roles: WorkflowData['roles'] };
 
 const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const stepWords = (step: Step | undefined) => (step ? wordsOf('workflow', { title: '', purpose: '', steps: [step] }).replace(/^1\. /, '') : '');
@@ -145,7 +146,7 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
   const breakdowns = useDocs('breakdown', workspace.id);
   const steps = draft?.steps ?? workflow.steps;
   const unsaved = workflow.draft;
-  const dirty = draft !== null && (draft.title !== workflow.title || draft.purpose !== workflow.purpose || JSON.stringify(draft.steps) !== JSON.stringify(workflow.steps) || JSON.stringify(draft.inputs) !== JSON.stringify(workflow.inputs));
+  const dirty = draft !== null && (draft.title !== workflow.title || draft.purpose !== workflow.purpose || JSON.stringify(draft.steps) !== JSON.stringify(workflow.steps) || JSON.stringify(draft.roles) !== JSON.stringify(workflow.roles ?? []) || JSON.stringify(draft.inputs) !== JSON.stringify(workflow.inputs));
   const problems = editable ? workflowProblems(steps, { workflows: all.map((w) => w.key), playbooks: books.map((b) => b.key), self: workflow.key }) : [];
   if (editable && draft && draft.title.trim().length < 2) problems.unshift('The workflow needs a title.');
   const changed = shipped ? new Set(changedSteps({ key: workflow.key, steps })) : new Set<string>();
@@ -158,7 +159,7 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
   useEffect(() => { if (selected && !open) setSelected(''); }, [selected, open]);
   useEffect(() => { heading.current?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true }); }, [selected]);
 
-  const change = (next: Partial<Draft>) => setDraft({ title: workflow.title, purpose: workflow.purpose, steps: workflow.steps, inputs: workflow.inputs, ...draft, ...next });
+  const change = (next: Partial<Draft>) => setDraft({ title: workflow.title, purpose: workflow.purpose, steps: workflow.steps, inputs: workflow.inputs, roles: workflow.roles ?? [], ...draft, ...next });
   const inputs = draft?.inputs ?? workflow.inputs;
   const copy = () => {
     setBusy(true);
@@ -187,8 +188,8 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
   };
   const save = () => {
     if (busy || (!draft && !unsaved)) return;
-    const now = draft ?? { title: workflow.title, purpose: workflow.purpose, steps: workflow.steps, inputs: workflow.inputs };
-    void act('workflow_save', { title: now.title.trim(), purpose: now.purpose.trim(), steps: now.steps, ...(mode ? { inputs: now.inputs } : {}), ...(workflow.doc ? { rev: workflow.doc.rev } : {}), changeNote: unsaved ? 'Made from a prompt' : 'Changed by hand' },
+    const now = draft ?? { title: workflow.title, purpose: workflow.purpose, steps: workflow.steps, inputs: workflow.inputs, roles: workflow.roles ?? [] };
+    void act('workflow_save', { title: now.title.trim(), purpose: now.purpose.trim(), steps: now.steps, roles: now.roles, ...(mode ? { inputs: now.inputs } : {}), ...(workflow.doc ? { rev: workflow.doc.rev } : {}), changeNote: unsaved ? 'Made from a prompt' : 'Changed by hand' },
       unsaved ? `Saved for ${workspace.data.name}. It shows in ${SHELF_NAME[workflow.shelf]}.` : shipped && !workflow.doc ? `Saved as ${workspace.data.name}’s version. The default is kept.` : 'Saved as a new version. Runs from now on follow these steps.', () => setDraft(null));
   };
   const resetStep = (stepId: string) => {
@@ -284,6 +285,7 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
                 </>
               )}
               {mode && <ModeInputs inputs={inputs} editable={editable} onChange={(next) => change({ inputs: next })} />}
+              {workflow.shelf === 'making' && <RolesEditor roles={draft?.roles ?? workflow.roles ?? []} editable={editable} onChange={(next) => change({ roles: next })} />}
               {workflow.defaultUpdated && (
                 <div className="warnl">The studio’s default has changed since this version was made. <button type="button" className="lk" onClick={(e) => setPop({ what: 'default', el: e.currentTarget })}>See what changed</button></div>
               )}

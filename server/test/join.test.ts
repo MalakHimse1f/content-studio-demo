@@ -11,7 +11,7 @@ import { draft as draftSchema, version as versionSchema, type Data } from '@stud
 import { cutMark, cutSettings, cutState, gapsIn, postedGaps, screenWords, shotTimes, slotOf, stillShots, wordsHtml } from '@studio/shared/media';
 import type { AgentDriver } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
-import { inFormat } from './inFormat.ts';
+import { confirmRoles, inFormat } from './inFormat.ts';
 
 const agent: AgentDriver = {
   id: 'claude', label: 'Claude',
@@ -238,6 +238,7 @@ test('the good part of a clip is kept and only the rest replaced', { timeout: 18
   assert.equal(slotOf(version(opened.id).data, shot)!.media, red, 'a version opened to remake the shot keeps its clip');
   assert.equal(slotOf(version(opened.id).data, shot)!.own, false);
   assert.match(opened.clipsKept, /clip_splice/);
+  confirmRoles(studio.store as never);
   const asking = await must('media_make', { draftId: draft.id, from: opened.id, places: [shot], instruction: 'Warmer light.' }, ws);
   const kept = studio.store.list('version', ws).filter((x) => x.data.draftId === draft.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1)!;
   assert.equal(slotOf(kept.data, shot)!.media, red, 'so does a remake with something to say');

@@ -48,6 +48,10 @@ export function unreadOf(threads: Doc<'thread'>[], messages: Doc<'message'>[], w
   return { count: mine.length, threads: [...new Set(mine.map((m) => m.data.threadId))] };
 }
 
+/** Opens the agent's conversation for whatever is on screen. */
+const OPEN_CHAT = 'studio:open-chat';
+export const openChat = () => dispatchEvent(new Event(OPEN_CHAT));
+
 export function Chat({ workspace, route, place, placeholder, decision, onDecision }: Props) {
   const [open, setOpen] = useState(false);
   const [narrow, setNarrow] = useState(() => matchMedia(NARROW).matches);
@@ -84,6 +88,13 @@ export function Chat({ workspace, route, place, placeholder, decision, onDecisio
   };
   const showRef = useRef(show);
   showRef.current = show;
+
+  // A page opens it when the agent has something to ask there.
+  useEffect(() => {
+    const on = () => showRef.current(true);
+    addEventListener(OPEN_CHAT, on);
+    return () => removeEventListener(OPEN_CHAT, on);
+  }, []);
 
   // ⌘K or Ctrl+K opens and closes it from anywhere.
   useEffect(() => {

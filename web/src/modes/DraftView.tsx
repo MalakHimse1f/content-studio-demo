@@ -1,5 +1,6 @@
 // A draft of a new workflow: what the agent took from what was shown, and its steps against the workflow it
 // started from. Nothing is in force until the person saves it.
+import { RolesEditor } from '../workflows/Roles.tsx';
 import { useState } from 'react';
 
 import type { Doc, Step } from '@studio/shared/domain';
@@ -67,6 +68,7 @@ export function DraftView({ workspace, draft, all, others, onShow }: { workspace
             {waiting.length > 0 && <p className="under-p"><b>{waiting.length === 1 ? '1 idea is' : `${waiting.length} ideas are`} waiting on this format.</b> Saving makes {waiting.length === 1 ? 'it' : 'them'} ready, and the kept ones become pieces.</p>}
           </div>
         )}
+        {(draft.data.roles ?? []).length > 0 && <RolesEditor roles={draft.data.roles} editable={false} />}
         <h4>What the agent took from what you showed</h4>
         {draft.data.learned.length ? <ul>{draft.data.learned.map((l) => <li key={l}>{l}</li>)}</ul> : <p className="under-p">It did not say.</p>}
         {draft.data.learned.length > 0 && <label><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Also save what it learned to Brand, General notes</label>}

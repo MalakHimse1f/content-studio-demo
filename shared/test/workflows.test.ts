@@ -67,7 +67,7 @@ test('every placeholder the built-ins use is one the studio fills', () => {
     // A mode: what was shown, and the breakdown it is laid out on.
     'breakdownId', 'videos', 'comments', 'answers', 'startFrom',
   ]);
-  for (const w of BUILTIN_WORKFLOWS) for (const s of w.steps) for (const name of placeholdersIn(`${s.instructions ?? ''} ${s.ask?.asks ?? ''}`)) assert.ok(filled.has(name) || name in knowledgeCalls(), `${w.key}/${s.id}: {${name}}`);
+  for (const w of BUILTIN_WORKFLOWS) for (const s of w.steps) for (const name of placeholdersIn(`${s.instructions ?? ''} ${s.ask?.asks ?? ''}`)) assert.ok(filled.has(name) || name === 'roles' || (name.startsWith('role.') && (w.roles ?? []).some((r) => `role.${r.key}` === name)) || name in knowledgeCalls(), `${w.key}/${s.id}: {${name}}`);
 });
 
 test('a step fills its words, and optional clauses drop out', () => {

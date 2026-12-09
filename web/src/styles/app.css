@@ -2538,3 +2538,39 @@ h2.bl-gh{font:500 11.5px var(--mono);letter-spacing:0}
 .fmt-form input.nin{height:34px}
 @media (max-width:900px){.fmt-two{grid-template-columns:minmax(0,1fr)}.fmt-acts{justify-content:flex-start}}
 @media (prefers-reduced-motion:reduce){.fmt-half,.fmt-steps li,.study-row,.pass-note,.study-ctx,.bt-count{animation:none}}
+
+/* The conversation over a breakdown, and what was decided in it. */
+.bd-talk{display:flex;flex-direction:column;gap:12px}
+.bd-talk .fbsum .btn{margin-top:8px}
+.bd-decided h4{font-size:12px;font-weight:600;margin:0 0 6px}
+.bd-decided li{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid var(--line)}
+.bd-decided li span{font-size:12px;color:var(--t2)}
+.bd-decided li b{font-size:13px;font-weight:600}
+.bd-said{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.bd-said li{padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+.bd-said li.you{background:var(--wash,rgba(0,0,0,.035))}
+.bd-said small{display:block;font:400 11px var(--mono);color:var(--t3);margin-bottom:3px}
+.bd-said p{margin:0;font-size:13px;line-height:1.45;white-space:pre-wrap}
+
+/* Roles: the slots a workflow names, and what fills them on a piece. */
+.roles{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.roles-h{display:flex;align-items:baseline;gap:8px}
+.roles-h h3{margin:0;font-size:14px;font-weight:600}
+.roles-h span{font-size:12px;color:var(--t3)}
+.role-row{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;background:var(--paper)}
+.role-row .rr-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.role-row .rr-top b{font-size:13px;font-weight:600}
+.role-row .rr-for{font-size:12px;color:var(--t2);margin:0}
+.role-row .rr-why{font-size:12px;color:var(--t2);margin:0}
+.role-row .rr-picks{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.role-row select,.role-row input[type=text]{font:inherit;font-size:12.5px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:inherit;min-width:0}
+.role-row input[type=text]{flex:1}
+.role-row .rr-edit{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.role-row .rr-edit .wide{grid-column:1 / -1}
+.role-row label.chk{display:flex;align-items:center;gap:6px;font-size:12px}
+.roles .limit{margin:0}
+.cast-veil{position:fixed;inset:0;background:rgba(0,0,0,.28);z-index:80;display:flex;align-items:center;justify-content:center;padding:20px}
+.cast-box{background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.18);width:min(560px,100%);max-height:86vh;overflow:auto;padding:18px 18px 16px;display:flex;flex-direction:column;gap:12px}
+.cast-box h2{margin:0;font-size:17px;font-weight:650}
+.cast-box>p{margin:0;font-size:13px;color:var(--t2)}
+.cast-acts{display:flex;justify-content:flex-end;gap:8px}

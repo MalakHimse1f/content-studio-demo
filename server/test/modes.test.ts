@@ -118,15 +118,17 @@ test('a mode runs end to end: breakdown, comments that wait, Act, another look, 
         { id: 'nopic', group: 'content', kind: 'frame', title: 'A frame with no picture', text: '', basis: 'seen' },
         { id: 'length', group: 'questions', kind: 'question', title: 'How long should a post be?', text: '', basis: 'inferred', options: ['Short', 'Long'] },
       ],
+      asking: 1,
     });
     assert.ok(laid.ok, laid.text);
-    assert.deepEqual(laid.result.notSaved.map((n: any) => n.id), ['nopic'], 'a frame with no real picture is refused, and the rest is saved');
+    assert.deepEqual(laid.result.notSaved.map((n: any) => n.id), ['nopic', 'length'], 'a frame with no real picture and a question with no answer are refused, and the rest is saved');
   });
   const started = await op('mode_start', { key: 'mode-prompt', text: { wanted: 'Canoe repair posts for people who think a crack ends a canoe. See https://example.com/a-post' } });
   id = started.id;
   await idle();
   assert.deepEqual(breakdown(id).given.links, ['https://example.com/a-post'], 'links in the words are picked out');
-  assert.deepEqual(breakdown(id).items.map((i) => i.id), ['hook', 'why', 'length']);
+  assert.deepEqual(breakdown(id).items.map((i) => i.id), ['hook', 'why'], 'no question sits on the canvas');
+  assert.equal(breakdown(id).asking, 1, 'the agent is asking in the conversation');
   assert.equal(studio.store.list('workflow', ws).filter((d) => d.data.draft).length, 0, 'nothing is drafted before the person asks');
 
   const turns = asked.length;
@@ -134,14 +136,12 @@ test('a mode runs end to end: breakdown, comments that wait, Act, another look, 
   assert.equal(first.said, 'Saved. I have 1 comment from you now. I will not start until you ask.');
   const second = await op('breakdown_comment', { breakdownId: id, text: 'You missed who it is for.' });
   assert.match(second.said, /I have 2 comments from you now/);
-  await op('breakdown_answer', { breakdownId: id, itemId: 'length', answer: 'Short' });
   await idle();
-  assert.equal(asked.length, turns, 'comments and answers asked no agent anything');
+  assert.equal(asked.length, turns, 'comments asked no agent anything');
 
   on(/It opens on the repair, not the crack\./, async (use, words) => {
     assert.match(words, /You missed who it is for\./);
-    assert.match(words, /How long should a post be\?.*Short/s);
-    assert.ok((await use('breakdown_save', { items: [{ id: 'hook', group: 'content', kind: 'point', title: 'Opens on the repair', text: 'Corrected by the person.', basis: 'told' }] })).ok);
+    assert.ok((await use('breakdown_save', { items: [{ id: 'hook', group: 'content', kind: 'point', title: 'Opens on the repair', text: 'Corrected by the person.', basis: 'told' }, { id: 'length', group: 'content', kind: 'question', title: 'How long should a post be?', text: '', basis: 'told', answer: 'Short' }] })).ok);
     assert.ok((await use('breakdown_outcome', { commentId: first.id, outcome: 'done', note: 'Changed the opening to the repair.' })).ok);
   });
   await op('breakdown_act', { breakdownId: id });
@@ -149,7 +149,7 @@ test('a mode runs end to end: breakdown, comments that wait, Act, another look, 
   await idle();
   const after = breakdown(id);
   assert.equal(after.items.find((i) => i.id === 'hook')!.title, 'Opens on the repair');
-  assert.equal(after.items.find((i) => i.id === 'length')!.answer, 'Short', 'an answer outlives a change to the canvas');
+  assert.equal(after.items.find((i) => i.id === 'length')!.answer, 'Short', 'what the person decided in the conversation is on the canvas');
   assert.deepEqual(after.comments.map((c) => [c.state, c.outcome]), [['done', 'done'], ['done', 'no-change']], 'every comment is closed, said or not');
   assert.deepEqual([after.rounds[0]!.status, after.rounds[0]!.summary], ['done', '1 done, 1 no change.']);
   await assert.rejects(op('breakdown_act', { breakdownId: id }), /no comments or answers waiting/);

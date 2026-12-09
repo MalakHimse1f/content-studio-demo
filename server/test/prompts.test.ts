@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
 import { createStudio } from '../src/app.ts';
-import { formatKeyFor } from './inFormat.ts';
+import { confirmRoles, formatKeyFor } from './inFormat.ts';
 
 const RECORD = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'prompts.json');
 
@@ -56,9 +56,12 @@ test('the board, draft, media, fresh look and research prompts read as they alwa
   }
   await op('drafts_make', { projectId: reel.id, count: 3 });
 
+  confirmRoles(studio.store as never);
   await op('media_make', { draftId: draftOf(reel.id, { video: video('brand') }).id });
   await op('media_make', { draftId: draftOf(reel.id, { video: video('brand') }).id, moving: true, instruction: 'slower' });
-  await op('media_make', { draftId: draftOf(piece('The kiln, drawn', 'instagram', 'motion_graphic').id, { video: video('motion') }).id });
+  const drawn = draftOf(piece('The kiln, drawn', 'instagram', 'motion_graphic').id, { video: video('motion') }).id;
+  confirmRoles(studio.store as never);
+  await op('media_make', { draftId: drawn });
   await op('media_make', { draftId: draftOf(slides.id, { frames: [{ id: 'f1', headline: 'One', picture: 'A cup on a bench.' }, { id: 'f2', headline: 'Two', picture: 'A bowl in the light.' }] }).id, instruction: 'warmer' });
 
   await op('review_start', { draftId: draftOf(text.id, { caption: 'We stopped estimating.\nHere is why.' }).id });

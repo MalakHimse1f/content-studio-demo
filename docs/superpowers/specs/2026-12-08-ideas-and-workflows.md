@@ -398,3 +398,56 @@ On a brand that had studied nothing:
   by tests and not clicked through in the app.
 - The undo of the pass was tried on a copy of older data and in tests, not from the screen.
 - Narrow screens and dark mode for the new screens.
+
+## Round 2: made with AI by default, questions in the conversation, roles
+
+### Made with AI by default
+
+Nothing in the studio asks the person to film, record or shoot. The rule lives in words the person can read and change, not in code: the playbook "every-agent" (section "Made with AI by default"), the playbooks "breakdown-canvas", "breakdown-video", "breakdown-carousel" and "drafting-workflows" (section "Made with AI"), the steps of the three modes, and the steps of every shipped format.
+
+- Talking head, product demo, reaction, voice commentary, deep dive and full tutorial no longer start with a take from the person. They run board, drafts, pick, stills, a look, clips, voice, join, checks, fresh eyes, final pick, the same as the other video formats.
+- When an asset is missing, the agent makes it (a character, a setting, a voice) or asks for the asset (a logo, a product photo, a screen capture). It never asks for a shoot.
+- The person's own footage is used only when they attach it or say they want to film a part. Then it is used gladly.
+- When no generation tool is connected, the agent says so and offers to connect one. It does not fall back to filming.
+- Paid generation still stops at the price for a yes.
+
+Where the safety rules limit a format, and what was done:
+
+- A person made with AI is never passed off as a real customer and never gives a real testimonial. Customer style (ugc) is made as a labelled AI creator showing the product. It carries no claim of being a customer, and the honesty steps of that format stay.
+- A talking head made with AI is a presenter character, labelled as made with AI, and never called a customer, an employee or an expert. Nothing is said to have been tried, bought or measured unless the studio shows it was. A real person in Brand says only the words the person approved in the draft. The format has a check step for this.
+- Product and app screens are never invented. App in hand and the screen parts of a full tutorial need a real screen capture or screenshots in Brand. That step asks for the asset and waits. This is the one place a format cannot finish from nothing, and it asks for a file, not a shoot.
+- A product is shown from its real pictures in Brand. With no product picture the agent asks for one.
+- A reaction uses a real source excerpt only when the person says it may be used.
+
+### Questions in the conversation
+
+A study asks its questions in the agent conversation, not on the canvas. The agent asks in its reply (at most four), the popover opens once for each new round of questions, and the person answers, asks back, or goes on to the draft without answering. What they decide is saved on the breakdown under "What you decided", and the conversation is kept with the saved record of how the format was made (a "Conversation" tab on the breakdown). Pinned comments work as before: they collect, then Act.
+
+`breakdown_save` refuses a question with no answer, so a question cannot land on the canvas. The old answer form and its action are gone.
+
+Other places an agent's questions sit outside the conversation, left as they are and listed here: the questions on an idea (the idea page and Generate, with a "Send answers" form), the same on a campaign, and a step panel's ask on a You step of a workflow. Board notes are notes, not questions.
+
+### Roles
+
+A format names roles, never particular Brand assets. A role is an object on the workflow: a key, a name, the Brand asset kind it takes (character, product, environment, brand kit, guidelines, voice, saved post, style, reference), what it is for, required or optional, and how many. Steps refer to a role as `{role.<key>}` and to all of them as `{roles}`. Roles are shown and edited on the workflow page (add, remove, rename) and are versioned with the workflow. Each shipped format has its roles.
+
+The picks belong to the piece. Before anything is made, the studio itself asks which Brand asset fills each role: assets of the matching kind, "make a new one", or skip when the role is optional. An agent may suggest a pick with a reason. It cannot confirm, and it cannot replace the person's pick. `media_make` refuses until every required role is filled and the person has confirmed, so the hold does not depend on an agent remembering to ask. A change to the picks asks for the yes again. The picks show on the piece.
+
+At the making step the agent is told each role with the library item ids that fill it and is told to attach those pictures as reference images and list them in `refIds`.
+
+A draft from a study is refused when a step names a Brand asset by id or by name, so a study cannot bake the studied brand's assets into a format.
+
+### Saved workflows from testing
+
+Shipped workflows name no Brand asset and ask for no filming. Saved copies a person made are not rewritten. In the test data, one saved workflow from round 1 still asks for filming (a studied format with a "Film the brew" step). It was left as it is and the study was run again under the new words.
+
+### Proven by a real run (Claude Sonnet, effort Low)
+
+A video study of three posts, on the test brand. The agent laid out the breakdown with no question on the canvas and asked four questions in the conversation, none about filming. Three answers and one question back were sent in the conversation. The agent recorded the three decisions on the canvas, answered the question, and asked the remaining one again. After the last answer the draft was asked for. The drafted format has nine steps (plan the shots, check, stills, look, clips, join, sound, fresh eyes, final), four roles (brew gear required, coffee, hands, setting) that its making steps call by key, no step that asks for filming, and no named Brand asset. It was saved, and the conversation is kept with its record. Every thread in the run was Sonnet on Low.
+
+### Not checked in round 2
+
+- Making a finished video. No paid generation was run, so the path from confirmed roles to a generated clip is proven only up to the words and ids the agent is given.
+- Whether a connected generation tool accepts the picked assets as reference images. No generation tool was connected for the test.
+- The roles dialog and the roles editor by hand beyond a look at each screen.
+- The questions on ideas and campaigns, which still use their form.

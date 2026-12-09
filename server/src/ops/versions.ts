@@ -1,6 +1,7 @@
 // Versions: the pictures and video made for a draft. Each run is kept (A1, A2…), one is picked as final,
 // and nothing that costs money is made without the person's OK.
 import { z } from 'zod';
+import { needCast } from './cast.ts';
 
 import { articleOf, articleProblems, canOmitArticleAlt, hasLegacyArticleFrames } from '@studio/shared/article';
 import { cutShot, videoEdit, type Data, type Doc } from '@studio/shared/domain';
@@ -516,6 +517,8 @@ export const versionOps: Op[] = [
       const { draft, project } = draftFor(ctx, input.draftId);
       const places = placesOf(draft.data);
       if (!places.length) throw new StoreError('invalid', 'This draft is words only. Mark it final when it reads right.');
+      // The studio asks which Brand asset fills each role before anything is made or priced.
+      needCast(ctx, project);
       const mine = versionsOf(ctx, project).filter((v) => v.data.draftId === draft.id);
       if (mine.some((v) => v.data.making || drawing(ctx, v))) throw new StoreError('conflict', 'Something is already being made for this draft. Wait for it, or stop it.');
       const filling = input.versionId ? ctx.store.get('version', input.versionId) : null;

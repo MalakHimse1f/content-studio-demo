@@ -5,6 +5,7 @@ import { FORMAT_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { playbooksFor } from '@studio/shared/playbooks';
 import { asksFor, rulesOf, typesAsk, typesFor, typesInWords, wantsText, type Ask } from '@studio/shared/posts';
 import { builtinWorkflow, pieceName, stepText, workflowsFor } from '@studio/shared/workflows';
+import { castOf, castWords, roleWords } from '@studio/shared/roles';
 import type { OpContext } from '../ops/registry.ts';
 import { StoreError } from '../store/store.ts';
 
@@ -29,7 +30,18 @@ export function pieceContext(ctx: Reads, project: Doc<'project'>): FillContext {
     format: FORMAT_LABEL[project.data.format].toLowerCase(), platform: PLATFORM_LABEL[project.data.platform], account,
     'fold.chars': fold.foldChars, 'fold.lines': fold.foldLines, more: fold.more, limit: fold.limit,
     rules: makingRules(ctx, project.workspaceId),
+    ...rolesContext(ctx, project),
   };
+}
+
+/** The roles the piece's format names and what fills each for this piece: {roles} as a list, {role.<key>} for one. */
+function rolesContext(ctx: Reads, project: Doc<'project'>): FillContext {
+  let roles: ReturnType<typeof pieceWorkflow>['roles'] = [];
+  try { roles = pieceWorkflow(ctx, project).roles ?? []; } catch { /* no format yet */ }
+  if (!roles.length) return { roles: '', role: {} };
+  const cast = castOf(project.data);
+  const assets = ctx.store.list('libraryItem', project.workspaceId ?? undefined).filter((a) => a.workspaceId === project.workspaceId);
+  return { roles: castWords(roles, cast, assets), role: Object.fromEntries(roles.map((r) => [r.key, roleWords(r, cast, assets)])) };
 }
 
 export type Steer = { prompt: string; links: string[]; images: number };

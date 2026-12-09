@@ -1,6 +1,7 @@
 // One format, both halves side by side: what makes it work, and how it is made. It says where it came from and what
 // it rests on, and everything that can be done with it starts here: ideas in it, a piece in it, a study of a post in
 // it, a copy to change.
+import { RolesEditor } from '../workflows/Roles.tsx';
 import { useState, type FormEvent } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
@@ -127,6 +128,7 @@ export function FormatPage({ workspace, formatKey }: { workspace: Doc<'workspace
               <li key={s.id}><span className="n">{i + 1}</span><span className="k"><KindMark kind={s.kind} />{KINDS[s.kind].name}</span><b>{s.title}</b><p>{s.says}</p></li>
             ))}
           </ol>
+          <RolesEditor roles={f.workflow.roles ?? []} editable={false} />
           <button type="button" className="btn sm" onClick={() => go('workflow', f.key)}><Icon svg={IC.flow} />{f.shipped ? 'Read every step in full' : 'Open the workflow to change its steps'}</button>
           <p className="limit">The two halves have one key, so a piece’s workflow is always its format’s workflow. They are never changed apart.</p>
         </section>

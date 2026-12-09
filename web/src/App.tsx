@@ -6,6 +6,7 @@ import { Chat } from './agent/Chat.tsx';
 import { ContextPane } from './agent/ContextPane.tsx';
 import { useStudio, useDocs } from './lib/store.ts';
 import { go, placeOf, swap, useRoute } from './lib/route.ts';
+import { CastHost } from './studio/Cast.tsx';
 import { useWorkspace } from './lib/workspace.ts';
 import type { Waiting } from './lib/waiting.ts';
 import { Elsewhere } from './shell/Elsewhere.tsx';
@@ -206,6 +207,7 @@ export function App() {
         decision={action} onDecision={() => setDecision(null)} />
       <Watch />
       <GenerateHost workspace={current} />
+      <CastHost />
       {!connected && <div className="offline" role="status">Reconnecting to the studio…</div>}
     </div>
   );

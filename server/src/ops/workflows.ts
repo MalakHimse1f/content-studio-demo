@@ -5,8 +5,9 @@
 import { copyFormat, findFormat } from './contentFormats.ts';
 import { carryRecord, passLook } from './modes.ts';
 import { z } from 'zod';
+import { slotsIn } from '@studio/shared/roles';
 
-import { FORMAT_KINDS, format, id, platform, SHELVES, step, workflowInput, workflowKey, type Data, type Doc, type Step } from '@studio/shared/domain';
+import { FORMAT_KINDS, format, id, platform, SHELVES, step, workflowInput, workflowKey, workflowRole, type Data, type Doc, type Step } from '@studio/shared/domain';
 import { GENERAL_WORKFLOWS, isShippedFormat, POSTS_OF } from '@studio/shared/formats';
 import { isShippedMode } from '@studio/shared/modes';
 import { playbooksFor } from '@studio/shared/playbooks';
@@ -25,13 +26,32 @@ function found(ctx: OpContext, workspaceId: string | null, key: string): Workflo
   return workflow;
 }
 
+/**
+ * A workflow's roles, checked: unique keys, and every {role.<key>} a step calls is one of them. A workflow names
+ * roles, never assets, so an agent's steps may not carry the id or the name of a thing in Brand.
+ */
+function rolesChecked(ctx: OpContext, workspaceId: string, roles: Data<'workflow'>['roles'], steps: Data<'workflow'>['steps'], strict: boolean): Data<'workflow'>['roles'] {
+  const keys = roles.map((r) => r.key);
+  const twice = keys.find((k, i) => keys.indexOf(k) !== i);
+  if (twice) throw new StoreError('invalid', `Two roles are called ${twice}. Give each role its own key.`);
+  const words = steps.map((s) => `${s.instructions ?? ''}\n${s.ask?.asks ?? ''}`).join('\n');
+  const stray = slotsIn(words).find((k) => !keys.includes(k));
+  if (stray) throw new StoreError('invalid', `A step calls the role {role.${stray}}, which is not one of this workflow's roles (${keys.join(', ') || 'it has none'}). Add the role, or take it out of the step.`);
+  if (strict) {
+    const assets = ctx.store.list('libraryItem', workspaceId).filter((a) => a.workspaceId === workspaceId);
+    const named = assets.find((a) => words.includes(a.id) || (a.data.name.trim().length >= 6 && words.toLowerCase().includes(a.data.name.trim().toLowerCase())));
+    if (named) throw new StoreError('invalid', `A step names “${named.data.name}”, a particular asset in Brand. A workflow names roles, never assets: add a role for it (for example a presenter, a product, a setting) and call it as {role.<key>}. Which asset fills it is picked when a piece is made.`);
+  }
+  return roles;
+}
+
 /** The doc a brand keeps for a workflow: its version of a default, a workflow of its own, or a draft not saved yet. */
 const docOf = (ctx: OpContext, workspaceId: string, key: string): Doc<'workflow'> | null =>
   ctx.store.list('workflow', workspaceId).find((d) => d.workspaceId === workspaceId && d.data.key === key) ?? null;
 
 /** A brand's version of a workflow as it starts: the same as what is in force, remembering the default it came from. */
 const versionOf = (flow: WorkflowInForce): Data<'workflow'> => ({
-  key: flow.key, title: flow.title, purpose: flow.purpose, shelf: flow.shelf, fits: flow.fits, inputs: flow.inputs, steps: flow.steps,
+  key: flow.key, title: flow.title, purpose: flow.purpose, shelf: flow.shelf, fits: flow.fits, inputs: flow.inputs, roles: flow.roles ?? [], steps: flow.steps,
   from: flow.builtIn ? { key: flow.key, rev: flow.doc?.data.from?.rev ?? flow.defaultRev } : flow.from, shipped: false, proposal: null, changeNote: '', draft: false, learned: [],
 });
 
@@ -97,6 +117,7 @@ export const workflowOps: Op[] = [
     input: z.object({
       workspaceId: id.optional(), key: workflowKey, title: z.string().min(2).max(160).optional(), purpose: z.string().max(400).optional(),
       shelf: z.enum(SHELVES).optional(), fits: fits.optional(), inputs: z.array(workflowInput).max(12).optional(), steps: steps.optional(),
+      roles: z.array(workflowRole).max(12).optional().describe('The roles it needs filled from Brand: named slots, never particular assets.'),
       changeNote: z.string().max(600).default(''), rev: z.number().int().optional().describe('The revision you changed, so a newer one is never overwritten.'),
     }),
     run: (ctx, input) => {
@@ -115,7 +136,7 @@ export const workflowOps: Op[] = [
         key: input.key, title: input.title ?? standing!.title, purpose: input.purpose ?? standing!.purpose,
         // A brand's version of a default stays on the default's shelf and fits what it fits.
         shelf: builtIn ? flow!.shelf : input.shelf ?? standing!.shelf, fits: builtIn ? flow!.fits : input.fits ?? standing?.fits ?? {},
-        inputs: input.inputs ?? standing?.inputs ?? [], steps: list,
+        inputs: input.inputs ?? standing?.inputs ?? [], roles: rolesChecked(ctx, workspaceId, input.roles ?? standing?.roles ?? [], list, false), steps: list,
         from: standing?.from ?? null, shipped: false, proposal: doc?.data.proposal ?? null, changeNote: input.changeNote || (doc?.data.draft ? 'Made from a prompt' : ''), draft: false, learned: doc?.data.learned ?? [],
       };
       return ctx.store.write(ctx.actor, `${doc || flow ? 'Changed' : 'Made'} the workflow “${next.title}”`, (w) => {
@@ -220,7 +241,7 @@ export const workflowOps: Op[] = [
       const key = input.newKey ?? freeKey(taken, source.key);
       const title = input.title ?? `${source.title} (copy)`;
       const data: Data<'workflow'> = {
-        key, title, purpose: source.purpose, shelf: source.shelf, fits: source.fits, inputs: source.inputs, steps: source.steps,
+        key, title, purpose: source.purpose, shelf: source.shelf, fits: source.fits, inputs: source.inputs, roles: source.roles ?? [], steps: source.steps,
         from: { key: source.key, rev: source.rev }, shipped: false, proposal: null, changeNote: `Made from “${source.title}”`, draft: false, learned: [],
       };
       const saved = ctx.store.write(ctx.actor, `Made a copy of “${source.title}”`, (w) => w.create('workflow', data, { workspaceId }));
@@ -233,7 +254,9 @@ export const workflowOps: Op[] = [
     description: 'Saves a new workflow as a draft the person looks at: its steps, and `learned`, what was taken from what they said and showed, one short line each. A draft is never in force and never run. They save it, change it first or throw it away. Saving again under the same key replaces the draft. Pass `from` when it started from another workflow, so each step shows as the same, changed or new.',
     input: z.object({
       workspaceId: id.optional(), key: workflowKey, title: z.string().min(2).max(160), purpose: z.string().min(3).max(400), shelf: z.enum(SHELVES),
-      fits: fits.optional(), inputs: z.array(workflowInput).max(12).optional(), steps, learned: z.array(z.string().min(2).max(400)).max(12).default([]), from: workflowKey.optional(),
+      fits: fits.optional(), inputs: z.array(workflowInput).max(12).optional(), steps,
+      roles: z.array(workflowRole).max(12).default([]).describe('The roles the workflow needs filled from Brand, as slots: `key`, `name`, `kind` (the Brand asset kind it takes: character, product, environment, voice, style, brand_kit, reference), `for` (what it is for), `required` and `count`. Steps call a role as {role.<key>} and {roles} lists them all with what fills each for the piece. Never a particular asset: which one fills a role is picked when a piece is made.'),
+      learned: z.array(z.string().min(2).max(400)).max(12).default([]), from: workflowKey.optional(),
       format: z.object({
         name: z.string().max(160).default(''), kind: z.enum(FORMAT_KINDS).optional(), works: z.string().max(800).default(''), why: z.string().max(1500).default(''),
         shape: z.array(z.object({ when: z.string().max(60).default(''), what: z.string().min(1).max(400) })).max(14).default([]),
@@ -253,7 +276,7 @@ export const workflowOps: Op[] = [
       if (whole && ctx.actor.type !== 'user' && !fitted.formats?.length) throw new StoreError('invalid', 'Say what kind of post this makes: pass `format` with its `kind` (short_video, long_video, image, carousel, text_post or article), its `name`, `works`, `why` and `shape`. A format is saved as a pair: the steps, and what makes it work.');
       if (whole && ctx.actor.type !== 'user' && !input.format?.works.trim()) throw new StoreError('invalid', 'A format is a pair. Pass `format` with `works`: what makes it work, in a sentence or two, from the items marked format on the canvas.');
       const next: Data<'workflow'> = {
-        key: input.key, title: input.title, purpose: input.purpose, shelf: input.shelf, fits: fitted, inputs: inputs, steps: list,
+        key: input.key, title: input.title, purpose: input.purpose, shelf: input.shelf, fits: fitted, inputs: inputs, roles: rolesChecked(ctx, workspaceId, input.roles.length ? input.roles : source?.roles ?? [], list, ctx.actor.type !== 'user'), steps: list,
         from: source ? { key: source.key, rev: source.rev } : null, shipped: false, proposal: null, changeNote: 'Drafted from a prompt', draft: true, learned: input.learned,
       };
       return ctx.store.write(ctx.actor, `Drafted the workflow “${next.title}”`, (w) => {

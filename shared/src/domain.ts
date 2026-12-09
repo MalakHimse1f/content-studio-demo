@@ -458,6 +458,8 @@ export const project = z.object({
   /** Why this format, in one sentence, and who decided. */
   formatWhy: text(400).default(''),
   formatBy: z.enum(FORMAT_DECIDERS).default(''),
+  /** Which Brand asset fills each role of its format, by the role's key, and when the person said these are the ones. Nothing is generated before that. */
+  cast: z.object({ picks: z.record(z.string(), z.lazy(() => rolePick)).default({}), confirmedAt: iso.default('') }).prefault({}),
   /** Things flagged on this piece that the person said are fine. */
   waved: z.array(z.object({ key: text(300), quote: text(300).default(''), why: text(300).default(''), at: iso })).max(200).default([]),
 });
@@ -900,8 +902,10 @@ export const job = z.object({
   issues: z.array(text(400)).max(8).default([]),
 });
 
+/** The kinds of thing Brand keeps as assets. */
+export const ASSET_KINDS = ['character', 'product', 'environment', 'brand_kit', 'guidelines', 'voice', 'saved_post', 'style', 'reference'] as const;
 export const libraryItem = z.object({
-  kind: z.enum(['character', 'product', 'environment', 'brand_kit', 'guidelines', 'voice', 'saved_post', 'style', 'reference']),
+  kind: z.enum(ASSET_KINDS),
   name: text(160),
   description: text(4000).default(''),
   media: z.array(z.object({ media: id, view: text(80).default('') })).default([]),
@@ -1241,6 +1245,30 @@ export const step = z.object({
   /** Not in the line of steps: it runs each time the person presses Act on their comments, then the run goes back to where it waited. */
   on: z.enum(['comments']).optional(),
 });
+/**
+ * A role a workflow needs filled from Brand: a named slot, never a particular asset. Which asset fills it is chosen
+ * for each piece, when it is made.
+ */
+export const workflowRole = z.object({
+  key: z.string().regex(/^[a-z0-9-]{1,40}$/),
+  name: text(80),
+  /** The kind of Brand asset it takes. */
+  kind: z.enum(ASSET_KINDS),
+  /** What it is for in this format, in a sentence. */
+  for: text(300).default(''),
+  required: z.boolean().default(false),
+  /** How many assets it can take. */
+  count: z.number().int().min(1).max(6).default(1),
+});
+/** What fills one role on one piece: assets from Brand, one to be made new, or nothing because it was skipped. */
+export const rolePick = z.object({
+  assetIds: z.array(id).max(6).default([]),
+  /** A new asset to make for it, in the person's or the agent's words. Empty when none is asked for. */
+  make: text(300).default(''),
+  skipped: z.boolean().default(false),
+  why: text(300).default(''),
+  by: z.enum(['you', 'agent']).default('you'),
+});
 export const workflow = z.object({
   key: workflowKey,
   title: text(160),
@@ -1248,6 +1276,8 @@ export const workflow = z.object({
   shelf: z.enum(SHELVES),
   fits: z.object({ formats: z.array(format).optional(), platforms: z.array(platform).optional() }).default({}),
   inputs: z.array(workflowInput).max(12).default([]),
+  /** The roles it needs filled from Brand. Steps name a role as {role.<key>}; the pick is made per piece. */
+  roles: z.array(workflowRole).max(12).default([]),
   steps: z.array(step).min(1).max(40),
   /** What it was made from, and that one's revision then: the studio's default of the same key for a brand's own
    * version of a default, or the workflow a copy was made of. */
@@ -1391,6 +1421,8 @@ export const breakdown = z.object({
   })).max(200).default([]),
   /** How many times the agent has laid the breakdown out or changed it. */
   laid: z.number().int().default(0),
+  /** How many questions the agent is asking in the conversation right now. The conversation is opened for the person. */
+  asking: z.number().int().min(0).default(0),
   /** The person said the breakdown is right and asked for the draft. */
   approvedAt: iso.default(''),
   /** The key the draft is saved under, and what became of it. */
@@ -1406,7 +1438,11 @@ export const breakdown = z.object({
     shape: z.array(z.object({ when: text(60).default(''), what: text(400) })).max(14).default([]),
   }).nullable().default(null),
   /** Written when the draft is saved: the sources as the studio read them then, so the record does not depend on them staying. */
-  kept: z.object({ at: iso, from: text(200).default(''), sources: z.array(breakdownSource).max(12).default([]) }).nullable().default(null),
+  kept: z.object({
+    at: iso, from: text(200).default(''), sources: z.array(breakdownSource).max(12).default([]),
+    /** The conversation the person and the agent had over the breakdown, as it stood when the format was saved. */
+    talk: z.array(z.object({ who: z.enum(['you', 'agent']), by: text(160).default(''), text: text(8000), at: iso })).max(300).default([]),
+  }).nullable().default(null),
 });
 
 /** The six kinds of post a format makes. Formats are grouped by these on screen. */

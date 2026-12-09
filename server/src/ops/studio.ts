@@ -2,6 +2,7 @@
 // same things. Agents say what belongs on a board and what it is about; the studio decides where it sits.
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { castBrief } from './cast.ts';
 
 import { articleOf, hasLegacyArticleFrames, sameArticleImage } from '@studio/shared/article';
 import { commentTarget } from '@studio/shared/commentTarget';
@@ -347,6 +348,7 @@ export const studioOps: Op[] = [
       const theirs = (d: Item) => !fresh || d.author === 'user' || d.edited;
       return {
         ...brief(project), workspaceId: project.workspaceId,
+        roles: castBrief(ctx, project),
         idea: idea ? brief(idea) : null,
         board: inProject(ctx, 'boardItem', project).filter((i) => theirs(i.data)).map(({ id, data: d }) => ({ id, kind: d.kind, author: d.author, space: d.space, title: d.title, text: d.text, refId: d.refId, media: d.media, url: d.url, changedByThem: d.edited, unsent: !d.sent })),
         connectors: inProject(ctx, 'connector', project).filter((c) => !fresh || c.data.author === 'user').map(({ id, data: d }) => ({ id, from: d.from, to: d.to, author: d.author })),

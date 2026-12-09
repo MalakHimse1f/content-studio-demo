@@ -45,6 +45,11 @@ export const agentOps: Op[] = [
     run: (ctx, { looking, seeing, ...input }) => {
       const workspaceId = input.workspaceId === undefined ? ctx.workspaceId : input.workspaceId;
       const said = [seeing ? onPage(ctx, workspaceId, seeing) : '', looking ? editOnScreen(ctx, looking) : ''].filter(Boolean).join('\n');
+      // Answering in the conversation is what the agent's questions on a breakdown were waiting for.
+      if (input.place.startsWith('breakdown:')) {
+        const session = ctx.store.find('breakdown', input.place.slice('breakdown:'.length));
+        if (session?.data.asking) ctx.store.write(ctx.actor, 'Answered in the conversation', (w) => w.update('breakdown', session.id, { asking: 0 }));
+      }
       return ctx.agents.send({ ...input, workspaceId, looking: said.slice(0, 8000) });
     },
   }),

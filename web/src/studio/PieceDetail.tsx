@@ -1,5 +1,6 @@
 // Details for a piece: its drafts, the facts still to fill in, what it opens
 // with and what it learned from.
+import { Cast } from './Cast.tsx';
 import { useState } from 'react';
 
 import { articleGaps, articleOf } from '@studio/shared/article';
@@ -85,6 +86,7 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
   return (
     <div className="idea-d">
       <PieceSlot project={project} />
+      <Cast project={project} />
       {project.data.stage === 'done' && <RecordSection project={project} />}
       {article && versions.some((version) => version.data.article || version.id === project.data.finalVersionId) && (
         <section className="in-sec">
