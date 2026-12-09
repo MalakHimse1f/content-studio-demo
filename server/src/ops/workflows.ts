@@ -129,7 +129,7 @@ export const workflowOps: Op[] = [
       if (doc && input.rev !== undefined && input.rev !== doc.rev) throw new StoreError('conflict', 'This workflow changed in the meantime. Read it again.');
       if (!doc && !flow && !(input.title && input.purpose !== undefined && input.shelf && input.steps)) throw new StoreError('invalid', 'A new workflow needs a title, a purpose, a shelf and its steps.');
       // A way of making a whole piece is a format, and a format is never typed in: a study saves it, both halves together.
-      if (!doc && !flow && input.shelf === 'making' && !(input.inputs ?? []).some((i) => i.required)) throw new StoreError('invalid', 'A new way of making a whole piece is a format, and a format is saved by a study, with what makes it work. Start one from Study, or make a copy of a format to change.');
+      if (!doc && !flow && input.shelf === 'making' && !(input.inputs ?? []).some((i) => i.required)) throw new StoreError('invalid', 'A new way of making a whole piece is a format, and a format is saved by a study, with what makes it work. Start one with Study a format on the Workflows page, or make a copy of a format to change.');
       const standing: Data<'workflow'> | null = doc?.data ?? (flow ? versionOf(flow) : null);
       const list = checked(ctx, workspaceId, input.key, input.steps ?? standing!.steps);
       const builtIn = isBuiltinWorkflow(input.key);
@@ -283,7 +283,7 @@ export const workflowOps: Op[] = [
       return ctx.store.write(ctx.actor, `Drafted the workflow “${next.title}”`, (w) => {
         const saved = doc ? w.update('workflow', doc.id, next) : w.create('workflow', next, { workspaceId });
         const diff = source ? proposalDiff(source.steps, list) : null;
-        return { id: saved.id, key: next.key, draft: true, steps: list.length, ...(diff ? { added: diff.added, changed: diff.changed, removed: diff.removed } : {}), next: 'The person sees the draft on New workflow and saves it, changes it or throws it away. Nothing is in force until they save.' };
+        return { id: saved.id, key: next.key, draft: true, steps: list.length, ...(diff ? { added: diff.added, changed: diff.changed, removed: diff.removed } : {}), next: 'The person sees the draft on its breakdown and saves it, changes it or throws it away. Nothing is in force until they save.' };
       });
     },
   }),

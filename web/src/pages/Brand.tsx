@@ -28,6 +28,7 @@ import { checkWords, useCheckers } from '../workflows/CheckChoice.tsx';
 import { IC, Icon, W } from '../ui/icons.tsx';
 import { Pop } from '../ui/Pop.tsx';
 import { Setup } from './Research.tsx';
+import { kindName, originTag, useFormats } from '../formats/use.ts';
 import { Kind } from './WorkspaceForm.tsx';
 
 const ORIGIN_ICON = { user: W.user, web: W.web, flow: W.workflows, link: W.link, file: W.file, spark: W.spark } as const;
@@ -68,7 +69,8 @@ export function Brand({ workspace, selected }: { workspace: Doc<'workspace'>; se
   const accounts = useDocs('account', workspace.id).filter((a) => a.workspaceId === workspace.id).sort((a, b) => Number(b.data.type === 'brand') - Number(a.data.type === 'brand'));
   const strategies = useDocs('strategy', workspace.id).filter((s) => s.workspaceId === workspace.id);
   const peers = useDocs('peer', workspace.id).filter((p) => p.workspaceId === workspace.id);
-  const recipes = useDocs('recipe', workspace.id).filter((r) => r.workspaceId === workspace.id).slice().reverse();
+  // The formats, as the Making shelf on Workflows shows them: the brand's own, the ones to study, and the shipped ones.
+  const { formats, studies } = useFormats(workspace.id);
   const captures = useDocs('capture', workspace.id).filter((c) => c.workspaceId === workspace.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const assets = useDocs('libraryItem', workspace.id).filter((i) => i.workspaceId === workspace.id);
   const turned = useDocs('concept', workspace.id).filter((c) => c.workspaceId === workspace.id && c.data.status === 'rejected' && c.data.rejectReason.trim()).slice().reverse();
@@ -162,7 +164,10 @@ export function Brand({ workspace, selected }: { workspace: Doc<'workspace'>; se
   const formatRows: Row[] = [
     { id: 'types', open: 'part-types', title: data.postTypes.length ? data.postTypes.map((t) => FORMAT_LABEL[t]).join(', ') : 'Whatever fits the accounts and strategy', tag: 'Types wanted', srcLine: `${fromOf('postTypes') || 'You pick these'} · v${workspace.rev}`,
       text: data.postTypes.length ? `${data.postTypes.map((t) => `${data.typeAsks[t]?.count ?? 1} ${FORMAT_LABEL[t].toLowerCase()}`).join(', ')} each time ideas are generated.` : 'No types picked. Pick the kinds of posts you want ideas for.' },
-    ...recipes.map((r): Row => ({ id: r.id, open: r.id, title: r.data.name, text: `${FORMAT_LABEL[r.data.format]}. ${r.data.summary}`, tag: 'Format', src: r, off: !r.data.active })),
+    ...formats.filter((f) => !f.shipped).map((f): Row => ({ id: `format-${f.key}`, open: `format:${f.key}`, title: f.name, text: `${kindName(f.kind)}. ${f.works}`, tag: 'Yours', srcLine: originTag(f), off: !f.active })),
+    ...studies.map((s): Row => ({ id: `study-${s.id}`, open: `study:${s.id}`, title: s.data.name, tag: 'To study', srcLine: `${FORMAT_LABEL[s.data.format]} · seen in ${s.data.captureIds.length} ${s.data.captureIds.length === 1 ? 'post' : 'posts'}`,
+      text: `Not a format yet. A shape seen in real posts that no format here covers, noted so it can be studied. Ideas in it wait until you study it on Workflows and save the format.${s.data.says ? ` ${s.data.says}` : ''}` })),
+    ...formats.filter((f) => f.shipped).map((f): Row => ({ id: `format-${f.key}`, open: `format:${f.key}`, title: f.name, text: `${kindName(f.kind)}. ${f.works}`, tag: 'Shipped', srcLine: 'Shipped. Not studied from real posts', off: !f.active })),
   ];
   const sourceRows: Row[] = captures.filter((c) => c.data.status !== 'blocked').map((c) => ({
     id: c.id, open: c.id, title: c.data.title || c.data.url, tag: c.data.status === 'reading' ? 'Reading' : c.data.analysis ? 'Broken down' : 'Read', src: c,
@@ -179,7 +184,7 @@ export function Brand({ workspace, selected }: { workspace: Doc<'workspace'>; se
   ];
   const count: Partial<Record<BrandSection, number | string>> = {
     accounts: accounts.length, strategy: strategy ? `v${strategy.data.version}` : '', voice: voice.length, look: lookRows.length - (palette.length || data.look.type || data.look.notes ? 0 : 1), assets: assets.length,
-    competitors: peerRows('competitor').length, creators: peerRows('creator').length, formats: recipes.length + (data.postTypes.length ? 1 : 0), sources: sourceRows.length, lessons: lessonRows.length, notes: general.length,
+    competitors: peerRows('competitor').length, creators: peerRows('creator').length, formats: formatRows.length, sources: sourceRows.length, lessons: lessonRows.length, notes: general.length,
   };
 
   // ---- Waiting for your OK ----
@@ -370,7 +375,7 @@ export function Brand({ workspace, selected }: { workspace: Doc<'workspace'>; se
           {section('creators', 'Influencers whose structure and pacing are worth borrowing. Never their footage or words.', peerRows('creator').length ? <Rows rows={peerRows('creator')} open={open} onOpen={onOpen} name="creators" /> : empty('No creators yet. Type one, or have an agent find some.'))}
 
           <p className="grpl">{groupName('formats')}</p>
-          {section('formats', 'What they usually make, and the repeatable formats learned from real posts.', <Rows rows={formatRows} open={open} onOpen={onOpen} name="types and formats" />)}
+          {section('formats', `What they usually make, and the ${formats.length} formats ideas are made in: your own, the ones the studio ships, and ${studies.length ? `${studies.length} still to study` : 'none still to study'}. The same list as the Making shelf on Workflows.`, <Rows rows={formatRows} open={open} onOpen={(t) => (t.startsWith('format:') ? go('format', t.slice(7)) : t.startsWith('study:') ? go('workflows', 'making') : onOpen(t))} name="types and formats" />)}
           {section('sources', 'Real posts the studio has read and broken down. They are the evidence. Ideas cite them and formats are learned from them.', (
             <>
               <Setup />

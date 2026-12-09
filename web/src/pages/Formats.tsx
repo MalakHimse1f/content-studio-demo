@@ -124,7 +124,7 @@ export function FormatsShelf({ workspace, flows }: { workspace: Doc<'workspace'>
       <PassNote workspace={workspace} />
       {studies.length > 0 && (
         <>
-          <div className="shelf-h"><h2>To study</h2><span>Shapes seen in real posts that no format here covers. A note of what was seen, not a format: it becomes one when you study it and save.</span></div>
+          <div className="shelf-h"><h2>To study</h2><span>Not formats yet. Each is a shape seen in real posts that no format here covers, noted so it can be studied. Ideas in one wait until you press Study it and save the format.</span></div>
           <div className="krows">{studies.map((s) => <StudyRow key={s.id} study={s} formats={formats} others={studies.filter((o) => o.id !== s.id)} ideas={ideas.filter((c) => c.data.studyId === s.id)} />)}</div>
         </>
       )}

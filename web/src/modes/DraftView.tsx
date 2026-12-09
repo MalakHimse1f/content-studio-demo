@@ -3,6 +3,7 @@
 import { useState } from 'react';
 
 import type { Doc, Step } from '@studio/shared/domain';
+import { whyNoFormat } from '@studio/shared/formats';
 import { readsOf } from '@studio/shared/knowledge';
 import type { WorkflowInForce } from '@studio/shared/workflows';
 import { op } from '../lib/api.ts';
@@ -28,7 +29,7 @@ export function useDraft(workspace: Doc<'workspace'>, draft: Doc<'workflow'> | u
   const [skip, setSkip] = useState(false);
   const [busy, setBusy] = useState(false);
   // A way of making a whole piece is a format: the draft carries its other half, what makes it work.
-  const isFormat = Boolean(draft && draft.data.shelf === 'making' && !draft.data.inputs.some((i) => i.required));
+  const isFormat = Boolean(draft && !whyNoFormat(draft.data));
   const keep = Boolean(draft?.data.learned.length) && !skip;
   const save = () => {
     if (!draft || busy) return;
@@ -36,7 +37,7 @@ export function useDraft(workspace: Doc<'workspace'>, draft: Doc<'workflow'> | u
     op<{ rev: number }>('workflow_save', { workspaceId: workspace.id, key: draft.data.key, rev: draft.rev, changeNote: 'Made from a prompt' }, workspace.id)
       .then(async (saved) => {
         if (keep) await op('note_save', { workspaceId: workspace.id, topic: 'process', title: `Learned for “${draft.data.title}”`.slice(0, 80), text: draft.data.learned.join(' ').slice(0, 1500) }, workspace.id).catch(failed);
-        toast(isFormat ? `Saved the format, both halves, for ${workspace.data.name} only.${waiting.length ? ` ${waiting.length === 1 ? 'The idea' : `${waiting.length} ideas`} waiting on it ${waiting.length === 1 ? 'is' : 'are'} ready now.` : ''}` : `Saved as yours, v${saved.rev}, for ${workspace.data.name} only. It shows in ${SHELF_NAME[draft.data.shelf]}.`);
+        toast(isFormat ? `Saved the format, both halves, for ${workspace.data.name} only.${waiting.length ? ` ${waiting.length === 1 ? 'The idea' : `${waiting.length} ideas`} waiting on it ${waiting.length === 1 ? 'is' : 'are'} ready now.` : ''}` : `Saved as yours, v${saved.rev}, for ${workspace.data.name} only, without a format. It shows in ${SHELF_NAME[draft.data.shelf]}.`);
         // A study started from an idea lands back on that idea.
         if (isFormat && study?.data.fromConceptId) go('deck', study.data.fromConceptId);
         else go(isFormat ? 'format' : 'workflow', draft.data.key);
@@ -57,7 +58,8 @@ export function DraftView({ workspace, draft, all, keep, onKeep }: { workspace: 
   const marked = (source ? proposalView(source.steps, draft.data.steps) : draft.data.steps.map((step: Step) => ({ step, mark: 'added' as const, was: undefined as Step | undefined }))).filter((m) => m.mark !== 'removed');
   const removed = source ? source.steps.filter((s) => !draft.data.steps.some((d) => d.id === s.id)) : [];
   const session = useDocs('breakdown', workspace.id).find((b) => b.data.draftKey === draft.data.key && !b.data.outcome);
-  const isFormat = draft.data.shelf === 'making' && !draft.data.inputs.some((i) => i.required);
+  const without = whyNoFormat(draft.data);
+  const isFormat = !without;
   const half = isFormat ? session?.data.format ?? null : null;
   const study = useDocs('formatStudy', workspace.id).find((s) => s.id === session?.data.studyId);
   const waiting = useDocs('concept', workspace.id).filter((c) => study && c.data.studyId === study.id && c.data.status !== 'rejected');
@@ -71,6 +73,10 @@ export function DraftView({ workspace, draft, all, keep, onKeep }: { workspace: 
         <div className="under-t"><span className="tag">Draft, not saved</span><span className="mono">{SHELF_NAME[draft.data.shelf]} · drafted {ago(draft.updatedAt)} by {draft.updatedBy}</span></div>
         <h3>{draft.data.title}</h3>
         <p className="under-p">{draft.data.purpose}{source ? ` Started from “${source.title}”.` : ''}</p>
+        {/* What saving makes, said before the person saves: a format Generate ideas uses, or a workflow only, and why. */}
+        {without
+          ? <div className="draft-noformat" role="note"><p><b>This workflow is saved without a format because {without.because}.</b> Generate ideas will not pitch ideas in it.</p><p>{without.todo}</p></div>
+          : <p className="draft-format"><b>Saved, it becomes a format Generate ideas can pitch ideas in.</b></p>}
         {isFormat && (
           <div className="draft-half">
             <h4>What makes it work<span className="mono">{half?.kind ? ` ${half.kind.replace(/_/g, ' ')}` : ''}</span></h4>

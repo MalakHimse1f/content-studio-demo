@@ -8,6 +8,7 @@ import { knowledge, usedBy } from '@studio/shared/knowledge';
 import { ALWAYS_BOOKS, type Playbook } from '@studio/shared/playbooks';
 import { onShelves, playbooksOf, workflowReads, workflowsFor, type WorkflowInForce } from '@studio/shared/workflows';
 import { HeadNext } from '../ui/NextStep.tsx';
+import { createName, openCreate, type CreateShelf } from '../modes/naming.ts';
 import { ChangesInChat, changesWord, WaitsInChat } from '../brand/Waits.tsx';
 import { op } from '../lib/api.ts';
 import { useBooks } from '../lib/books.ts';
@@ -81,14 +82,16 @@ export function Workflows({ workspace, tab }: { workspace: Doc<'workspace'>; tab
   const bring = (d: Doc<'playbook'>) => op('playbook_save', { key: d.data.key, workspaceId: workspace.id, scope: d.data.scope, type: d.data.type || undefined, title: d.data.title, purpose: d.data.purpose, body: d.data.before || d.data.body, changeNote: 'Brought back' }, workspace.id)
     .then(() => toast('Playbook brought back')).catch(failed);
   const flows = at === 'playbooks' || at === 'skills' ? [] : onShelf(at);
+  const makes: CreateShelf = at === 'research' || at === 'upkeep' ? at : 'making';
   return (
     <div className="bw fill wfs">
       <div className="lpage">
         <div className="pg-h">
           <div><h1>Workflows</h1><p className="w-sub">How the studio works, step by step. Every step shows what it reads from Brand, its instructions, its playbooks and its model. Change anything: the shipped default is always kept.</p></div>
         </div>
-        {/* The one way on from here, at the right end of the top bar. A format is saved by a study. */}
-        <HeadNext label={at === 'making' ? 'Study a new format' : 'New workflow'} onClick={() => go('workflows', 'new')} />
+        {/* The one way on from here, at the right end of the top bar. A format is saved by a study, so on the Making
+            shelf it says Study a format; on Research and Upkeep no format is made, so it says New workflow. */}
+        <HeadNext label={createName(makes === 'making')} onClick={() => openCreate(workspace.id, makes)} />
         <div className="w-bar">
           <div className="seg" role="tablist" aria-label="Shelves">
             {SHELF_TABS.map((k) => <button type="button" key={k} role="tab" aria-selected={at === k} className={at === k ? 'on' : ''} onClick={() => go('workflows', k)}>{SHELF_NAME[k]}<em>{count(k)}</em></button>)}
@@ -113,7 +116,7 @@ export function Workflows({ workspace, tab }: { workspace: Doc<'workspace'>; tab
         ) : at === 'skills' ? <SkillsShelf workspace={workspace} />
           : at === 'making' ? <FormatsShelf workspace={workspace} flows={all} />
           : flows.length ? <div className="cards">{flows.map((w) => <WorkflowCard key={w.key} flow={w} all={all} />)}</div>
-          : <p className="mono">Nothing on this shelf yet.</p>}
+          : <p className="mono">Nothing on this shelf yet. Press {createName(makes === 'making')} at the top right to make one.</p>}
         {at === 'research' && <div className="wfs-runs"><Starter workspace={workspace} /><Runs workspace={workspace} /></div>}
       </div>
     </div>

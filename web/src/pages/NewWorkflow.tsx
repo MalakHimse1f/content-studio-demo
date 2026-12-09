@@ -20,6 +20,7 @@ import { Combobox } from '../ui/Combobox.tsx';
 import { FIC, IC, Icon, W } from '../ui/icons.tsx';
 import { HeadNext, HeadSteps } from '../ui/NextStep.tsx';
 import { CREATE_STEPS } from '../modes/journey.ts';
+import { createName, nameCreate, takeCreateShelf } from '../modes/naming.ts';
 import { Pop } from '../ui/Pop.tsx';
 import { KindMark } from '../workflows/Flow.tsx';
 import { Chips, Told } from '../workflows/Know.tsx';
@@ -80,7 +81,7 @@ export function NewWorkflow({ workspace }: { workspace: Doc<'workspace'> }) {
   const [files, setFiles] = useState<Held[]>([]);
   const [adding, setAdding] = useState(0);
   const [from, setFrom] = useState('');
-  const [shelf, setShelf] = useState<(typeof SHELVES)[number]>('making');
+  const [shelf, setShelf] = useState<(typeof SHELVES)[number]>(() => takeCreateShelf(workspace.id));
   const [pickedK, setPickedK] = useState<string[] | null>(null);
   const [addK, setAddK] = useState<HTMLElement | null>(null);
   const [more, setMore] = useState(false);
@@ -88,6 +89,12 @@ export function NewWorkflow({ workspace }: { workspace: Doc<'workspace'> }) {
   const [busy, setBusy] = useState(false);
 
   const start = all.find((w) => w.key === from);
+  // The shelf it is made for. Only a way of making a whole piece, on Making, is saved as a format Generate ideas can use.
+  const onShelf = start?.shelf && start.shelf !== 'modes' && start.shelf !== 'setup' ? start.shelf as (typeof SHELVES)[number] : shelf;
+  const makesFormat = Boolean(study || grounds) || onShelf === 'making';
+  const name = createName(makesFormat);
+  const goLabel = name === 'Study a format' ? 'Study a format' : 'Start the new workflow';
+  useEffect(() => nameCreate(makesFormat ? 'making' : onShelf), [makesFormat, onShelf]);
   const typed = Object.values(text).join('\n');
   const links = [...new Set([...held, ...(`${link}\n${typed}`.match(LINKS) ?? [])])].slice(0, 8);
   const suggested = useMemo(() => suggestedKnowledge(typed, start ? workflowReads(start).slice(0, 4) : []), [typed, from]);
@@ -112,7 +119,7 @@ export function NewWorkflow({ workspace }: { workspace: Doc<'workspace'> }) {
     op<{ id: string }>('mode_start', {
       workspaceId: workspace.id, key: mode.key, text: sentText, links: takes('links') ? links : [], media: [...images, ...videos].map((f) => f.id), knowledge: reads,
       ...(study ? { studyId: study.id } : {}), ...(forIdea && study ? { conceptId: forIdea.id } : {}), ...(grounds ? { ground: grounds.key } : {}),
-      from: start?.key ?? '', shelf: start?.shelf && start.shelf !== 'modes' && start.shelf !== 'setup' ? start.shelf : shelf, provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined,
+      from: start?.key ?? '', shelf: onShelf, provider: choice.provider || undefined, model: choice.model || undefined, effort: choice.effort || undefined,
     }, workspace.id).then((r) => go('breakdown', r.id)).catch(failed).finally(() => setSending(false));
   };
   const make = (fromKey?: string) => {
@@ -125,10 +132,11 @@ export function NewWorkflow({ workspace }: { workspace: Doc<'workspace'> }) {
   return (
     <div className="bw fill newp modes">
       <HeadSteps steps={CREATE_STEPS} at={givenAny ? 'give' : 'mode'} />
-      <HeadNext label="Study it" onClick={() => submit()} missing={missing} working={sending ? 'Starting the study' : adding ? 'Adding a file' : undefined} />
+      <HeadNext label={goLabel} onClick={() => submit()} missing={missing} working={sending ? 'Starting the study' : adding ? 'Adding a file' : undefined} />
       <form className="newf" onSubmit={submit}>
-        <h1>{study || grounds ? 'Study' : 'New workflow'}</h1>
-        <p className="w-sub">{study || grounds ? 'It studies what makes these posts work and why we think they performed, shows you that on a canvas to correct, then drafts the format: what makes it work, and the steps that make it. Nothing is a format until you save it.' : 'Pick a mode and give it what it asks for. It studies that, shows you what it learned on a canvas for you to correct, then drafts. A way of making a whole piece is saved as a format: what makes it work, and its workflow. Nothing is saved until you say so.'}</p>
+        <h1>{name}</h1>
+        <p className="w-sub">{study || grounds ? 'It studies what makes these posts work and why we think they performed, shows you that on a canvas to correct, then drafts the format: what makes it work, and the steps that make it. Nothing is a format until you save it.' : makesFormat ? 'Pick a mode and give it what it asks for. It studies that, shows you what it learned on a canvas for you to correct, then drafts a format: what makes it work, and the workflow that makes it. Nothing is saved until you say so.' : `Pick a mode and give it what it asks for. It studies that, shows you what it learned on a canvas for you to correct, then drafts a workflow for the ${SHELF_NAME[onShelf]} shelf. Nothing is saved until you say so.`}</p>
+        <p className="w-sub new-after">{makesFormat ? 'Saved, it becomes a format Generate ideas can pitch ideas in.' : `Saved, it is a workflow on the ${SHELF_NAME[onShelf]} shelf, not a format, so Generate ideas does not pitch ideas in it. To make posts from ideas, put it on the Making shelf under More options.`}</p>
         {(study || grounds) && (
           <div className="study-ctx">
             <b>{study ? `Studying “${study.data.name}”` : `Studying a post in “${grounds!.name}”`}</b>
@@ -171,7 +179,7 @@ export function NewWorkflow({ workspace }: { workspace: Doc<'workspace'> }) {
           </>
         )}
         <div className="w-field"><span>Who runs it<em>a step of the mode can set its own</em></span><AgentPicker choice={choice} onChange={setChoice} /></div>
-        <p className="mono new-go">When it has what it needs, press <b>Study it</b> at the top right.</p>
+        <p className="mono new-go">When it has what it needs, press <b>{goLabel}</b> at the top right.</p>
       </form>
       <div className="newv">
         <ModeView workspace={workspace} mode={mode} busy={busy} onCopy={() => make(mode.key)} />

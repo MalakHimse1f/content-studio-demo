@@ -19,8 +19,8 @@ import { CheckChoice, useCheckers } from './CheckChoice.tsx';
 /** Research workflows that start from the thing they work on, with words only that place has. */
 const ELSEWHERE: Record<string, string> = {
   'try-playbook': 'It starts from a playbook: open one on the Playbooks shelf.', 'recheck-ideas': 'It starts from the strategy, once a change is applied.',
-  'style-from-example': 'It starts from New workflow, with the example.', 'name-notes': 'It runs by itself whenever a note is saved without a title.',
-  'draft-workflow': 'It starts from New workflow, on the Workflows page.',
+  'style-from-example': 'It starts from Study a format, with the example.', 'name-notes': 'It runs by itself whenever a note is saved without a title.',
+  'draft-workflow': 'It starts from Study a format or New workflow, on the Workflows page.',
   'set-up-brand': 'It starts when a brand is added, and shows on the setup screen.',
 };
 /** The workflows that start with Generate ideas, chosen in its popover. */
