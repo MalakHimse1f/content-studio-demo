@@ -46,17 +46,18 @@ function rolesChecked(ctx: OpContext, workspaceId: string, roles: Data<'workflow
 }
 
 /** The doc a brand keeps for a workflow: its version of a default, a workflow of its own, or a draft not saved yet. */
-const docOf = (ctx: OpContext, workspaceId: string, key: string): Doc<'workflow'> | null =>
+export const docOf = (ctx: OpContext, workspaceId: string, key: string): Doc<'workflow'> | null =>
   ctx.store.list('workflow', workspaceId).find((d) => d.workspaceId === workspaceId && d.data.key === key) ?? null;
 
 /** A brand's version of a workflow as it starts: the same as what is in force, remembering the default it came from. */
-const versionOf = (flow: WorkflowInForce): Data<'workflow'> => ({
+export const versionOf = (flow: WorkflowInForce): Data<'workflow'> => ({
   key: flow.key, title: flow.title, purpose: flow.purpose, shelf: flow.shelf, fits: flow.fits, inputs: flow.inputs, roles: flow.roles ?? [], steps: flow.steps,
   from: flow.builtIn ? { key: flow.key, rev: flow.doc?.data.from?.rev ?? flow.defaultRev } : flow.from, shipped: false, proposal: null, changeNote: '', draft: false, learned: [],
 });
 
-function checked(ctx: OpContext, workspaceId: string, key: string, list: Step[]): Step[] {
-  const known = { workflows: inForce(ctx, workspaceId).map((w) => w.key).concat(key), playbooks: playbooksFor(ctx.store.list('playbook', workspaceId), workspaceId).map((p) => p.key), self: key };
+export function checked(ctx: OpContext, workspaceId: string, key: string, list: Step[]): Step[] {
+  const known = { workflows: inForce(ctx, workspaceId).map((w) => w.key).concat(key), playbooks: playbooksFor(ctx.store.list('playbook', workspaceId), workspaceId).map((p) => p.key), self: key,
+    skills: ctx.store.list('skill', null).filter((s) => s.data.state !== 'read').map((s) => s.data.key) };
   const problems = workflowProblems(list, known);
   if (problems.length) throw new StoreError('invalid', problems.slice(0, 6).join(' '));
   return list;

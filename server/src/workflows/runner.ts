@@ -7,7 +7,7 @@ import { knowledge, readsOf } from '@studio/shared/knowledge';
 import { playbooksFor, versionOf } from '@studio/shared/playbooks';
 import type { Actor } from '@studio/shared/protocol';
 import { GENERAL_WORKFLOWS, makesWholePiece, sameMaking as sameRun } from '@studio/shared/formats';
-import { checkerOf, playbooksOf, stepMessage, workflowsFor } from '@studio/shared/workflows';
+import { checkerOf, playbooksOf, skillsOf, stepMessage, workflowsFor } from '@studio/shared/workflows';
 import type { TurnEnd } from '../agents/manager.ts';
 import type { Called, OpContext, Registry, Services } from '../ops/registry.ts';
 import { lookBegun, lookWords } from '../ops/review.ts';
@@ -320,7 +320,8 @@ export class Runner {
         ? [`“${s.title}” sent this back (try ${state.tries + 1} of ${(s.tries ?? 1) + 1}): ${state.result.reason ?? ''}`] : [];
     });
     const feedback = this.#feedback.get(`${run.id}:${step.id}`);
-    return stepMessage(run.data.title, steps, step, this.#context(run, step), { results, sentBack, ...(feedback ? { feedback } : {}) });
+    const skillsOff = this.#store.list('skill', null).filter((d) => d.data.state !== 'added').map((d) => d.data.key);
+    return stepMessage(run.data.title, steps, step, this.#context(run, step), { results, sentBack, skillsOff, ...(feedback ? { feedback } : {}) });
   }
 
   // Writing ----------------------------------------------------------------------------------
@@ -462,14 +463,29 @@ export class Runner {
    * every record in it, the playbooks it follows at the version in force, and who ran it. Studio shows these, and
    * compares the versions to say what has changed since.
    */
-  #record(run: Run, step: Step, messageId: string): Pick<State, 'read' | 'followed' | 'used'> {
+  #record(run: Run, step: Step, messageId: string): Pick<State, 'read' | 'followed' | 'used' | 'skills'> {
     const ws = run.data.target.workspaceId;
     const reads = { list: <K extends Kind>(kind: K, workspaceId: string) => (kind === 'workspace' ? [this.#store.get('workspace', workspaceId)] : this.#store.list(kind, workspaceId)) as Doc<K>[] };
     const read = readsOf(step).map((key) => ({ key, ids: knowledge(key)!.read(reads, ws).items.slice(0, 80).map((i) => ({ id: i.id, rev: i.rev })) }));
     const inForce = playbooksFor(this.#store.list('playbook', ws), ws);
     const followed = playbooksOf(step).flatMap((key) => { const book = inForce.find((b) => b.key === key); return book ? [{ key, version: versionOf(book) }] : []; });
     const use = this.#store.find('message', messageId)?.data.use;
-    return { read, followed, ...(use?.provider ? { used: { provider: use.provider, model: use.model ?? '', effort: use.effort ?? '' } } : {}) };
+    // Each skill it names, at the version in force. Whether its agent asks for it, the studio records as it happens.
+    const kept = this.#store.list('skill', null);
+    const skills = skillsOf(step).flatMap((key) => {
+      const doc = kept.find((d) => d.data.key === key);
+      return doc ? [{ key, rev: doc.rev, commit: doc.data.source?.commit ?? doc.data.fingerprint.slice(0, 12), state: doc.data.state === 'added' ? 'unread' as const : 'off' as const, files: [] }] : [];
+    });
+    return { read, followed, ...(skills.length ? { skills } : {}), ...(use?.provider ? { used: { provider: use.provider, model: use.model ?? '', effort: use.effort ?? '' } } : {}) };
+  }
+
+  /** A step's agent asked the studio for a skill it follows: the run says so, with the file. */
+  skillRead(threadId: string, key: string, file: string): void {
+    const found = this.stepFor(threadId);
+    if (!found || !stateOf(found.run, found.step.id).skills?.some((s) => s.key === key)) return;
+    this.#setState(found.run.id, found.step.id, 'A step read a skill', (state) => {
+      state.skills = (state.skills ?? []).map((s) => (s.key === key ? { ...s, state: 'read' as const, readAt: s.readAt ?? Date.now(), files: [...new Set([...s.files, file])].slice(0, 80) } : s));
+    });
   }
 
   /** The research record a run's earlier turn was following, still open: it follows the run's next turn. */

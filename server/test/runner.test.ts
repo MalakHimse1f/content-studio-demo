@@ -513,3 +513,24 @@ test('stopping a parent run stops every run it started', async () => {
   await assert.rejects(op('step_answer', { runId: child.id, stepId: 'hold' }, ws), /not going|not waiting/);
   assert.ok(!asked.some((a) => a.includes('Never asked after a stop.')));
 });
+
+test('a step that follows a skill is told to read it; the run records Read for the step that asked and Not read for one that did not', async () => {
+  const ws = await workspace('Skillful');
+  studio.store.write(person, 'Kept a skill', (w) => w.create('skill', {
+    key: 'tight-hooks', title: 'Tight hooks', origin: 'given', state: 'added', main: 'SKILL.md', fingerprint: 'f1',
+    files: [{ path: 'SKILL.md', kind: 'text', bytes: 30, text: 'Open with the cost, in eight words.', read: true }],
+  }, { workspaceId: null }));
+  await own(ws, 'with-skill', [{ ...agentStep('hook', 'Write the hook.'), skills: ['tight-hooks'] }, { ...agentStep('body', 'Write the body.'), skills: ['tight-hooks'] }]);
+  let refused = '';
+  on(/Write the hook\./, async (use, words) => {
+    assert.match(words, /Follow the skill “tight-hooks” for this step: read it with skill_get/);
+    assert.match((await use('skill_get', { key: 'tight-hooks' })).text, /eight words/);
+    refused = (await use('skill_get', { key: 'nothing-here' })).text;
+  });
+  const started = await op('run_start', { key: 'with-skill' }, ws);
+  await idle();
+  const run = runOf(started.id);
+  assert.match(refused, /no skill called nothing-here/);
+  assert.deepEqual(run.data.states.hook!.skills!.map((s) => [s.key, s.state, s.files]), [['tight-hooks', 'read', ['SKILL.md']]]);
+  assert.deepEqual(run.data.states.body!.skills!.map((s) => [s.key, s.state]), [['tight-hooks', 'unread']]);
+});

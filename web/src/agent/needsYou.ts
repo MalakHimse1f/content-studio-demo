@@ -30,6 +30,9 @@ export function waitingAt(place: string, workspaceId: string, docs: {
     for (const p of m.data.parts) {
       if (p.type === 'ask' && p.state === 'waiting') add(m.data.threadId, { key: p.askId, what: p.title || 'The agent asks before it goes on' });
       if (p.type === 'choice' && !p.picked) add(m.data.threadId, { key: p.askId, what: p.title || 'The agent asks you to choose' });
+      if (p.type === 'skill' && p.state === 'waiting') add(m.data.threadId, { key: p.askId, what: 'A skill to add, or not' });
+      if (p.type === 'skillWhich' && !p.answered) add(m.data.threadId, { key: p.askId, what: p.title || 'Which workflows you meant' });
+      if (p.type === 'skillGive' && p.state === 'waiting') add(m.data.threadId, { key: p.askId, what: 'A skill to give yourself' });
     }
   }
   for (const e of docs.estimates) {

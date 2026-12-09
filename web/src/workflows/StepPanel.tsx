@@ -12,7 +12,8 @@ import { STAGE_LABEL } from '@studio/shared/labels';
 import { placeName, playbooksOf, stepMessage } from '@studio/shared/workflows';
 import { choiceFor, effortName, modelName } from '../lib/agents.ts';
 import { go } from '../lib/route.ts';
-import { useStudio } from '../lib/store.ts';
+import { useDocs, useStudio } from '../lib/store.ts';
+import { StepSkills } from './SkillChips.tsx';
 import { Combobox } from '../ui/Combobox.tsx';
 import { Icon, W } from '../ui/icons.tsx';
 import { Pop } from '../ui/Pop.tsx';
@@ -36,10 +37,11 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** What the agent gets for this step, with each call to brand knowledge marked. Words in braces are filled when it runs. */
 function Sent({ title, steps, step }: { title: string; steps: Step[]; step: Step }) {
+  const skillsOff = useDocs('skill', null).filter((d) => d.data.state !== 'added').map((d) => d.data.key);
   const names = placeholdersIn(step.instructions ?? '').filter((n) => !n.startsWith('brand.') && n !== 'results');
   const context = Object.fromEntries(names.map((n) => [n, `{${n}}`]));
   const at = steps.findIndex((s) => s.id === step.id);
-  const text = stepMessage(title, steps, step, context, { results: at > 0 ? 'What the steps before this one did:\n- (each earlier step, and what it made, as the run has them)' : '' });
+  const text = stepMessage(title, steps, step, context, { skillsOff, results: at > 0 ? 'What the steps before this one did:\n- (each earlier step, and what it made, as the run has them)' : '' });
   const calls = readsOf(step).map((k) => knowledge(k)!.call).sort((a, b) => b.length - a.length);
   const parts: ReactNode[] = calls.length ? text.split(new RegExp(`(${calls.map(escape).join('|')})`)).map((p, i) => (calls.includes(p) ? <mark key={i}>{p}</mark> : p)) : [text];
   return (
@@ -196,6 +198,7 @@ export function StepPanel({ workspace, workflowTitle, marked, steps, n, books, w
             {agent && <p className="mono hint">The last two are sent with every agent step and cannot be taken off.</p>}
           </>
         )}
+        <StepSkills step={step} editable={editable} onRemove={(key) => set({ skills: (step.skills ?? []).filter((k) => k !== key) })} />
         {agent && (
           <>
             <h5>Instructions

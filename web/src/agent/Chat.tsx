@@ -28,7 +28,7 @@ import { useView } from '../studio/piece.ts';
 import { holdFocus } from '../ui/focus.ts';
 import { IC, Icon } from '../ui/icons.tsx';
 import { Dots } from './Activity.tsx';
-import { AskBox } from './AskBox.tsx';
+import { AskBox, fillAsk } from './AskBox.tsx';
 import { FeedbackRail } from './FeedbackRail.tsx';
 import { RequestView } from './RequestView.tsx';
 import { requests, words, type Saved } from './requests.ts';
@@ -340,6 +340,7 @@ function Thread({ workspace, place, threads, messages, placeholder, open, action
           {actions.map((a) => (
             <button key={a.label} type="button" className="try" disabled={a.kind === 'run' && (!choice.provider || busy)}
               onClick={() => (a.kind === 'learning' ? go('brand', 'notes')
+                : a.kind === 'fill' ? fillAsk(a.text)
                 : a.kind === 'research' ? openGenerate(workspace.id, document.activeElement instanceof HTMLElement ? document.activeElement : null)
                 : void send(workspace.id, place, choice, { label: a.label, text: a.text, workflow: a.workflow }).catch(failed))}>{a.label}</button>
           ))}
