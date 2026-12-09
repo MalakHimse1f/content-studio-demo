@@ -1,10 +1,11 @@
 // One go at making a new workflow with a mode. The canvas shows what the mode's agent learned from what was given.
-// The person comments on any item or on the whole; the agent's questions go through the conversation. Comments are saved and wait, and
-// nothing runs until they press Act. They can go round as often as they like, then ask for the draft. Nothing is a
-// workflow until they save that draft.
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+// The journey's steps and its one next step are in the top bar; the side panel is the details of what is selected on
+// the canvas. Everything the agent says, and the person's comments with what it said back, are in the Agent popover.
+// Comments are saved and wait, and nothing runs until the person presses Act. They can go round as often as they
+// like, then ask for the draft. Nothing is a workflow until they save that draft.
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 
-import type { Breakdown as Data, Doc, MediaInfo, Step } from '@studio/shared/domain';
+import type { Breakdown as Data, BreakdownItem, Doc, MediaInfo, Step } from '@studio/shared/domain';
 import { lookStep, partsNotice, reviseStep } from '@studio/shared/modes';
 import { playbooksOf, workflowsFor } from '@studio/shared/workflows';
 import { op, upload } from '../lib/api.ts';
@@ -13,11 +14,15 @@ import { ago } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
 import { useDoc, useDocs } from '../lib/store.ts';
 import { openChat } from '../agent/Chat.tsx';
-import { BASIS, BreakdownCanvas, nameOf, USE } from '../modes/BreakdownCanvas.tsx';
-import { DraftView } from '../modes/DraftView.tsx';
+import { InChat } from '../agent/InChat.tsx';
+import { BASIS, BreakdownCanvas, nameOf, USE, whenOf } from '../modes/BreakdownCanvas.tsx';
+import { DraftView, useDraft } from '../modes/DraftView.tsx';
+import { breakdownNext, CREATE_STEPS } from '../modes/journey.ts';
 import { HeadSlot } from '../shell/HeadSlot.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
+import { DetailSection, Details } from '../ui/Details.tsx';
 import { Icon, W } from '../ui/icons.tsx';
+import { HeadNext, HeadSteps } from '../ui/NextStep.tsx';
 import { Pop } from '../ui/Pop.tsx';
 import { useFormats } from '../formats/use.ts';
 import { KindMark } from '../workflows/Flow.tsx';
@@ -29,6 +34,12 @@ type Comment = Data['comments'][number];
 const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** What was last said back when a comment was saved, so the acknowledgement shows on it. */
 const justSaved = new Map<string, { id: string; said: string }>();
+const ITEM_KIND: Record<BreakdownItem['kind'], string> = { point: 'Point', frame: 'Frame', sticky: 'Note', question: 'Question', gap: 'Could not be read' };
+
+// The breakdown and its draft are two steps, so each has its own address and the browser's Back walks between them.
+const onHash = (l: () => void) => { addEventListener('hashchange', l); return () => removeEventListener('hashchange', l); };
+const readView = () => (location.hash.split('/')[3] === 'draft' ? 'draft' : 'breakdown');
+const showView = (id: string, view: 'breakdown' | 'draft') => { location.hash = `/breakdown/${id}${view === 'draft' ? '/draft' : ''}`; };
 
 export function Breakdown({ workspace, breakdownId }: { workspace: Doc<'workspace'>; breakdownId: string }) {
   const doc = useDoc('breakdown', breakdownId);
@@ -47,21 +58,24 @@ function Open({ workspace, doc }: { workspace: Doc<'workspace'>; doc: Doc<'break
   const draft = b.draftKey ? flowDocs.find((d) => d.workspaceId === workspace.id && d.data.key === b.draftKey && d.data.draft) : undefined;
   // The workflow this became: named by its record, so it is still found after its key or its versions change.
   const savedDoc = b.outcome === 'saved' ? flowDocs.find((d) => (b.workflowId ? d.id === b.workflowId : d.workspaceId === workspace.id && d.data.key === b.draftKey && !d.data.draft)) : undefined;
-  const saved = savedDoc ? { key: savedDoc.data.key, title: savedDoc.data.title } : undefined;
+  const { formats } = useFormats(workspace.id);
+  const savedIsFormat = savedDoc ? formats.some((f) => f.key === savedDoc.data.key) : false;
   // The canvas as it stood before a round, read only.
   const [asOf, setAsOf] = useState<number | null>(null);
   const earlier = b.rounds.filter((r) => r.before && r.status !== 'acting');
   const past = asOf === null ? null : earlier.find((r) => r.n === asOf)?.before ?? null;
   const shown: Doc<'breakdown'> = past ? { ...doc, data: { ...b, ...past, comments: [], parts: null } } : doc;
-  // Giving the agent something it could not read: the form for it is open, for one item or for the whole.
+  // Giving the agent something it could not read: the form for it is open in the popover, for one item or the whole.
   const [giving, setGiving] = useState(false);
   const [selected, setSelected] = useState('');
-  const [tab, setTab] = useState<'feedback' | 'talk' | 'how'>('feedback');
-  const [view, setView] = useState<'breakdown' | 'draft'>('breakdown');
-  const [busy, setBusy] = useState(false);
+  const wanted = useSyncExternalStore(onHash, readView);
+  const view = wanted === 'draft' && draft ? 'draft' : 'breakdown';
+  const [busy, setBusy] = useState('');
+  const [more, setMore] = useState<HTMLElement | null>(null);
+  const moreBtn = useRef<HTMLButtonElement>(null);
   const [fold, setFold] = useState<HTMLElement | null>(null);
-  const { formats } = useFormats(workspace.id);
   const [, bump] = useState(0);
+  const drafted = useDraft(workspace, draft, () => showView(doc.id, 'breakdown'));
 
   const steps = run?.data.steps ?? b.mode?.steps ?? [];
   const look = lookStep(steps);
@@ -71,132 +85,227 @@ function Open({ workspace, doc }: { workspace: Doc<'workspace'>; doc: Doc<'break
   const failedStep = steps.find((s) => run && stateOf(run.data, s.id).status === 'failed' && !s.on);
   const looking = Boolean(run && look && run.data.status === 'waiting' && stateOf(run.data, look.id).status === 'waiting' && !round);
   const waiting = b.comments.filter((c) => c.state === 'pending');
-  const unsent = 0;
-  // The agent asks in the conversation: it opens once when there is something to answer, and the header says so.
-  const asking = looking ? b.asking : 0;
-  useEffect(() => {
-    if (!asking) return;
-    const key = `asked:${doc.id}:${b.laid}`;
-    try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch { /* opens again next time */ }
-    openChat();
-  }, [asking, doc.id, b.laid]);
-  const ended = run && (run.data.status === 'stopped' || run.data.status === 'failed');
+  // The agent asks in the conversation, in the popover. It opens once when there is something to answer.
+  // A question on the canvas not yet decided is answered there too, so it counts with them.
+  const asking = looking && !b.approvedAt ? Math.max(b.asking ?? 0, b.items.filter((i) => i.kind === 'question' && !i.answer).length) : 0;
+  const ended = Boolean(run && (run.data.status === 'stopped' || run.data.status === 'failed'));
   const target = b.items.find((i) => i.id === selected);
   useEffect(() => { if (selected && !target) setSelected(''); }, [selected, target]);
-  // The draft opens when it arrives.
-  useEffect(() => { if (draft) setView('draft'); }, [draft?.id]);
+  // The draft opens when it arrives while the page is open. Coming back to the page leaves the person where they were.
+  const firstDraft = useRef(draft?.id);
+  useEffect(() => { if (draft && draft.id !== firstDraft.current) { firstDraft.current = draft.id; showView(doc.id, 'draft'); } }, [draft?.id]);
 
-  const call = (name: string, input: object, said?: string) => {
-    setBusy(true);
-    return op<any>(name, { breakdownId: doc.id, ...input }, workspace.id).then((r) => { if (said) toast(said); return r; }).catch(failed).finally(() => setBusy(false));
+  const call = (name: string, input: object, word: string, said?: string) => {
+    setBusy(word);
+    return op<any>(name, { breakdownId: doc.id, ...input }, workspace.id).then((r) => { if (said) toast(said); return r; }).catch(failed).finally(() => setBusy(''));
   };
   const notice = partsNotice(b.parts);
-  const onGive = !b.approvedAt && !b.outcome && !ended ? (itemId: string) => { setSelected(itemId); setTab('feedback'); setView('breakdown'); setGiving(true); } : undefined;
-  const over = Boolean(draft) || earlier.length > 0;
-  const working = round ? 'The agent is acting on what you sent'
-    : running ? `${running.title}` : '';
-  const toAct = waiting.length + unsent;
+  const can = !b.approvedAt && !b.outcome && !ended;
+  const onGive = can ? (itemId: string) => { setSelected(itemId); setGiving(true); openChat(); } : undefined;
+  const gaps = b.items.filter((i) => i.kind === 'gap').length;
+  const given = b.comments.some((c) => c.gave && c.state !== 'done');
+  const toGive = Boolean(onGive && (notice || gaps) && !given);
   const gave = waiting.filter((c) => c.gave).length;
-  const actLabel = [waiting.length - gave ? counted(waiting.length - gave, 'comment') : '', gave ? `${counted(gave, 'thing')} you gave` : '', unsent ? counted(unsent, 'answer') : ''].filter(Boolean).join(' and ');
+  const actLabel = [waiting.length - gave ? counted(waiting.length - gave, 'comment') : '', gave ? `${counted(gave, 'thing')} you gave` : ''].filter(Boolean).join(' and ');
+  const working = round ? `Acting on ${[round.commentIds.length ? counted(round.commentIds.length, 'comment') : '', round.answers ? counted(round.answers, 'answer') : ''].filter(Boolean).join(' and ') || 'your comments'}`
+    : running ? running.title : '';
+  const next = breakdownNext({
+    working: busy || working, acting: Boolean(round), looking, toAct: waiting.length, actLabel, hasRevise: Boolean(revise), approved: Boolean(b.approvedAt), draft: Boolean(draft), view,
+    outcome: b.outcome === 'saved' || b.outcome === 'dropped' ? b.outcome : '', savedThere: Boolean(savedDoc), isFormat: savedDoc ? savedIsFormat : drafted.isFormat, failed: failedStep?.title ?? '', ended,
+  });
+  const press = () => {
+    if (next.key === 'act') void call('breakdown_act', {}, 'Starting');
+    else if (next.key === 'approve') void call('breakdown_approve', {}, 'Asking for the draft');
+    else if (next.key === 'showDraft') showView(doc.id, 'draft');
+    else if (next.key === 'save') drafted.save();
+    else if (next.key === 'open' && savedDoc) go(savedIsFormat ? 'format' : 'workflow', savedDoc.data.key);
+    else if (next.key === 'retry' && run && failedStep) { setBusy('Trying again'); void op('step_run', { runId: run.id, stepId: failedStep.id }, workspace.id).catch(failed).finally(() => setBusy('')); }
+    else if (next.key === 'again') go('workflows', 'new');
+  };
+  const also = next.also === 'approve' ? <button type="button" className="btn sm" onClick={() => void call('breakdown_approve', {}, 'Asking for the draft')}>Draft the format</button>
+    : next.also === 'stop' ? <button type="button" className="btn sm" onClick={() => void call('breakdown_stop', {}, 'Stopping', 'Stopped. Your comments are saved.')}>Stop</button>
+    : next.also === 'edit' ? <button type="button" className="btn sm" onClick={drafted.edit}>Edit steps first</button>
+    : undefined;
+  const back = next.at === 'study' ? { label: 'Back', onClick: () => go('workflows', 'new') } : next.at === 'draft' && view === 'draft' ? { label: 'Back', onClick: () => showView(doc.id, 'breakdown') } : undefined;
+  const status = failedStep && !working ? `“${failedStep.title}” did not finish` : looking && waiting.length ? 'Saved. Nothing runs until you press Act' : '';
+  const menu = [
+    looking && b.sources.length > 0 ? 'fold' : '',
+    draft && !b.outcome ? 'drop' : '',
+    run ? 'run' : '',
+  ].filter(Boolean);
+  const selectItem = (id: string) => { if (past) return; setSelected(id); if (!id) setGiving(false); };
 
   return (
     <div className="wf-page bd-page">
+      <HeadSteps steps={CREATE_STEPS} at={next.at} back={back} waiting={asking ? `${counted(asking, 'question')} to answer` : toGive ? 'Give what could not be read' : undefined} />
       <HeadSlot>
         <span className="head-tag">{b.modeTitle} mode</span>
-        {round ? <><span className="head-note">Acting on {[round.commentIds.length ? counted(round.commentIds.length, 'comment') : '', round.answers ? counted(round.answers, 'answer') : ''].filter(Boolean).join(' and ')}</span><button type="button" className="btn sm" disabled={busy} onClick={() => void call('breakdown_stop', {}, 'Stopped. Your comments are saved.')}>Stop</button></>
-          : looking ? (
-            <>
-              <span className="head-note">{toAct ? 'Saved. Nothing runs until you press Act' : asking ? `The agent has ${counted(asking, 'question')} for you` : 'Comment on anything, or ask for the draft'}</span>
-              {asking > 0 && !toAct && <button type="button" className="btn sm" onClick={openChat}>Answer in the conversation</button>}
-              {revise && <button type="button" className={`btn sm${toAct ? ' pri' : ''}`} disabled={busy || !toAct} onClick={() => void call('breakdown_act', {})}><Icon svg={W.spark} />{toAct ? `Act on ${actLabel}` : 'Act on comments'}</button>}
-              {b.sources.length > 0 && <button type="button" className="btn sm" disabled={busy} onClick={(e) => setFold(e.currentTarget)} title="This is a format you already have: add what was read to it as examples, and save no new one.">It is one I have</button>}
-              <button type="button" className={`btn sm${toAct ? '' : ' pri'}`} disabled={busy} onClick={() => void call('breakdown_approve', {})}>Draft the format</button>
-            </>
-          )
-          : saved ? <button type="button" className="btn sm pri" onClick={() => go(formats.some((f) => f.key === saved.key) ? 'format' : 'workflow', saved.key)}>{formats.some((f) => f.key === saved.key) ? 'Open the format' : 'Open the workflow'}</button>
-          : working ? <span className="head-note">{working}</span>
-          : failedStep && run ? <><span className="head-note">“{failedStep.title}” did not finish</span><button type="button" className="btn sm pri" disabled={busy} onClick={() => { setBusy(true); void op('step_run', { runId: run.id, stepId: failedStep.id }, workspace.id).catch(failed).finally(() => setBusy(false)); }}>Try again</button></>
-          : null}
+        {status && <span className="head-note">{status}</span>}
+        {menu.length > 0 && <button ref={moreBtn} type="button" className="btn sm" aria-haspopup="menu" aria-expanded={Boolean(more)} onClick={(e) => setMore(more ? null : e.currentTarget)}>More</button>}
       </HeadSlot>
+      <HeadNext label={next.label} onClick={press} working={next.working} also={also} />
+      {more && (
+        <Pop anchor={more} title="More" onClose={() => setMore(null)} width={300}>
+          <div className="bw kpop"><ul className="pick">
+            {menu.includes('fold') && <li><button type="button" data-first onClick={() => { setMore(null); setFold(moreBtn.current); }}>It is one I have<small>Add what was read to a format you have, as examples. No new one is saved.</small></button></li>}
+            {menu.includes('drop') && <li><DropDraft busy={drafted.busy} onDrop={() => { setMore(null); drafted.drop(); }} /></li>}
+            {menu.includes('run') && run && <li><button type="button" onClick={() => go('run', run.id)}>Watch the run<small>Every step of the mode as it runs.</small></button></li>}
+          </ul></div>
+        </Pop>
+      )}
       {fold && (
         <Pop anchor={fold} title="Which format is it?" sub="The posts read here are added to it as examples. No new format is saved." onClose={() => setFold(null)} width={380}>
           <div className="bw kpop"><ul className="pick tall">{formats.filter((f) => f.active).map((f, i) => (
-            <li key={f.key}><button type="button" data-first={i === 0 || undefined} onClick={() => { setFold(null); setBusy(true); op<{ formatKey: string; posts: number }>('study_fold', { breakdownId: doc.id, formatKey: f.key }, workspace.id).then((r) => { toast(`Added ${counted(r.posts, 'post')} to “${f.name}”${f.shipped ? ', in a copy of your own. The shipped one stays as it is' : ''}.`); go('format', r.formatKey); }).catch(failed).finally(() => setBusy(false)); }}>{f.name}<small>{f.shipped ? 'Shipped' : 'Yours'}. {f.works}</small></button></li>
+            <li key={f.key}><button type="button" data-first={i === 0 || undefined} onClick={() => { setFold(null); setBusy('Adding the posts'); op<{ formatKey: string; posts: number }>('study_fold', { breakdownId: doc.id, formatKey: f.key }, workspace.id).then((r) => { toast(`Added ${counted(r.posts, 'post')} to “${f.name}”${f.shipped ? ', in a copy of your own. The shipped one stays as it is' : ''}.`); go('format', r.formatKey); }).catch(failed).finally(() => setBusy('')); }}>{f.name}<small>{f.shipped ? 'Shipped' : 'Yours'}. {f.works}</small></button></li>
           ))}</ul></div>
         </Pop>
       )}
+      {asking > 0 && (
+        <InChat id={`bd-asks:${doc.id}:${b.laid}`} waiting={`${counted(asking, 'question')} to answer`} open title="The agent asks">
+          <p>{asking === 1 ? 'A question about the breakdown is' : `${counted(asking, 'question')} about the breakdown are`} in the conversation below. Answer, ask back, or go on to the draft without answering. What you decide is put on the canvas.</p>
+        </InChat>
+      )}
+      {toGive && !giving && (
+        <InChat id={`bd-give:${doc.id}`} waiting="Give what could not be read" title="Only you can give this">
+          <p>{notice ? <><b>{notice.title}.</b> {notice.offer}</> : <>{gaps === 1 ? 'One thing' : `${gaps} things`} on the canvas could not be read. Paste it, attach it or link it, and the agent studies it when you press Act.</>}</p>
+          <div className="bd-giverow"><button type="button" className="btn sm" onClick={() => onGive!('')}>{notice ? `Attach the ${b.parts!.unit}s` : 'Give it what is missing'}</button></div>
+        </InChat>
+      )}
+      <InChat id={`bd-comments:${doc.id}`} title={b.outcome ? 'Your comments, as kept' : 'Your comments on the breakdown'}>
+        <div className="bw bd-chat">
+          <Comments onGive={onGive} giving={giving} setGiving={setGiving} workspace={workspace} doc={doc} target={can && !past ? target : undefined} acting={Boolean(round)} hasRevise={Boolean(revise)}
+            ended={ended} looking={looking} actLabel={actLabel} onClear={() => selectItem('')} onShow={(id) => { showView(doc.id, 'breakdown'); selectItem(id); }} onSaved={() => bump((n) => n + 1)} />
+        </div>
+      </InChat>
       <div className="wf-stage">
         {view === 'draft' && draft ? (
-          <div className="bw newp bd-draft"><div className="newv"><DraftView key={`${draft.id}:${draft.rev}`} workspace={workspace} draft={draft} all={all} others={[]} onShow={() => setView('breakdown')} /></div></div>
+          <div className="bw newp bd-draft"><div className="newv"><DraftView key={`${draft.id}:${draft.rev}`} workspace={workspace} draft={draft} all={all} keep={drafted.keep} onKeep={drafted.setKeep} /></div></div>
         ) : (
-          <BreakdownCanvas key={asOf ?? 'now'} doc={shown} captures={captures} selected={past ? '' : selected} working={working} top={over ? 64 : undefined} onGive={past ? undefined : onGive}
-            onSelect={(id) => { if (past) return; setSelected(id); if (id) setTab('feedback'); }} />
+          <BreakdownCanvas key={asOf ?? 'now'} doc={shown} captures={captures} selected={past ? '' : selected} working={working} top={earlier.length ? 64 : undefined} onGive={past ? undefined : onGive}
+            looking={looking && !past} onComment={can && !past ? () => openChat() : undefined} onSelect={selectItem} />
         )}
-        {over && (
+        {earlier.length > 0 && view === 'breakdown' && (
           <div className="bd-over">
-            {draft && (
-              <div className="seg bd-seg" role="tablist" aria-label="What to look at">
-                <button type="button" role="tab" aria-selected={view === 'breakdown'} className={view === 'breakdown' ? 'on' : ''} onClick={() => setView('breakdown')}>Breakdown</button>
-                <button type="button" role="tab" aria-selected={view === 'draft'} className={view === 'draft' ? 'on' : ''} onClick={() => setView('draft')}>Draft</button>
-              </div>
-            )}
-            {earlier.length > 0 && !(draft && view === 'draft') && (
-              <label className="bd-asof"><span>Showing</span>
-                <select value={asOf ?? ''} onChange={(e) => { setAsOf(e.target.value ? Number(e.target.value) : null); setSelected(''); }} aria-label="Which state of the canvas to show">
-                  <option value="">{b.outcome ? 'As it ended' : 'As it stands now'}</option>
-                  {[...earlier].reverse().map((r) => <option key={r.n} value={r.n}>{r.n === earlier[0]!.n ? 'As first laid out' : `Before round ${r.n}`}{r.n === earlier[0]!.n ? ` (before round ${r.n})` : ''}</option>)}
-                </select>
-              </label>
-            )}
+            <label className="bd-asof"><span>Showing</span>
+              <select value={asOf ?? ''} onChange={(e) => { setAsOf(e.target.value ? Number(e.target.value) : null); setSelected(''); }} aria-label="Which state of the canvas to show">
+                <option value="">{b.outcome ? 'As it ended' : 'As it stands now'}</option>
+                {[...earlier].reverse().map((r) => <option key={r.n} value={r.n}>{r.n === earlier[0]!.n ? 'As first laid out' : `Before round ${r.n}`}{r.n === earlier[0]!.n ? ` (before round ${r.n})` : ''}</option>)}
+              </select>
+            </label>
           </div>
         )}
         {past && view === 'breakdown' ? <div className="wf-banner" role="status"><span>The canvas as it stood before round {asOf}. It is read only.</span><button type="button" className="lk" onClick={() => setAsOf(null)}>Back to how it {b.outcome ? 'ended' : 'stands'}</button></div>
-          : b.outcome && view === 'breakdown' && <div className="wf-banner" role="status"><span>{b.outcome === 'saved' ? (saved ? `This is how “${saved.title}” was made. It is kept with the workflow and is read only.` : 'The draft was saved as a workflow, which has since been removed. This breakdown is kept.') : 'The draft was thrown away. This breakdown is kept.'}</span></div>}
+          : b.outcome && view === 'breakdown' && <div className="wf-banner" role="status"><span>{b.outcome === 'saved' ? (savedDoc ? `This is how “${savedDoc.data.title}” was made. It is kept with the workflow and is read only.` : 'The draft was saved as a workflow, which has since been removed. This breakdown is kept.') : 'The draft was thrown away. This breakdown is kept.'}</span></div>}
       </div>
-      <aside className="wf-side" aria-label="Feedback and how the mode works">
+      <aside className="wf-side bd-side" aria-label="Details">
         <div className="bw side-in">
-          <div className="side-h">
-            <div className="mono">New workflow · started {ago(doc.createdAt)}<span className="grow" />{run && <button type="button" className="lk" onClick={() => go('run', run.id)}>Watch the run</button>}</div>
-            <div className="seg bd-tabs" role="tablist">
-              <button type="button" role="tab" aria-selected={tab === 'feedback'} className={tab === 'feedback' ? 'on' : ''} onClick={() => setTab('feedback')}>Feedback{waiting.length > 0 && <em>{waiting.length}</em>}</button>
-              <button type="button" role="tab" aria-selected={tab === 'talk'} className={tab === 'talk' ? 'on' : ''} onClick={() => setTab('talk')}>Conversation{asking > 0 && <em>{asking}</em>}</button>
-              <button type="button" role="tab" aria-selected={tab === 'how'} className={tab === 'how' ? 'on' : ''} onClick={() => setTab('how')}>How it works</button>
-            </div>
-          </div>
-          <div className="side-b">
-            {tab === 'feedback'
-              ? <Feedback notice={notice} onGive={onGive} giving={giving} setGiving={setGiving} workspace={workspace} doc={doc} target={target} looking={looking} acting={Boolean(round)} hasRevise={Boolean(revise)} ended={Boolean(ended)} approved={Boolean(b.approvedAt)} actLabel={actLabel} unsent={unsent} onClear={() => setSelected('')} onShow={setSelected} onSaved={() => bump((n) => n + 1)} />
-              : tab === 'talk' ? <Talk doc={doc} asking={asking} />
-              : <How workspace={workspace} doc={doc} run={run} steps={steps} />}
-          </div>
+          {target && view === 'breakdown' && !past
+            ? <ItemDetails doc={doc} item={target} can={can} onSelect={selectItem} onGive={onGive} />
+            : <How workspace={workspace} doc={doc} run={run} steps={steps} />}
         </div>
       </aside>
     </div>
   );
 }
 
-/**
- * The conversation over this breakdown: what the person and the agent said to each other in the agent's panel. While
- * the study is open it is read from the chat; once the format is saved it is the copy kept with the record.
- */
-function Talk({ doc, asking }: { doc: Doc<'breakdown'>; asking: number }) {
-  const threads = useDocs('thread', doc.workspaceId ?? undefined).filter((t) => t.data.place === `breakdown:${doc.id}`).map((t) => t.id);
-  const messages = useDocs('message', doc.workspaceId ?? undefined);
-  const live = messages.filter((m) => threads.includes(m.data.threadId) && (m.data.role === 'agent' || (m.data.role === 'user' && !m.data.prompt)))
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .map((m) => ({ who: m.data.role === 'user' ? 'you' as const : 'agent' as const, by: m.data.by, at: m.createdAt, text: m.data.parts.flatMap((p) => (p.type === 'text' ? p.text : [])).join('\n').trim() }))
-    .filter((m) => m.text);
-  const kept = doc.data.kept?.talk ?? [];
-  const talk = doc.data.outcome && kept.length ? kept : live;
-  const decided = doc.data.items.filter((i) => i.kind === 'question' && i.answer);
+/** Throwing the draft away, asked twice so it is not done by a slip. */
+function DropDraft({ busy, onDrop }: { busy: boolean; onDrop: () => void }) {
+  const [sure, setSure] = useState(false);
+  return sure
+    ? <button type="button" disabled={busy} onClick={onDrop}>Yes, throw the draft away<small>The breakdown is kept as a record.</small></button>
+    : <button type="button" onClick={() => setSure(true)}>Throw the draft away<small>Nothing is saved as a workflow.</small></button>;
+}
+
+/** The details of one item on the canvas: what it is, how the agent knows it, and what the workflow takes from it. */
+function ItemDetails({ doc, item, can, onSelect, onGive }: { doc: Doc<'breakdown'>; item: BreakdownItem; can: boolean; onSelect: (id: string) => void; onGive?: (itemId: string) => void }) {
+  const about = item.about ? doc.data.items.find((i) => i.id === item.about) : undefined;
+  const notes = doc.data.items.filter((i) => i.about === item.id);
+  const open = doc.data.comments.filter((c) => c.itemId === item.id && c.state !== 'done').length;
+  const group = doc.data.groups.find((g) => g.id === item.group);
+  const when = whenOf(item);
   return (
-    <div className="bd-talk">
-      {!doc.data.outcome && <div className="fbsum"><b>{asking ? `The agent has ${counted(asking, 'question')} for you.` : 'Questions go through the conversation.'}</b> Answer there, ask back, or go on to the draft without answering. What you decide is put on the canvas.<br /><button type="button" className="btn sm" onClick={openChat}>Open the conversation</button></div>}
-      {doc.data.outcome && <p className="mono">Kept with the record of how this was made.</p>}
-      {decided.length > 0 && <div className="bd-decided"><h4>What you decided</h4><ul className="plain">{decided.map((i) => <li key={i.id}><span>{i.title || i.text}</span><b>{i.answer}</b></li>)}</ul></div>}
-      {talk.length ? <ol className="bd-said">{talk.map((m, i) => <li key={i} className={m.who}><small>{m.who === 'you' ? 'You' : m.by || 'Agent'} · {ago(m.at)}</small><p>{m.text}</p></li>)}</ol>
-        : <p className="mono">Nothing has been said yet.</p>}
-    </div>
+    <Details kind={ITEM_KIND[item.kind]} title={nameOf(item)} about={item.title && item.text ? item.text : undefined}>
+      {item.media && <DetailSection label="The frame"><img className="bd-dt-pic" src={`/media/${item.media}`} alt={item.title} /></DetailSection>}
+      {item.kind === 'question' && <DetailSection label="Decided"><p className="dt-p">{item.answer || 'Not yet. It is answered in the Agent chat, or the draft goes on without it.'}</p></DetailSection>}
+      {item.kind === 'gap' ? <DetailSection label="Why it is here"><p className="dt-p">The agent could not read this. {onGive ? 'Only you can give it: paste it, attach it or link it in the Agent chat.' : 'It can no longer be given here.'}</p>{onGive && <button type="button" className="lk" onClick={() => onGive(item.id)}>Give it what is missing</button>}</DetailSection>
+        : <DetailSection label="How the agent knows it"><p className="dt-p"><span className={`bd-basis b-${item.basis}`}>{BASIS[item.basis].name}</span> {BASIS[item.basis].means}</p></DetailSection>}
+      {item.use && <DetailSection label="What the workflow takes"><p className="dt-p"><span className={`bd-use u-${item.use}`}>{USE[item.use].name}</span> {USE[item.use].means}</p></DetailSection>}
+      {(when || group) && <DetailSection label="Where"><p className="dt-p">{[group?.title, when].filter(Boolean).join(' · ')}</p></DetailSection>}
+      {about && <DetailSection label="About"><button type="button" className="lk" onClick={() => onSelect(about.id)}>{nameOf(about)}</button></DetailSection>}
+      {notes.length > 0 && <DetailSection label="Notes on it">{notes.map((n) => <p key={n.id}><button type="button" className="lk" onClick={() => onSelect(n.id)}>{nameOf(n)}</button></p>)}</DetailSection>}
+      <DetailSection label="Comments" aside={open ? `${open} waiting` : undefined}>
+        <p className="dt-p">{open ? `${counted(open, 'comment')} on it, listed in the Agent chat.` : 'None on it.'}{can && <> <button type="button" className="lk" onClick={() => openChat()}>Comment on it</button></>}</p>
+      </DetailSection>
+      <p className="dt-foot"><button type="button" className="lk" onClick={() => onSelect('')}>Show how the mode works</button></p>
+    </Details>
+  );
+}
+
+type CommentsProps = {
+  workspace: Doc<'workspace'>; doc: Doc<'breakdown'>; target: Data['items'][number] | undefined; looking: boolean; acting: boolean; hasRevise: boolean; ended: boolean;
+  actLabel: string; onClear: () => void; onShow: (id: string) => void; onSaved: () => void;
+  onGive: ((itemId: string) => void) | undefined; giving: boolean; setGiving: (on: boolean) => void;
+};
+
+/**
+ * The person's comments on the breakdown and what the agent said back, in the Agent popover: the form to add one (on
+ * the item selected on the canvas, or on the whole), the ones waiting for Act, and each round with its outcome.
+ */
+function Comments({ workspace, doc, target, looking, acting, hasRevise, ended, actLabel, onClear, onShow, onSaved, onGive, giving, setGiving }: CommentsProps) {
+  const b = doc.data;
+  const [text, setText] = useState('');
+  const [saving, setSaving] = useState(false);
+  const waiting = b.comments.filter((c) => c.state === 'pending');
+  const now = b.comments.filter((c) => c.state === 'acting');
+  const rounds = [...b.rounds].filter((r) => r.status !== 'acting').reverse();
+  const said = justSaved.get(doc.id);
+  const fresh = said && waiting.some((c) => c.id === said.id) ? said : undefined;
+  const can = !b.approvedAt && !ended && !b.outcome;
+  const add = (e: FormEvent) => {
+    e.preventDefault();
+    if (!text.trim() || saving) return;
+    setSaving(true);
+    op<{ id: string; said: string }>('breakdown_comment', { breakdownId: doc.id, text: text.trim(), ...(target ? { itemId: target.id } : {}) }, workspace.id)
+      .then((r) => { justSaved.set(doc.id, { id: r.id, said: r.said }); setText(''); onSaved(); })
+      .catch(failed).finally(() => setSaving(false));
+  };
+  const n = waiting.length;
+  return (
+    <>
+      {acting ? <div className="fbsum"><b>Working on {now.length ? `${counted(now.length, 'thing')} together` : 'your answers'}.</b> The agent corrects the canvas and says here what happened to each one. A comment you save now waits for the next round.</div>
+        : n ? <div className="fbsum"><b>{actLabel} saved.</b> Nothing has started. Add more, on any item. When all of it is in, press <b>{hasRevise ? `Act on ${actLabel}` : 'Draft the format'}</b> at the top right{hasRevise ? '' : ' (this mode has no step for comments, so they go with the draft)'}.</div>
+        : b.outcome ? <div className="fbsum"><b>{b.outcome === 'saved' ? 'Saved as a workflow.' : 'The draft was thrown away.'}</b> The breakdown is kept as the record of how it was made{b.kept?.at ? `, ${dayOf(b.kept.at)}` : ''}. {b.kept?.from ? `${b.kept.from}. ` : ''}Nothing in it can be changed.</div>
+        : b.approvedAt ? <div className="fbsum"><b>You asked for the draft.</b> From here, change the draft’s steps, or start again from New workflow.</div>
+        : ended ? <div className="fbsum"><b>This run has ended.</b> The breakdown is kept as it was.</div>
+        : rounds[0] ? <div className="fbsum"><b>{rounds[0].status === 'stopped' ? 'Stopped' : 'Finished'}, {ago(rounds[0].endedAt || rounds[0].startedAt)}.</b> {rounds[0].summary} Look at the canvas again: comment more, or ask for the draft.</div>
+        : looking ? <div className="fbsum">Click anything on the canvas to comment on it: “this is wrong”, “leave this out”, “this is not there”, “you missed something”. Or comment on the whole here.</div>
+        : <div className="fbsum">The agent is still working. You can save comments now: they wait until you press Act.</div>}
+      {can && (
+        <>
+          {target && <p className="bd-on"><span>{giving ? 'Giving it what is missing for' : 'On'} “{nameOf(target)}”</span><button type="button" className="lk" onClick={onClear}>On the whole instead</button></p>}
+          {giving ? <Give key={target?.id ?? 'whole'} workspace={workspace} doc={doc} target={target} onDone={(r) => { if (r) { justSaved.set(doc.id, r); onSaved(); } setGiving(false); }} /> : (
+            <form className="cmt-edit bd-say" onSubmit={add}>
+              <textarea value={text} maxLength={2000} rows={3} onChange={(e) => setText(e.target.value)} placeholder={target ? 'What is wrong or missing here?' : 'A comment on the breakdown as a whole'} aria-label={target ? `Comment on ${nameOf(target)}` : 'Comment on the whole breakdown'}
+                onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) add(e); }} />
+              <div className="w-row"><button className="btn sm" disabled={!text.trim() || saving}>Save comment</button><span className="mono">Nothing runs until you press Act.</span></div>
+              {onGive && <p className="bd-givel">Could it not read something? <button type="button" className="lk" onClick={() => setGiving(true)}>Paste it, attach it or link it</button></p>}
+            </form>
+          )}
+        </>
+      )}
+      {(now.length > 0 || waiting.length > 0) && <h5>Waiting for Act</h5>}
+      {[...now, ...[...waiting].reverse()].map((c) => <Card key={c.id} workspace={workspace} doc={doc} comment={c} fresh={fresh?.id === c.id ? fresh.said : undefined} onShow={onShow} />)}
+      {rounds.map((r) => {
+        const closed = b.comments.filter((c) => c.round === r.n && c.state === 'done');
+        return (
+          <div key={r.n} className="round">
+            <h5>Round {r.n}<span className="mono">{ago(r.endedAt || r.startedAt)}{r.summary ? ` · ${r.summary}` : ''}</span></h5>
+            {closed.map((c) => <Card key={c.id} workspace={workspace} doc={doc} comment={c} onShow={onShow} />)}
+            {!closed.length && r.answers > 0 && <p className="mono">{counted(r.answers, 'answer')} taken in.</p>}
+          </div>
+        );
+      })}
+    </>
   );
 }
 
@@ -289,92 +398,18 @@ function Give({ workspace, doc, target, onDone }: { workspace: Doc<'workspace'>;
   );
 }
 
-type FeedbackProps = {
-  workspace: Doc<'workspace'>; doc: Doc<'breakdown'>; target: Data['items'][number] | undefined; looking: boolean; acting: boolean; hasRevise: boolean; ended: boolean; approved: boolean;
-  actLabel: string; unsent: number; onClear: () => void; onShow: (id: string) => void; onSaved: () => void;
-  notice: ReturnType<typeof partsNotice>; onGive: ((itemId: string) => void) | undefined; giving: boolean; setGiving: (on: boolean) => void;
-};
-
-function Feedback({ workspace, doc, target, looking, acting, hasRevise, ended, approved, actLabel, unsent, onClear, onShow, onSaved, notice, onGive, giving, setGiving }: FeedbackProps) {
-  const b = doc.data;
-  const [text, setText] = useState('');
-  const [saving, setSaving] = useState(false);
-  const waiting = b.comments.filter((c) => c.state === 'pending');
-  const now = b.comments.filter((c) => c.state === 'acting');
-  const rounds = [...b.rounds].filter((r) => r.status !== 'acting').reverse();
-  const said = justSaved.get(doc.id);
-  const fresh = said && waiting.some((c) => c.id === said.id) ? said : undefined;
-  const can = !approved && !ended;
-  const add = (e: FormEvent) => {
-    e.preventDefault();
-    if (!text.trim() || saving) return;
-    setSaving(true);
-    op<{ id: string; said: string }>('breakdown_comment', { breakdownId: doc.id, text: text.trim(), ...(target ? { itemId: target.id } : {}) }, workspace.id)
-      .then((r) => { justSaved.set(doc.id, { id: r.id, said: r.said }); setText(''); onSaved(); })
-      .catch(failed).finally(() => setSaving(false));
-  };
-  const n = waiting.length;
-  return (
-    <>
-      {notice && (
-        <div className="fbsum warn" role="alert">
-          <b>{notice.title}.</b> {notice.text}
-          {onGive ? <div className="w-row"><button type="button" className="btn sm pri" onClick={() => onGive('')}>Attach the {b.parts!.unit}s</button><span className="mono">They wait until you press Act.</span></div>
-            : !b.outcome && <div className="mono">You asked for the draft already. To study all of it, start again from New workflow.</div>}
-        </div>
-      )}
-      {acting ? <div className="fbsum"><b>Working on {now.length ? `${counted(now.length, 'thing')} together` : 'your answers'}.</b> The agent corrects the canvas and says what happened to each one. A comment you save now waits for the next round.</div>
-        : n || unsent ? <div className="fbsum"><b>{actLabel} saved.</b> Nothing has started. Add more, on any item. When all your feedback is in, press <b>Act on {actLabel}</b> at the top right{hasRevise ? '' : ' (this mode has no step for comments, so they go with the draft)'}.</div>
-        : b.outcome ? <div className="fbsum"><b>{b.outcome === 'saved' ? 'Saved as a workflow.' : 'The draft was thrown away.'}</b> This breakdown is kept as the record of how it was made{b.kept?.at ? `, ${dayOf(b.kept.at)}` : ''}. {b.kept?.from ? `${b.kept.from}. ` : ''}Nothing here can be changed.</div>
-        : approved ? <div className="fbsum"><b>You asked for the draft.</b> From here, change the draft’s steps, or start again from New workflow.</div>
-        : ended ? <div className="fbsum"><b>This run has ended.</b> The breakdown is kept as it was.</div>
-        : rounds[0] ? <div className="fbsum"><b>{rounds[0].status === 'stopped' ? 'Stopped' : 'Finished'}, {ago(rounds[0].endedAt || rounds[0].startedAt)}.</b> {rounds[0].summary} Look at the canvas again: comment more, or ask for the draft.</div>
-        : looking ? <div className="fbsum">Read the canvas. Click anything to comment on it: “this is wrong”, “leave this out”, “this is not there”, “you missed something”. Or comment on the whole below.</div>
-        : <div className="fbsum">The agent is still working. You can save comments now: they wait until you press Act.</div>}
-      {can && (
-        <>
-          {target && <p className="bd-on"><span>{giving ? 'Giving it what is missing for' : 'Commenting on'} “{nameOf(target)}”</span><button type="button" className="lk" onClick={onClear}>On the whole instead</button></p>}
-          {giving ? <Give key={target?.id ?? 'whole'} workspace={workspace} doc={doc} target={target} onDone={(r) => { if (r) { justSaved.set(doc.id, r); onSaved(); } setGiving(false); }} /> : (
-            <form className="cmt-edit bd-say" onSubmit={add}>
-              <textarea value={text} maxLength={2000} rows={3} onChange={(e) => setText(e.target.value)} placeholder={target ? 'What is wrong or missing here?' : 'Anything about the breakdown as a whole'} aria-label={target ? `Comment on ${nameOf(target)}` : 'Comment on the whole breakdown'}
-                onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) add(e); }} />
-              <div className="w-row"><button className="btn sm" disabled={!text.trim() || saving}>Save comment</button><span className="mono">Nothing runs until you press Act.</span></div>
-              <p className="bd-givel">Could it not read something? <button type="button" className="lk" onClick={() => setGiving(true)}>Paste it, attach it or link it</button></p>
-            </form>
-          )}
-        </>
-      )}
-      <h5>Your comments</h5>
-      {[...now, ...[...waiting].reverse()].map((c) => <Card key={c.id} workspace={workspace} doc={doc} comment={c} fresh={fresh?.id === c.id ? fresh.said : undefined} onShow={onShow} />)}
-      {!now.length && !waiting.length && <p className="mono">None waiting.</p>}
-      {rounds.map((r) => {
-        const closed = b.comments.filter((c) => c.round === r.n && c.state === 'done');
-        return (
-          <div key={r.n} className="round">
-            <h5>Round {r.n}<span className="mono">{ago(r.endedAt || r.startedAt)}{r.summary ? ` · ${r.summary}` : ''}</span></h5>
-            {closed.map((c) => <Card key={c.id} workspace={workspace} doc={doc} comment={c} onShow={onShow} />)}
-            {!closed.length && r.answers > 0 && <p className="mono">{counted(r.answers, 'answer')} taken in.</p>}
-          </div>
-        );
-      })}
-      {b.items.some((i) => i.use) && <>
-        <h5>What the workflow takes from it</h5>
-        <ul className="bd-legend wide">{(Object.keys(USE) as Array<keyof typeof USE>).map((k) => <li key={k}><span className={`bd-use u-${k}`}>{USE[k].name}</span><span>{USE[k].means}</span></li>)}</ul>
-        <p className="mono">Want a particular kept, or think something marked as format is only this example? Comment on it.</p>
-      </>}
-      <h5>How the agent knows each thing</h5>
-      <ul className="bd-legend">{(Object.keys(BASIS) as Array<keyof typeof BASIS>).map((k) => <li key={k}><span className={`bd-basis b-${k}`}>{BASIS[k].name}</span><span>{BASIS[k].means}</span></li>)}</ul>
-    </>
-  );
-}
-
-/** The mode this go follows, as it stood when it started: every step, what it is told, its playbooks and where it stands. */
+/**
+ * The details when nothing on the canvas is selected: this go itself. The mode it follows as it stood when it started
+ * (every step, what it is told, its playbooks and where it stands), what was given, and how to read the canvas.
+ */
 function How({ workspace, doc, run, steps }: { workspace: Doc<'workspace'>; doc: Doc<'breakdown'>; run: Doc<'workflowRun'> | null | undefined; steps: Step[] }) {
   const given = doc.data.given;
   const modeThere = workflowsFor(useDocs('workflow', workspace.id), workspace.id).some((w) => w.key === doc.data.modeKey);
+  const uses = doc.data.items.some((i) => i.use);
   return (
-    <>
-      <p className="say">This go follows the mode “{doc.data.modeTitle}”{doc.data.mode?.version ? ` (${doc.data.mode.version})` : ''} as it stood when you started. Nothing about it is hidden: each step, what the agent is told, and the playbooks it follows are below, kept here even if the mode is changed or removed later. {modeThere && <button type="button" className="lk" onClick={() => go('workflow', doc.data.modeKey)}>Open the mode as it is now</button>}</p>
+    <Details kind={`New workflow · started ${ago(doc.createdAt)}`} title={`How “${doc.data.modeTitle}” works`}
+      about={<>It follows the mode{doc.data.mode?.version ? ` (${doc.data.mode.version})` : ''} as it stood when you started, kept here even if the mode changes later. Select anything on the canvas to see its details.</>}>
+      <p className="dt-links">{modeThere && <button type="button" className="lk" onClick={() => go('workflow', doc.data.modeKey)}>Open the mode as it is now</button>}{run && <button type="button" className="lk" onClick={() => go('run', run.id)}>Watch the run</button>}</p>
       <h5>What you gave it</h5>
       <ul className="bd-gave">
         {Object.entries(given.text ?? {}).filter(([, v]) => v).map(([k, v]) => <li key={k}><small>{k}</small>{v}</li>)}
@@ -396,6 +431,12 @@ function How({ workspace, doc, run, steps }: { workspace: Doc<'workspace'>; doc:
         );
       })}
       {!steps.length && <p className="mono">The steps this followed were not kept.</p>}
-    </>
+      {uses && <>
+        <h5>What the workflow takes from it</h5>
+        <ul className="bd-legend wide">{(Object.keys(USE) as Array<keyof typeof USE>).map((k) => <li key={k}><span className={`bd-use u-${k}`}>{USE[k].name}</span><span>{USE[k].means}</span></li>)}</ul>
+      </>}
+      <h5>How the agent knows each thing</h5>
+      <ul className="bd-legend">{(Object.keys(BASIS) as Array<keyof typeof BASIS>).map((k) => <li key={k}><span className={`bd-basis b-${k}`}>{BASIS[k].name}</span><span>{BASIS[k].means}</span></li>)}</ul>
+    </Details>
   );
 }

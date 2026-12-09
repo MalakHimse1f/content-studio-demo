@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
 import type { Doc, Step } from '@studio/shared/domain';
 import { knowledge, KNOWLEDGE } from '@studio/shared/knowledge';
-import { isShippedMode, modeMissing, type ModeInput } from '@studio/shared/modes';
+import { isShippedMode, modeNeeds, type ModeInput } from '@studio/shared/modes';
 import { modesFor, onShelves, playbooksOf, workflowReads, workflowsFor, type WorkflowInForce } from '@studio/shared/workflows';
 import { AgentPicker } from '../agent/AgentPicker.tsx';
 import { effortName, modelName } from '../lib/agents.ts';
@@ -18,6 +18,8 @@ import { useDocs, useStudio } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { Combobox } from '../ui/Combobox.tsx';
 import { FIC, IC, Icon, W } from '../ui/icons.tsx';
+import { HeadNext, HeadSteps } from '../ui/NextStep.tsx';
+import { CREATE_STEPS } from '../modes/journey.ts';
 import { Pop } from '../ui/Pop.tsx';
 import { KindMark } from '../workflows/Flow.tsx';
 import { Chips, Told } from '../workflows/Know.tsx';
@@ -96,11 +98,15 @@ export function NewWorkflow({ workspace }: { workspace: Doc<'workspace'> }) {
   const videos = takes('video') ? files.filter((f) => f.mime.startsWith('video/')) : [];
   const sentText = Object.fromEntries(mode.inputs.filter((i) => i.type === 'text').map((i) => [i.key, (text[i.key] ?? '').trim()]).filter(([, v]) => v));
   const sentLinks = takes('links') ? links : [...new Set(typed.match(LINKS) ?? [])].slice(0, 8);
-  const missing = modeMissing(mode.inputs, { text: sentText, links: sentLinks, images: images.length, videos: videos.length });
-  const ready = !missing && adding === 0 && Boolean(choice.provider);
+  const needs = modeNeeds(mode.inputs, { text: sentText, links: sentLinks, images: images.length, videos: videos.length });
+  // What still keeps it from studying, in the words that follow "Needs" beside the next step.
+  const missing = !choice.provider ? 'an agent, connected under Settings' : needs || undefined;
+  const ready = !missing && adding === 0;
+  // The page holds two steps: picking the mode, then giving it what it asks for. Once anything is given, it is on the second.
+  const givenAny = Boolean(typed.trim() || link.trim() || files.length || study || grounds);
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
+  const submit = (e?: FormEvent) => {
+    e?.preventDefault();
     if (!ready || sending) return;
     setSending(true);
     op<{ id: string }>('mode_start', {
@@ -118,6 +124,8 @@ export function NewWorkflow({ workspace }: { workspace: Doc<'workspace'> }) {
 
   return (
     <div className="bw fill newp modes">
+      <HeadSteps steps={CREATE_STEPS} at={givenAny ? 'give' : 'mode'} />
+      <HeadNext label="Study it" onClick={() => submit()} missing={missing} working={sending ? 'Starting the study' : adding ? 'Adding a file' : undefined} />
       <form className="newf" onSubmit={submit}>
         <h1>{study || grounds ? 'Study' : 'New workflow'}</h1>
         <p className="w-sub">{study || grounds ? 'It studies what makes these posts work and why we think they performed, shows you that on a canvas to correct, then drafts the format: what makes it work, and the steps that make it. Nothing is a format until you save it.' : 'Pick a mode and give it what it asks for. It studies that, shows you what it learned on a canvas for you to correct, then drafts. A way of making a whole piece is saved as a format: what makes it work, and its workflow. Nothing is saved until you say so.'}</p>
@@ -163,12 +171,7 @@ export function NewWorkflow({ workspace }: { workspace: Doc<'workspace'> }) {
           </>
         )}
         <div className="w-field"><span>Who runs it<em>a step of the mode can set its own</em></span><AgentPicker choice={choice} onChange={setChoice} /></div>
-        {!choice.provider && <p className="mono">Connect an agent under Settings first.</p>}
-        <div className="addrow">
-          {missing && <span className="mono">{missing}</span>}
-          <span className="grow" />
-          <button className="btn pri" disabled={!ready || sending}><Icon svg={W.spark} />Study it</button>
-        </div>
+        <p className="mono new-go">When it has what it needs, press <b>Study it</b> at the top right.</p>
       </form>
       <div className="newv">
         <ModeView workspace={workspace} mode={mode} busy={busy} onCopy={() => make(mode.key)} />

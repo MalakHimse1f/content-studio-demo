@@ -402,6 +402,23 @@ export function modeMissing(inputs: ModeInput[], given: { text: Record<string, s
   return '';
 }
 
+const NEED_WORDS: Record<string, string> = { text: 'a few words', links: 'a link', images: 'a picture', video: 'a video' };
+/**
+ * What a mode still needs before it can study, as words that follow "Needs": "a link or a picture", "a picture and a
+ * few words". Empty when it has enough. The same test as modeMissing, said for the next-step control.
+ */
+export function modeNeeds(inputs: ModeInput[], given: { text: Record<string, string>; links: string[]; images: number; videos: number }): string {
+  if (!modeMissing(inputs, given)) return '';
+  const has = (i: ModeInput) => (i.type === 'text' ? Boolean(given.text[i.key]?.trim()) : i.type === 'links' ? given.links.length > 0 : i.type === 'images' ? given.images > 0 : i.type === 'video' ? given.videos > 0 : true);
+  const asked = inputs.filter((i) => GIVES.includes(i.type));
+  const words = (list: ModeInput[], join: string) => [...new Set(list.map((i) => NEED_WORDS[i.type] ?? 'something'))].join(join);
+  const missing = asked.filter((i) => i.required && !has(i));
+  if (missing.length) return words(missing, ' and ');
+  const things = asked.filter((i) => i.type !== 'text');
+  if (things.length) return words(things, ' or ');
+  return 'something to study';
+}
+
 export type Parts = NonNullable<Breakdown['parts']>;
 const many = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 /**

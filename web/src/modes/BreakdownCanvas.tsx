@@ -12,6 +12,7 @@ import { clamp, follow, gridOf, MIN, useWheel, zoomedAt, type Cam } from '../stu
 import { edge, handPath, jitter, wireBetween, type Box } from '../studio/hand.ts';
 import { Zoom } from '../studio/Tools.tsx';
 import { IC, Icon, W } from '../ui/icons.tsx';
+import { NeedsYou, needsYou } from '../ui/NeedsYou.tsx';
 
 /** What a workflow may take from an item: the format carries over, the particulars of the example do not. */
 export const USE: Record<Exclude<BreakdownItem['use'], ''>, { name: string; means: string }> = {
@@ -49,6 +50,10 @@ type Props = {
   top?: number;
   /** Offered wherever something could not be read: the person gives it, for one item or for the whole. */
   onGive?: (itemId: string) => void;
+  /** The canvas waits on the person, so a question not yet decided is theirs to answer (in the Agent chat). */
+  looking?: boolean;
+  /** Comments can be saved: the selected item offers to comment on it, in the Agent chat. */
+  onComment?: () => void;
   onSelect: (id: string) => void;
 };
 
@@ -73,7 +78,7 @@ function boxIn(el: HTMLElement, root: HTMLElement): Box {
   return { x, y, w: el.offsetWidth, h: el.offsetHeight };
 }
 
-export function BreakdownCanvas({ doc, captures, selected, working, top = TOP, onGive, onSelect }: Props) {
+export function BreakdownCanvas({ doc, captures, selected, working, top = TOP, onGive, looking = false, onComment, onSelect }: Props) {
   const b = doc.data;
   const wrap = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
@@ -186,11 +191,11 @@ export function BreakdownCanvas({ doc, captures, selected, working, top = TOP, o
             </div>
           </div>
           {notice && (
-            <div className="bd-notice" role="alert">
-              <span className="tag warn"><Icon svg={W.x} />Not all of it was read</span>
+            <div className="bd-notice" role="alert" {...needsYou(Boolean(onGive), `Attach the ${b.parts!.unit}s`)}>
+              {onGive ? <NeedsYou>Attach the {b.parts!.unit}s</NeedsYou> : <span className="tag warn"><Icon svg={W.x} />Not all of it was read</span>}
               <b>{notice.title}</b>
               <p>{notice.text}</p>
-              {onGive ? <p><button type="button" className="btn sm pri" onClick={() => onGive('')}>Attach the {b.parts!.unit}s</button><span>{notice.offer}</span></p> : !b.outcome && !b.approvedAt && <p><span>You can attach the {b.parts!.unit}s when the agent has finished what it is doing.</span></p>}
+              {onGive ? <p><button type="button" className="btn sm" onClick={() => onGive('')}>Attach them in the Agent chat</button><span>{notice.offer}</span></p> : !b.outcome && !b.approvedAt && <p><span>You can attach the {b.parts!.unit}s when the agent has finished what it is doing.</span></p>}
             </div>
           )}
           {empty ? (
@@ -207,11 +212,11 @@ export function BreakdownCanvas({ doc, captures, selected, working, top = TOP, o
                     <div className="bd-gh"><b>{g.title}</b>{g.says && <span>{g.says}</span>}</div>
                     {rows.filter((i) => i.kind !== 'sticky').map((item) => (
                       <div className="bd-row" key={item.id}>
-                        <Item item={item} selected={selected === item.id} count={counts.get(item.id) ?? 0} onGive={onGive} />
-                        {notesOn(item.id).length > 0 && <div className={`bd-notes${notesOn(item.id).length > 3 ? ' many' : ''}`}>{notesOn(item.id).map((n) => <Item key={n.id} item={n} selected={selected === n.id} count={counts.get(n.id) ?? 0} onGive={onGive} />)}</div>}
+                        <Item item={item} selected={selected === item.id} count={counts.get(item.id) ?? 0} onGive={onGive} looking={looking} onComment={onComment} />
+                        {notesOn(item.id).length > 0 && <div className={`bd-notes${notesOn(item.id).length > 3 ? ' many' : ''}`}>{notesOn(item.id).map((n) => <Item key={n.id} item={n} selected={selected === n.id} count={counts.get(n.id) ?? 0} onGive={onGive} looking={looking} onComment={onComment} />)}</div>}
                       </div>
                     ))}
-                    {loose.length > 0 && <div className="bd-loose">{loose.map((n) => <Item key={n.id} item={n} selected={selected === n.id} count={counts.get(n.id) ?? 0} onGive={onGive} />)}</div>}
+                    {loose.length > 0 && <div className="bd-loose">{loose.map((n) => <Item key={n.id} item={n} selected={selected === n.id} count={counts.get(n.id) ?? 0} onGive={onGive} looking={looking} onComment={onComment} />)}</div>}
                   </section>
                 );
               })}
@@ -230,8 +235,10 @@ export function BreakdownCanvas({ doc, captures, selected, working, top = TOP, o
 function SourceCard({ source: c, onGive, gave }: { source: BreakdownSource & { live: boolean }; onGive?: (itemId: string) => void; gave: number }) {
   const short = c.needsSignIn || c.missing.length > 0 || c.status === 'blocked';
   const stats = ([['views', c.stats.views], ['likes', c.stats.likes], ['comments', c.stats.comments], ['shares', c.stats.shares], ['saves', c.stats.saves]] as const).filter(([, n]) => n !== null);
+  const yours = short && Boolean(onGive) && gave === 0;
   return (
-    <div className="refc bd-src">
+    <div className="refc bd-src" {...needsYou(yours, 'Give the agent what it could not read')}>
+      {yours && <NeedsYou>Give what is missing</NeedsYou>}
       <div className={`bd-pic${c.thumb ? '' : ' nopic'}`}>{c.thumb ? <img src={`/media/${c.thumb}`} alt="" /> : c.kind}</div>
       <div className="rl">{c.title || c.url}</div>
       <div className="rs2">{[c.account, c.platform, c.durationSec ? clockOf(c.durationSec) : ''].filter(Boolean).join(' · ')}</div>
@@ -244,9 +251,9 @@ function SourceCard({ source: c, onGive, gave }: { source: BreakdownSource & { l
   );
 }
 
-function Item({ item, selected, count, onGive }: { item: BreakdownItem; selected: boolean; count: number; onGive?: (itemId: string) => void }) {
-  const [own, setOwn] = useState<string | null>(null);
+function Item({ item, selected, count, onGive, looking, onComment }: { item: BreakdownItem; selected: boolean; count: number; onGive?: (itemId: string) => void; looking: boolean; onComment?: () => void }) {
   const when = whenOf(item);
+  const say = selected && onComment ? <button type="button" className="btn sm bd-cmt" onClick={onComment}><Icon svg={IC.ai} />Comment on it</button> : null;
   const pin = count > 0 && <span className="bd-pin" title={`${count} ${count === 1 ? 'comment' : 'comments'} waiting`}>{count}</span>;
   const basis = <span className={`bd-basis b-${item.basis}`} title={BASIS[item.basis].means}>{BASIS[item.basis].name}</span>;
   const use = item.use ? <span className={`bd-use u-${item.use}`} title={USE[item.use].means}>{USE[item.use].name}</span> : null;
@@ -256,6 +263,7 @@ function Item({ item, selected, count, onGive }: { item: BreakdownItem; selected
       <div className={`stk ai bd-stk ${cls}`} data-item={item.id} style={{ '--r': `${jitter(item.id, 1.6)}deg` } as CSSProperties}>
         {pin}{item.title && <b>{item.title}</b>}<span>{item.text}</span>
         <div className="by"><span className="ai2"><Icon svg={IC.ai} /></span>{BASIS[item.basis].name.toLowerCase()}{when && ` · ${when}`}{use}</div>
+        {say}
       </div>
     );
   }
@@ -267,29 +275,35 @@ function Item({ item, selected, count, onGive }: { item: BreakdownItem; selected
         {item.title && <div className="rl">{item.title}</div>}
         {item.text && <p>{item.text}</p>}
         <div className="bd-f">{basis}{use}<span className="rs2">a real frame</span></div>
+        {say}
       </div>
     );
   }
   if (item.kind === 'question') {
-    // Questions are asked and answered in the conversation. The canvas keeps what was decided.
+    // Questions are asked and answered in the Agent chat. The canvas keeps what was decided, and an open one is yellow.
+    const open = !item.answer && looking;
     return (
-      <div className={`bcard bd-card ${cls}`} data-item={item.id}>
+      <div className={`bcard bd-card ${cls}`} data-item={item.id} {...needsYou(open, 'Answer in the Agent chat')}>
         {pin}
-        <div className="bk"><b>{item.answer ? 'You decided' : 'Asked earlier'}</b>{item.answer ? <span className="tag ink">In the conversation</span> : <span className="tag">Not decided</span>}</div>
+        <div className="bk"><b>{item.answer ? 'You decided' : 'Asked'}</b>{item.answer ? <span className="tag ink">In the conversation</span> : open ? <NeedsYou>Answer in the Agent chat</NeedsYou> : <span className="tag">Not decided</span>}</div>
         <div className="bb">
           <span className="hk">{item.title || item.text}</span>
           {item.title && item.text && <span>{item.text}</span>}
-          {item.answer ? <span className="bd-ans">{item.answer}</span> : <span className="rs2">Answer it in the conversation with the agent, or go on without.</span>}
+          {item.answer ? <span className="bd-ans">{item.answer}</span> : <span className="rs2">{open ? 'Answer it in the Agent chat, or go on to the draft without.' : 'Not decided.'}</span>}
+          {say}
         </div>
       </div>
     );
   }
+  // Something that could not be read is the person's to give, while it can still be given.
+  const give = item.kind === 'gap' && Boolean(onGive);
   return (
-    <div className={`bcard bd-card ${cls}`} data-item={item.id}>
+    <div className={`bcard bd-card ${cls}`} data-item={item.id} {...needsYou(give, 'Give the agent what it could not read')}>
       {pin}
-      <div className="bk">{item.kind === 'gap' ? <span className="tag warn"><Icon svg={W.x} />Could not be read</span> : <>{basis}{use}</>}{when && <span>{when}</span>}</div>
+      <div className="bk">{item.kind === 'gap' ? (give ? <NeedsYou>Give what is missing</NeedsYou> : <span className="tag warn"><Icon svg={W.x} />Could not be read</span>) : <>{basis}{use}</>}{when && <span>{when}</span>}</div>
       <div className="bb">{item.title && <span className="hk">{item.title}</span>}{item.text && <span>{item.text}</span>}
-        {item.kind === 'gap' && onGive && <button type="button" className="btn sm bd-give" onClick={() => onGive(item.id)}>Give it what is missing</button>}
+        {give && <button type="button" className="btn sm bd-give" onClick={() => onGive!(item.id)}>Give it in the Agent chat</button>}
+        {say}
       </div>
     </div>
   );
