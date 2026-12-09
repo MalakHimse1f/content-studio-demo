@@ -16,6 +16,7 @@ import { useDocs, useStudio } from '../lib/store.ts';
 import { pieceSlot } from '../schedule/moved.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
+import { HeadNext } from '../ui/NextStep.tsx';
 import { ExcerptReview, ProductionSoundReview } from './Production.tsx';
 import { Checks, useChecks } from './Checks.tsx';
 import { Approved } from './Final.tsx';
@@ -321,6 +322,8 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
   /** What the server will not let through. */
   const sourceIssue = !done && excerptApprovalIssue(draft.data, version.data);
   const owed = oldOverlay ? `It can be approved once the screen recording on shot ${oldOverlay} is laid again.` : stale ? 'It can be approved once the video is joined again.' : sourceIssue ? sourceIssue.message : blanks.length ? 'It can be approved once the blanks are filled in.' : unanswered && presenter ? 'It can be approved once the AI line is written.' : unanswered ? 'It can be approved once you say whether anyone here is made with AI.' : timing.length && !timingReviewed ? 'Check the timing above before approving.' : '';
+  /** The same, as the few words beside the next step at the top right: "Needs the blanks filled in". */
+  const owedShort = oldOverlay ? 'the screen recording laid again' : stale ? 'the video joined again' : sourceIssue ? 'a source clip fixed' : blanks.length ? 'the blanks filled in' : unanswered && presenter ? 'the AI line written' : unanswered ? 'your answer about AI' : timing.length && !timingReviewed ? 'the timing checked' : '';
   const numbered = (of: Array<{ number: number }>) => (of.length === 1 ? `Slide ${of[0]!.number}` : of.length === slides ? 'Every slide' : `Slides ${of.map((s) => s.number).join(', ')}`);
   /** What is worth a second press before this is made the final. */
   const doubt = behind.length ? { why: `${numbered(behind)} still ${behind.length === 1 ? 'shows' : 'show'} the old words.`, pick: 'with the old words' }
@@ -485,9 +488,14 @@ export function Open({ workspace, project, drafts, versions, version, draft, inl
           ) : (
             <>
               <p role={anyway ? 'alert' : undefined}>{missing.length ? 'It can be approved once nothing is empty.' : unjoined ? (joining.error || 'Join the shots into one video, then approve it.') : owed ? owed : anyway && doubt ? `${doubt.why} Press again to approve it anyway.` : 'Approving it finishes the piece, ready to schedule.'}</p>
+              {inline && (unjoined
+                ? <HeadNext label="Join the video" onClick={() => void join(version)} working={state === 'making' || joining.running !== null ? (joining.running !== null ? `Joining · ${joining.running}%` : 'Making') : undefined} />
+                : <HeadNext label={anyway && doubt ? `Approve ${version.data.label} ${doubt.pick}` : `Approve ${version.data.label} as final`}
+                  missing={missing.length ? 'every place filled' : owedShort || undefined} working={state === 'making' ? 'Making' : undefined}
+                  onClick={() => (doubt && !anyway ? setAnyway(true) : void pickFinal({ versionId: version.id, timingReviewed }))} />)}
               <div className="tries">
                 <button type="button" className="btn sm" onClick={edit}>{hasEdit(draft) ? 'Open the edit' : 'Edit on canvas'}</button>
-                {unjoined
+                {inline ? null : unjoined
                   ? <button type="button" className="btn sm pri" disabled={state === 'making'} onClick={() => void join(version)}>{joining.running !== null ? `Joining · ${joining.running}%` : 'Join the video'}</button>
                   : <button type="button" className="btn sm pri" disabled={missing.length > 0 || state === 'making' || Boolean(owed)} onClick={() => (doubt && !anyway ? setAnyway(true) : void pickFinal({ versionId: version.id, timingReviewed }))}><Icon svg={IC.ok} />{anyway && doubt ? `Approve ${version.data.label} ${doubt.pick}` : `Approve ${version.data.label} as final`}</button>}
               </div>

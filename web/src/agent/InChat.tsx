@@ -55,10 +55,18 @@ type Props = {
   children: ReactNode;
 };
 
+/** Which instance draws a card, by id: the same card asked for twice on one screen (the pane and a preview) shows once. */
+const owners = new Map<string, symbol>();
+
 export function InChat({ id, waiting, open, title, children }: Props) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [me] = useState(() => Symbol(id));
   // The popover is always mounted, so its slot is there from the first frame.
-  useLayoutEffect(() => setSlot(document.getElementById(SLOT)), []);
+  useLayoutEffect(() => {
+    if (!owners.has(id)) owners.set(id, me);
+    setSlot(document.getElementById(SLOT));
+    return () => { if (owners.get(id) === me) owners.delete(id); };
+  }, [id, me]);
   useEffect(() => {
     if (!waiting) return;
     entries.set(id, { key: id, what: waiting });
@@ -71,7 +79,7 @@ export function InChat({ id, waiting, open, title, children }: Props) {
     pendingOpen = true;
     dispatchEvent(new Event(OPEN_CHAT));
   }, [id, open]);
-  if (!slot) return null;
+  if (!slot || owners.get(id) !== me) return null;
   return createPortal(
     <section className={`in-chat${waiting ? ' you' : ''}`} data-in-chat={id} data-you={waiting ? true : undefined}>
       {title && <h4 className="in-chat-h">{title}</h4>}

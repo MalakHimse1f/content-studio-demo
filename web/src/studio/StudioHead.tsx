@@ -155,7 +155,11 @@ export function StudioHead({ workspace, projectId }: { workspace: Doc<'workspace
   // While comments wait, Act is the way on and the step is the quieter control beside it.
   const quiet = step && !step.working && <button type="button" className="btn sm" disabled={Boolean(step.missing) || busyNow} title={step.title} onClick={(e) => step.onClick(e.currentTarget)}>{step.label}</button>;
   const toBoard = held && castSays.missing && viewing !== 'board' && <button type="button" className="btn sm" onClick={() => goTo(projectId, 'board')}>Open the Board</button>;
-  const next = round
+  // On the Final view the way on is the Final's own: approve, join, mark as posted. The view puts it here, in the same
+  // place, with HeadNext. Comments still lead while they wait, and an agent step that comes next keeps its place.
+  const finalOwns = viewing === 'final' && !round && asks === 0 && (!step || current?.step.kind === 'you');
+  const next = finalOwns ? <div id="head-next" />
+    : round
     ? <NextStep label="Act" onClick={() => {}} working={`Acting on ${acting.length ? counted(acting.length, 'comment') : 'the board changes'}`} also={<button type="button" className="lk act-stop" disabled={working} onClick={stop}>Stop</button>} />
     : asks > 0
     ? <NextStep label={actWords + (waiting.length > 0 && unsent > 0 ? ` and ${counted(unsent, 'change')}` : '')} onClick={act} missing={noAgent} working={working ? 'Handing it over' : undefined} also={quiet || undefined} />

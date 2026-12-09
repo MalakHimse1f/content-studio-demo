@@ -30,7 +30,7 @@ export function PieceSlot({ project }: { project: Doc<'project'> }) {
           <p className="slot-when">{fullIn(slot.data.postedAt ?? slot.data.at, zone)}</p>
           {!slot.data.previous && <MovedNote moved={moved} zone={zone} />}
           {slot.data.status !== 'posted' && slot.data.reason && <p>{slot.data.reason}</p>}
-          <div className="tries"><button type="button" className="btn sm pri" onClick={() => go('schedule', slot.id)}>{slot.data.status === 'posted' ? 'See how it did' : 'Open to post it'}</button></div>
+          <div className="tries"><button type="button" className="btn sm" onClick={() => go('schedule', slot.id)}>{slot.data.status === 'posted' ? 'See how it did' : 'Open to post it'}</button></div>
         </>
       ) : setting ? (
         <SetTime zone={zone} label="Schedule" onCancel={() => setSetting(false)} onSave={(at) => op('slot_save', { projectId: project.id, at }, ws).then(() => setSetting(false)).catch(failed)} />

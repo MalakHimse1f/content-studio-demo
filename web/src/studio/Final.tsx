@@ -12,6 +12,7 @@ import { MovedNote, pieceSlot, useMoved } from '../schedule/moved.tsx';
 import { fullIn, zoneOf } from '../schedule/when.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
+import { HeadNext } from '../ui/NextStep.tsx';
 import { useChecks } from './Checks.tsx';
 import { Open } from './Lightbox.tsx';
 import { arrived, goTo, useView } from './piece.ts';
@@ -60,10 +61,11 @@ export function Approved({ project, workspace, brief = false, onReopen }: { proj
     <div className="approved">
       <div className="fin"><Icon svg={IC.okb} /><span><b>{posted ? 'Posted.' : 'Approved.'}</b> {brief ? '' : when}</span></div>
       {!brief && !posted && <MovedNote moved={moved} zone={zone} />}
-      {(!brief || canMark || onReopen) && (
+      {brief && canMark && <HeadNext label="Mark as posted" onClick={mark} working={sending ? 'Saving' : undefined} />}
+      {(!brief || onReopen || (!brief && canMark)) && (
         <div className="tries">
           {onReopen && <button type="button" className="btn sm" onClick={onReopen}>Reopen the piece</button>}
-          {canMark && <button type="button" className={`btn sm${brief ? ' pri' : ''}`} disabled={sending} onClick={mark}>Mark as posted</button>}
+          {canMark && !brief && <button type="button" className="btn sm" disabled={sending} onClick={mark}>Mark as posted</button>}
           {!brief && <button type="button" className="btn sm pri" onClick={() => go('schedule', slot?.id ?? '')}>{posted ? 'See how it did' : slot ? 'See it on the schedule' : 'Schedule it'}</button>}
         </div>
       )}
@@ -96,9 +98,10 @@ function Words({ workspace, project, draft }: { workspace: Doc<'workspace'>; pro
       {shown}
       <div className="fw-act">
         <p role={anyway || unfilled.length ? 'alert' : undefined}>{unfilled.length ? `Fill in ${unfilled.join(', ')} in the drafts first. Only you know ${unfilled.length === 1 ? 'it' : 'them'}.` : anyway ? `${open === 1 ? 'Something is' : `${open} things are`} flagged beside the piece. Press again to approve it anyway.` : 'Approving it finishes the piece, ready to schedule.'}</p>
+        <HeadNext label={anyway && open ? 'Approve anyway' : `Approve draft ${draft.data.label} as final`} missing={!written ? 'words in the draft' : unfilled.length ? 'the blanks filled in' : undefined}
+          onClick={() => (open && !anyway ? setAnyway(true) : void approve({ draftId: draft.id }))} />
         <div className="tries">
           <button type="button" className="btn sm" onClick={() => goTo(project.id, draft.id)}>{asPost ? 'Back to the drafts' : 'Edit on canvas'}</button>
-          <button type="button" className="btn sm pri" disabled={!written || unfilled.length > 0} onClick={() => (open && !anyway ? setAnyway(true) : void approve({ draftId: draft.id }))}><Icon svg={IC.ok} />{anyway && open ? 'Approve anyway' : `Approve draft ${draft.data.label} as final`}</button>
         </div>
       </div>
     </div>

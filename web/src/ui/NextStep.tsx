@@ -69,9 +69,16 @@ export function StepHeader({ steps, at, back, waiting }: { steps: Step[]; at: st
   );
 }
 
+/** The slot, found again whenever the bar is rebuilt (the Studio's bar offers its slot only on some views). */
 function usePortal(id: string) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => setSlot(document.getElementById(id)), [id]);
+  useEffect(() => {
+    const find = () => { const el = document.getElementById(id); setSlot((was) => (was === el ? was : el)); };
+    find();
+    const bar = new MutationObserver(find);
+    bar.observe(document.body, { childList: true, subtree: true });
+    return () => bar.disconnect();
+  }, [id]);
   return slot;
 }
 
