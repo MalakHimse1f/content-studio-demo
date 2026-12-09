@@ -57,7 +57,7 @@ export function FormatPage({ workspace, formatKey }: { workspace: Doc<'workspace
   };
 
   return (
-    <div className="doc-in format-page fmt">
+    <div className="doc-in format-page fmtp">
       <div className="pg-h">
         <div>
           <p className="fmt-crumb"><button type="button" className="lk" onClick={() => go('workflows', 'making')}>Formats</button><i /> {kindName(f.kind)}</p>

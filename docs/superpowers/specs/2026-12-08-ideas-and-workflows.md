@@ -344,3 +344,57 @@ Read from code before the modes merge, and checked again on `origin/main` at `fb
 - How well an agent matches a post to one of 24 or more formats, and what that costs per idea.
 - How long a study takes a person, which decides how heavy "needs study" feels.
 - The sketch was not opened in a browser.
+
+## As built
+
+All slices are built on `feat/formats`. Where the doc left a detail open, this is what was chosen.
+
+### Choices made while building
+
+- **Keys.** A format and its workflow share one key, and a piece's workflow key is its format's key. The three old
+  general workflows (carousel, text post, article) are kept as built-ins so old runs still read, but they are off
+  every shelf and cannot be changed or started.
+- **Shipped formats are read only.** Changing one makes a copy of both halves, keyed `<key>-mine`, shown as
+  "Yours, copied from a shipped format", with its own version history.
+- **The one-time pass.** Old pieces get a format by their kind of post. A brand's own changed copy of a general
+  workflow is re-keyed `-mine` and paired with a format. An old recipe becomes a format to study, never a format.
+  Every change is written on the brand and listed on the Making shelf with an undo. A second run changes nothing.
+- **Keeping an idea that still needs its format settled** keeps it waiting, with no piece, the same as one that
+  needs study.
+- **Ideas saved by a person** need a format decision too. There is no hand-typed "add idea" form in this build.
+- **Recipes.** No new recipes are saved. Old ones can still be revised and read.
+- **A workflow saved from a draft outside a study** gets a format "Described by you".
+- **A studied format's key** comes from the name the study was noted under.
+- **Formats made from recorded footage** refuse "Make a piece" with no idea and say what to do instead.
+- **The chat guard** applies to agents working in a thread. When the step that owns a comment is already running,
+  a new comment is queued on that thread instead of being refused.
+- **The real app in someone's hand** is a whole-piece format now, with board, drafts and pick before filming.
+- **Backup restore** brings back media files only, so the pass does not need to run after it.
+
+### Not built
+
+- A format picker on the campaign "add an idea" form. Campaign pieces planned by an agent carry a format decision.
+
+### Proven by real runs (Claude Sonnet, effort Low)
+
+On a brand that had studied nothing:
+
+- Generate ideas returned ideas matched to shipped formats, each with its reason and the format it nearly was.
+- A steered run returned two ideas that need study, waiting under one format to study built from four real posts.
+  One was kept and no piece was made.
+- The study ran from those posts to a breakdown and a drafted format. Saving it turned the kept idea into a piece
+  and made the other one ready to decide.
+- A matched idea was kept and its piece taken through board, notes and three drafts by its format's steps.
+- Asked in chat to skip the steps and write the post, the agent declined, said why and said what to do instead.
+  Nothing was saved.
+- Ideas from a chosen format: two came back in "Show how it works". The same ask for "Myths and fixes" returned
+  none, because the agent found no real carousel it could open and measure, and it said so.
+
+### Not checked
+
+- The fresh-eyes check, final pick, scheduling and posting of a piece in the new formats.
+- Most of the 24 shipped workflows were not run. Two were: "A story with a lesson" and the studied video format.
+- Copying a shipped format, switching a format off, "Make a piece" and "Study a post in this format" were covered
+  by tests and not clicked through in the app.
+- The undo of the pass was tried on a copy of older data and in tests, not from the screen.
+- Narrow screens and dark mode for the new screens.

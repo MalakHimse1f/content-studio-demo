@@ -368,7 +368,8 @@ export const modeOps: Op[] = [
       const missing = modeMissing(mode.inputs, { text: input.text, links, images, videos });
       if (missing) throw new StoreError('invalid', missing);
       const wanted = (input.text.wanted ?? Object.values(input.text).find((t) => t.trim()) ?? '').trim();
-      const draftKey = draftKeyFor(ctx, workspaceId, wanted || `${mode.title} workflow`);
+      // A studied format is keyed by what it was called when it was noted, not by the mode that studied it.
+      const draftKey = draftKeyFor(ctx, workspaceId, study?.data.name || wanted || `${mode.title} workflow`);
       const reads = input.knowledge.filter((k) => knowledge(k));
       // A link to something made of parts: the agent has to say how many it read.
       const partsUnit = links.length ? mode.inputs.find((i) => i.type === 'links' && i.parts?.trim())?.parts?.trim() ?? '' : '';
