@@ -238,6 +238,26 @@ export type FormatInForce = {
 export const makesWholePiece = (w: Pick<WorkflowInForce, 'shelf' | 'inputs' | 'key'>): boolean =>
   w.shelf === 'making' && !w.inputs.some((i) => i.required) && !GENERAL_WORKFLOWS.includes(w.key);
 
+const SHELF_WORD: Record<string, string> = { setup: 'Setup', research: 'Research', upkeep: 'Upkeep', modes: 'Modes' };
+
+/**
+ * Why a workflow, saved, is not a format, in words a person reads after "saved without a format because", and what
+ * to do if they wanted one. Empty when it makes a whole piece, so saving it makes a format Generate ideas can use.
+ */
+export function whyNoFormat(w: Pick<WorkflowInForce, 'shelf' | 'inputs' | 'key'>): { because: string; todo: string } | null {
+  if (makesWholePiece(w)) return null;
+  if (w.shelf !== 'making') return {
+    because: `it is on the ${SHELF_WORD[w.shelf] ?? w.shelf} shelf, and only a workflow on the Making shelf makes whole pieces`,
+    todo: 'If it should make posts, press Edit steps first and move it to the Making shelf. Otherwise save it as it is: it runs from its shelf.',
+  };
+  const asked = w.inputs.filter((i) => i.required).map((i) => `“${i.label}”`);
+  if (asked.length) return {
+    because: `it asks for ${asked.join(' and ')} before it starts, and a format has to start from an idea alone`,
+    todo: `If it should make posts from ideas, press Edit steps first and make ${asked.length === 1 ? 'that input' : 'those inputs'} optional. Otherwise save it as it is: a making step can run it as a part of the making.`,
+  };
+  return { because: 'the studio keeps this workflow for old pieces only', todo: 'Start a new one from Study a format.' };
+}
+
 /**
  * The formats a brand has: the ones the studio ships, then its own. Every one is a whole-piece making workflow joined
  * with its knowledge, so a format without a workflow cannot be listed. A brand's own workflow with no knowledge saved

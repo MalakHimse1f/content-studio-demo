@@ -165,16 +165,21 @@ test('a mode runs end to end: breakdown, comments that wait, Act, another look, 
   });
   await op('breakdown_approve', { breakdownId: id });
   await idle();
-  const draft = studio.store.list('workflow', ws).find((d) => d.data.key === started.draftKey)!;
+  // The format is keyed by the name the draft was given, not by the words it was asked for with.
+  const key = breakdown(id).draftKey!;
+  assert.equal(key, 'canoe-repair-post');
+  assert.notEqual(started.draftKey, key);
+  assert.equal(studio.store.list('workflow', ws).some((d) => d.data.key === started.draftKey), false, 'no draft is left under the first key');
+  const draft = studio.store.list('workflow', ws).find((d) => d.data.key === key)!;
   assert.equal(draft.data.draft, true, 'the draft waits for the person');
-  assert.equal(flows().some((w) => w.key === started.draftKey && onShelves(w) && !w.doc?.data.draft), false);
-  await op('workflow_save', { key: started.draftKey });
+  assert.equal(flows().some((w) => w.key === key && onShelves(w) && !w.doc?.data.draft), false);
+  await op('workflow_save', { key: key });
   await idle();
   assert.equal(breakdown(id).outcome, 'saved');
   assert.equal(studio.store.get('workflowRun', breakdown(id).runId!).data.status, 'done');
 
   // The breakdown is now the record of how the workflow was made, and stays through what happens to it after.
-  const made = studio.store.list('workflow', ws).find((d) => d.data.key === started.draftKey)!;
+  const made = studio.store.list('workflow', ws).find((d) => d.data.key === key)!;
   const record = breakdown(id);
   assert.equal(record.workflowId, made.id);
   assert.equal(record.mode!.version, 'Shipped');
@@ -182,13 +187,13 @@ test('a mode runs end to end: breakdown, comments that wait, Act, another look, 
   assert.equal(record.given.text.wanted!.startsWith('Canoe repair posts'), true);
   assert.equal(record.rounds[0]!.before!.items.find((i) => i.id === 'hook')!.title, 'Opens on the crack', 'the canvas before the round is kept');
   await assert.rejects(op('breakdown_remove', { breakdownId: id }), /record of how/);
-  const edited = await op('workflow_save', { key: started.draftKey, title: 'Canoe repair post, edited', rev: made.rev });
+  const edited = await op('workflow_save', { key: key, title: 'Canoe repair post, edited', rev: made.rev });
   await op('doc_restore', { id: made.id, rev: edited.rev - 1 });
   studio.store.write({ type: 'system' }, 'The run is gone', (w) => w.remove(record.runId!));
   assert.equal(studio.store.list('breakdown').filter((b) => b.data.workflowId === made.id).length, 1, 'edits, a restore and the run going leave the record');
-  const clone = await op('workflow_clone', { key: started.draftKey });
+  const clone = await op('workflow_clone', { key: key });
   const theirs = (await studio.registry.call('workspace_create', { name: 'Other brand' }, { ...studio.services, actor: person, workspaceId: null, threadId: null }) as any).id;
-  const copied = await op('workflow_copy', { key: started.draftKey, toWorkspaceId: theirs });
+  const copied = await op('workflow_copy', { key: key, toWorkspaceId: theirs });
   for (const [workflowId, brand] of [[clone.id, ws], [copied.id, theirs]] as const) {
     const carried = studio.store.list('breakdown').find((b) => b.data.workflowId === workflowId)!;
     assert.equal(carried.workspaceId, brand);

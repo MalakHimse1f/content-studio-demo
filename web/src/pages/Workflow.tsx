@@ -318,7 +318,7 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
                 </>
               )}
               {problems.length > 0 && (dirty || unsaved) && <><h5>Before it can be saved</h5>{problems.slice(0, 6).map((p) => <p className="say" key={p}>{p}</p>)}</>}
-              {mode && <><h5>Use it</h5><p className="say">A mode runs from New workflow: pick it there, give it what it asks for, and it lays out its breakdown for you to check before it drafts.</p></>}
+              {mode && <><h5>Use it</h5><p className="say">A mode runs from Study a format (New workflow on the Research and Upkeep shelves): pick it there, give it what it asks for, and it lays out its breakdown for you to check before it drafts.</p></>}
               {!runs && !mode && <><h5>Run it</h5><p className="say">A making workflow runs on a piece. Open the piece in Studio: its steps show on the Board, Drafts, Edit and Final tabs.</p></>}
               <h5>The kinds of step</h5>
               <ul className="wf-legend">
