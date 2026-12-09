@@ -20,6 +20,7 @@ import { SetTime } from './SetTime.tsx';
 import { findTime } from './tasks.ts';
 import { MovedNote, useMoved } from './moved.tsx';
 import { fromWall, fullIn, offsetWords, wallIn, zoneOf } from './when.ts';
+import { NeedsYou } from '../ui/NeedsYou.tsx';
 
 type Slot = Doc<'slot'>;
 type Metric = Data<'checkin'>['metrics'][number];
@@ -68,7 +69,7 @@ export function SlotDetail({ slot }: { slot: Slot }) {
         <p className="slot-when">{fullIn(posted ? d.postedAt! : d.at, zone)}</p>
         {was ? <p className="slot-was">Moved by the agent from <s>{fullIn(was.at, zone)}</s></p> : <MovedNote moved={moved} zone={zone} />}
         {!posted && d.reason && <p>{d.reason}</p>}
-        {d.status === 'proposed' && <p className="lb-warn" role="note"><b>Waiting for your yes</b>{was?.by === 'user' ? 'You set a time. The agent suggests this one instead.' : 'You asked to approve times before they count.'}</p>}
+        {d.status === 'proposed' && <p className="lb-warn" role="note" data-you><NeedsYou>Waits for your yes</NeedsYou> {was?.by === 'user' ? 'You set a time. The agent suggests this one instead.' : 'You asked to approve times before they count.'} Say yes on its row under Needs you.</p>}
         {moving ? (
           <SetTime at={d.at} zone={zone} label="Move" onCancel={() => setMoving(false)} onSave={(at) => run(ws, 'slot_save', { id: slot.id, at }).then(() => setMoving(false))} />
         ) : !posted && (
@@ -78,7 +79,6 @@ export function SlotDetail({ slot }: { slot: Slot }) {
               : <button type="button" className="lk" onClick={() => setLeaving(true)}>Unschedule</button>}
             <button type="button" className="btn sm" onClick={() => setMoving(true)}>Change</button>
             {was && <button type="button" className="btn sm" onClick={() => void run(ws, 'slot_save', { id: slot.id, revert: true })}>{d.status === 'proposed' ? (was.by === 'user' ? 'Keep yours' : 'Keep the old one') : 'Put it back'}</button>}
-            {d.status === 'proposed' && <button type="button" className="btn sm pri" onClick={() => void run(ws, 'slot_save', { id: slot.id, approve: true })}>Approve</button>}
           </div>
         )}
       </section>

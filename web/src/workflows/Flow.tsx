@@ -223,6 +223,7 @@ function StateChip({ look }: { look: NodeLook }) {
     <span key={look.status} className={`wf-st s-${look.status}`}>
       {look.status === 'done' && <Icon svg={IC.ok} />}
       {look.status === 'running' && <i aria-hidden="true" />}
+      {look.status === 'waiting' && <Icon svg={IC.you} />}
       {look.word}{look.kept ? ', kept' : ''}
     </span>
   );

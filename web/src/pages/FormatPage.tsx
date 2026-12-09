@@ -16,6 +16,8 @@ import { useDocs, useStudio } from '../lib/store.ts';
 import { nameOf, Thumb } from '../research/Thumb.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { formatIcon, IC, Icon, W } from '../ui/icons.tsx';
+import { HeadNext } from '../ui/NextStep.tsx';
+import { NeedsYou } from '../ui/NeedsYou.tsx';
 import { Pop } from '../ui/Pop.tsx';
 import { KindMark } from '../workflows/Flow.tsx';
 import { KINDS } from '../workflows/layout.ts';
@@ -59,6 +61,10 @@ export function FormatPage({ workspace, formatKey }: { workspace: Doc<'workspace
 
   return (
     <div className="doc-in format-page fmtp">
+      {/* The one way on from a format: ideas made in it. Disabled with the reason when it cannot. */}
+      <HeadNext label="Generate ideas from it" working={busy ? 'Saving' : research ? 'Research is running' : undefined}
+        missing={!f.kind ? 'the kind of post it makes' : !f.active ? 'switching on' : undefined}
+        onClick={() => { const el = document.querySelector<HTMLElement>('#head-next .next-b'); if (el) setPop({ what: 'ideas', el }); }} />
       <div className="pg-h">
         <div>
           <p className="fmt-crumb"><button type="button" className="lk" onClick={() => go('workflows', 'making')}>Formats</button><i /> {kindName(f.kind)}</p>
@@ -76,13 +82,12 @@ export function FormatPage({ workspace, formatKey }: { workspace: Doc<'workspace
             : <button type="button" className="btn sm" onClick={() => setEditing(!editing)}><Icon svg={W.pen} />{editing ? 'Done changing' : 'Change what it says'}</button>}
           <button type="button" className="btn sm" disabled={busy || !f.kind} onClick={() => openStudy(ws, { ground: f.key, post: f.posts[0] })} title="Study a real post in this format. It makes your own copy of the format, grounded in that post.">Study a post in this format</button>
           <button type="button" className="btn sm" disabled={busy || !f.active || !f.kind} onClick={(e) => setPop({ what: 'piece', el: e.currentTarget })}>Make a piece</button>
-          <button type="button" className="btn sm pri" disabled={busy || !f.active || !f.kind || research} title={research ? 'Research is already running here.' : undefined} onClick={(e) => setPop({ what: 'ideas', el: e.currentTarget })}><Icon svg={IC.spark} />Generate ideas in this format</button>
         </div>
       </div>
 
       {!f.kind && (
-        <div className="limit warn fmt-kind">
-          <b>What kind of post does this make?</b> It never said, so no idea is matched to it yet. Asked once.
+        <div className="limit fmt-kind" data-you>
+          <NeedsYou>Say what kind</NeedsYou> <b>What kind of post does this make?</b> It never said, so no idea is matched to it yet. Asked once.
           <div>{KIND_ORDER.map((k: FormatKind) => <button type="button" key={k} className="btn sm" disabled={busy} onClick={() => run('format_kind', { kind: k }, () => toast(`It makes ${FORMAT_KIND_LABEL[k].toLowerCase()} pieces.`))}>{FORMAT_KIND_LABEL[k]}</button>)}</div>
         </div>
       )}

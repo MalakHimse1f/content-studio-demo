@@ -9,7 +9,9 @@ import {
 import { FORMAT_LABEL, LIBRARY_LABEL, PLATFORM_LABEL } from '@studio/shared/labels';
 import { draftStrategy, lockedStrategy } from '@studio/shared/strategy';
 import { workflowsFor } from '@studio/shared/workflows';
-import { Suggested } from '../agent/Suggested.tsx';
+import { openChat } from '../agent/Chat.tsx';
+import { ChangesInChat, changesWord } from '../brand/Waits.tsx';
+import { NeedsYou } from '../ui/NeedsYou.tsx';
 import { AddPop } from '../brand/AddPop.tsx';
 import { Drawer } from '../brand/Drawer.tsx';
 import { useReads } from '../brand/reads.ts';
@@ -187,7 +189,8 @@ export function Brand({ workspace, selected }: { workspace: Doc<'workspace'>; se
   const look = () => {
     const first = offered[0]?.id ?? unnamed[0]?.id;
     if (first) go('brand', first);
-    else document.getElementById('b-asked')?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'center' });
+    // The changes an agent asks for are answered in the Agent popover.
+    else openChat();
   };
 
   // ---- Add anything: a link is read, a file is kept, words become a note. Each says where it went. ----
@@ -289,13 +292,13 @@ export function Brand({ workspace, selected }: { workspace: Doc<'workspace'>; se
             <button className="btn sm" disabled={filing || any.trim().length < 3}>{filing ? 'Filing' : 'Add'}</button>
           </form>
           {waiting > 0 && (
-            <div className="okbar" style={{ marginTop: 10 }}>
-              <b>{waiting} {waiting === 1 ? 'thing is' : 'things are'} waiting for your OK</b>
-              <span>{[offered.length ? `${offered.length} ${offered.length === 1 ? 'note' : 'notes'} an agent read on the web` : '', asked.length ? `${asked.length} ${asked.length === 1 ? 'change' : 'changes'} an agent asks for` : '', unnamed.length ? `${unnamed.length} ${unnamed.length === 1 ? 'asset needs' : 'assets need'} a name` : ''].filter(Boolean).join(', ')}.</span>
-              <button type="button" className="btn sm" onClick={look}>Look</button>
+            <div className="okbar" data-you style={{ marginTop: 10 }}>
+              <NeedsYou>{waiting === 1 ? 'Waits for your OK' : `${waiting} wait for your OK`}</NeedsYou>
+              <span>{[offered.length ? `${offered.length} ${offered.length === 1 ? 'note' : 'notes'} an agent read on the web` : '', asked.length ? `${changesWord(asked.length)} an agent asks for, in the Agent chat` : '', unnamed.length ? `${unnamed.length} ${unnamed.length === 1 ? 'asset needs' : 'assets need'} a name` : ''].filter(Boolean).join(', ')}.</span>
+              <button type="button" className="btn sm" onClick={look}>{offered.length || unnamed.length ? 'Look' : 'Open the Agent chat'}</button>
             </div>
           )}
-          {asked.length > 0 && <div className="seclist offers" id="b-asked">{asked.map((s) => <Suggested key={s.id} asked={s} />)}</div>}
+          <ChangesInChat id={`brand-changes:${workspace.id}`} workspaceId={workspace.id} asked={asked} about="An agent that has read the web cannot change Brand by itself. Say yes or no to each." />
 
           <p className="grpl">{groupName('basics')}</p>
           <section className="w-bsec" id="b-basics">
