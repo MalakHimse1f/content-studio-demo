@@ -297,7 +297,7 @@ export const skillOps: Op[] = [
       if (part.state !== 'waiting') throw new StoreError('conflict', 'That card has been answered already.');
       const skill = ctx.store.get('skill', part.skillId);
       if (!input.add) {
-        amend(ctx, message, at, { ...part, state: 'not_now', said: 'Not now. The read copy stays on the Skills shelf, attached to nothing.' }, 'skill');
+        amend(ctx, message, at, { ...part, state: 'not_now', said: 'The read copy stays on the Skills shelf, attached to nothing.' }, 'skill');
         return { added: false };
       }
       if (part.fingerprint && skill.data.fingerprint !== part.fingerprint) throw new StoreError('conflict', 'The skill was read again after this card was made. Ask the agent to show it again.');

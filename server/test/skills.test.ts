@@ -194,6 +194,8 @@ test('the person adds it: a shipped format becomes their copy, the steps name it
   assert.deepEqual(mine.steps.filter((s: any) => s.skills?.includes('kinetic-type')).map((s: any) => s.id), agentSteps.slice(0, 2));
   const shipped = await call(person, 'workflow_get', { key: 'motion-video' });
   assert.ok(shipped.steps.every((s: any) => !s.skills?.length), 'the shipped format stays as it was');
+  assert.deepEqual(mine.roles.map((r: any) => r.key), shipped.roles.map((r: any) => r.key), 'the copy keeps the roles');
+  assert.ok(shipped.roles.length > 0);
   assert.equal(studio.store.get('skill', skill.id).data.state, 'added');
   assert.equal(studio.store.get('message', message.id).data.parts[0]!.type === 'skill' && (studio.store.get('message', message.id).data.parts[0] as any).state, 'added');
   // Adding again to the same format is a new version of the person's copy, not a second copy.

@@ -133,7 +133,7 @@ export function copyFormat(ctx: Pick<OpContext, 'store' | 'actor'>, workspaceId:
   const w0 = source.workflow;
   const saved = ctx.store.write(ctx.actor, `Made a copy of the format “${source.name}”`, (w) => {
     const flow = w.create('workflow', {
-      key, title: name, purpose: w0.purpose, shelf: 'making', fits: { formats: [...source.posts], ...(source.platforms.length ? { platforms: [...source.platforms] } : {}) }, inputs: w0.inputs, steps: w0.steps,
+      key, title: name, purpose: w0.purpose, shelf: 'making', fits: { formats: [...source.posts], ...(source.platforms.length ? { platforms: [...source.platforms] } : {}) }, inputs: w0.inputs, roles: w0.roles, steps: w0.steps,
       from: { key: w0.key, rev: w0.rev }, shipped: false, proposal: null, changeNote: `Made from “${source.name}”`, draft: false, learned: [],
     }, { workspaceId });
     w.create('contentFormat', {
