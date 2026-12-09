@@ -1,9 +1,12 @@
-// A run, live: the workflow's canvas with each step showing where it is, and beside it the run as a whole or the step
-// that is open, with what it said, what it made, and the controls to run it again, skip it or keep its result.
+// A run, live: the workflow's canvas with each step showing where it is, and beside it the Details of the run as a
+// whole or of the step that is open, with what it said, what it made, and the controls to run it again, skip it or
+// keep its result. The way on is at the right of the top bar; what a You step asks is in the Agent popover.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import type { Doc, Step } from '@studio/shared/domain';
+import { InChat } from '../agent/InChat.tsx';
 import { Markdown } from '../agent/Markdown.tsx';
+import { WaitsInChat } from '../brand/Waits.tsx';
 import { LiveStatus } from '../agent/Activity.tsx';
 import { op } from '../lib/api.ts';
 import { ago, span } from '../lib/format.ts';
@@ -16,6 +19,8 @@ import { useDoc, useDocs, useStudio } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { goTo } from '../studio/piece.ts';
 import { IC, Icon } from '../ui/icons.tsx';
+import { HeadNext, HeadSteps } from '../ui/NextStep.tsx';
+import { runNext } from '../workflows/runNext.ts';
 import { Flow, KindMark, type Live } from '../workflows/Flow.tsx';
 import { Chips } from '../workflows/Know.tsx';
 import { KINDS } from '../workflows/layout.ts';
@@ -104,14 +109,31 @@ function Open({ workspace, run }: { workspace: Doc<'workspace'>; run: Run }) {
   const parent = run.data.parent ? find(run.data.parent.runId) as Run | undefined : undefined;
   // A run it started that waits on the person: the one to open.
   const waiting = waitingIn(run, find);
+  const child = waiting && waiting.id !== run.id ? waiting : null;
+  const youStep = run.data.status === 'waiting' ? steps.find((s) => s.id === run.data.at && s.kind === 'you') : undefined;
+  const next = runNext(run.data, { child: child ? { title: child.data.title } : null, piece: Boolean(project) });
+  const go1 = () => {
+    const d = next.does;
+    if (d.to === 'screen') screen(d.screen);
+    else if (d.to === 'done' && youStep) act('step_answer', { runId: run.id, stepId: youStep.id, answer: d.said }, 'Answered. The run goes on.');
+    else if (d.to === 'child' && child) go('run', child.id);
+    else if (d.to === 'retry') act('step_run', { runId: run.id, stepId: d.stepId }, 'Running it again.');
+    else if (d.to === 'piece' && project) go('project', project.id);
+    else if (d.to === 'again') act('step_run_from', { runId: run.id, stepId: steps[0]!.id }, 'Running again from the start. Kept results stay.');
+  };
+  const nowAt = steps.find((s) => s.id === run.data.at) ?? steps.find((s) => LIVE.has(stateOf(run.data, s.id).status)) ?? steps.find((s) => stateOf(run.data, s.id).status === 'todo') ?? steps[steps.length - 1];
 
   return (
     <div className="wf-page run-page">
+      {nowAt && <HeadSteps steps={steps.map((s) => ({ key: s.id, label: s.title }))} at={nowAt.id} waiting={run.data.status === 'waiting' ? 'Your turn' : undefined} />}
+      <HeadNext label={next.label} onClick={go1} missing={next.missing} working={busy ? 'Saving' : next.working}
+        also={live ? <button type="button" className="btn sm" disabled={busy} onClick={stop}>Stop the run</button> : undefined} />
+      {youStep && <YouAsk run={run} step={youStep} onScreen={screen} />}
       <div className="wf-stage">
         <Flow id={`run:${run.id}`} workspace={workspace} items={steps.map((step) => ({ step, mark: 'same' }))} selected={selected} editable={false} onSelect={setSelected}
           titleOf={(key) => workflows.find((w) => w.key === key)?.title ?? null} live={flowLive} />
       </div>
-      <aside className="wf-side" aria-label={open ? 'Step' : 'Run'} ref={heading}>
+      <aside className="wf-side" aria-label="Details" ref={heading}>
         <div className="kr-h">
           <span>{open ? `Step ${at} of ${all} · ${KINDS[open.kind].name}` : `Run · ${RUN_WORD[run.data.status]}`}</span>
           {open && <button type="button" className="icon-btn" onClick={() => setSelected('')} aria-label="Back to the run"><Icon svg={IC.x} /></button>}
@@ -123,12 +145,12 @@ function Open({ workspace, run }: { workspace: Doc<'workspace'>; run: Run }) {
           </div>
         )}
         <div className="kr-b" key={open ? `step:${open.id}` : 'whole'}>
-          {open ? <StepSide workspace={workspace} run={run} step={open} agent={agent} activity={looks[open.id]!.activity} kids={looks[open.id]!.children} busy={busy} setBusy={setBusy} find={find} onScreen={screen} />
+          {open ? <StepSide workspace={workspace} run={run} step={open} agent={agent} activity={looks[open.id]!.activity} kids={looks[open.id]!.children} busy={busy} setBusy={setBusy} find={find} onScreen={screen} askedElsewhere />
             : (
               <>
                 <h2 tabIndex={-1} className="wf-h2">{run.data.title}</h2>
                 <p className={`run-now s-${run.data.status}`}>{run.data.status === 'running' && <i aria-hidden="true" />}{deepWords(run, find)}</p>
-                {waiting && waiting.id !== run.id && <p><button type="button" className="btn sm pri" onClick={() => go('run', waiting.id)}>Open “{waiting.data.title}”<Icon svg={IC.ar} /></button></p>}
+                {child && <p><button type="button" className="lk" onClick={() => go('run', child.id)}>“{child.data.title}” waits for you</button></p>}
                 <p className="kr-say">{over} of {all} steps done · started {ago(run.createdAt)}{provider ? ` · ${provider.label}` : ''}</p>
                 <h5>{project ? 'The piece' : 'For'}</h5>
                 {project ? <p><button type="button" className="lk" onClick={() => go('project', project.id)}>{target}</button></p> : <p>{target}</p>}
@@ -140,9 +162,8 @@ function Open({ workspace, run }: { workspace: Doc<'workspace'>; run: Run }) {
             )}
         </div>
         <div className="kr-f">
-          {open ? <StepControls run={run} step={open} busy={busy} act={act} onStop={stop} />
-            : live ? <button type="button" className="btn sm" disabled={busy} onClick={stop}>Stop the run</button>
-            : <button type="button" className="btn sm" disabled={busy} onClick={() => act('step_run_from', { runId: run.id, stepId: steps[0]!.id }, 'Running again from the start. Kept results stay.')}>Run it again</button>}
+          {open ? <StepControls run={run} step={open} busy={busy} act={act} />
+            : !live && project && <button type="button" className="btn sm" disabled={busy} onClick={() => act('step_run_from', { runId: run.id, stepId: steps[0]!.id }, 'Running again from the start. Kept results stay.')}>Run it again</button>}
         </div>
       </aside>
     </div>
@@ -170,6 +191,8 @@ export function Given({ workspace, step, state }: { workspace: Doc<'workspace'>;
 type SideProps = {
   workspace: Doc<'workspace'>; run: Run; step: Step; agent: string; activity: ReturnType<typeof nodeLook>['activity']; kids: Child[]; busy: boolean; setBusy: (busy: boolean) => void;
   find: (id: string) => Doc | undefined; onScreen: (to: Screen) => void;
+  /** The page asks the step's question in the Agent popover itself (the run page does), so this only says it waits. */
+  askedElsewhere?: boolean;
 };
 
 /** One step of a run, shown outside the run page: the Studio's step panel. It works out who ran it and what it started. */
@@ -187,22 +210,12 @@ export function RunStep({ workspace, run, stepId, onScreen }: { workspace: Doc<'
 }
 
 /** One step of the run: where it is, what it said and made, and what went wrong. */
-function StepSide({ workspace, run, step, agent, activity, kids, busy, setBusy, find, onScreen }: SideProps) {
+function StepSide({ workspace, run, step, agent, activity, kids, busy, setBusy, find, onScreen, askedElsewhere }: SideProps) {
   const state = stateOf(run.data, step.id);
   const look = nodeLook(step, state, activity, kids);
   const result = state.result;
-  const answer = answerOf(step);
-  const [words, setWords] = useState('');
   const took = state.startedAt && state.endedAt ? span(state.endedAt - state.startedAt) : '';
   const made = (result?.made ?? []).filter((m) => m.kind !== 'workflowRun' || !kids.length).map((m) => ({ m, link: madeLink(m, find) }));
-  const answerWith = (text: string) => {
-    setBusy(true);
-    op('step_answer', { runId: run.id, stepId: step.id, answer: text }, run.workspaceId).then(() => { setWords(''); toast('Answered. The run goes on.'); }).catch(failed).finally(() => setBusy(false));
-  };
-  const say = (e: FormEvent) => {
-    e.preventDefault();
-    answerWith(words.trim());
-  };
   return (
     <>
       <h2 tabIndex={-1} className="wf-h2">{step.title}</h2>
@@ -213,21 +226,11 @@ function StepSide({ workspace, run, step, agent, activity, kids, busy, setBusy, 
       {look.status === 'running' && (
         <div className="run-live">{activity ? <LiveStatus activity={activity} agent={agent} /> : <div className="live-line working" role="status"><i aria-hidden="true" /><span>{look.line}</span></div>}</div>
       )}
-      {look.status === 'waiting' && (
-        <section className="run-ask" aria-label="Waiting for you">
-          <h5>You are asked</h5>
-          <p>{step.ask?.asks ?? step.says}</p>
-          {answer?.screen && <button type="button" className="btn sm pri" onClick={() => onScreen(answer.screen!)}>{step.title}<Icon svg={IC.ar} /></button>}
-          {answer?.done && <p className="run-done"><button type="button" className="btn sm" disabled={busy} onClick={() => answerWith(`${answer.done}.`)}>{answer.done}</button><span className="kr-say">The rest stay on the Backlog for later.</span></p>}
-          {answer?.words && (
-            <form className="run-say" onSubmit={say}>
-              <textarea className="nin" rows={3} value={words} maxLength={4000} onChange={(e) => setWords(e.target.value)} aria-label="Your answer"
-                placeholder={answer.screen ? 'Or say it here, in a few words' : 'Your answer'} />
-              <button className={`btn sm${answer.screen ? '' : ' pri'}`} disabled={busy}>{answer.screen ? 'Go on with this' : 'Answer'}</button>
-            </form>
-          )}
-        </section>
-      )}
+      {look.status === 'waiting' && <>
+        {/* What the step asks is in the Agent popover. Here, only that it waits on the person. */}
+        {!askedElsewhere && <YouAsk run={run} step={step} onScreen={onScreen} busy={busy} setBusy={setBusy} />}
+        <WaitsInChat><b>Your turn</b>: {step.ask?.asks ?? step.says}</WaitsInChat>
+      </>}
       {kids.length > 0 && (
         <>
           <h5>{kids.length === 1 ? 'The run it started' : `The ${kids.length} runs it started`}</h5>
@@ -259,18 +262,50 @@ function StepSide({ workspace, run, step, agent, activity, kids, busy, setBusy, 
   );
 }
 
+/** What a You step asks the person, in the Agent popover: go to where it is answered, go on, or say it in words. */
+function YouAsk({ run, step, onScreen, busy: shared, setBusy: share }: { run: Run; step: Step; onScreen: (to: Screen) => void; busy?: boolean; setBusy?: (busy: boolean) => void }) {
+  const answer = answerOf(step);
+  const [words, setWords] = useState('');
+  const [mine, setMine] = useState(false);
+  const busy = shared ?? mine;
+  const setBusy = share ?? setMine;
+  const answerWith = (text: string) => {
+    setBusy(true);
+    op('step_answer', { runId: run.id, stepId: step.id, answer: text }, run.workspaceId).then(() => { setWords(''); toast('Answered. The run goes on.'); }).catch(failed).finally(() => setBusy(false));
+  };
+  const say = (e: FormEvent) => {
+    e.preventDefault();
+    answerWith(words.trim());
+  };
+  return (
+    <InChat id={`run-ask:${run.id}:${step.id}`} waiting={`Your turn: ${step.title}`} open title={`“${run.data.title}” asks`}>
+      <section className="run-ask" aria-label="Waiting for you">
+        <p>{step.ask?.asks ?? step.says}</p>
+        {answer?.screen && <button type="button" className="btn sm pri" onClick={() => onScreen(answer.screen!)}>{step.title}<Icon svg={IC.ar} /></button>}
+        {answer?.done && <p className="run-done"><button type="button" className="btn sm" disabled={busy} onClick={() => answerWith(`${answer.done}.`)}>{answer.done}</button><span className="kr-say">The rest stay on the Backlog for later.</span></p>}
+        {answer?.words && (
+          <form className="run-say" onSubmit={say}>
+            <textarea className="nin" rows={3} value={words} maxLength={4000} onChange={(e) => setWords(e.target.value)} aria-label="Your answer"
+              placeholder={answer.screen ? 'Or say it here, in a few words' : 'Your answer'} />
+            <button className={`btn sm${answer.screen ? '' : ' pri'}`} disabled={busy || !words.trim()}>{answer.screen ? 'Go on with this' : 'Answer'}</button>
+          </form>
+        )}
+      </section>
+    </InChat>
+  );
+}
+
 /** What the person can do with a step: run it, run from it, try again, skip it, keep its result, stop the run. */
-function StepControls({ run, step, busy, act, onStop }: { run: Run; step: Step; busy: boolean; act: (name: string, input: Record<string, unknown>, done: string) => void; onStop: () => void }) {
+/** Stopping the whole run is not here: it sits beside the way on, in the top bar. */
+function StepControls({ run, step, busy, act }: { run: Run; step: Step; busy: boolean; act: (name: string, input: Record<string, unknown>, done: string) => void }) {
   const state = stateOf(run.data, step.id);
-  const live = LIVE.has(run.data.status);
   const ids = { runId: run.id, stepId: step.id };
-  const runIt = (label: string) => <button type="button" className="btn sm pri" disabled={busy} onClick={() => act('step_run', ids, `Running “${step.title}”.`)}>{label}</button>;
+  const runIt = (label: string) => <button type="button" className="btn sm" disabled={busy} onClick={() => act('step_run', ids, `Running “${step.title}”.`)}>{label}</button>;
   const fromHere = <button type="button" className="btn sm" disabled={busy} onClick={() => act('step_run_from', ids, `Running again from “${step.title}”. Kept results stay.`)}>Run from here</button>;
   const skip = <button type="button" className="btn sm" disabled={busy} onClick={() => act('step_skip', ids, `Skipped “${step.title}”.`)}>Skip</button>;
-  const stop = live && <button type="button" className="lk" disabled={busy} onClick={onStop}>Stop the run</button>;
-  if (state.status === 'running') return <>{stop}</>;
-  if (state.status === 'waiting') return <>{skip}{stop}</>;
-  if (state.status === 'failed') return <>{runIt('Try again')}{fromHere}{skip}{stop}</>;
+  if (state.status === 'running') return null;
+  if (state.status === 'waiting') return <>{skip}</>;
+  if (state.status === 'failed') return <>{runIt('Try again')}{fromHere}{skip}</>;
   if (state.status === 'done') {
     return (
       <>
@@ -278,9 +313,8 @@ function StepControls({ run, step, busy, act, onStop }: { run: Run; step: Step; 
         <button type="button" className="btn sm" disabled={busy} onClick={() => act('step_keep', { ...ids, keep: !state.kept }, state.kept ? 'Let go. Running it again makes it again.' : 'Kept. Running it again leaves this as it is.')}>
           {state.kept ? 'Let this result go' : 'Keep this result'}
         </button>
-        {stop}
       </>
     );
   }
-  return <>{step.kind !== 'you' && runIt('Run this step')}{fromHere}{state.status === 'todo' && skip}{stop}</>;
+  return <>{step.kind !== 'you' && runIt('Run this step')}{fromHere}{state.status === 'todo' && skip}</>;
 }

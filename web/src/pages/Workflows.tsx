@@ -7,7 +7,8 @@ import type { Doc } from '@studio/shared/domain';
 import { knowledge, usedBy } from '@studio/shared/knowledge';
 import { ALWAYS_BOOKS, type Playbook } from '@studio/shared/playbooks';
 import { onShelves, playbooksOf, workflowReads, workflowsFor, type WorkflowInForce } from '@studio/shared/workflows';
-import { Suggested } from '../agent/Suggested.tsx';
+import { HeadNext } from '../ui/NextStep.tsx';
+import { ChangesInChat, changesWord, WaitsInChat } from '../brand/Waits.tsx';
 import { op } from '../lib/api.ts';
 import { useBooks } from '../lib/books.ts';
 import { go } from '../lib/route.ts';
@@ -83,16 +84,17 @@ export function Workflows({ workspace, tab }: { workspace: Doc<'workspace'>; tab
       <div className="lpage">
         <div className="pg-h">
           <div><h1>Workflows</h1><p className="w-sub">How the studio works, step by step. Every step shows what it reads from Brand, its instructions, its playbooks and its model. Change anything: the shipped default is always kept.</p></div>
-          <span className="grow" />
-          <button type="button" className="btn pri" onClick={() => go('workflows', 'new')} title={at === 'making' ? 'A format is saved by a study: of a post, a carousel, an image, a video, or of what you describe.' : undefined}><Icon svg={W.plus} />{at === 'making' ? 'Study a new format' : 'New workflow'}</button>
         </div>
+        {/* The one way on from here, at the right end of the top bar. A format is saved by a study. */}
+        <HeadNext label={at === 'making' ? 'Study a new format' : 'New workflow'} onClick={() => go('workflows', 'new')} />
         <div className="w-bar">
           <div className="seg" role="tablist" aria-label="Shelves">
             {SHELF_TABS.map((k) => <button type="button" key={k} role="tab" aria-selected={at === k} className={at === k ? 'on' : ''} onClick={() => go('workflows', k)}>{SHELF_NAME[k]}<em>{count(k)}</em></button>)}
           </div>
           <span className="grow" /><span className="mono">Yours: for {workspace.data.name} only.</span>
         </div>
-        {asked.length > 0 && <div className="seclist offers">{asked.map((s) => <Suggested key={s.id} asked={s} />)}</div>}
+        {asked.length > 0 && <WaitsInChat><b>{changesWord(asked.length)} to how things are made</b> wait for your OK</WaitsInChat>}
+        <ChangesInChat id={`workflow-changes:${workspace.id}`} workspaceId={workspace.id} asked={asked} about="Changes an agent asks to make to a workflow or a playbook. Say yes or no to each." />
         <div className="shelf-h"><h2>{SHELF_NAME[at]}</h2><span>{SHELF_SAYS[at]}</span></div>
         {at === 'playbooks' ? (
           <>

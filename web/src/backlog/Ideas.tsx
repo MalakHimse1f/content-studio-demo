@@ -24,6 +24,8 @@ import { formatIcon, IC, Icon } from '../ui/icons.tsx';
 import { Menu, type Item } from '../ui/Menu.tsx';
 import { Pop } from '../ui/Pop.tsx';
 import { isAway, kindOf, rowsOf, sorted, STANDS, type Row, type Sort, type Stand } from './rows.ts';
+import { NeedsYou, needsYou } from '../ui/NeedsYou.tsx';
+import { answerWords } from '../idea/Questions.tsx';
 
 type View = { stand: Stand | ''; query: string; format: string; platform: string; sort: Sort };
 const FRESH: View = { stand: '', query: '', format: '', platform: '', sort: { by: 'next', down: false } };
@@ -193,6 +195,7 @@ function Line({ row: r, zone, account, campaign, on, popped, onSelect, onPop, on
   const [sending, setSending] = useState(false);
   const { concept, project, slot, stand } = r;
   const ws = (project ?? concept)!.workspaceId!;
+  const asked = stand === 'decide' ? concept?.data.questions.length ?? 0 : 0;
   const run = (name: string, input: Record<string, unknown>, done?: string) => {
     setSending(true);
     op(name, input, ws).then(() => { if (done) toast(done); }).catch(failed).finally(() => setSending(false));
@@ -245,7 +248,7 @@ function Line({ row: r, zone, account, campaign, on, popped, onSelect, onPop, on
   const sub = [kindOf(r), account, campaign?.data.name].filter(Boolean).join(' · ');
 
   return (
-    <tr role="row" className={`bt-r${on ? ' sel' : ''}${popped ? ' open' : ''}${isAway(stand) ? ' away' : ''}`} data-id={r.id}
+    <tr role="row" className={`bt-r${on ? ' sel' : ''}${popped ? ' open' : ''}${isAway(stand) ? ' away' : ''}`} data-id={r.id} {...needsYou(r.needs, r.label)}
       onClick={(e) => { if (!(e.target as Element).closest('button, a, .kmenu')) onSelect(); }}
       onDoubleClick={(e) => { if (project && !(e.target as Element).closest('button, a, .kmenu')) studio(); }}>
       <td role="cell" className="c-idea">
@@ -258,7 +261,7 @@ function Line({ row: r, zone, account, campaign, on, popped, onSelect, onPop, on
         </div>
       </td>
       <td role="cell" className="c-stage">
-        <span className={`mk ${r.tone}`}><i aria-hidden="true" />{r.label}</span>
+        {r.needs ? <NeedsYou>{asked ? answerWords(asked) : r.label}</NeedsYou> : <span className={`mk ${r.tone}`}><i aria-hidden="true" />{r.label}</span>}
         {record && <small>Client: {record.toLowerCase()}</small>}
       </td>
       <td role="cell" className="c-when">{when}</td>

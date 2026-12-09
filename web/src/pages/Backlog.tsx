@@ -6,6 +6,8 @@ import { CampaignList } from '../campaign/CampaignList.tsx';
 import { openGenerate } from '../backlog/Generate.tsx';
 import { ResearchCard } from '../backlog/ResearchCard.tsx';
 import { Records } from './Records.tsx';
+import { FirstAskInChat } from '../idea/FirstAsk.tsx';
+import { useResearch } from '../lib/research.ts';
 import { useTask } from '../lib/ask.ts';
 import { go } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
@@ -21,6 +23,7 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
   const concepts = useDocs('concept', workspace.id).filter((c) => !(c.data.campaignId && c.data.status === 'new'));
   const projects = useDocs('project', workspace.id);
   const task = useTask(workspace.id, 'backlog');
+  const researching = Boolean(useResearch(workspace.id).running);
   const unlocked = draftStrategy(useDocs('strategy', workspace.id).filter((s) => s.workspaceId === workspace.id));
 
   const site = readSite(workspace);
@@ -32,6 +35,7 @@ export function Backlog({ workspace, selected, onLearning }: { workspace: Doc<'w
 
   return (
     <div className="doc-in bl">
+      <FirstAskInChat workspace={workspace} open={researching} />
       <div className="pg-h">
         <div><h1>Backlog</h1><p className="doc-l">Ideas for {name}, from first spark to posted, and Records: what happened to each piece after it was made.</p></div>
         <div className="split">

@@ -17,6 +17,9 @@ import { ago } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
 import { useDocs } from '../lib/store.ts';
 import { HeadSlot } from '../shell/HeadSlot.tsx';
+import { InChat } from '../agent/InChat.tsx';
+import { WaitsInChat } from '../brand/Waits.tsx';
+import { HeadNext } from '../ui/NextStep.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { Changes } from '../ui/Changes.tsx';
 import { IC, Icon, W } from '../ui/icons.tsx';
@@ -34,6 +37,9 @@ type Draft = { title: string; purpose: string; steps: Step[]; inputs: WorkflowDa
 
 const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const stepWords = (step: Step | undefined) => (step ? wordsOf('workflow', { title: '', purpose: '', steps: [step] }).replace(/^1\. /, '') : '');
+
+type Diff = { added: number; changed: number; removed: number; moved: number };
+const diffWords = (diff: Diff) => [diff.added && `adds ${counted(diff.added, 'step')}`, diff.changed && `changes ${counted(diff.changed, 'step')}`, diff.moved && `moves ${counted(diff.moved, 'step')}`, diff.removed && `takes out ${counted(diff.removed, 'step')}`].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase());
 
 export function Workflow({ workspace, workflowKey }: { workspace: Doc<'workspace'>; workflowKey: string }) {
   const docs = useDocs('workflow', workspace.id);
@@ -214,6 +220,16 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
   // The breakdown it was drafted from, kept as the record of how it was made.
   const record = workflow.doc && !unsaved ? breakdowns.filter((b) => b.data.workflowId === workflow.doc!.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] : undefined;
   const use = () => { pickMode(workspace.id, workflow.key); go('workflows', 'new'); };
+  const runFrom = () => { const el = document.querySelector<HTMLElement>('#head-next .next-b'); if (el) setPop({ what: 'run', el }); };
+  const saveLabel = unsaved ? 'Save workflow' : shipped && !workflow.doc ? 'Save as yours' : 'Save';
+  // The one way on from here, at the right of the top bar.
+  const next = dirty || unsaved ? { label: saveLabel, onClick: save, missing: problems.length ? (problems.length === 1 ? 'one fix first' : `${problems.length} fixes first`) : undefined }
+    : proposal ? { label: 'Go on', onClick: () => {}, missing: 'your OK on the proposed change' }
+    : shippedFormat || (isFormat && !mode) ? { label: 'Open the format', onClick: () => go('format', workflow.key) }
+    : retired ? { label: 'See the formats', onClick: () => go('workflows', 'making') }
+    : mode ? { label: 'Use this mode', onClick: use }
+    : runs ? { label: 'Run it', onClick: runFrom }
+    : null;
 
   return (
     <div className="wf-page">
@@ -226,33 +242,37 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
             <span className="head-note">{problems[0] ?? (unsaved ? 'Nothing is in force until you save it' : 'Changes not saved yet')}</span>
             {unsaved && <button type="button" className="btn sm" onClick={() => (cameFrom ? go('breakdown', cameFrom.id) : go('workflows', 'new'))}>Back to the draft</button>}
             {dirty && <button type="button" className="btn sm" onClick={() => { setDraft(null); setSelected(''); }}>Put it back</button>}
-            <button type="button" className="btn sm pri" disabled={busy || problems.length > 0} onClick={save}>{unsaved ? 'Save workflow' : shipped && !workflow.doc ? 'Save as yours' : 'Save'}</button>
           </>
         ) : fixed ? (
           <>
             <span className="head-note">{retired ? 'kept for pieces already on it' : 'never changes'}</span>
             {!retired && <button type="button" className="btn sm" disabled={busy} onClick={copy}><Icon svg={IC.copy} />Make a copy to change</button>}
-            {shippedFormat ? <button type="button" className="btn sm pri" onClick={() => go('format', workflow.key)}>Open the format</button>
-              : retired ? <button type="button" className="btn sm pri" onClick={() => go('workflows', 'making')}>See the formats</button>
-              : <button type="button" className="btn sm pri" onClick={use}><Icon svg={W.spark} />Use this mode</button>}
           </>
         ) : (
           <>
-            {isFormat && <button type="button" className="btn sm" onClick={() => go('format', workflow.key)}>Open the format</button>}
             {brands.length > 0 && !isFormat && <button type="button" className="btn sm" onClick={(e) => setPop({ what: 'copy', el: e.currentTarget })}>Copy to another brand</button>}
             <button type="button" className="btn sm" onClick={(e) => setPop({ what: 'history', el: e.currentTarget })}><Icon svg={W.hist} />History</button>
-            {mode && !proposal && <button type="button" className="btn sm pri" onClick={use}><Icon svg={W.spark} />Use this mode</button>}
             {shipped && <button type="button" className="btn sm" disabled={!workflow.yours || busy} title={workflow.yours ? undefined : 'It is the default already'} onClick={(e) => setPop({ what: 'reset', el: e.currentTarget })}><Icon svg={W.reset} />Reset to default</button>}
-            {runs && !proposal && <button type="button" className="btn sm pri" onClick={(e) => setPop({ what: 'run', el: e.currentTarget })}><Icon svg={W.play} />Run</button>}
           </>
         )}
       </HeadSlot>
+      {next && <HeadNext label={next.label} onClick={next.onClick} missing={next.missing} working={busy ? 'Saving' : undefined} />}
+      {proposal && diff && (
+        <InChat id={`workflow-proposal:${workflow.key}:${proposal.at}`} waiting="A change to this workflow to OK" open title={`Proposed change${proposal.by ? ` from ${proposal.by}` : ''}`}>
+          <p>{proposal.reason}</p>
+          <p>{diffWords(diff)}. The marked steps on the canvas show what would change.</p>
+          <div className="acts2">
+            <button type="button" className="btn sm pri" disabled={busy} onClick={() => void act('workflow_decide', { accept: true }, 'Accepted. The workflow has the new steps.')}>Accept</button>
+            <button type="button" className="btn sm" disabled={busy} onClick={() => void act('workflow_decide', { accept: false }, 'Turned down. The workflow stays as it was.')}>Turn down</button>
+          </div>
+        </InChat>
+      )}
       <div className="wf-stage">
         <Flow id={workflow.key} workspace={workspace} items={items} selected={selected} editable={editable} onSelect={setSelected} onAdd={add}
           titleOf={(key) => all.find((w) => w.key === key)?.title ?? null}
           banner={proposal ? <><Icon svg={IC.ai} /><span>A proposed change is shown on the canvas. Nothing changes until you accept it.</span></> : undefined} />
       </div>
-      <aside className="wf-side" aria-label={open ? 'Step' : 'Workflow'} ref={heading}>
+      <aside className="wf-side" aria-label="Details" ref={heading}>
         {open ? (
           <StepPanel key={open.step.id} workspace={workspace} workflowTitle={draft?.title ?? workflow.title} marked={open} steps={items.filter((m) => m.mark !== 'removed' || m === open).map((m) => m.step)} n={at}
             books={books} workflows={others} editable={editable} mode={mode} onChange={setStep} onClose={() => setSelected('')}
@@ -293,11 +313,8 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
                 <>
                   <h5>Proposed change{proposal.by ? ` from ${proposal.by}` : ''} · {ago(proposal.at)}</h5>
                   <p className="say">{proposal.reason}</p>
-                  <p className="say">{[diff.added && `adds ${counted(diff.added, 'step')}`, diff.changed && `changes ${counted(diff.changed, 'step')}`, diff.moved && `moves ${counted(diff.moved, 'step')}`, diff.removed && `takes out ${counted(diff.removed, 'step')}`].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase())}. Open a marked step to see what would change.</p>
-                  <div className="acts2">
-                    <button type="button" className="btn sm pri" disabled={busy} onClick={() => void act('workflow_decide', { accept: true }, 'Accepted. The workflow has the new steps.')}>Accept</button>
-                    <button type="button" className="btn sm" disabled={busy} onClick={() => void act('workflow_decide', { accept: false }, 'Turned down. The workflow stays as it was.')}>Turn down</button>
-                  </div>
+                  <p className="say">{diffWords(diff)}. Open a marked step to see what would change.</p>
+                  <WaitsInChat><b>Accept or turn it down</b></WaitsInChat>
                 </>
               )}
               {problems.length > 0 && (dirty || unsaved) && <><h5>Before it can be saved</h5>{problems.slice(0, 6).map((p) => <p className="say" key={p}>{p}</p>)}</>}

@@ -19,6 +19,8 @@ import { watching } from '../research/watching.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { formatIcon, IC, Icon } from '../ui/icons.tsx';
 import { useFormatWord } from '../formats/IdeaFormat.tsx';
+import { answerWords } from '../idea/Questions.tsx';
+import { NeedsYou } from '../ui/NeedsYou.tsx';
 
 type Gone = { id: string; kept: boolean; firstIdea?: boolean };
 type Idea = Doc<'concept'>;
@@ -62,6 +64,7 @@ function Face({ idea, flags, live, onLike }: { idea: Idea; flags: string[]; live
           c.inspiredBy.length > sources.length ? ` · ${c.inspiredBy.length - sources.length} gone` : '',
           best >= 1.5 ? ` · best ${best}× usual` : '',
         ].join('')}</p>
+        {c.questions.length > 0 && <p className="cflags"><NeedsYou>{answerWords(c.questions.length)} in the Agent chat</NeedsYou></p>}
         <div className="cflags"><span className={`tag fmt-tag${made.ready ? '' : ' warn'}`} title={made.ready ? 'The format this idea is made in' : made.waits === 'study' ? 'No format here covers its shape. It waits until this one is studied.' : 'Nobody has settled its format yet.'}>{made.word}</span>{[c.pillar, ...flags].filter(Boolean).map((f) => <span className="tag" key={f}>{f}</span>)}</div>
         {onLike && <button type="button" className="lk like" onClick={(e) => onLike(e.currentTarget)}>More like this</button>}
       </div>
