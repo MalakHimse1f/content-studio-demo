@@ -14,6 +14,7 @@ import './styles/ux.css';
 import './styles/area-create.css';
 import './styles/area-use.css';
 import './styles/area-studio.css';
+import './styles/skills.css';
 
 import { createRoot } from 'react-dom/client';
 

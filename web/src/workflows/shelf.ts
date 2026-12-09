@@ -19,16 +19,17 @@ export function cardOf(w: WorkflowInForce, all: WorkflowInForce[]): Card {
 }
 
 /** The five shelves of the Workflows page: four hold workflows, the last holds playbooks. */
-export const SHELF_TABS = ['setup', 'making', 'research', 'upkeep', 'playbooks'] as const;
+export const SHELF_TABS = ['setup', 'making', 'research', 'upkeep', 'playbooks', 'skills'] as const;
 export type ShelfTab = (typeof SHELF_TABS)[number];
 /** Modes have a name and no tab: they live under New workflow. */
-export const SHELF_NAME: Record<ShelfTab | 'modes', string> = { setup: 'Setup', making: 'Making', research: 'Research', upkeep: 'Upkeep', playbooks: 'Playbooks', modes: 'Modes' };
+export const SHELF_NAME: Record<ShelfTab | 'modes', string> = { setup: 'Setup', making: 'Making', research: 'Research', upkeep: 'Upkeep', playbooks: 'Playbooks', skills: 'Skills', modes: 'Modes' };
 export const SHELF_SAYS: Record<ShelfTab, string> = {
   setup: 'Onboarding. What runs when a brand or client is new, and what tops it up later.',
   making: 'The formats this brand makes things in. Each is a pair: what makes it work, and the workflow that makes it.',
   research: 'Jobs that find things out and add to what the brand knows.',
   upkeep: 'Small jobs that keep assets and notes in order. Each was a hidden prompt before.',
   playbooks: 'Shared how-to that many steps read, so it is written once.',
+  skills: 'How-to from outside the studio, kept as it was read and pinned. A step follows one only after you add it.',
 };
 
 /** The four shelves of workflows, each with the brand's own after the studio's they sit beside. */

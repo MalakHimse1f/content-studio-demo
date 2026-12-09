@@ -1,6 +1,7 @@
 // A run, live: the workflow's canvas with each step showing where it is, and beside it the Details of the run as a
 // whole or of the step that is open, with what it said, what it made, and the controls to run it again, skip it or
 // keep its result. The way on is at the right of the top bar; what a You step asks is in the Agent popover.
+import { StepSkills } from '../workflows/SkillChips.tsx';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import type { Doc, Step } from '@studio/shared/domain';
@@ -177,12 +178,13 @@ export function Given({ workspace, step, state }: { workspace: Doc<'workspace'>;
   const books = state.followed?.map((f) => f.key) ?? playbooksOf(step);
   const used = state.used;
   const ran = state.status !== 'todo' && Boolean(state.read);
-  if (!reads.length && !books.length && !used) return null;
+  if (!reads.length && !books.length && !used && !state.skills?.length && !step.skills?.length) return null;
   const who = used ? providers.find((p) => p.id === used.provider) : undefined;
   return (
     <div className="run-given">
       {reads.length > 0 && <><h5>{ran ? 'What it read' : 'Reads from Brand'}</h5><div className="kcs"><Chips workspace={workspace} brand={reads} read={state.read} /></div></>}
       {books.length > 0 && <><h5>{ran ? 'Playbooks it followed' : 'Follows these playbooks'}</h5><div className="kcs"><Chips workspace={workspace} books={books} followed={state.followed} /></div></>}
+      <StepSkills step={step} editable={false} state={state.skills ? state : undefined} />
       {used && <><h5>Ran on</h5><p className="kr-say">{[who?.label ?? used.provider, used.model && modelName(who, used.model), used.effort && effortName(used.effort)].filter(Boolean).join(' · ')}{step.model ? ' (set on this step)' : ''}</p></>}
     </div>
   );

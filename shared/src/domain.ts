@@ -1002,6 +1002,57 @@ export const playbook = z.object({
   threadAt: iso.default(''),
 });
 
+/** A skill: how-to someone outside the studio wrote, read from a link (or given by the person) and kept as it was
+ * read, pinned at one commit. Studio-wide. Only words: the agent of a step that names it reads it; it brings no tool,
+ * no permission and nothing to run. Only the person adds one. */
+export const SKILL_FILE_KINDS = ['text', 'script', 'other'] as const;
+export const skillFile = z.object({
+  path: text(300),
+  kind: z.enum(SKILL_FILE_KINDS),
+  bytes: z.number().int().min(0),
+  /** The text as kept. Empty for a script or another file the studio does not use, and for one it could not read. */
+  text: text(200_000).default(''),
+  /** Read and kept. A text file left out (too large, too many) is listed, not read. */
+  read: z.boolean().default(true),
+});
+export const skillNotice = z.object({ what: text(120), file: text(300).default(''), line: z.number().int().min(0).default(0), quote: text(400).default('') });
+export const skillSource = z.object({
+  url: text(1000), host: text(80), owner: text(120), repo: text(160), path: text(400), ref: text(160),
+  commit: text(80), committedAt: iso.default(''), author: text(160).default(''),
+});
+export const skill = z.object({
+  key: z.string().regex(/^[a-z0-9-]{2,60}$/),
+  title: text(160),
+  /** What it is for, in its author's words. */
+  purpose: text(1200).default(''),
+  origin: z.enum(['link', 'given', 'copy']),
+  source: skillSource.nullable().default(null),
+  /** The licence found, as named, or empty when none was found. */
+  licence: text(160).default(''),
+  /** ok: a licence that allows use; none: none found; limited: it forbids commercial use or is not one the studio knows. */
+  licenceKind: z.enum(['ok', 'none', 'limited']).default('none'),
+  files: z.array(skillFile).max(80).default([]),
+  /** The main text's path among the files. */
+  main: text(300).default('SKILL.md'),
+  fingerprint: text(80).default(''),
+  /** The studio's own count of the files it read, out of the text files there were. */
+  parts: z.object({ read: z.number().int().min(0), total: z.number().int().min(0) }).default({ read: 0, total: 0 }),
+  /** Tools it names for itself (allowed-tools and the like). Shown, never granted. */
+  asksFor: z.array(text(120)).max(40).default([]),
+  notices: z.array(skillNotice).max(60).default([]),
+  /** read: kept, not on any step yet and not followed; added: the person said yes; off: switched off, steps run without it. */
+  state: z.enum(['read', 'added', 'off']).default('read'),
+  decidedAt: iso.default(''),
+  /** A copy the person changes: where it came from. It no longer follows the source. */
+  from: z.object({ key: text(60), commit: text(80).default('') }).nullable().default(null),
+  /** A newer version read from the source when the person asked, waiting for their OK. */
+  newer: z.object({ commit: text(80), committedAt: iso.default(''), files: z.array(skillFile).max(80), notices: z.array(skillNotice).max(60).default([]), fingerprint: text(80).default('') }).nullable().default(null),
+  changeNote: text(600).default(''),
+  /** The conversation that read it, which may read it in full before it is added. */
+  threadId: id.nullable().default(null),
+  threadAt: iso.default(''),
+});
+
 export const slot = z.object({
   projectId: id,
   versionId: id.nullable().default(null),
@@ -1092,6 +1143,44 @@ export const message = z.object({
       picked: text(80).default(''),
     }),
     z.object({ type: z.literal('error'), text: text(2000), kind: z.enum(['sign_in', 'limit', 'other']).default('other') }),
+    /** The confirm card: add a skill the studio read to the steps the agent proposes. Only the person answers it. */
+    z.object({
+      type: z.literal('skill'),
+      askId: text(120),
+      skillId: id,
+      /** The version of the skill the card shows, so a newer read is never added unseen. */
+      rev: z.number().int(),
+      /** What it was when the card was made: a skill read again since is not added unseen. */
+      fingerprint: text(80).default(''),
+      note: text(1200).default(''),
+      targets: z.array(z.object({
+        key: text(80), title: text(160),
+        /** shipped: a shipped format, copied; builtin: the studio's default, made the brand's own version; yours: a new version. */
+        how: z.enum(['shipped', 'builtin', 'yours']),
+        steps: z.array(z.object({ id: text(40), title: text(120), kind: text(20), suggested: z.boolean(), why: text(300).default('') })).max(40),
+        /** Ideas waiting in a shipped format that could move to the copy. */
+        ideas: z.number().int().min(0).default(0),
+      })).min(1).max(8),
+      state: z.enum(['waiting', 'added', 'not_now']).default('waiting'),
+      said: text(600).default(''),
+    }),
+    /** The agent asks which workflows a skill is for, when what the person named is not one workflow. */
+    z.object({
+      type: z.literal('skillWhich'),
+      askId: text(120),
+      title: text(600),
+      options: z.array(z.object({ key: text(400), title: text(160), why: text(300).default('') })).min(2).max(10),
+      picked: z.array(text(400)).max(10).default([]),
+      answered: z.boolean().default(false),
+    }),
+    /** The studio could not read a skill's link: the person gives it instead. */
+    z.object({
+      type: z.literal('skillGive'),
+      askId: text(120),
+      url: text(1000).default(''),
+      why: text(600),
+      state: z.enum(['waiting', 'given', 'left']).default('waiting'),
+    }),
   ])),
   by: text(160).default(''),
   /** Sent while the agent was still working; it is read when that turn ends. */
@@ -1225,6 +1314,8 @@ export const step = z.object({
   uses: z.array(z.string().regex(/^[a-z0-9-]{2,60}$/)).max(20).optional(),
   /** The playbooks the step follows. */
   playbooks: z.array(z.string().regex(/^[a-z0-9-]{2,60}$/)).max(20).optional(),
+  /** Agent and check: the skills from outside the studio it follows, by key, read with skill_get. */
+  skills: z.array(z.string().regex(/^[a-z0-9-]{2,60}$/)).max(10).optional(),
   /** The brand knowledge the step reads, by key (see knowledge.ts), besides what its words call as {brand.key}. */
   reads: z.array(z.string().regex(/^[a-z0-9-]{2,40}$/)).max(20).optional(),
   /** What the step adds, and where it lands: 'brand:competitors', 'backlog', 'studio', 'workflows'. */
@@ -1328,6 +1419,11 @@ export const workflowRun = z.object({
     read: z.array(z.object({ key: text(40), ids: z.array(z.object({ id, rev: z.number().int() })).max(80) })).max(20).optional(),
     /** The playbooks it followed, each at the version in force then. */
     followed: z.array(z.object({ key: text(60), version: text(80) })).max(20).optional(),
+    /** The skills it named, each at the version in force, and whether its agent asked for it: the studio records it. */
+    skills: z.array(z.object({
+      key: text(60), rev: z.number().int(), commit: text(80).default(''), state: z.enum(['read', 'unread', 'off']),
+      readAt: z.number().optional(), files: z.array(text(300)).max(80).default([]),
+    })).max(10).optional(),
     /** Who ran it. */
     used: z.object({ provider: text(40), model: text(80).default(''), effort: text(30).default('') }).optional(),
   })).default({}),
@@ -1521,7 +1617,7 @@ export type BreakdownSource = z.infer<typeof breakdownSource>;
 
 export const KINDS = {
   workspace, account, strategy, proposal, peer, capture, recipe, run, trend, concept, campaign, project,
-  boardItem, connector, draft, version, comment, estimate, charge, job, libraryItem, note, suggestion, playbook, slot, checkin,
+  boardItem, connector, draft, version, comment, estimate, charge, job, libraryItem, note, suggestion, playbook, skill, slot, checkin,
   plan, record, review, thread, message, startPhoto, screenDemo, recordingTake, soundAsset, workflow, workflowRun, breakdown, contentFormat, formatStudy,
 } as const;
 

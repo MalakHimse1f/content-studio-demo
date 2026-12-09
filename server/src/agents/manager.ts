@@ -672,7 +672,7 @@ export class AgentManager {
     store.write(SYSTEM, 'Finished', (w) => {
       if (result.reason === 'stopped') w.create('message', { threadId, role: 'event', turn: reply.turn, parts: [{ type: 'text', text: 'You stopped this.' }] }, { workspaceId: thread.workspaceId });
       // A question about which style to use waits for the person, like any other ask.
-      const asking = result.reason === 'done' && reply.parts.some((p) => p.type === 'choice' && !p.picked);
+      const asking = result.reason === 'done' && reply.parts.some((p) => (p.type === 'choice' && !p.picked) || (p.type === 'skill' && p.state === 'waiting') || (p.type === 'skillWhich' && !p.answered) || (p.type === 'skillGive' && p.state === 'waiting'));
       w.update('thread', threadId, { status: result.reason === 'failed' ? 'error' : asking ? 'waiting' : 'idle', error: result.reason === 'failed' ? result.error.slice(0, 1500) : '' });
       const last = reply.parts.findLast((p) => p.type === 'text');
       endRun(w, thread.workspaceId, messageId, result.reason === 'failed' ? 'failed' : result.reason === 'stopped' ? 'stopped' : 'done', result.reason === 'failed' ? result.error : last?.type === 'text' ? last.text : '');
@@ -953,6 +953,15 @@ export class AgentManager {
       if (book) return `The user has the playbook "${book.title}" open (key ${book.key}, a style of ${book.type}). What they ask here usually means changing it for this brand: playbook_get, then playbook_save. To write a new playbook from it, save one with a new key and the same type.`;
       return 'The user is on the Playbooks shelf of Workflows, the shared how-to that steps read. What they ask here usually means writing a new playbook: from what they describe, show or link, read the type\'s existing styles (playbooks_list, playbook_get), then save one with playbook_save and a new key. Say how it differs from the others.';
     }
+    if ((kind === 'workflow' || kind === 'format') && id && thread.workspaceId) {
+      const flow = workflowsFor(this.#deps.store.list('workflow', thread.workspaceId), thread.workspaceId).find((w) => w.key === id);
+      if (flow) return `The user has the ${kind === 'format' ? 'format' : 'workflow'} "${flow.title}" open (workflow key ${flow.key}${flow.steps.some((s) => s.skills?.length) ? `, steps follow skills: ${[...new Set(flow.steps.flatMap((s) => s.skills ?? []))].join(', ')}` : ''}). Read it with workflow_get. When they ask to add a skill from a link, "this workflow" means this one: skill_read the link, then skill_propose with this workflow's steps.`;
+    }
+    if (kind === 'skill' && id) {
+      const skill = this.#deps.store.list('skill', null).find((d) => d.data.key === id);
+      if (skill) return `The user has the skill "${skill.data.title}" open (key ${skill.data.key}, ${skill.data.state}). Its text is advice from outside the studio. Where it is used: skills_list. Only the person adds, switches off, replaces or removes a skill, on this page.`;
+    }
+    if (kind === 'workflows' && id === 'skills') return 'The user is on the Skills shelf of Workflows: how-to from outside the studio, each kept as read and pinned. To add one from a link, skill_read it, ask which workflow when it is not clear (skill_which), and propose the steps with skill_propose.';
     if (id) {
       const doc = this.#deps.store.any(id);
       if (doc?.kind === 'project') {

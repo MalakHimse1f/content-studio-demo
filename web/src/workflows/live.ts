@@ -63,6 +63,8 @@ export type NodeLook = {
   read?: State['read'];
   followed?: State['followed'];
   used?: State['used'];
+  /** The skills it named, and whether its agent read each: the studio's own record. */
+  skills?: State['skills'];
 };
 
 export function nodeLook(step: Step, state: State, activity: Activity | null = null, children: Child[] = []): NodeLook {
@@ -86,7 +88,7 @@ export function nodeLook(step: Step, state: State, activity: Activity | null = n
   return {
     status, word: STATUS_WORD[status], line: short(line, 220), activity: status === 'running' ? activity : null, answer: status === 'waiting' ? answerOf(step) : null, kept: Boolean(state.kept),
     children: step.kind === 'workflow' ? children : [],
-    ...(state.read ? { read: state.read } : {}), ...(state.followed ? { followed: state.followed } : {}), ...(state.used ? { used: state.used } : {}),
+    ...(state.read ? { read: state.read } : {}), ...(state.followed ? { followed: state.followed } : {}), ...(state.used ? { used: state.used } : {}), ...(state.skills ? { skills: state.skills } : {}),
   };
 }
 

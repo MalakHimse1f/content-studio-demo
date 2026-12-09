@@ -29,6 +29,10 @@ type Props = {
 const joined = (...texts: string[]) => texts.map((t) => t.trimEnd()).filter(Boolean).join('\n\n');
 const merged = (a: MediaInfo[], b: MediaInfo[]) => [...a, ...b.filter((m) => !a.some((x) => x.id === m.id))];
 
+const FILL = 'studio:fill-ask';
+/** Puts words in the composer for the person to finish and send: "Add this skill to this workflow: ". */
+export const fillAsk = (text: string) => dispatchEvent(new CustomEvent(FILL, { detail: text }));
+
 export function AskBox({ draftKey, placeholder, choice, onChoice, working, threadId, files, onFiles, onSend }: Props) {
   const [text, setText] = useState(() => drafts.get(draftKey)?.text ?? '');
   const [attached, setAttached] = useState<MediaInfo[]>(() => drafts.get(draftKey)?.attached ?? []);
@@ -39,6 +43,14 @@ export function AskBox({ draftKey, placeholder, choice, onChoice, working, threa
   const picker = useRef<HTMLInputElement>(null);
 
   useEffect(() => void drafts.set(draftKey, { text, attached }), [draftKey, text, attached]);
+  useEffect(() => {
+    const on = (e: Event) => {
+      setText((e as CustomEvent<string>).detail);
+      requestAnimationFrame(() => { const el = field.current; if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } });
+    };
+    addEventListener(FILL, on);
+    return () => removeEventListener(FILL, on);
+  }, []);
   useEffect(() => {
     const el = field.current!;
     el.style.height = 'auto';

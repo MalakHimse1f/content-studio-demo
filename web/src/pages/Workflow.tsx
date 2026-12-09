@@ -30,6 +30,9 @@ import { proposalView, type Marked } from '../workflows/proposal.ts';
 import { inserted, moved, newStep, SHELF_NAME, without } from '../workflows/shelf.ts';
 import { StartRun } from '../workflows/StartRun.tsx';
 import { StepPanel } from '../workflows/StepPanel.tsx';
+import { SkillsLine } from '../workflows/SkillChips.tsx';
+import { openChat } from '../agent/Chat.tsx';
+import { fillAsk } from '../agent/AskBox.tsx';
 import { pickMode } from './NewWorkflow.tsx';
 import { versionWords } from './Workflows.tsx';
 
@@ -270,7 +273,8 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
       <div className="wf-stage">
         <Flow id={workflow.key} workspace={workspace} items={items} selected={selected} editable={editable} onSelect={setSelected} onAdd={add}
           titleOf={(key) => all.find((w) => w.key === key)?.title ?? null}
-          banner={proposal ? <><Icon svg={IC.ai} /><span>A proposed change is shown on the canvas. Nothing changes until you accept it.</span></> : undefined} />
+          banner={proposal ? <><Icon svg={IC.ai} /><span>A proposed change is shown on the canvas. Nothing changes until you accept it.</span></>
+            : steps.some((s) => s.kind === 'agent') && !mode && !unsaved ? <SkillsLine steps={steps} onAdd={() => { openChat(); fillAsk(`Add this skill to ${workflow.title}: `); }} /> : undefined} />
       </div>
       <aside className="wf-side" aria-label="Details" ref={heading}>
         {open ? (

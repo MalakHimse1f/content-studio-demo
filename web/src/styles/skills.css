@@ -1,0 +1,97 @@
+/* Skills: the confirm card and the cards beside it in the Agent popover, the full-text viewer, the Skills shelf, the
+   skill's page, and the skill chips on workflow steps and runs. The yellow of a card comes from [data-you] in ux.css. */
+
+.agbox.skc{display:flex;flex-direction:column;gap:8px;padding:11px 12px;border-radius:12px;color:var(--you-text);font-size:12.5px}
+.skc-h{display:flex;align-items:flex-start;gap:6px;font-size:13px;line-height:1.35;color:var(--you-text)}
+.skc-h svg{flex:none;width:15px;height:15px;margin-top:1px}
+.skc-in{background:var(--paper);color:var(--ink);border:1px solid var(--hair);border-radius:9px;padding:9px 10px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.skc-in h5{display:flex;align-items:center;gap:8px;margin:2px 0 0;font:600 10.5px/1.3 var(--sans);text-transform:uppercase;letter-spacing:.05em;color:var(--t3)}
+.skc-in h5 .lk{text-transform:none;letter-spacing:0;font-size:12px;font-weight:500;color:var(--ink)}
+.skc-in h5 .tag{text-transform:none;letter-spacing:0;font-weight:400}
+.skc .say,.sk-page .say{margin:0;color:var(--t2);font-size:12.5px;line-height:1.45}
+.skc-note{color:var(--you-text)!important}
+.sk-hint{margin:0;font-size:11px;color:var(--t3);line-height:1.4}
+.skc>.sk-hint,.skc .r2 .sk-hint{color:var(--you-text);opacity:.85}
+.sk-facts{display:grid;grid-template-columns:72px 1fr;gap:3px 10px;margin:0;font-size:12.5px}
+.sk-facts dt{color:var(--t3);font-size:12px}
+.sk-facts dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.sk-facts a{color:inherit;text-underline-offset:2px}
+.sk-quote{margin:0;border-left:2px solid var(--bd);padding-left:8px;color:var(--t2);font-size:12.5px;line-height:1.45}
+.sk-main{max-height:180px;overflow:auto;margin:0;font:400 11px/1.5 var(--mono);background:var(--f1);border:1px solid var(--hair);border-radius:7px;padding:7px 9px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--t2)}
+.sk-notes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.sk-notes li{padding:5px 0;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:1px;min-width:0}
+.sk-notes li:first-child{border-top:0;padding-top:0}
+.sk-notes small{color:var(--t2);font-size:12px;overflow-wrap:anywhere}
+.sk-notes .mono{font-size:11px}
+.skc-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.skc-steps li{border-top:1px solid var(--hair)}
+.skc-steps li:first-child{border-top:0}
+.skc-steps label,.skc-tick{display:flex;gap:8px;align-items:flex-start;padding:5px 0;cursor:pointer}
+.skc-steps input,.skc-tick input{margin-top:2px;flex:none;accent-color:var(--ink)}
+.skc-steps span,.skc-tick span{display:flex;flex-direction:column;gap:1px;min-width:0}
+.skc-steps small,.skc-tick small{color:var(--t2);font-size:12px}
+.skc-tick{background:var(--paper);color:var(--ink);border:1px solid var(--hair);border-radius:9px;padding:8px 10px}
+.skc-licence{border-color:var(--you-edge)}
+.skc .r2{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.skc .r2 .sk-hint{margin-right:auto}
+.skc-give label{display:flex;flex-direction:column;gap:3px}
+.skc-give small{color:var(--t3);font-size:11.5px}
+.skc-give textarea,.skc-give input.nin{width:100%;font:400 12px/1.45 var(--mono)}
+.sk-done{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.sk-done .lk{font-size:11px}
+
+/* Every file, as kept. Opens over the popover. */
+.sk-dialog{width:min(860px,calc(100vw - 32px));height:min(640px,calc(100vh - 48px));padding:0;border:1px solid var(--bd);border-radius:14px;background:var(--paper);color:var(--ink);box-shadow:0 18px 50px rgba(0,0,0,.22)}
+.sk-dialog::backdrop{background:rgba(0,0,0,.35)}
+.sk-dialog[open]{display:flex;flex-direction:column}
+.sk-dialog header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--hair);flex-wrap:wrap}
+.sk-dialog header h3{margin:0;font-size:14px;font-weight:600}
+.sk-dialog header .mono{flex:1;min-width:0;font-size:11px;color:var(--t3);overflow-wrap:anywhere}
+.sk-dialog-b{flex:1;min-height:0;display:flex;gap:0}
+.sk-files{list-style:none;margin:0;padding:8px;flex:0 0 200px;overflow:auto;border-right:1px solid var(--hair);display:flex;flex-direction:column;gap:4px}
+.sk-files button{width:100%;text-align:left;display:flex;flex-direction:column;gap:1px;padding:6px 8px;border:1px solid var(--hair);border-radius:8px;background:var(--paper);font-size:12px}
+.sk-files button[aria-current]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.sk-files button.off{border-style:dashed;color:var(--t2)}
+.sk-files b{font-weight:500;overflow-wrap:anywhere}
+.sk-files small{color:var(--t3);font-size:11px}
+.sk-text{flex:1;min-width:0;margin:0;padding:12px 14px;overflow:auto;font:400 12px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.sk-text.none{font-family:var(--sans);color:var(--t2)}
+@media (max-width:560px){.sk-dialog-b{flex-direction:column}.sk-files{flex:0 0 auto;max-height:30%;border-right:0;border-bottom:1px solid var(--hair)}}
+
+/* A skill chip: a step follows a skill from outside. */
+.sk-chip{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border:1px solid var(--ink);border-radius:99px;font-size:11px;color:var(--ink);background:var(--paper);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.sk-chip::before{content:"\25C7";font-size:10px}
+.sk-chip.off{border-style:dashed;color:var(--t3);border-color:var(--bd)}
+button.sk-chip{cursor:pointer}
+button.sk-chip:hover{background:var(--f1)}
+.sk-state{display:inline-block;padding:1px 7px;border-radius:99px;font-size:10.5px;border:1px solid var(--bd);color:var(--t2)}
+.sk-state.read{background:var(--ink);color:var(--on-ink, var(--paper));border-color:var(--ink)}
+.sk-state.unread,.sk-state.off{border-style:dashed}
+
+/* The workflow page: which skills it follows, above the canvas. */
+.wf-skills{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px 14px;border-bottom:1px solid var(--hair);font-size:12.5px;background:var(--paper)}
+.wf-skills>b{font-weight:600}
+.wf-skills .mono{font-size:11px;color:var(--t3)}
+.wf-skills .lk{font-size:12px}
+.sk-step{display:flex;flex-direction:column;gap:4px}
+.sk-step .row{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+.sk-step .mono{font-size:11px;color:var(--t3)}
+
+/* The Skills shelf and a skill's page. */
+.sk-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.sk-table th{font:600 10.5px/1.3 var(--sans);text-transform:uppercase;letter-spacing:.05em;color:var(--t3);text-align:left;padding:7px 9px;border-bottom:1px solid var(--bd)}
+.sk-table td{padding:8px 9px;border-bottom:1px solid var(--hair);vertical-align:top;overflow-wrap:anywhere}
+.sk-table tr[role=button]{cursor:pointer}
+.sk-table tr[role=button]:hover td{background:var(--f1)}
+.sk-scroll{overflow-x:auto}
+.sk-page{display:flex;flex-wrap:wrap;min-height:100%}
+.sk-page-main{flex:1 1 420px;min-width:0;padding:18px 20px;display:flex;flex-direction:column;gap:10px}
+.sk-page-main h2{margin:6px 0 0;font:600 10.5px/1.3 var(--sans);text-transform:uppercase;letter-spacing:.05em;color:var(--t3)}
+.sk-page-main h1{margin:0;font-size:20px;font-weight:600}
+.sk-page-side{flex:0 1 320px;min-width:260px;border-left:1px solid var(--hair);padding:18px;background:var(--f1);display:flex;flex-direction:column;gap:10px}
+.sk-page-side .acts{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.sk-diff{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sk-diff pre{max-height:220px}
+@media (max-width:640px){.sk-page-side{border-left:0;border-top:1px solid var(--hair);flex-basis:100%}.sk-diff{grid-template-columns:1fr}}
+.sk-empty{color:var(--t2);font-size:13px;max-width:640px}
+.wf-banner .wf-skills{padding:0;border:0;background:none;max-width:100%}

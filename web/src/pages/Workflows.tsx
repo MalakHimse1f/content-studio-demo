@@ -19,6 +19,7 @@ import { Icon, W } from '../ui/icons.tsx';
 import { SHELF_NAME, SHELF_SAYS, SHELF_TABS, type ShelfTab } from '../workflows/shelf.ts';
 import { FormatsShelf } from './Formats.tsx';
 import { Runs, Starter } from './Research.tsx';
+import { SkillsShelf } from './Skill.tsx';
 
 const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -72,14 +73,15 @@ export function Workflows({ workspace, tab }: { workspace: Doc<'workspace'>; tab
   const asked = useDocs('suggestion', workspace.id).filter((s) => s.data.status === 'open' && /^(playbook|workflow)_/.test(s.data.op));
   const at: ShelfTab = (SHELF_TABS as readonly string[]).includes(tab) ? tab as ShelfTab : 'making';
   const onShelf = (shelf: ShelfTab) => all.filter((w) => w.shelf === shelf && onShelves(w)).sort((a, b) => Number(b.builtIn) - Number(a.builtIn));
-  const count = (shelf: ShelfTab) => (shelf === 'playbooks' ? books.length : onShelf(shelf).length);
+  const skills = useDocs('skill', workspace.id);
+  const count = (shelf: ShelfTab) => (shelf === 'playbooks' ? books.length : shelf === 'skills' ? skills.length : onShelf(shelf).length);
   const readBy = (key: string) => all.reduce((n, w) => n + w.steps.filter((s) => playbooksOf(s).includes(key)).length, 0);
   // Crafted playbooks that were removed keep their versions, and can come back.
   const gone = docs.filter((d) => d.data.off && (d.data.scope === 'everyone' || d.workspaceId === workspace.id) && !books.some((b) => b.key === d.data.key))
     .filter((d, i, list) => list.findIndex((x) => x.data.key === d.data.key) === i);
   const bring = (d: Doc<'playbook'>) => op('playbook_save', { key: d.data.key, workspaceId: workspace.id, scope: d.data.scope, type: d.data.type || undefined, title: d.data.title, purpose: d.data.purpose, body: d.data.before || d.data.body, changeNote: 'Brought back' }, workspace.id)
     .then(() => toast('Playbook brought back')).catch(failed);
-  const flows = at === 'playbooks' ? [] : onShelf(at);
+  const flows = at === 'playbooks' || at === 'skills' ? [] : onShelf(at);
   const makes: CreateShelf = at === 'research' || at === 'upkeep' ? at : 'making';
   return (
     <div className="bw fill wfs">
@@ -111,7 +113,8 @@ export function Workflows({ workspace, tab }: { workspace: Doc<'workspace'>; tab
               </>
             )}
           </>
-        ) : at === 'making' ? <FormatsShelf workspace={workspace} flows={all} />
+        ) : at === 'skills' ? <SkillsShelf workspace={workspace} />
+          : at === 'making' ? <FormatsShelf workspace={workspace} flows={all} />
           : flows.length ? <div className="cards">{flows.map((w) => <WorkflowCard key={w.key} flow={w} all={all} />)}</div>
           : <p className="mono">Nothing on this shelf yet. Press {createName(makes === 'making')} at the top right to make one.</p>}
         {at === 'research' && <div className="wfs-runs"><Starter workspace={workspace} /><Runs workspace={workspace} /></div>}

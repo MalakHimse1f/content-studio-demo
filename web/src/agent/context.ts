@@ -8,7 +8,7 @@ import { findTime } from '../schedule/tasks.ts';
 import { checkNumbers, learnVoice, readPeer, breakDown, checkSheet, describeSheet, findSources, learnFormat, makeViews, sheetsFromSite, tryPlaybook } from '../lib/tasks.ts';
 
 /** `run` asks an agent straight away; `learning` opens Knowledge. */
-export type Action = { label: string } & ({ kind: 'run'; text: string; workflow?: { key: string; inputs: Record<string, unknown> } } | { kind: 'learning' } | { kind: 'research' });
+export type Action = { label: string } & ({ kind: 'run'; text: string; workflow?: { key: string; inputs: Record<string, unknown> } } | { kind: 'learning' } | { kind: 'research' } | { kind: 'fill'; text: string });
 
 export type Context = { eyebrow: string; title: string; blurb: string; placeholder: string; actions: Action[] };
 
@@ -235,6 +235,17 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
   }
   // Setup, workflows, formats, runs and the like: the agent is asked about what is on screen, not for ideas.
   const page = place.split(':')[0] ?? '';
+  // A workflow or format: a skill from outside can be added to its steps, or found for it.
+  if ((page === 'workflow' || page === 'format') && place.includes(':')) {
+    return {
+      eyebrow: '', title: name, blurb: '', placeholder: 'Ask about what is on screen',
+      actions: [
+        { label: 'Add a skill', kind: 'fill', text: 'Add this skill to this workflow: ' },
+        { label: 'Find a skill for this', kind: 'fill', text: 'Find me a skill for this workflow that would help with ' },
+        remember,
+      ],
+    };
+  }
   if (page && !['backlog', 'deck', 'campaign', 'research', 'library', 'knowledge'].includes(page)) {
     return { eyebrow: '', title: name, blurb: '', placeholder: 'Ask about what is on screen', actions: [remember] };
   }
