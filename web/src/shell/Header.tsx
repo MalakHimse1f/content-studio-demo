@@ -24,7 +24,7 @@ export function Header({ workspace, route }: { workspace: Doc<'workspace'>; rout
   const parentAt = (route.page === 'workflow' && (!flow || flow.shelf === 'modes')) || route.page === 'breakdown' ? 'new' : route.page === 'library' ? 'assets' : route.page === 'research' ? 'sources' : route.page === 'playbook' ? 'playbooks' : route.page === 'format' ? 'making' : flow ? flow.shelf : '';
   const note = route.page === 'brand' ? (strategy ? `strategy v${strategy.data.version}, locked` : workspace.data.name) : route.page === 'settings' ? 'agents, default models, backup' : route.page === 'backlog' || route.page === 'schedule' ? today() : route.page === 'setup' && route.id === 'new' ? 'a new brand or client' : '';
   if (route.page === 'project') return <header className="chead"><StudioHead key={route.id} workspace={workspace} projectId={route.id} /></header>;
-  if (route.page === 'run') return <header className="chead"><RunCrumb run={thing?.kind === 'workflowRun' ? thing as Doc<'workflowRun'> : undefined} /></header>;
+  if (route.page === 'run') return <header className="chead"><RunCrumb run={thing?.kind === 'workflowRun' ? thing as Doc<'workflowRun'> : undefined} /><div id="head-steps" /><div id="head-slot" /><div id="head-next" /></header>;
   return (
     <header className="chead">
       <div className="crumb2">
@@ -32,7 +32,9 @@ export function Header({ workspace, route }: { workspace: Doc<'workspace'>; rout
         <b>{inside ?? PAGES[route.page] ?? 'Backlog'}</b>
         {!inside && note && <span className="tag">{note}</span>}
       </div>
+      <div id="head-steps" />
       <div id="head-slot" />
+      <div id="head-next" />
     </header>
   );
 }

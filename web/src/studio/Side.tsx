@@ -18,6 +18,8 @@ import { feedbackAnchor } from './feedbackAnchor.ts';
 import { goTo } from './piece.ts';
 import { counted, LOOK_WORD, setSide, useMaking, useSide, VIEW_NAME, viewNow, type Making, type Round, type View } from './steps.ts';
 import { preview } from './versions.ts';
+import { PieceDetail } from './PieceDetail.tsx';
+import { Details } from '../ui/Details.tsx';
 
 type Comment = Doc<'comment'>;
 
@@ -45,6 +47,17 @@ export function SideTabs({ workspace, projectId }: { workspace: Doc<'workspace'>
       </div>
     </div>
   );
+}
+
+/**
+ * The right pane of a piece, drawn in the shared Details shell. Area C owns what goes in it. The rule it must reach:
+ * details of what is selected only (a step, a card, the piece), with comments and the agent's words in the popover.
+ */
+export function PieceDetails({ workspace, project, kind, about }: { workspace: Doc<'workspace'>; project: Doc<'project'>; kind: string; about: string }) {
+  const side = useSide(project.id);
+  const tabs = <SideTabs workspace={workspace} projectId={project.id} />;
+  if (side.tab !== 'piece') return <Details kind={kind} title={project.data.title} tabs={tabs}><SideBody workspace={workspace} projectId={project.id} /></Details>;
+  return <Details kind={kind} title={project.data.title} about={about} tabs={tabs}><PieceDetail project={project} /></Details>;
 }
 
 export function SideBody({ workspace, projectId }: { workspace: Doc<'workspace'>; projectId: string }) {

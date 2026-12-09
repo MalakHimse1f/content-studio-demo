@@ -60,7 +60,6 @@ export function App() {
   // On a phone the pane is a sheet, opened when it is wanted and closed again on the next screen.
   const [paneAt, setPaneAt] = useState('');
   const [decision, setDecision] = useState<Waiting | null>(null);
-  const [ask, setAsk] = useState({ place: '', placeholder: '' });
   const [sheet, setSheet] = useState(() => matchMedia(PANE_SHEET).matches);
   const articleReturn = useRef<HTMLButtonElement>(null);
   const paneClose = useRef<HTMLButtonElement>(null);
@@ -164,7 +163,7 @@ export function App() {
   const place = placeOf(route);
   const paneKey = `${current.id}/${place}`;
   const paneOpen = paneAt === paneKey;
-  const paneName = articleModal ? 'Scheduled article' : 'About this';
+  const paneName = articleModal ? 'Scheduled article' : 'Details';
   const action = decision?.place === place && (!decision.workspaceId || decision.workspaceId === current.id) ? decision : null;
   const openWaiting = (waiting: Waiting) => {
     if (!waiting.place.startsWith('project:')) return;
@@ -195,16 +194,15 @@ export function App() {
               else holdFocus(e);
             } : undefined}>
             <button ref={paneClose} type="button" className="pane-x" onClick={closePane}><span>{paneName}</span><span className="lk">Close</span></button>
-            <ContextPane key={`${current.id}/${place}`} workspace={current} place={place} onLearning={() => go('brand', 'notes')} onAsk={(placeholder) => setAsk({ place: paneKey, placeholder })} />
+            <ContextPane key={`${current.id}/${place}`} workspace={current} place={place} />
           </aside>
         )}
         {!paneless && !paneOpen && (
-          <button type="button" className="pane-tab" onClick={() => setPaneAt(paneKey)}><Icon svg={IC.spark} /><span>{paneName}</span></button>
+          <button type="button" className="pane-tab" onClick={() => setPaneAt(paneKey)}><Icon svg={IC.side} /><span>{paneName}</span></button>
         )}
         {paneOpen && <div className="pane-veil" aria-hidden="true" onClick={closePane} />}
       </div>
-      <Chat workspace={current} route={route} place={place} placeholder={(ask.place === paneKey && ask.placeholder) || 'Ask about what’s on screen'}
-        decision={action} onDecision={() => setDecision(null)} />
+      <Chat workspace={current} route={route} place={place} decision={action} onDecision={() => setDecision(null)} />
       <Watch />
       <GenerateHost workspace={current} />
       <CastHost />
