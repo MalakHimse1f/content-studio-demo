@@ -5,7 +5,8 @@ import { useSyncExternalStore } from 'react';
 import type { Doc, Step } from '@studio/shared/domain';
 import { hasLegacyArticleFrames } from '@studio/shared/article';
 import { placesOf } from '@studio/shared/media';
-import { fitsPiece, makingKeyFor, viewsOf, workflowsFor } from '@studio/shared/workflows';
+import { formatMakes, formatsFor, sameMaking } from '@studio/shared/formats';
+import { viewsOf, workflowsFor } from '@studio/shared/workflows';
 import { useDoc, useDocs } from '../lib/store.ts';
 import type { StepStatus } from '../workflows/live.ts';
 import { editedDraft, editOf, hasEdit } from './edit.ts';
@@ -22,14 +23,20 @@ export const emptyView = (ws: string): View | null => (ws.startsWith('view:') &&
 
 const LIVE = new Set(['running', 'waiting']);
 
-/** The run a piece is following now: its current run, unless it has since been told to follow another workflow. */
+/**
+ * The run a piece is following now, and the format it is made in. A piece's workflow is its format's workflow: the two
+ * are one key, so they are never changed apart.
+ */
 export function useRunOf(workspace: Doc<'workspace'>, project: Doc<'project'> | null | undefined) {
   const all = workflowsFor(useDocs('workflow', workspace.id), workspace.id);
+  const formats = formatsFor(all, useDocs('contentFormat', workspace.id), workspace.id);
   const current = useDoc('workflowRun', project?.data.runId);
-  const key = project ? project.data.workflowKey ?? makingKeyFor(project.data.format) : '';
+  const key = project?.data.workflowKey ?? '';
+  const format = formats.find((f) => f.key === key);
+  // A run started before formats arrived keeps its own steps, so the workflow shown is the run's.
   const workflow = all.find((w) => w.key === key);
-  const run = current && (current.data.workflowKey === key || LIVE.has(current.data.status)) ? current : null;
-  return { all, key, workflow, run, fits: project ? all.filter((w) => fitsPiece(w, project.data)) : [] };
+  const run = current && project && (sameMaking(current.data.workflowKey, project.data) || LIVE.has(current.data.status)) ? current : null;
+  return { all, key, workflow, run, format, formats, fits: project ? formats.filter((f) => f.active && formatMakes(f, project.data)) : [] };
 }
 
 /** One step of a piece's workflow, by id: which step it is, and whether it is running. */
@@ -126,10 +133,10 @@ export function useMaking(workspace: Doc<'workspace'>, projectId: string) {
 
 export type Making = ReturnType<typeof useMaking>;
 
-// ---- What the right pane shows for a piece
+// ---- What the right pane shows for a piece: its Details, of the piece or of one step
 
-export type Side = { tab: 'feedback' | 'step' | 'piece'; stepId: string };
-const FIRST: Side = { tab: 'feedback', stepId: '' };
+export type Side = { tab: 'step' | 'piece'; stepId: string };
+const FIRST: Side = { tab: 'piece', stepId: '' };
 let sides: ReadonlyMap<string, Side> = new Map();
 const listeners = new Set<() => void>();
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));

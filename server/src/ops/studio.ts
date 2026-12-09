@@ -2,6 +2,7 @@
 // same things. Agents say what belongs on a board and what it is about; the studio decides where it sits.
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { castBrief } from './cast.ts';
 
 import { articleOf, hasLegacyArticleFrames, sameArticleImage } from '@studio/shared/article';
 import { commentTarget } from '@studio/shared/commentTarget';
@@ -11,13 +12,13 @@ import { finalReview, LANE_NAMES, reviewRange, reviewRevisionReady } from '@stud
 import { isVideoFormat, PLATFORM_LABEL } from '@studio/shared/labels';
 import { placesOf, stylingIn } from '@studio/shared/media';
 import { rulesOf } from '@studio/shared/posts';
-import { makingKeyFor, pieceName } from '@studio/shared/workflows';
+import { pieceName, viewsOf } from '@studio/shared/workflows';
 import { newId, now, StoreError, type Writer } from '../store/store.ts';
 import { flagged } from './review.ts';
 import { followDraft, versionsOf } from './versions.ts';
 import { draftWords, humanized } from './humanized.ts';
 import { defineOp, patchOf, type Op, type OpContext } from './registry.ts';
-import { bookBody, stepWords, makingRules, pieceContext } from '../workflows/context.ts';
+import { bookBody, makingRules, noStep, pieceSteps } from '../workflows/context.ts';
 import { driven } from '../workflows/runner.ts';
 
 type Item = Data<'boardItem'>;
@@ -255,8 +256,33 @@ const choice = {
 type Choice = { provider?: 'claude' | 'codex' | 'antigravity'; model?: string; effort?: string };
 
 /** Hands the agent working on this piece something to do, in the piece's own place. */
-const ask = (ctx: OpContext, project: Doc<'project'>, label: string, text: string, { provider, model, effort }: Choice, boardSend?: Data<'message'>['boardSend']) =>
-  ctx.agents.send({ workspaceId: project.workspaceId, place: `project:${project.id}`, attachments: [], text, label: label.slice(0, 300), provider, model, effort, boardSend });
+type View = 'board' | 'drafts' | 'edit' | 'final';
+/**
+ * Every agent turn on a piece is a named step of its workflow. What the person asks for outside a button (a comment
+ * answered at once, changes sent from the board) is done by the step that owns what is being changed, done again with
+ * what they said. There is no freehand turn: when no step of the piece's workflow owns it, nothing is started and the
+ * person is told why.
+ */
+function askStep(ctx: OpContext, project: Doc<'project'>, view: View, label: string, text: string, { provider, model, effort }: Choice): { threadId: string; messageId: string } {
+  const steps = pieceSteps(ctx, project);
+  const views = viewsOf(steps);
+  const mine = (v: View) => steps.filter((s) => s.kind === 'agent' && !s.on && views[s.id] === v);
+  // The final view shows what the making step made: a comment there goes to the last step that made something.
+  const owner = mine(view).at(-1) ?? (view === 'final' ? (mine('edit').at(-1) ?? mine('drafts').at(-1)) : view === 'edit' ? mine('drafts').at(-1) : undefined);
+  if (!owner) throw noStep(ctx, project, `owns what is on ${view === 'board' ? 'the board' : view === 'drafts' ? 'the drafts' : view === 'edit' ? 'the edit' : 'the final'}`);
+  const words = `You are doing this step again because the person asked for something. Do not start it over: change only what they ask for and keep everything else as it is.
+${text}`;
+  // While that step is already at work, what they ask next waits its turn on the same thread, as the same step.
+  const run = ctx.runner.runOf(project);
+  if (run?.data.states[owner.id]?.status === 'running') {
+    const queued = ctx.agents.send({ workspaceId: project.workspaceId, place: `project:${project.id}`, attachments: [], text: words, label: label.slice(0, 300), provider, model, effort });
+    ctx.runner.asStep(queued.messageId, { projectId: project.id, workflowKey: run.data.workflowKey, stepId: owner.id });
+    return queued;
+  }
+  const { sent } = ctx.runner.again(project, owner.id, words, { label: label.slice(0, 200), choice: { provider, model, effort } });
+  if (!sent) throw new StoreError('conflict', `“${owner.title}” could not be started. Try again.`);
+  return sent;
+}
 
 /**
  * What a comment asks of an agent: the comment's place worked out and checked, and the words the agent gets for it.
@@ -322,6 +348,7 @@ export const studioOps: Op[] = [
       const theirs = (d: Item) => !fresh || d.author === 'user' || d.edited;
       return {
         ...brief(project), workspaceId: project.workspaceId,
+        roles: castBrief(ctx, project),
         idea: idea ? brief(idea) : null,
         board: inProject(ctx, 'boardItem', project).filter((i) => theirs(i.data)).map(({ id, data: d }) => ({ id, kind: d.kind, author: d.author, space: d.space, title: d.title, text: d.text, refId: d.refId, media: d.media, url: d.url, changedByThem: d.edited, unsent: !d.sent })),
         connectors: inProject(ctx, 'connector', project).filter((c) => !fresh || c.data.author === 'user').map(({ id, data: d }) => ({ id, from: d.from, to: d.to, author: d.author })),
@@ -556,7 +583,8 @@ export const studioOps: Op[] = [
     input: z.object({ projectId: id, commentId: id.optional(), anchor: comment.shape.anchor.optional(), about: z.string().max(200).default(''), text: z.string().min(1).max(2000), ...choice }),
     run: (ctx, input) => {
       const { project, current, anchor, commentId, words, task, seen, scoped } = commentRequest(ctx, input);
-      const { messageId: requestId } = ask(ctx, project, input.about ? `On ${input.about}: ${words}` : words, task, input);
+      const view: View = anchor.stage ?? (anchor.review ? 'final' : 'edit');
+      const { messageId: requestId } = askStep(ctx, project, view, input.about ? `On ${input.about}: ${words}` : words, task, input);
       const message = { by: 'user' as const, at: now(), text: words, requestId };
       const card = ctx.store.find('boardItem', anchor.targetId);
       return ctx.store.write(ctx.actor, 'Commented', (w) => {
@@ -608,7 +636,8 @@ export const studioOps: Op[] = [
       // The board step of the piece's run, which starts a run when it has none.
       const { provider, model, effort } = input;
       const ran = ctx.runner.pieceStep(project, 'board', { choice: { provider, model, effort }, label: 'Put the board together', answering: 'board_build' });
-      if (!ran.ran) ask(ctx, project, 'Put the board together', stepWords(ctx, project.workspaceId, makingKeyFor(project.data.format), 'board', pieceContext(ctx, project)), input);
+      // No fallback to another workflow's words: a format without a board step has no board button.
+      if (!ran.ran) throw noStep(ctx, project, 'puts the board together');
       return ctx.store.write(ctx.actor, `Started the board of “${project.data.title}”`, (w) => {
         const now = w.get('project', project.id);
         return brief(w.update('project', project.id, { boardBuilt: true, ...(now.data.stage === 'todo' && !driven(w, now) ? { stage: 'board' as const } : {}) }));
@@ -627,7 +656,7 @@ export const studioOps: Op[] = [
       // The drafts step of the piece's run, with how many and what they want kept on the run for a try after a send back.
       const { provider, model, effort } = input;
       const ran = ctx.runner.pieceStep(project, 'drafts', { inputs: { count, instruction }, choice: { provider, model, effort }, label, answering: 'drafts_make' });
-      if (!ran.ran) ask(ctx, project, label, stepWords(ctx, project.workspaceId, makingKeyFor(project.data.format), 'drafts', { ...pieceContext(ctx, project), count, many: count !== 1, instruction }), input);
+      if (!ran.ran) throw noStep(ctx, project, 'writes drafts');
       return { asked: true, runId: ran.run.id };
     },
   }),
@@ -651,11 +680,16 @@ export const studioOps: Op[] = [
       // A connector from something new is part of that one change.
       const count = said.length;
       const cards = [...new Set([...fresh.map((i) => i.id), ...lines.flatMap((c) => [c.data.from, c.data.to])])];
-      ask(ctx, project, count === 1 ? 'Sent 1 change on the board' : `Sent ${count} changes on the board`,
-        `Their changes to ${projectName(project)} since they last sent:\n${said.join('\n')}\nRead project_get. A sticky or note connected to something is about that thing. Change what each one points at (draft_save, board_change on your own cards, board_add), answer each of their stickies with a short sticky of yours with \`about\` set to it, and finish with a short list of what you did. ${versionsOf(ctx, project).length ? `Where a change needs a new picture on a draft that already has versions, open one (version_start with from set to the version on that draft's canvas, \`showing\`), make only what changed, and finish with version_finish.\n${makingRules(ctx, project.workspaceId)}` : 'If something needs new pictures or video, say so; make none now.'}`, input, { cards, count });
+      // A step waiting for exactly this (add what only you know) takes the changes with it: the next step reads the board.
+      const run = ctx.runner.runOf(project);
+      const waited = run?.data.status === 'waiting' && run.data.steps.some((s) => s.kind === 'you' && run.data.states[s.id]?.status === 'waiting' && s.ask?.answeredBy.includes('board_send'));
+      const sent = waited ? null : askStep(ctx, project, 'board', count === 1 ? 'Sent 1 change on the board' : `Sent ${count} changes on the board`,
+        `Their changes to ${projectName(project)} since they last sent:\n${said.join('\n')}\nRead project_get. A sticky or note connected to something is about that thing. Change what each one points at (draft_save, board_change on your own cards, board_add), answer each of their stickies with a short sticky of yours with \`about\` set to it, and finish with a short list of what you did. ${versionsOf(ctx, project).length ? `Where a change needs a new picture on a draft that already has versions, open one (version_start with from set to the version on that draft's canvas, \`showing\`), make only what changed, and finish with version_finish.\n${makingRules(ctx, project.workspaceId)}` : 'If something needs new pictures or video, say so; make none now.'}`, input);
       ctx.store.write(ctx.actor, 'Sent board changes', (w) => {
         for (const i of fresh) w.update('boardItem', i.id, { sent: true });
         for (const c of lines) w.update('connector', c.id, { sent: true });
+        // The request says which cards it was about, so the pane shows it as board changes and not as a chat.
+        if (sent) w.update('message', sent.messageId, { boardSend: { cards, count } });
       });
       return { sent: count };
     },

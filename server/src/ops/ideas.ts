@@ -5,8 +5,9 @@ import { concept, id, type Data, type Doc } from '@studio/shared/domain';
 import { FORMATS_IN, typeOf, typesFor, typesInWords } from '@studio/shared/posts';
 import { droppedSource, formatGap } from '@studio/shared/research';
 import { sameIdea, stems, tooClose } from '@studio/shared/similar';
-import { makingKeyFor } from '@studio/shared/workflows';
+import { formatProblem } from '@studio/shared/formats';
 import { now, StoreError, type Writer } from '../store/store.ts';
+import { findFormat, formatDecision, NO_DECISION, openPiece } from './contentFormats.ts';
 import { capped, citable, strongestFor, type Strength } from './evidence.ts';
 import { humanized, ideaWords } from './humanized.ts';
 import { defineOp, patchOf, workspaceOf, type Op, type OpContext } from './registry.ts';
@@ -14,7 +15,7 @@ import { runningRun } from './runs.ts';
 
 const maybeWorkspace = { workspaceId: id.optional().describe('Defaults to the workspace the person is in.') };
 
-export const fields = patchOf(concept.omit({ status: true, rejectReason: true, decidedAt: true, runId: true, score: true, scoreNotes: true, nearIds: true, campaignId: true, threadId: true, threadAt: true }));
+export const fields = patchOf(concept.omit({ status: true, rejectReason: true, decidedAt: true, runId: true, score: true, scoreNotes: true, nearIds: true, campaignId: true, threadId: true, threadAt: true, formatBy: true, formatAsk: true }));
 
 /** Everything already pitched or being made in a workspace. */
 const catalog = (ctx: OpContext, workspaceId: string) => [
@@ -118,6 +119,21 @@ export function saveIdea(ctx: OpContext, input: { workspaceId?: string; id?: str
   if (input.id) {
     const current = ctx.store.get('concept', input.id);
     const next = concept.parse({ ...current.data, ...asked, ...from });
+    // The format decision. It is checked whenever it is given, and whenever the kind of post changes under it.
+    const redecided = asked.formatKey !== undefined || asked.studyId !== undefined;
+    const reshapedPost = next.format !== current.data.format || next.platform !== current.data.platform;
+    if (redecided) {
+      const decision = formatDecision(ctx.store, current.workspaceId!, next, { formatKey: asked.formatKey ?? (asked.studyId ? null : current.data.formatKey), studyId: asked.studyId ?? (asked.formatKey ? null : current.data.studyId) });
+      if (!decision.formatKey && !decision.studyId) throw new StoreError('invalid', agent ? NO_DECISION : 'Pick the format this idea is made in, or say it needs study.');
+      Object.assign(next, decision, { formatBy: agent ? 'agent' : 'you', formatAsk: null });
+      if (asked.formatWhy === undefined && (decision.formatKey !== current.data.formatKey || decision.studyId !== current.data.studyId)) next.formatWhy = agent ? '' : 'You picked it.';
+      if (agent && next.formatWhy.trim().length < 8) throw new StoreError('invalid', 'Say in `formatWhy`, in one sentence, why this format.');
+    } else if (reshapedPost && next.formatKey) {
+      const problem = formatProblem(findFormat(ctx.store, current.workspaceId!, next.formatKey), next.formatKey, next);
+      if (problem) throw new StoreError('invalid', `${problem} The kind of post changed, so say again which format it is made in (formatKey), or that it needs study (studyId).`);
+    }
+    const piece = ctx.store.list('project', current.workspaceId).find((p) => p.data.conceptId === current.id);
+    if (piece && next.studyId && piece.data.stage !== 'todo') throw new StoreError('conflict', `“${piece.data.title}” is already being made. Change its format in Studio instead of sending it back to study.`);
     checkSources(ctx, current.workspaceId!, next, current.data);
     checkTrend(ctx, current.workspaceId!, asked.trendId);
     next.strength = strengthOf(ctx, next, asked.strength);
@@ -126,7 +142,10 @@ export function saveIdea(ctx: OpContext, input: { workspaceId?: string; id?: str
     return ctx.store.write(ctx.actor, 'Revised an idea', (w) => {
       const doc = w.update('concept', current.id, next);
       const project = projectFor(w, current.workspaceId!, current.id);
-      if (project) w.update('project', project.id, { title: next.title, platform: next.platform, format: next.format });
+      // Bug 3: revising a kept idea settles its piece again. The piece's format and workflow are the idea's.
+      if (project && next.studyId) w.remove(project.id);
+      else if (project) w.update('project', project.id, { title: next.title, platform: next.platform, format: next.format, ...(next.formatKey && next.formatKey !== project.data.workflowKey ? { workflowKey: next.formatKey, formatWhy: next.formatWhy, formatBy: next.formatBy } : {}) });
+      else if (next.status === 'accepted' && next.formatKey && redecided) openPiece(w, current.workspaceId!, { conceptId: current.id, title: next.title, accountId: next.accountId, platform: next.platform, format: next.format, campaignId: next.campaignId, formatKey: next.formatKey, why: next.formatWhy, by: next.formatBy });
       also?.(w, doc);
       return { id: doc.id, ...doc.data };
     });
@@ -141,6 +160,13 @@ export function saveIdea(ctx: OpContext, input: { workspaceId?: string; id?: str
   checkTrend(ctx, workspaceId, idea.trendId);
   const run = runningRun(ctx, workspaceId);
   if (agent) checkType(ctx, workspaceId, idea, run, Boolean(asked.campaignId));
+  // The one rule, for everyone: an idea is saved in a format the brand has, or under a format to study. Never neither.
+  const decision = formatDecision(ctx.store, workspaceId, idea, asked);
+  if (!decision.formatKey && !decision.studyId) throw new StoreError('invalid', agent ? NO_DECISION : 'Pick the format this idea is made in, or say it needs study.');
+  if (run?.data.formatKey && decision.formatKey !== run.data.formatKey) throw new StoreError('invalid', `They asked for ideas in the format ${run.data.formatKey} only. Pitch this one in it (formatKey "${run.data.formatKey}"), or pitch another idea that fits it.`);
+  if (agent && idea.formatWhy.trim().length < 8) throw new StoreError('invalid', 'Say in `formatWhy`, in one sentence, why this format, or what about the shape is new when it needs study.');
+  Object.assign(idea, decision, { formatBy: agent ? 'agent' : 'you', formatAsk: null });
+  if (!agent && !idea.formatWhy.trim()) idea.formatWhy = decision.formatKey ? 'You picked it.' : 'You said it needs study.';
   idea.runId = run?.id ?? null;
   idea.strength = strengthOf(ctx, idea, asked.strength);
   idea.nearIds = checkRepeat(ctx, workspaceId, idea, idea.distinctFrom);
@@ -160,7 +186,7 @@ export const ideaOps: Op[] = [
   }),
   defineOp({
     name: 'concept_save', title: 'Save an idea',
-    description: 'Put an idea on the backlog, or revise one (pass id; only what you pass changes). It needs a specific title, `topic` (the subject or claim in a few words), the angle (two or three sentences), the strategy `pillar` it serves, the hook (under 160 characters) in the words or picture that open it, two or three other ways to open it in `altHooks`, and a sketch of how it unfolds, ending on the payoff, each line about ten words (detail belongs in the angle). `inspiredBy` cites sources you read with capture_url (videos need a saved breakdown) and what exactly you borrow from each; `recipeId` names the learned format it is made in, and `seenFormat` says in words the format of the real posts it makes its own version of. Say in `originality` what makes it theirs. In `recordingReason` name the real voice or camera work the researched format calls for and why, when it applies. `whyNow` and `risks` are short and honest. Anything only the person can answer goes in `questions`, at most three. If it resembles something already pitched, say in `distinctFrom` how it differs, or pitch something else.',
+    description: 'Put an idea on the backlog, or revise one (pass id; only what you pass changes). It needs a specific title, `topic` (the subject or claim in a few words), the angle (two or three sentences), the strategy `pillar` it serves, the hook (under 160 characters) in the words or picture that open it, two or three other ways to open it in `altHooks`, and a sketch of how it unfolds, ending on the payoff, each line about ten words (detail belongs in the angle). `inspiredBy` cites sources you read with capture_url (videos need a saved breakdown) and what exactly you borrow from each; `seenFormat` says in words the format of the real posts it makes its own version of. Every idea carries a format decision, and one without it is refused: `formatKey` is the format of this brand’s it is made in (formats_list), with one sentence of reason in `formatWhy`; or, only when no format covers the shape of the post, `studyId` is the format to study it waits under (studies_list, study_save). Exactly one of the two. Say in `originality` what makes it theirs. In `recordingReason` name the real voice or camera work the researched format calls for and why, when it applies. `whyNow` and `risks` are short and honest. Anything only the person can answer goes in `questions`, at most three. If it resembles something already pitched, say in `distinctFrom` how it differs, or pitch something else.',
     input: z.object({ ...maybeWorkspace, id: id.optional(), idea: fields }),
     run: (ctx, input) => saveIdea(ctx, input),
   }),
@@ -174,13 +200,16 @@ export const ideaOps: Op[] = [
       const status = input.decision === 'keep' ? 'accepted' : input.decision === 'reject' ? 'rejected' : 'new';
       const doc = w.update('concept', current.id, { status, rejectReason: status === 'rejected' ? (input.reason?.trim() ?? current.data.rejectReason) : '', decidedAt: status === 'new' ? null : now() });
       const project = projectFor(w, workspaceId, current.id);
-      if (status === 'accepted' && !project) {
-        const { title, accountId, platform, format, campaignId } = current.data;
-        w.create('project', { conceptId: current.id, title, accountId, platform, format, campaignId, workflowKey: makingKeyFor(format) }, { workspaceId });
-      }
+      // The one door: keeping a ready idea makes the piece, on its format's workflow. Keeping one that needs study, or
+      // one nobody has settled a format for, means "I want this": it waits, and no piece exists yet.
+      const { title, accountId, platform, format, campaignId, formatKey, studyId, formatWhy, formatBy } = current.data;
+      const ready = Boolean(formatKey) && !formatProblem(findFormat(w, workspaceId, formatKey), formatKey!, current.data);
+      let piece = project ?? null;
+      if (status === 'accepted' && !project && ready) piece = openPiece(w, workspaceId, { conceptId: current.id, title, accountId, platform, format, campaignId, formatKey, why: formatWhy, by: formatBy });
       // A piece nobody has started on goes with the idea; one already being made stays.
       if (status !== 'accepted' && project?.data.stage === 'todo') w.remove(project.id);
-      return { id: doc.id, ...doc.data };
+      const waits = status !== 'accepted' || piece ? null : studyId ? 'study' : 'format';
+      return { id: doc.id, ...doc.data, pieceId: status === 'accepted' ? piece?.id ?? null : null, waits };
     }),
   }),
   defineOp({

@@ -1,11 +1,11 @@
-// Generate ideas: the one way to ask for ideas, from any button. It walks through the types, a few
-// questions when little is known about the brand, optional steering, then starts research.
+// Generate ideas: the one way to ask for ideas, from any button. It walks through the types, optional steering, then
+// starts research. When little is known about the brand, its three questions wait in the Agent popover (FirstAskInChat).
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 
 import type { Doc, MediaInfo } from '@studio/shared/domain';
 import { asksFor, cannotRead, MOST_OF_A_TYPE, TYPE_LABEL, typesInWords } from '@studio/shared/posts';
 import { progressInWords, progressOf } from '@studio/shared/research';
-import { FirstAsk, saveAnswers, thinBrand, type Said } from '../idea/FirstAsk.tsx';
+import { thinBrand } from '../idea/FirstAsk.tsx';
 import { upload } from '../lib/api.ts';
 import { ago } from '../lib/format.ts';
 import { useResearch } from '../lib/research.ts';
@@ -23,7 +23,6 @@ type Draft = {
   /** Null until changed here: the brand's own choice. */
   types: Format[] | null;
   asks: Partial<Record<Format, { note: string; count: number }>>;
-  said: Said;
   text: string;
   link: string;
   images: MediaInfo[];
@@ -32,7 +31,7 @@ type Draft = {
   /** Carry the ideas kept straight into making: Idea to post instead of Generate ideas. */
   chain: boolean;
 };
-const fresh = (): Draft => ({ types: null, asks: {}, said: {}, text: '', link: '', images: [], unreadable: [], like: null, chain: false });
+const fresh = (): Draft => ({ types: null, asks: {}, text: '', link: '', images: [], unreadable: [], like: null, chain: false });
 
 // Choices outlive the popover (going to connect an agent and coming back keeps them) but not a start.
 const drafts = new Map<string, Draft>();
@@ -70,7 +69,7 @@ export function GenerateHost({ workspace }: { workspace: Doc<'workspace'> }) {
   // Looked up again once a new page is on screen, so a button on the way to the Backlog can open it there.
   const [, bump] = useState(0);
   useLayoutEffect(() => bump((n) => n + 1), [route.page, route.id]);
-  const anchor = asked?.anchor?.isConnected ? asked.anchor : document.querySelector<HTMLElement>('[data-generate]');
+  const anchor = asked?.anchor?.isConnected ? asked.anchor : document.querySelector<HTMLElement>('[data-generate], [data-mark="generate"]');
   // Another brand has its own choices; switching closes this one.
   useEffect(() => { if (asked && asked.workspaceId !== workspace.id) closeGenerate(); }, [workspace.id, asked]);
   if (!asked || asked.workspaceId !== workspace.id || (!anchor && innerWidth >= 560)) return null;
@@ -93,8 +92,8 @@ function Generate({ workspace, anchor }: { workspace: Doc<'workspace'>; anchor: 
   useEffect(() => void drafts.set(workspace.id, draft), [workspace.id, draft]);
   const change = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
 
-  const thin = useRef(thinBrand(workspace, notes)).current;
-  const steps = ['types', ...(thin ? ['about'] : []), 'steer', 'go'] as const;
+  const thin = thinBrand(workspace, notes);
+  const steps = ['types', 'steer', 'go'] as const;
   const step = steps[at]!;
   const form = useRef<HTMLFormElement>(null);
   // Each step starts where its first choice is, for someone on the keyboard.
@@ -113,19 +112,8 @@ function Generate({ workspace, anchor }: { workspace: Doc<'workspace'>; anchor: 
   const badLink = draft.link.trim() && !isLink(draft.link.trim()) ? draft.link.trim() : '';
   const steered = Boolean(draft.text.trim() || links.length || draft.images.length || draft.like);
 
-  const next = async (e?: FormEvent) => {
+  const next = (e?: FormEvent) => {
     e?.preventDefault();
-    if (step === 'about' && Object.values(draft.said).some((v) => v.trim())) {
-      setSending(true);
-      try {
-        await saveAnswers(workspace, draft.said);
-        change({ said: {} });
-      } catch (error) {
-        return void failed(error as Error);
-      } finally {
-        setSending(false);
-      }
-    }
     if (step === 'go') return void start();
     setAt(at + 1);
   };
@@ -173,11 +161,12 @@ function Generate({ workspace, anchor }: { workspace: Doc<'workspace'>; anchor: 
     );
   }
 
-  const title = step === 'types' ? `What should ${name} make?` : step === 'about' ? 'A few things make the ideas yours' : step === 'steer' ? 'Anything to steer by?' : 'Ready';
-  const sub = step === 'types' ? 'Choose one or more. Kept for this brand.' : step === 'about' ? 'Answer what you can. Saved for every agent.' : step === 'steer' ? 'Optional. Leave it empty and research starts from the brand.' : name;
+  const title = step === 'types' ? `What should ${name} make?` : step === 'steer' ? 'Anything to steer by?' : 'Ready';
+  const sub = step === 'types' ? 'Choose one or more. Kept for this brand.' : step === 'steer' ? 'Optional. Leave it empty and research starts from the brand.' : name;
   return (
     <Pop anchor={anchor} title={title} sub={sub} onClose={closeGenerate} width={440} align={align}>
       <form ref={form} className="gi" onSubmit={next}>
+        {thin && step === 'types' && <p className="fly-n you-line"><Icon svg={IC.you} />Three questions about {name} wait in the Agent chat. Answers make the ideas yours.</p>}
         {!research.ready && step !== 'go' && <p className="fly-n">Research needs an agent. What you choose here is kept while you <button type="button" className="lk" onClick={connect}>connect one</button>.</p>}
         <div key={step} className="gi-s">
         {step === 'types' && <>
@@ -205,7 +194,6 @@ function Generate({ workspace, anchor }: { workspace: Doc<'workspace'>; anchor: 
             })}
           </ul></div>
         </>}
-        {step === 'about' && <FirstAsk workspace={workspace} said={draft.said} onSaid={(said) => change({ said })} />}
         {step === 'steer' && <>
           {draft.like && <span className="fchip">More like “{draft.like.title}”<button type="button" aria-label="Don’t start from this idea" onClick={() => change({ like: null })}><Icon svg={IC.x} /></button></span>}
           <label className="field"><span>What you like or want</span><textarea className="nin" data-first rows={3} value={draft.text} onChange={(e) => change({ text: e.target.value })} placeholder="I like how this one explains the roast. Make ideas like it." maxLength={500} /></label>
@@ -238,7 +226,7 @@ function Generate({ workspace, anchor }: { workspace: Doc<'workspace'>; anchor: 
           {at > 0 && <button type="button" className="btn sm" onClick={() => setAt(at - 1)}>Back</button>}
           {step === 'go' && !research.ready
             ? <button type="button" className="btn sm pri" data-first onClick={connect}>Connect an agent</button>
-            : <button className="btn sm pri" data-first={step === 'go' || undefined} disabled={sending || adding > 0 || !types.length}>{step === 'go' ? 'Generate ideas' : (step === 'about' || step === 'steer') && !(step === 'about' ? Object.values(draft.said).some((v) => v.trim()) : steered) ? 'Skip' : 'Next'}</button>}
+            : <button className="btn sm pri" data-first={step === 'go' || undefined} disabled={sending || adding > 0 || !types.length}>{step === 'go' ? 'Generate ideas' : step === 'steer' && !steered ? 'Skip' : 'Next'}</button>}
         </div>
       </form>
     </Pop>

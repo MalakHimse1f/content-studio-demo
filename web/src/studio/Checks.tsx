@@ -6,8 +6,7 @@ import type { Doc } from '@studio/shared/domain';
 import { placesOf } from '@studio/shared/media';
 import { lookMark, pictureTells, postedWords, rulesFor, tellsIn } from '@studio/shared/tells';
 import { AgentPicker } from '../agent/AgentPicker.tsx';
-import { RequestView } from '../agent/RequestView.tsx';
-import { requests } from '../agent/requests.ts';
+import { InChat } from '../agent/InChat.tsx';
 import { send, useChoice, useReader } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
 import { ago } from '../lib/format.ts';
@@ -15,6 +14,7 @@ import { go } from '../lib/route.ts';
 import { useDoc, useDocs, useStudio } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { CheckGate } from '../workflows/CheckChoice.tsx';
+import { IC, Icon } from '../ui/icons.tsx';
 
 type Project = Doc<'project'>;
 type Draft = Doc<'draft'>;
@@ -94,17 +94,13 @@ function Item({ project, flag, on, onPick, onShow, onFix, canFix }: ItemProps) {
 
 /** The fresh agent while it looks: what it is doing, and anything it needs from them. */
 function Looking({ look, workspaceId }: { look: Doc<'review'>; workspaceId: string }) {
-  const workspace = useStudio((s) => s.docs.get(workspaceId) as Doc<'workspace'>);
   const threadId = look.data.threadId ?? '';
-  const messages = useDocs('message', workspaceId);
   const activity = useStudio((s) => s.activity.get(threadId));
   const thread = useStudio((s) => s.docs.get(threadId) as Doc<'thread'> | undefined);
   const agent = useStudio((s) => s.providers.find((p) => p.id === thread?.data.provider)?.label ?? 'The agent');
-  const request = requests(messages.filter((m) => m.data.threadId === threadId), []).at(-1);
   return (
     <>
-      <p>A fresh {agent} is looking. It hasn’t seen how this was made.</p>
-      {request && <div className="look-live"><RequestView request={{ ...request, asked: null }} workspace={workspace} activity={activity} agent={agent} /></div>}
+      <p>A fresh {agent} is looking{activity ? `: ${activity.label || 'working'}` : ''}. It hasn’t seen how this was made. What it says is in the Agent chat.</p>
       {threadId && <button type="button" className="lk" onClick={() => void op('agent_stop', { threadId }, workspaceId).catch(failed)}>Stop looking</button>}
     </>
   );
@@ -132,7 +128,34 @@ type Props = {
   elsewhere?: { label: string; show: () => void } | null;
 };
 
-export function Checks({ project, draft, version, lookable, notYet, onSent, settled, out, onPick, onShow, elsewhere }: Props) {
+/**
+ * The check of a piece is in the Agent popover: asking for a fresh look, the verdict and what it flags are the agent's
+ * words, and saying a flag is fine or to fix it is the person's answer to it. The page keeps one line that leads there.
+ */
+const openChat = () => dispatchEvent(new Event('studio:open-chat'));
+
+export function Checks(props: Props) {
+  const { tells, seen, stale } = useChecks(props.project, props.draft, props.version);
+  const flagged = tells.length + (stale ? 0 : seen.length);
+  const what = props.version ? props.version.data.label : `draft ${props.draft.data.label}`;
+  const waits = flagged > 0 && !props.settled && !props.out;
+  if (props.out && !flagged) return null;
+  return (
+    <>
+      <section className="in-sec checks-here">
+        <h4>Does {what} hold up?</h4>
+        {waits
+          ? <button type="button" className="you-go" data-you onClick={openChat}><Icon svg={IC.you} /><span><b>{flagged === 1 ? 'One thing flagged' : `${flagged} things flagged`}</b>: say it is fine or have it fixed</span><span className="you-go-k">In the Agent chat</span></button>
+          : <p>{flagged ? `${flagged} flagged. ` : ''}A fresh look and what it finds are in the Agent chat. <button type="button" className="lk" onClick={openChat}>Open it</button></p>}
+      </section>
+      <InChat id={`checks:${props.draft.id}`} waiting={waits ? `${flagged === 1 ? 'One thing' : `${flagged} things`} flagged on ${what}` : undefined}>
+        <ChecksBody {...props} />
+      </InChat>
+    </>
+  );
+}
+
+function ChecksBody({ project, draft, version, lookable, notYet, onSent, settled, out, onPick, onShow, elsewhere }: Props) {
   const ws = project.workspaceId!;
   const place = `project:${project.id}`;
   const [choice] = useChoice(ws, place);
@@ -154,7 +177,7 @@ export function Checks({ project, draft, version, lookable, notYet, onSent, sett
   };
   const fix = (of: Flag[]) => {
     const label = of.length === 1 ? `Fix: ${of[0]!.said.slice(0, 90)}` : `Fix the ${of.length} things flagged`;
-    send(ws, place, choice, { label, text: fixText(draft, version, of) }).then(() => { toast('Sent. The answer shows beside the piece.'); onSent?.(); }).catch(failed);
+    send(ws, place, choice, { label, text: fixText(draft, version, of) }).then(() => { dispatchEvent(new Event('studio:open-chat')); onSent?.(); }).catch(failed);
   };
   const start = () => {
     setSending(true);

@@ -6,6 +6,7 @@ import { Chat } from './agent/Chat.tsx';
 import { ContextPane } from './agent/ContextPane.tsx';
 import { useStudio, useDocs } from './lib/store.ts';
 import { go, placeOf, swap, useRoute } from './lib/route.ts';
+import { goTo } from './studio/piece.ts';
 import { useWorkspace } from './lib/workspace.ts';
 import type { Waiting } from './lib/waiting.ts';
 import { Elsewhere } from './shell/Elsewhere.tsx';
@@ -16,6 +17,7 @@ import { Campaign } from './campaign/Campaign.tsx';
 import { NewCampaign } from './campaign/NewCampaign.tsx';
 import { Deck } from './pages/Deck.tsx';
 import { Format } from './pages/Format.tsx';
+import { FormatPage } from './pages/FormatPage.tsx';
 import { Playbook } from './pages/Playbook.tsx';
 import { Schedule } from './pages/Schedule.tsx';
 import { Sheet } from './pages/Sheet.tsx';
@@ -58,7 +60,6 @@ export function App() {
   // On a phone the pane is a sheet, opened when it is wanted and closed again on the next screen.
   const [paneAt, setPaneAt] = useState('');
   const [decision, setDecision] = useState<Waiting | null>(null);
-  const [ask, setAsk] = useState({ place: '', placeholder: '' });
   const [sheet, setSheet] = useState(() => matchMedia(PANE_SHEET).matches);
   const articleReturn = useRef<HTMLButtonElement>(null);
   const paneClose = useRef<HTMLButtonElement>(null);
@@ -136,6 +137,7 @@ export function App() {
     : route.page === 'workflows' && route.id === 'new' ? <NewWorkflow workspace={current} />
     : route.page === 'workflows' ? <Workflows workspace={current} tab={route.id} />
     : route.page === 'workflow' ? <Workflow workspace={current} workflowKey={route.id} />
+    : route.page === 'format' ? <FormatPage key={route.id} workspace={current} formatKey={route.id} />
     : route.page === 'breakdown' ? <Breakdown workspace={current} breakdownId={route.id} />
     : route.page === 'run' ? <RunPage workspace={current} runId={route.id} />
     : route.page === 'setup' ? <SetupPage key={`${current.id}/${route.id}`} workspace={current} sub={route.id} />
@@ -161,17 +163,19 @@ export function App() {
   const place = placeOf(route);
   const paneKey = `${current.id}/${place}`;
   const paneOpen = paneAt === paneKey;
-  const paneName = articleModal ? 'Scheduled article' : 'About this';
+  const paneName = articleModal ? 'Scheduled article' : 'Details';
   const action = decision?.place === place && (!decision.workspaceId || decision.workspaceId === current.id) ? decision : null;
   const openWaiting = (waiting: Waiting) => {
     if (!waiting.place.startsWith('project:')) return;
+    // Assets to pick are picked on the piece's Board, not in the popover.
+    if (waiting.key.endsWith(':cast')) return goTo(waiting.place.slice('project:'.length), 'board');
     setDecision({ ...waiting });
   };
   // Opening an idea selects it on the backlog, so the list stays where it was. The schedule does the same.
   const screen = ['backlog', 'brand', 'deck', 'schedule', 'settings'].includes(route.page) || (route.page === 'workflows' && route.id !== 'new') ? route.page : `${route.page}/${route.id}`;
   // Brand, Workflows and Settings have no pane to ask from: the right side is what is being read, or nothing.
-  const alone = ['settings', 'agents', 'backup', 'brand', 'workflows', 'workflow', 'breakdown', 'run', 'how', 'style', 'setup'].includes(route.page);
-  const paneless = ['settings', 'agents', 'backup', 'brand', 'how', 'style', 'workflows', 'workflow', 'breakdown', 'run', 'setup'].includes(route.page);
+  const alone = ['settings', 'agents', 'backup', 'brand', 'workflows', 'workflow', 'format', 'breakdown', 'run', 'how', 'style', 'setup'].includes(route.page);
+  const paneless = ['settings', 'agents', 'backup', 'brand', 'how', 'style', 'workflows', 'workflow', 'format', 'breakdown', 'run', 'setup'].includes(route.page);
   return (
     <div className="app">
       <div className={`shell live${alone ? ' solo' : ''}${route.page === 'deck' ? ' deciding' : ''}${route.page === 'project' ? ' making' : ''}${sidebar.folded ? ' navc' : ''}${sidebar.over ? ' navo' : ''}${paneOpen ? ' paneo' : ''}`}>
@@ -192,16 +196,15 @@ export function App() {
               else holdFocus(e);
             } : undefined}>
             <button ref={paneClose} type="button" className="pane-x" onClick={closePane}><span>{paneName}</span><span className="lk">Close</span></button>
-            <ContextPane key={`${current.id}/${place}`} workspace={current} place={place} onLearning={() => go('brand', 'notes')} onAsk={(placeholder) => setAsk({ place: paneKey, placeholder })} />
+            <ContextPane key={`${current.id}/${place}`} workspace={current} place={place} />
           </aside>
         )}
         {!paneless && !paneOpen && (
-          <button type="button" className="pane-tab" onClick={() => setPaneAt(paneKey)}><Icon svg={IC.spark} /><span>{paneName}</span></button>
+          <button type="button" className="pane-tab" onClick={() => setPaneAt(paneKey)}><Icon svg={IC.side} /><span>{paneName}</span></button>
         )}
         {paneOpen && <div className="pane-veil" aria-hidden="true" onClick={closePane} />}
       </div>
-      <Chat workspace={current} route={route} place={place} placeholder={(ask.place === paneKey && ask.placeholder) || 'Ask about what’s on screen'}
-        decision={action} onDecision={() => setDecision(null)} />
+      <Chat workspace={current} route={route} place={place} decision={action} onDecision={() => setDecision(null)} />
       <Watch />
       <GenerateHost workspace={current} />
       {!connected && <div className="offline" role="status">Reconnecting to the studio…</div>}

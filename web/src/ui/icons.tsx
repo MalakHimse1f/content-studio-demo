@@ -2,6 +2,8 @@
 import type { Data } from '@studio/shared/domain';
 
 export const IC = {
+  /** Needs you: a raised hand. Always shown with words, never alone. */
+  you:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 8.2V3.6a1 1 0 0 1 2 0v3.9M7.5 7.2V2.8a1 1 0 0 1 2 0v4.7M9.5 7.4V3.8a1 1 0 0 1 2 0V9c0 3-1.8 5-4.3 5-1.6 0-2.6-.8-3.5-2.2L2.4 9.6a1 1 0 0 1 1.6-1.2l1.5 1.6"/></svg>',
   more:'<svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3.2" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="12.8" cy="8" r="1.4"/></svg>',
   person:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="5" r="2.6"/><path d="M3.2 13.4c.5-2.7 2.4-4 4.8-4s4.3 1.3 4.8 4"/></svg>',
   people:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="6" cy="5.4" r="2.4"/><path d="M1.8 13c.4-2.4 2-3.6 4.2-3.6s3.8 1.2 4.2 3.6M10.4 3.3a2.4 2.4 0 0 1 0 4.4M11.8 9.7c1.4.5 2.2 1.6 2.4 3.3"/></svg>',

@@ -10,6 +10,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { planText } from '@studio/shared/strategy';
 import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
+import { inFormat } from './inFormat.ts';
 
 const opened: SessionSpec[] = [];
 const prompts: string[] = [];
@@ -98,7 +99,7 @@ test('a change waits for the person, applies only to the version it was written 
   const brand = await account(ws, 'Harbor Rope');
   const first = (await op('strategy_draft', plan(brand), ws)).result;
   await op('strategy_lock', { id: first.id, rev: first.rev }, ws);
-  await op('concept_save', { idea: { platform: 'instagram', format: 'carousel', title: 'Three knots that hold wet rope', angle: 'Teach', hook: 'Your knot slips when wet', topic: 'wet knots', sketch: { kind: 'slides', lines: [{ text: 'A slipping knot' }] } } }, ws);
+  await op('concept_save', inFormat({ idea: { platform: 'instagram', format: 'carousel', title: 'Three knots that hold wet rope', angle: 'Teach', hook: 'Your knot slips when wet', topic: 'wet knots', sketch: { kind: 'slides', lines: [{ text: 'A slipping knot' }] } } }), ws);
   const use = await inside(ws, 'brand');
   assert.match((await use('strategy_propose', { summary: 'Nothing really', changes: [change], next: plan(brand) })).text, /same as the locked/);
   const one = (await use('strategy_propose', { summary: 'More teaching', changes: [change], next: plan(brand, 70) })).result;

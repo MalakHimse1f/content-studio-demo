@@ -2,10 +2,12 @@
 // The run is a record of that one request, so the studio can show what it read and what came out.
 import { z } from 'zod';
 
-import { format, id, trend, type Data, type Doc } from '@studio/shared/domain';
+import { format, id, trend, workflowKey, type Data, type Doc } from '@studio/shared/domain';
+import { POSTS_OF } from '@studio/shared/formats';
 import { asksFor, MOST_OF_A_TYPE, POST_TYPES, typeOf, typesFor, typesInWords, type Ask } from '@studio/shared/posts';
 import { now, StoreError, type Writer } from '../store/store.ts';
 import { citable } from './evidence.ts';
+import { findFormat } from './contentFormats.ts';
 import { humanized } from './humanized.ts';
 import { defineOp, workspaceOf, type Op, type OpContext } from './registry.ts';
 import { builtinStep, researchContext, sourcesOf, type Sources, type Steer } from '../workflows/context.ts';
@@ -71,6 +73,8 @@ export const runOps: Op[] = [
       images: z.array(id).max(4).default([]),
       trigger: z.enum(['button', 'ask', 'setup']).default('button'), provider: provider.optional(), model: z.string().max(80).optional(), effort: z.string().max(30).optional(),
       chain: z.boolean().default(false).describe('Carry the ideas the person keeps straight into making (the workflow Idea to post).'),
+      formatKey: workflowKey.optional().describe('Ideas in one format only: its key from formats_list. Every idea comes back in it, and `count` says how many.'),
+      count: z.number().int().min(1).max(MOST_OF_A_TYPE).optional(),
     }),
     run: (ctx, input) => {
       const workspaceId = workspaceOf(ctx, input.workspaceId);
@@ -84,19 +88,24 @@ export const runOps: Op[] = [
         const typeAsks = { ...workspace.data.typeAsks, ...Object.fromEntries(given.map((a) => [a.type, { note: a.note, count: a.count }])) };
         ctx.store.write(ctx.actor, 'Chose the kinds of posts', (w) => w.update('workspace', workspaceId, { postTypes: given.map((a) => a.type), typeAsks }));
       }
-      const asks = given ?? asksFor(workspace, typesAsked(ctx, workspaceId));
+      // Ideas from a chosen format: the kind of post is the format's, and every idea is pitched in it.
+      const only = input.formatKey ? findFormat(ctx.store, workspaceId, input.formatKey) : null;
+      if (input.formatKey && !only) throw new StoreError('not_found', `There is no format “${input.formatKey}” here. formats_list shows the ones this brand has.`);
+      if (only && !only.active) throw new StoreError('invalid', `“${only.name}” is switched off. Switch it on to make ideas in it.`);
+      if (only && !only.kind) throw new StoreError('invalid', `“${only.name}” has not said what kind of post it makes yet. Say that on its page first.`);
+      const asks = only ? [{ type: typeOf(POSTS_OF[only.kind as keyof typeof POSTS_OF][0]!), note: '', count: input.count ?? 3 }] : given ?? asksFor(workspace, typesAsked(ctx, workspaceId));
       const prompt = input.prompt.trim();
       const links = [...new Set(input.links)];
       // A run of Generate ideas (or of Idea to post, which runs it first): its first step is this request, its last
       // waits for the person to keep ideas.
-      const context = researchContext(workspace.data.name, asks, { prompt, links, images: input.images.length }, sourcesOf(ctx, workspaceId));
-      const label = prompt ? `Ideas: ${prompt}`.slice(0, 200) : `Ideas: ${typesInWords(asks.map((a) => a.type))}`.slice(0, 200);
+      const context = { ...researchContext(workspace.data.name, asks, { prompt, links, images: input.images.length }, sourcesOf(ctx, workspaceId)), formatKey: only?.key ?? '', formatName: only?.name ?? '' };
+      const label = only ? `Ideas in ${only.name}`.slice(0, 200) : prompt ? `Ideas: ${prompt}`.slice(0, 200) : `Ideas: ${typesInWords(asks.map((a) => a.type))}`.slice(0, 200);
       const choice = { provider: input.provider, model: input.model, effort: input.effort };
       const started = ctx.runner.start(input.chain ? 'idea-to-post' : 'generate-ideas', { workspaceId }, { ...context, asks, attachments: input.images }, choice, { place: 'backlog', label, strict: true });
       const sent = started.sent;
       if (!sent) throw new StoreError('invalid', failure(ctx, started.run.id) || 'Research could not start.');
       const record = ctx.store.write(ctx.actor, 'Started research', (w) => brief(w.create('run', {
-        trigger: person ? input.trigger : 'agent', prompt, formats: asks.map((a) => a.type), asks, links, images: input.images, status: 'running', threadId: sent.threadId, messageId: sent.messageId, startedAt: now(),
+        trigger: person ? input.trigger : 'agent', prompt, formats: asks.map((a) => a.type), asks, links, images: input.images, status: 'running', threadId: sent.threadId, messageId: sent.messageId, startedAt: now(), formatKey: only?.key ?? null,
       }, { workspaceId })));
       return { ...record, runId: started.run.id };
     },

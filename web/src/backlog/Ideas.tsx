@@ -24,6 +24,8 @@ import { formatIcon, IC, Icon } from '../ui/icons.tsx';
 import { Menu, type Item } from '../ui/Menu.tsx';
 import { Pop } from '../ui/Pop.tsx';
 import { isAway, kindOf, rowsOf, sorted, STANDS, type Row, type Sort, type Stand } from './rows.ts';
+import { NeedsYou, needsYou } from '../ui/NeedsYou.tsx';
+import { answerWords } from '../idea/Questions.tsx';
 
 type View = { stand: Stand | ''; query: string; format: string; platform: string; sort: Sort };
 const FRESH: View = { stand: '', query: '', format: '', platform: '', sort: { by: 'next', down: false } };
@@ -100,6 +102,12 @@ export function Ideas({ workspace, selected }: { workspace: Doc<'workspace'>; se
   const close = () => setOpen(null);
   // Sorted by what needs doing, the table says where waiting on you ends.
   const grouped = view.sort.by === 'next' && !view.stand && shown.some((r) => r.needs) && shown.some((r) => !r.needs);
+  // How many ideas can be made now, and how many wait on a format being studied.
+  const unmade = rows.filter((r) => r.concept && !r.project && !isAway(r.stand));
+  const readyNow = unmade.filter((r) => !r.waits).length;
+  const onStudy = unmade.filter((r) => r.waits === 'study');
+  const studiesWaiting = new Set(onStudy.map((r) => r.concept!.data.studyId)).size;
+  const unsettled = unmade.filter((r) => r.waits === 'format').length;
 
   return (
     <section className="bt-wrap" aria-label="Ideas" tabIndex={-1} {...place}>
@@ -123,6 +131,13 @@ export function Ideas({ workspace, selected }: { workspace: Doc<'workspace'>; se
           return <button type="button" key={name} className={isAway(stand as Stand) ? 'away' : ''} aria-pressed={view.stand === stand} onClick={() => change({ stand })}>{name}{count > 0 && <em className={waiting ? 'you' : ''}>{count}</em>}</button>;
         })}
       </div>
+      {(onStudy.length > 0 || unsettled > 0) && (
+        <p className="bt-count">
+          <b>{readyNow} ready to make.</b>
+          {onStudy.length > 0 && <> {onStudy.length} {onStudy.length === 1 ? 'needs' : 'need'} {studiesWaiting} {studiesWaiting === 1 ? 'format' : 'formats'} studied. <button type="button" className="lk" onClick={() => go('workflows', 'making')}>See the formats to study</button></>}
+          {unsettled > 0 && <> {unsettled} {unsettled === 1 ? 'has' : 'have'} no format yet: open {unsettled === 1 ? 'it' : 'one'} to find it.</>}
+        </p>
+      )}
       {shown.length ? (
         <table className="bt" role="table">
           <thead role="rowgroup">
@@ -180,6 +195,7 @@ function Line({ row: r, zone, account, campaign, on, popped, onSelect, onPop, on
   const [sending, setSending] = useState(false);
   const { concept, project, slot, stand } = r;
   const ws = (project ?? concept)!.workspaceId!;
+  const asked = stand === 'decide' ? concept?.data.questions.length ?? 0 : 0;
   const run = (name: string, input: Record<string, unknown>, done?: string) => {
     setSending(true);
     op(name, input, ws).then(() => { if (done) toast(done); }).catch(failed).finally(() => setSending(false));
@@ -202,7 +218,7 @@ function Line({ row: r, zone, account, campaign, on, popped, onSelect, onPop, on
   // What moves this line along, affirmative last. Only what waits on the person is filled in.
   const acts: Act[] =
     stand === 'decide' ? [{ label: 'Not for us', run: pop('turn'), pop: 'turn' }, { label: 'Keep', pri: true, run: () => decide('keep') }]
-    : stand === 'making' ? (finishing ? [{ label: 'Pick the final', run: final }] : project ? [{ label: 'Open', run: studio }] : [])
+    : stand === 'making' ? (finishing ? [{ label: 'Pick the final', run: final }] : project ? [{ label: 'Open', run: studio }] : [{ label: r.waits === 'study' ? 'See what it waits on' : 'Settle its format', pri: true, run: () => go('deck', r.id) }])
     : stand === 'approved' ? [{ label: 'Mark posted', run: posted }, { label: 'Schedule', pri: true, run: pop('time'), pop: 'time' }]
     : stand === 'scheduled' ? (slot!.data.status === 'proposed' ? [{ label: 'Review the time', pri: true, run: schedule }] : [{ label: 'Mark posted', pri: r.late, run: posted }])
     : stand === 'posted' ? (r.needs ? [{ label: r.label === 'Numbers to check' ? 'Check the numbers' : 'Add a screenshot', pri: true, run: schedule }] : slot ? [{ label: 'Results', run: schedule }] : project ? [{ label: 'Open', run: studio }] : [])
@@ -232,7 +248,7 @@ function Line({ row: r, zone, account, campaign, on, popped, onSelect, onPop, on
   const sub = [kindOf(r), account, campaign?.data.name].filter(Boolean).join(' · ');
 
   return (
-    <tr role="row" className={`bt-r${on ? ' sel' : ''}${popped ? ' open' : ''}${isAway(stand) ? ' away' : ''}`} data-id={r.id}
+    <tr role="row" className={`bt-r${on ? ' sel' : ''}${popped ? ' open' : ''}${isAway(stand) ? ' away' : ''}`} data-id={r.id} {...needsYou(r.needs, r.label)}
       onClick={(e) => { if (!(e.target as Element).closest('button, a, .kmenu')) onSelect(); }}
       onDoubleClick={(e) => { if (project && !(e.target as Element).closest('button, a, .kmenu')) studio(); }}>
       <td role="cell" className="c-idea">
@@ -245,7 +261,7 @@ function Line({ row: r, zone, account, campaign, on, popped, onSelect, onPop, on
         </div>
       </td>
       <td role="cell" className="c-stage">
-        <span className={`mk ${r.tone}`}><i aria-hidden="true" />{r.label}</span>
+        {r.needs ? <NeedsYou>{asked ? answerWords(asked) : r.label}</NeedsYou> : <span className={`mk ${r.tone}`}><i aria-hidden="true" />{r.label}</span>}
         {record && <small>Client: {record.toLowerCase()}</small>}
       </td>
       <td role="cell" className="c-when">{when}</td>

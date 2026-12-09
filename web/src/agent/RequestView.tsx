@@ -3,31 +3,13 @@ import type { Doc } from '@studio/shared/domain';
 import type { Activity } from '@studio/shared/protocol';
 import type { ReactNode } from 'react';
 import { ago } from '../lib/format.ts';
-import { useStudio } from '../lib/store.ts';
 import { LiveStatus } from './Activity.tsx';
+import { MediaParts } from './MediaPart.tsx';
 import { Made, type Made_ } from './Made.tsx';
 import { Reply } from './Reply.tsx';
 import { words, type Request } from './requests.ts';
 import { SavedNote } from './SavedNote.tsx';
 import { Suggested } from './Suggested.tsx';
-
-function Attached({ ids }: { ids: string[] }) {
-  const media = useStudio((s) => s.media);
-  if (!ids.length) return null;
-  return (
-    <div className="pics">
-      {ids.map((id) => {
-        const info = media.get(id);
-        const picture = info?.mime.startsWith('image/');
-        return (
-          <a key={id} href={`/media/${id}`} target="_blank" rel="noreferrer" className={picture ? '' : 'doc-file'} title={info?.name}>
-            {picture ? <img src={`/media/${id}`} alt={info!.name} /> : <span>{info?.name ?? 'File'}</span>}
-          </a>
-        );
-      })}
-    </div>
-  );
-}
 
 type Props = { request: Request; workspace: Doc<'workspace'>; activity?: Activity; agent: string; retry?: () => void; extras?: ReactNode };
 
@@ -41,7 +23,7 @@ export function RequestView({ request, workspace, activity, agent, retry, extras
         <div className="rq-q">
           <small>{queued ? 'Next, when this finishes' : `You asked · ${ago(at)}`}</small>
           <p className={decision ? 'event' : ''}>{words(asked)}</p>
-          <Attached ids={asked.data.parts.flatMap((p) => (p.type === 'image' ? [p.media] : []))} />
+          <MediaParts ids={asked.data.parts.flatMap((p) => (p.type === 'image' ? [p.media] : []))} />
           {extras}
         </div>
       )}

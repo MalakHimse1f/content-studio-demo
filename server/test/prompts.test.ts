@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
 import { createStudio } from '../src/app.ts';
+import { confirmRoles, formatKeyFor } from './inFormat.ts';
 
 const RECORD = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'prompts.json');
 
@@ -33,7 +34,7 @@ test('the board, draft, media, fresh look and research prompts read as they alwa
   const account = studio.store.write(actor, 'Added an account', (w) => w.create('account', { type: 'person', name: 'Mara Kiln' }, { workspaceId: ws.id }));
   const op = (name: string, input: unknown) => studio.registry.call(name, input, { ...studio.services, actor, workspaceId: ws.id, threadId: null }) as Promise<any>;
   const piece = (title: string, platform: string, format: string, extra: Record<string, unknown> = {}) =>
-    studio.store.write(actor, 'Kept an idea', (w) => w.create('project', { title, platform, format, accountId: account.id, ...extra } as never, { workspaceId: ws.id }));
+    studio.store.write(actor, 'Kept an idea', (w) => w.create('project', { title, platform, format, accountId: account.id, workflowKey: formatKeyFor(format, platform), ...extra } as never, { workspaceId: ws.id }));
   const draftOf = (projectId: string, data: Record<string, unknown>) =>
     studio.store.write(actor, 'Wrote a draft', (w) => w.create('draft', { projectId, label: 'A', ...data } as never, { workspaceId: ws.id }));
   const shots = [
@@ -55,9 +56,12 @@ test('the board, draft, media, fresh look and research prompts read as they alwa
   }
   await op('drafts_make', { projectId: reel.id, count: 3 });
 
+  confirmRoles(studio.store as never);
   await op('media_make', { draftId: draftOf(reel.id, { video: video('brand') }).id });
   await op('media_make', { draftId: draftOf(reel.id, { video: video('brand') }).id, moving: true, instruction: 'slower' });
-  await op('media_make', { draftId: draftOf(reel.id, { video: video('motion') }).id });
+  const drawn = draftOf(piece('The kiln, drawn', 'instagram', 'motion_graphic').id, { video: video('motion') }).id;
+  confirmRoles(studio.store as never);
+  await op('media_make', { draftId: drawn });
   await op('media_make', { draftId: draftOf(slides.id, { frames: [{ id: 'f1', headline: 'One', picture: 'A cup on a bench.' }, { id: 'f2', headline: 'Two', picture: 'A bowl in the light.' }] }).id, instruction: 'warmer' });
 
   await op('review_start', { draftId: draftOf(text.id, { caption: 'We stopped estimating.\nHere is why.' }).id });

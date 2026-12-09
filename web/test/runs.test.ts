@@ -48,7 +48,7 @@ test('a step waiting on you is answered in words, or on the screen that answers 
   assert.deepEqual(answerOf(step('notes')), { words: true, screen: 'board' }, 'what only you know can be said here too');
   assert.deepEqual(answerOf(step('final')), { words: false, screen: 'final' });
   assert.deepEqual(answerOf(builtinWorkflow('generate-ideas').steps.find((s) => s.kind === 'you')!), { words: false, screen: 'deck', done: 'Go on with the ones I kept' }, 'ideas left for later need not hold the run up');
-  assert.deepEqual(answerOf(builtinWorkflow('screen-in-hand').steps[0]!), { words: false, screen: 'recording' });
+  assert.deepEqual(answerOf(builtinWorkflow('screen-in-hand').steps.find((s) => s.id === 'recording')!), { words: false, screen: 'recording' });
   assert.deepEqual(answerOf({ kind: 'you', ask: { asks: 'Say which city.', answeredBy: [] } }), { words: true, screen: null });
   assert.equal(answerOf(step('board')), null, 'only a You step is answered');
 });
@@ -110,10 +110,10 @@ test('what a step made opens on the right screen, and something gone has no link
 
 test('a piece can follow only the making workflows that fit its format and platform', () => {
   const piece = { format: 'text_post' as const, platform: 'linkedin' as const };
-  assert.equal(fitsPiece(textPost, piece), true);
+  assert.equal(fitsPiece(builtinWorkflow('story-lesson'), piece), true);
   assert.equal(fitsPiece(builtinWorkflow('short-video'), piece), false);
   assert.equal(fitsPiece(builtinWorkflow('generate-ideas'), piece), false, 'a research workflow makes no piece');
-  assert.equal(fitsPiece({ shelf: 'making', fits: {} }, piece), true, 'one that names nothing fits any piece');
+  assert.equal(fitsPiece({ shelf: 'making', fits: {} }, piece), false, 'one that names no kind of post fits nothing until it says one');
   assert.equal(fitsPiece({ shelf: 'making', fits: { formats: ['text_post'], platforms: ['x'] } }, piece), false);
   const video = { format: 'short_video' as const, platform: 'tiktok' as const };
   assert.equal(fitsPiece(builtinWorkflow('short-video'), video), true);

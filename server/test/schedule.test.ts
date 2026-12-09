@@ -9,6 +9,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 
 import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
+import { inFormat } from './inFormat.ts';
 
 type Use = (name: string, args: Record<string, unknown>) => Promise<{ ok: boolean; text: string; result: any }>;
 let during: ((use: Use) => Promise<void>) | null = null;
@@ -67,7 +68,7 @@ async function turn(ws: string, place: string, work: (use: Use) => Promise<void>
 
 /** A finished written piece in a workspace. */
 async function finished(ws: string, title: string, accountId: string) {
-  const idea = await must('concept_save', { idea: { platform: 'linkedin', format: 'text_post', title, topic: title, hook: `${title}, start to finish.`, angle: `What ${title.toLowerCase()} really takes.`, accountId, sketch: { kind: 'slides', lines: [{ label: '1', text: 'The crack' }] } } }, ws);
+  const idea = await must('concept_save', inFormat({ idea: { platform: 'linkedin', format: 'text_post', title, topic: title, hook: `${title}, start to finish.`, angle: `What ${title.toLowerCase()} really takes.`, accountId, sketch: { kind: 'slides', lines: [{ label: '1', text: 'The crack' }] } } }), ws);
   await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
   const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
   const draft = await must('draft_save', { projectId: project, draft: { caption: 'A plain post about the mend.' } }, ws);

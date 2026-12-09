@@ -1,10 +1,11 @@
 // Versions: the pictures and video made for a draft. Each run is kept (A1, A2…), one is picked as final,
 // and nothing that costs money is made without the person's OK.
 import { z } from 'zod';
+import { needCast } from './cast.ts';
 
 import { articleOf, articleProblems, canOmitArticleAlt, hasLegacyArticleFrames } from '@studio/shared/article';
 import { cutShot, videoEdit, type Data, type Doc } from '@studio/shared/domain';
-import { aspectOf, CUT, cutSettings, cutState, madeWithWords, PIXELS, placesOf, gapsIn, placesToMake, postedGaps, slotOf, stillMissing, unfilledShots, type Place } from '@studio/shared/media';
+import { aspectOf, CUT, cutSettings, cutState, isSoundPlace, madeWithWords, PIXELS, placesOf, gapsIn, placesToMake, postedGaps, replaceFits, slotOf, stillMissing, unfilledShots, yoursSound, type Place } from '@studio/shared/media';
 import { activeExcerpts, adSoundAllowed, excerptApprovalIssue, missingRecordings, productionTimingIssues, soundForMedia } from '@studio/shared/production';
 import { overlayBehind } from '@studio/shared/screen';
 import { aiPerson, disclosureTell, showsAiPerson } from '@studio/shared/tells';
@@ -17,7 +18,7 @@ import { unschedule } from './schedule.ts';
 import { humanized } from './humanized.ts';
 import { defineOp, type Op, type OpContext } from './registry.ts';
 import { defaultBook } from '@studio/shared/playbooks';
-import { stepWords, pieceContext } from '../workflows/context.ts';
+import { noStep, pieceContext, pieceSteps, stepWords } from '../workflows/context.ts';
 import { driven } from '../workflows/runner.ts';
 
 const id = z.string().min(1).max(80);
@@ -169,32 +170,44 @@ export { madeWithWords };
 function mediaAsk(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, places: Place[], instruction: string, moving: boolean) {
   const video = draft.data.video;
   const size = PIXELS[aspectOf(project.data, draft.data)];
-  const [key, step] = !video ? ['carousel', 'pictures'] : video.style === 'motion' ? ['motion-video', 'motion'] : moving ? ['short-video', 'clips'] : ['short-video', 'stills'];
+  // The step of this piece's own workflow that makes it: never another workflow's words. A format whose shots are all
+  // made by one step calls it `make`.
+  const steps = pieceSteps(ctx, project);
+  const wanted = !video ? 'pictures' : video.style === 'motion' ? 'motion' : moving ? 'clips' : 'stills';
+  const step = steps.some((s) => s.id === wanted) ? wanted : video && steps.some((s) => s.id === 'make') ? 'make' : null;
+  if (!step) throw noStep(ctx, project, !video ? 'makes pictures' : wanted === 'motion' ? 'draws the video' : moving ? 'makes clips' : 'makes stills', video ? 'Its footage is your own takes and clips: add them in Production.' : '');
   const inputs = {
     version: version.data.label, versionId: version.id, draft: draft.data.label, draftId: draft.id,
     size: `${size.w}×${size.h}`, seconds: video?.durationSec ?? '', cut: CUT, places: describe(version, places), instruction,
   };
-  return { step: { id: step!, inputs }, text: stepWords(ctx, project.workspaceId, key!, step!, { ...pieceContext(ctx, project), ...inputs }) };
+  return { step: { id: step, inputs } };
 }
 
 type Patch = { number: number; shot: string; seconds: number; from: number; at: number; need: number; note: string } & ({ media: string } | { plate: string });
 /** Asking for one shot's clip to be put right from a moment on, keeping what comes before. A screen-recording shot is mended on its green-screen clip. */
 const patchAsk = (ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, patch: Patch) =>
-  stepWords(ctx, project.workspaceId, 'plate' in patch ? 'mend-screen-clip' : 'mend-clip', 'mend', { ...pieceContext(ctx, project), version: version.data.label, versionId: version.id, draft: draft.data.label, draftId: draft.id, ...patch });
+  ({ key: 'plate' in patch ? 'mend-screen-clip' : 'mend-clip', stepId: 'mend', text: stepWords(ctx, project.workspaceId, 'plate' in patch ? 'mend-screen-clip' : 'mend-clip', 'mend', { ...pieceContext(ctx, project), version: version.data.label, versionId: version.id, draft: draft.data.label, draftId: draft.id, ...patch }) });
 
 const placeNames = (places: Place[], draft: Data<'draft'>) => (places.length === 1 ? places[0]!.label.toLowerCase() : draft.video ? 'the video' : 'the pictures');
 
 /** Sends the request a version waits on. Nothing is left behind when it can't be sent. */
-function askFor(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, created: boolean, ask: { label: string; text: string; step?: { id: string; inputs: Record<string, unknown> }; provider?: 'claude' | 'codex' | 'antigravity' | undefined; model?: string | undefined; effort?: string | undefined }) {
+function askFor(ctx: OpContext, project: Doc<'project'>, draft: Doc<'draft'>, version: Doc<'version'>, created: boolean, ask: { label: string; text?: string; part?: { key: string; stepId: string }; step?: { id: string; inputs: Record<string, unknown> }; provider?: 'claude' | 'codex' | 'antigravity' | undefined; model?: string | undefined; effort?: string | undefined }) {
   let sent: { threadId: string; messageId: string };
   try {
-    // The media step of the piece's run, answering the step that waited for it; the old way when its workflow has no such step.
+    // The media step of the piece's run, answering the step that waited for it. There is no other way: a workflow with no such step makes none.
     const choice = { provider: ask.provider, model: ask.model, effort: ask.effort };
-    const ran = ask.step ? ctx.runner.pieceStep(project, ask.step.id, { inputs: ask.step.inputs, choice, label: ask.label, answering: 'media_make', made: [{ kind: 'draft', id: draft.id }, { kind: 'version', id: version.id }] }) : null;
-    sent = ran?.sent ?? ctx.agents.send({
-      workspaceId: project.workspaceId, place: `project:${project.id}`, label: ask.label, text: ask.text,
-      attachments: [], provider: ask.provider, model: ask.model, effort: ask.effort,
-    });
+    if (ask.step) {
+      const ran = ctx.runner.pieceStep(project, ask.step.id, { inputs: ask.step.inputs, choice, label: ask.label, answering: 'media_make', made: [{ kind: 'draft', id: draft.id }, { kind: 'version', id: version.id }] });
+      if (!ran.ran || !ran.sent) throw noStep(ctx, project, 'makes this');
+      sent = ran.sent;
+    } else {
+      // A part of the making (mending one clip): the named step of that workflow, run on this piece.
+      sent = ctx.agents.send({
+        workspaceId: project.workspaceId, place: `project:${project.id}`, label: ask.label, text: ask.text ?? '',
+        attachments: [], provider: ask.provider, model: ask.model, effort: ask.effort,
+      });
+      if (ask.part) ctx.runner.asStep(sent.messageId, { projectId: project.id, workflowKey: ask.part.key, stepId: ask.part.stepId });
+    }
   } catch (error) {
     if (created) ctx.store.write(ctx.actor, 'Nothing could be asked', (w) => {
       w.update('draft', draft.id, { showing: draft.data.showing });
@@ -408,6 +421,55 @@ export async function putPlace(ctx: OpContext, input: z.infer<typeof putInput>, 
   return { versionId: version.id, place, ...slotOf(after.data, place), stillEmpty: stillMissing(draft.data, after.data).map((p) => `${p.id} (${p.label})`) };
 }
 
+/** Whether the person gave this file: they attached it to a message in this brand. */
+function given(ctx: OpContext, workspaceId: string | null, media: string): boolean {
+  return ctx.store.list('message', workspaceId ?? undefined).some((m) => m.data.role === 'user' && m.data.parts.some((p) => p.type === 'image' && p.media === media));
+}
+
+/** Puts the person's own file in place of what was made, keeping what was there, and joins the video again. */
+export async function replaceAsset(ctx: OpContext, input: { draftId: string; versionId?: string | undefined; place: string; media: string }) {
+  const { draft, project } = draftFor(ctx, input.draftId);
+  const info = ctx.media.get(input.media);
+  if (isAgent(ctx) && !given(ctx, project.workspaceId, input.media)) throw new StoreError('invalid', 'Only a file the person attached replaces an asset this way. For something you made, use version_put or video_edit.');
+  const sound = isSoundPlace(input.place);
+  if (sound && (!draft.data.video || draft.data.video.style === 'motion')) throw new StoreError('invalid', 'Only a video made of shots has a voice and music to replace.');
+  if (!sound && !placesOf(draft.data).some((p) => p.id === input.place)) throw new StoreError('invalid', `This draft has no place "${input.place}". Its places: ${[...placesOf(draft.data).map((p) => `${p.id} (${p.label})`), ...(draft.data.video ? ['voice', 'music'] : [])].join(', ')}.`);
+  const wrong = replaceFits(draft.data, input.place, info.mime);
+  if (wrong) throw new StoreError('invalid', wrong);
+  const picked = input.versionId ? ctx.store.get('version', input.versionId) : draft.data.showing ? ctx.store.find('version', draft.data.showing) : null;
+  if (picked && picked.data.draftId !== draft.id) throw new StoreError('invalid', 'That version belongs to another draft.');
+  if (picked && (picked.data.making || drawing(ctx, picked))) throw new StoreError('conflict', `Something is still being made for ${picked.data.label}. Replace it when that is done.`);
+  // A version picked as final, or a sound about to change, stays as it is: the file goes into a new version from it.
+  const fresh = !picked || isFinal(project, picked.id) || (sound && Boolean(picked.data.edit[input.place as 'voice' | 'music']));
+  const version = fresh ? createVersion(ctx, project, draft, { from: picked, making: false, threadId: null, messageId: null }) : picked!;
+  let kept: string | null = null;
+  if (sound) {
+    const slot = input.place as 'voice' | 'music';
+    kept = picked?.data.edit[slot] ?? null;
+    ctx.store.write(ctx.actor, `Put your own ${slot} in ${version.data.label}`, (w) => {
+      const now = w.list('version', project.workspaceId).find((v) => v.id === version.id)!;
+      w.update('version', version.id, { edit: { ...now.data.edit, [slot]: input.media, yours: { ...now.data.edit.yours, [slot]: true } }, note: `Your own ${slot} in place of the one that was made.`.slice(0, 600) });
+    });
+  } else {
+    const current = slotOf(version.data, input.place);
+    kept = current?.media ?? null;
+    // Their own file, sent through an agent, still counts as theirs: the agent is only carrying it.
+    if (isAgent(ctx) && current?.own) ctx.store.write(ctx.actor, 'Opened a place for their file', (w) => w.update('version', version.id, { items: version.data.items.map((i) => (i.frameId === input.place ? { ...i, own: false } : i)) }));
+    await putPlace(ctx, { versionId: version.id, place: input.place, media: input.media, note: 'Your own file.' });
+    const after = ctx.store.get('version', version.id);
+    ctx.store.write(ctx.actor, 'Marked it as their own file', (w) => w.update('version', version.id, { items: after.data.items.map((i) => (i.frameId === input.place ? { ...i, own: true, tool: '', prompt: '' } : i)) }));
+  }
+  ctx.store.write(ctx.actor, `Showed ${version.data.label}`, (w) => w.update('draft', draft.id, { showing: version.id }));
+  const joining = draft.data.video ? autoJoin(ctx, version.id, true) ?? ctx.store.list('job', project.workspaceId).find((j) => j.data.status === 'running' && j.data.targets[0] === version.id) ?? null : null;
+  const done = ctx.store.get('version', version.id);
+  return {
+    versionId: version.id, label: done.data.label, place: input.place, media: input.media, yours: true, kept,
+    ...(fresh && picked ? { from: picked.data.label } : {}),
+    ...(joining ? { joining: joining.id } : {}),
+    note: `${fresh && picked ? `${done.data.label} is a new version from ${picked.data.label}, which keeps the old one. ` : kept ? 'The old one is kept in this place’s history. ' : ''}${joining ? 'The video is being joined again with it.' : ''}`.trim(),
+  };
+}
+
 /** Joins a version's shots and puts the result in its finished-video place, keeping the cut before. */
 function startJoin(ctx: OpContext, versionId: string): Doc<'job'> {
   const { version, project, draft } = versionFor(ctx, versionId);
@@ -504,6 +566,8 @@ export const versionOps: Op[] = [
       const { draft, project } = draftFor(ctx, input.draftId);
       const places = placesOf(draft.data);
       if (!places.length) throw new StoreError('invalid', 'This draft is words only. Mark it final when it reads right.');
+      // The studio asks which Brand asset fills each role before anything is made or priced.
+      needCast(ctx, project);
       const mine = versionsOf(ctx, project).filter((v) => v.data.draftId === draft.id);
       if (mine.some((v) => v.data.making || drawing(ctx, v))) throw new StoreError('conflict', 'Something is already being made for this draft. Wait for it, or stop it.');
       const filling = input.versionId ? ctx.store.get('version', input.versionId) : null;
@@ -551,9 +615,9 @@ export const versionOps: Op[] = [
       const plate = screen ? ctx.media.get(screen.data.plate!) : null;
       return askFor(ctx, project, draft, version, true, {
         label: `Remake shot ${number} from ${round(input.at - set.from)}s, keeping what comes before${note ? `: ${note}` : ''}`.slice(0, 200),
-        text: screen && plate
+        ...(({ key, stepId, text }) => ({ text, part: { key, stepId } }))(screen && plate
           ? patchAsk(ctx, project, draft, version, { number, shot: input.shotId, plate: plate.id, seconds: round(plate.durationSec ?? info.durationSec ?? 0), from: set.from, at: round(input.at), need, note })
-          : patchAsk(ctx, project, draft, version, { number, shot: input.shotId, media: media!, seconds: round(info.durationSec ?? 0), from: set.from, at: round(input.at), need, note }),
+          : patchAsk(ctx, project, draft, version, { number, shot: input.shotId, media: media!, seconds: round(info.durationSec ?? 0), from: set.from, at: round(input.at), need, note })),
         provider: input.provider, model: input.model, effort: input.effort,
       });
     },
@@ -583,6 +647,17 @@ export const versionOps: Op[] = [
     description: 'Fills one place of a version with a file already in the studio (media_import brings yours in). Say what made it: `tool`, `prompt` and the Library sheets used in `refIds`. With typeset true the studio sets the headline and sub over the picture, in `typeface` when you give one, and returns the result as `composed`; use false when the picture already carries its words. What was there is kept and can be put back.',
     input: putInput,
     run: putPlace,
+  }),
+  defineOp({
+    name: 'asset_replace', title: 'Replace a made asset with the person’s own',
+    description: 'Puts a file the person gave (an attachment they sent, or one they added on the canvas) in place of what was made: a slide’s picture, a shot’s clip, the finished video ("cut"), or the voice or music under a video ("voice", "music"). The old one is kept: a picture or clip stays in the place’s history, and a voice or music change starts a new version so the old version keeps the old sound. The file is marked as the person’s own, so no agent replaces it unasked, and a video of shots is joined again with it. An agent passes only a media id the person attached; it never uses this for something an agent made.',
+    input: z.object({
+      draftId: id.describe('The draft whose version gets the file.'),
+      versionId: id.optional().describe('The version to change. Leave out for the one on the draft’s canvas.'),
+      place: id.describe('A slide or shot id, "cut" for the finished video, or "voice" or "music".'),
+      media: id.describe('The person’s file: the media id of their attachment.'),
+    }),
+    run: (ctx, input) => replaceAsset(ctx, input),
   }),
   defineOp({
     name: 'version_finish', title: 'Finish a version', agentOnly: true,
@@ -738,7 +813,13 @@ export const versionOps: Op[] = [
         const info = held ? ctx.media.get(held) : null;
         if (info?.mime.startsWith('video/') && info.durationSec && input.shot.from > info.durationSec - 0.3) throw new StoreError('invalid', `That clip is ${info.durationSec.toFixed(1)}s long; it can’t start at ${input.shot.from}s.`);
       }
+      for (const slot of ['voice', 'music'] as const) {
+        if (input[slot] === undefined || input[slot] === version.data.edit[slot] || !yoursSound(version.data, slot)) continue;
+        if (isAgent(ctx)) throw new StoreError('conflict', `The ${slot} of ${version.data.label} is the person’s own recording. Leave it, or ask them first.`);
+      }
       const { versionId: _, shot, ...whole } = input;
+      // The person changing their own voice or music for another file: it is no longer marked as theirs.
+      const notYours = (['voice', 'music'] as const).filter((slot) => input[slot] !== undefined && input[slot] !== version.data.edit[slot] && yoursSound(version.data, slot));
       return ctx.store.write(ctx.actor, `Changed the edit of ${version.data.label}`, (w) => {
         const held = w.list('version', project.workspaceId).find((v) => v.id === version.id)!.data.edit;
         const shots = { ...held.shots };
@@ -747,7 +828,8 @@ export const versionOps: Op[] = [
           shots[shotId] = videoEdit.shape.shots.unwrap().valueType.parse({ ...(reset ? {} : shots[shotId]), ...Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined)) });
         }
         const said = Object.fromEntries(Object.entries(whole).filter(([, v]) => v !== undefined));
-        return brief(w.update('version', version.id, { edit: { ...held, ...said, shots } }));
+        const yours = { ...held.yours, ...Object.fromEntries(notYours.map((slot) => [slot, false])) };
+        return brief(w.update('version', version.id, { edit: { ...held, ...said, shots, yours } }));
       });
     },
   }),

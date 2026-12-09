@@ -1,3 +1,5 @@
+// Workflows: how the studio works, step by step, on five shelves. The Making shelf holds the formats: each is a pair,
+// what makes it work and the workflow that makes it.
 // Workflows: how the studio works, step by step, on five shelves. Setup, Making, Research and Upkeep hold
 // workflows; Playbooks holds the shared how-to that many steps read. Every card says whether it is the studio's
 // default or this brand's own version, and which brand knowledge it reads.
@@ -5,7 +7,8 @@ import type { Doc } from '@studio/shared/domain';
 import { knowledge, usedBy } from '@studio/shared/knowledge';
 import { ALWAYS_BOOKS, type Playbook } from '@studio/shared/playbooks';
 import { onShelves, playbooksOf, workflowReads, workflowsFor, type WorkflowInForce } from '@studio/shared/workflows';
-import { Suggested } from '../agent/Suggested.tsx';
+import { HeadNext } from '../ui/NextStep.tsx';
+import { ChangesInChat, changesWord, WaitsInChat } from '../brand/Waits.tsx';
 import { op } from '../lib/api.ts';
 import { useBooks } from '../lib/books.ts';
 import { go } from '../lib/route.ts';
@@ -13,6 +16,7 @@ import { useDocs } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { Icon, W } from '../ui/icons.tsx';
 import { SHELF_NAME, SHELF_SAYS, SHELF_TABS, type ShelfTab } from '../workflows/shelf.ts';
+import { FormatsShelf } from './Formats.tsx';
 import { Runs, Starter } from './Research.tsx';
 
 const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -80,16 +84,17 @@ export function Workflows({ workspace, tab }: { workspace: Doc<'workspace'>; tab
       <div className="lpage">
         <div className="pg-h">
           <div><h1>Workflows</h1><p className="w-sub">How the studio works, step by step. Every step shows what it reads from Brand, its instructions, its playbooks and its model. Change anything: the shipped default is always kept.</p></div>
-          <span className="grow" />
-          <button type="button" className="btn pri" onClick={() => go('workflows', 'new')}><Icon svg={W.plus} />New workflow</button>
         </div>
+        {/* The one way on from here, at the right end of the top bar. A format is saved by a study. */}
+        <HeadNext label={at === 'making' ? 'Study a new format' : 'New workflow'} onClick={() => go('workflows', 'new')} />
         <div className="w-bar">
           <div className="seg" role="tablist" aria-label="Shelves">
             {SHELF_TABS.map((k) => <button type="button" key={k} role="tab" aria-selected={at === k} className={at === k ? 'on' : ''} onClick={() => go('workflows', k)}>{SHELF_NAME[k]}<em>{count(k)}</em></button>)}
           </div>
           <span className="grow" /><span className="mono">Yours: for {workspace.data.name} only.</span>
         </div>
-        {asked.length > 0 && <div className="seclist offers">{asked.map((s) => <Suggested key={s.id} asked={s} />)}</div>}
+        {asked.length > 0 && <WaitsInChat><b>{changesWord(asked.length)} to how things are made</b> wait for your OK</WaitsInChat>}
+        <ChangesInChat id={`workflow-changes:${workspace.id}`} workspaceId={workspace.id} asked={asked} about="Changes an agent asks to make to a workflow or a playbook. Say yes or no to each." />
         <div className="shelf-h"><h2>{SHELF_NAME[at]}</h2><span>{SHELF_SAYS[at]}</span></div>
         {at === 'playbooks' ? (
           <>
@@ -103,7 +108,8 @@ export function Workflows({ workspace, tab }: { workspace: Doc<'workspace'>; tab
               </>
             )}
           </>
-        ) : flows.length ? <div className="cards">{flows.map((w) => <WorkflowCard key={w.key} flow={w} all={all} />)}</div>
+        ) : at === 'making' ? <FormatsShelf workspace={workspace} flows={all} />
+          : flows.length ? <div className="cards">{flows.map((w) => <WorkflowCard key={w.key} flow={w} all={all} />)}</div>
           : <p className="mono">Nothing on this shelf yet.</p>}
         {at === 'research' && <div className="wfs-runs"><Starter workspace={workspace} /><Runs workspace={workspace} /></div>}
       </div>

@@ -11,6 +11,7 @@ import { bring, changeEdit, clockWords, DRAG, join, putMedia, setHead, useHead, 
 import { Arriving } from './Place.tsx';
 import { lengthOf, useShotTimes } from './Preview.tsx';
 import { useExcerptIssues } from './Production.tsx';
+import { replaceMedia } from './replace.tsx';
 import { download, shownFiles } from './versions.ts';
 
 type Version = Doc<'version'>;
@@ -207,10 +208,10 @@ export function Timeline({ project, draft, version, film, commenting, review, lo
               return at && length > 0 && <div key={cue.id} className="blk aud" style={across(at.start, Math.min(length, at.end - at.start), total)}><span>{media.get(cue.media)?.name ?? 'Sound cue'}</span></div>;
             })}
             {spoken.map((s) => <div key={s.id} data-shot={s.id} className="blk aud" style={across(s.start, Math.min(s.long, total - s.start), total)}><Wave media={s.line} /><span>{media.get(s.line)?.name}</span></div>)}
-          </>, { 'data-sound': 'voice', ...target(editable, (m) => changeEdit(version, { voice: m })) })}
+          </>, { 'data-sound': 'voice', ...target(editable, (m) => replaceMedia(draft, version.id, 'voice', m)) })}
           {sources && row('music', <>
             {edit.music && <div className="blk aud" style={across(0, total, total)}><Wave media={edit.music} /><span>{media.get(edit.music)?.name} · {Math.round(edit.musicVolume * 100)}%{edit.voice || spoken.length ? ' · dips under the voice' : ''}</span></div>}
-          </>, { 'data-sound': 'music', ...target(editable, (m) => changeEdit(version, { music: m })) })}
+          </>, { 'data-sound': 'music', ...target(editable, (m) => replaceMedia(draft, version.id, 'music', m)) })}
           {!sources && row('mixed', film && <div className="blk aud" style={across(0, total, total)}><span>Audio in the finished video</span></div>)}
           {pins.map(({ c, at }, n) => <button type="button" key={c.id} className="cpin tl-pin" data-pin={c.id} aria-expanded={opened === c.id} style={{ left: `${(at / total) * 100}%` }} title={c.data.messages.at(-1)?.text} aria-label={`Comment ${n + 1}, at ${Math.round(at * 10) / 10} seconds`}
             onClick={() => {

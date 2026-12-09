@@ -1,0 +1,48 @@
+/* Area A, creating a workflow: New workflow, modes, the breakdown canvas, draft and save.
+   Only this area edits this file. Shared stylesheets (prototype, app, production, article, bw, ux) are not edited by
+   an area: override here, or ask for a shared change. See docs/superpowers/specs/2026-12-08-ux-rules.md. */
+
+/* ---------- New workflow: the way on is in the top bar, so the form ends with where to find it ---------- */
+.bw.newp .new-go{margin-top:4px;color:var(--t2)}
+.bw.newp .new-go b{color:var(--ink);font-weight:600}
+
+/* ---------- the breakdown's side panel: Details of what is selected ---------- */
+.bd-side>.bw.side-in{padding:0}
+.bd-side .ctx-b{padding:0 14px 18px}
+.bd-side .dt-h{padding:14px 14px 10px;border-bottom:1px solid var(--hair)}
+.bd-side .dt-h h3{font-size:15px;font-weight:600;letter-spacing:-.01em;margin-top:4px;line-height:1.3}
+.bd-side .dt-h p{font-size:12.5px;line-height:1.5;color:var(--t2);margin-top:5px}
+.bd-side .dt-p{font-size:12.5px;line-height:1.5;color:var(--t2)}
+.bd-side .dt-p .bd-basis,.bd-side .dt-p .bd-use{margin-right:4px}
+.bd-side .dt-s .lk{font-size:12.5px}
+.bd-side .dt-links{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px}
+.bd-side .dt-foot{margin-top:18px;padding-top:12px;border-top:1px solid var(--hair)}
+.bd-side h5{margin:16px 0 6px;font-size:11px;font-weight:600;color:var(--t2)}
+.bd-dt-pic{display:block;width:100%;max-height:220px;object-fit:contain;border-radius:9px;border:1px solid var(--hair);background:var(--f2)}
+
+/* ---------- the canvas: what waits on the person is yellow, with its words ---------- */
+.bd .bd-card[data-you],.bd .bd-src[data-you]{background:var(--you-bg)}
+.bd .bd-card[data-you] .rs2,.bd .bd-src[data-you] .rs2{color:var(--you-text)}
+.bd .bd-src[data-you]>.you-tag{align-self:flex-start;margin-bottom:6px}
+.bd-notice[data-you]{background:var(--you-bg);border-color:var(--you-edge);color:var(--you-text)}
+.bd-item .bd-cmt{display:inline-flex;align-items:center;gap:5px;margin-top:8px;align-self:flex-start}
+.bd-item .bd-cmt .icn svg{width:11px;height:11px}
+.stk.bd-item .bd-cmt{display:flex}
+
+/* ---------- the comments, in the Agent popover ---------- */
+.bw.bd-chat{display:flex;flex-direction:column;gap:6px}
+.bw.bd-chat .fbsum{margin:0}
+.bw.bd-chat .fbsum[data-you]{color:var(--you-text)}
+.bw.bd-chat .fbsum[data-you] b{color:inherit}
+.bw.bd-chat .fbsum .w-row{display:flex;margin-top:8px}
+.bw.bd-chat .bd-on{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:4px;font-size:12.5px;font-weight:500}
+.bw.bd-chat .bd-on span{overflow-wrap:anywhere}
+.bw.bd-chat h5{display:flex;align-items:baseline;gap:8px;margin:10px 0 4px;font-size:11px;font-weight:600;color:var(--t2)}
+.bw.bd-chat h5 .mono{font-size:10.5px;font-weight:400;color:var(--t3);overflow-wrap:anywhere}
+.bw.bd-chat .cmt{overflow-wrap:anywhere;margin-bottom:4px;background:var(--bg)}
+.bw.bd-chat .bd-givef{background:var(--bg)}
+.bw.bd-chat .bd-givel{margin-top:4px}
+
+/* ---------- the draft: nothing in the panel moves the journey on ---------- */
+.bd-draft .draft-sum{margin-top:12px;color:var(--t2)}
+.in-chat .bd-giverow{display:flex;margin-top:8px}

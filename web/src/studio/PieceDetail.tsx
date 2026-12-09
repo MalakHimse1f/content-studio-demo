@@ -1,5 +1,7 @@
 // Details for a piece: its drafts, the facts still to fill in, what it opens
 // with and what it learned from.
+import { useCast } from './Cast.tsx';
+import { ROLE_KIND_LABEL, slotState } from '@studio/shared/roles';
 import { useState } from 'react';
 
 import { articleGaps, articleOf } from '@studio/shared/article';
@@ -85,6 +87,7 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
   return (
     <div className="idea-d">
       <PieceSlot project={project} />
+      <MadeFrom project={project} />
       {project.data.stage === 'done' && <RecordSection project={project} />}
       {article && versions.some((version) => version.data.article || version.id === project.data.finalVersionId) && (
         <section className="in-sec">
@@ -144,7 +147,7 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
       {missing.length > 0 && (
         <section className="in-sec">
           <h4>To fill in<span>{missing.length}</span></h4>
-          <p>{project.data.format === 'text_post' ? 'Left blank rather than made up. Each is asked under its draft.' : 'The agent left these blank rather than make them up. Tell it the answers below.'}</p>
+          <p>{project.data.format === 'text_post' ? 'Left blank rather than made up. Each is asked under its draft.' : 'The agent left these blank rather than make them up. Give the answers in the Agent chat.'}</p>
           <ul className="parts gaps">
             {missing.map(([gap, inside]) => (
               <li key={gap}><button type="button" onClick={() => goTo(project.id, inside[0]!.id)}><b>{gap.slice(article ? 2 : 1, -1).trim()}</b><small>Draft {inside.map((d) => d.data.label).join(', ')}</small></button></li>
@@ -180,5 +183,37 @@ export function PieceDetail({ project }: { project: Doc<'project'> }) {
         </section>
       )}
     </div>
+  );
+}
+
+/** What fills each role of the piece, as facts. They are picked and changed on the Board, never here. */
+function MadeFrom({ project }: { project: Doc<'project'> }) {
+  const { roles, cast, assets } = useCast(project);
+  if (!roles.length) return null;
+  const words = (key: string) => {
+    const pick = cast.picks[key];
+    const names = (pick?.assetIds ?? []).map((a) => assets.find((x) => x.id === a)?.data.name ?? 'Removed from Brand');
+    if (pick?.make) names.push(pick.make.startsWith('Their own file:') ? 'Your file' : `A new one: ${pick.make}`);
+    return names.join(', ');
+  };
+  const STATE = { open: 'Not picked yet', empty: 'Not picked', suggested: 'Suggested, not confirmed', filled: cast.confirmedAt ? 'Confirmed' : 'Picked', skipped: 'Left out' } as const;
+  return (
+    <section className="in-sec">
+      <h4>Made from<span>{roles.length}</span></h4>
+      <ul className="parts">
+        {roles.map((r) => {
+          const state = slotState(r, cast);
+          return (
+            <li key={r.key}>
+              <button type="button" onClick={() => goTo(project.id, 'board')}>
+                <b>{r.name} · {ROLE_KIND_LABEL[r.kind]}</b>
+                <small>{words(r.key) || STATE[state]}{words(r.key) ? ` · ${STATE[state]}` : ''}</small>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <p>Picked and changed on the Board.</p>
+    </section>
   );
 }

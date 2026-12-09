@@ -1,6 +1,8 @@
-// Talking to the agent about what is on screen: a button that is always there, with how many replies
-// are unread and whether the agent is working, and a popover that grows out of it with the messages
-// about this thing, oldest first, and a field to write in.
+// Talking to the agent about what is on screen: a button that is always there, with how many replies are unread,
+// whether the agent is working and whether it waits on the person, and a popover that grows out of it with the
+// messages about this thing, oldest first, and a field to write in. Everything an agent says or asks, from any screen,
+// is here: replies, questions with choices, permissions, prices to approve, results of Act, errors and what to do,
+// and files both ways. Screens add their own cards with <InChat>. See docs/superpowers/specs/2026-12-08-ux-rules.md.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
@@ -9,6 +11,16 @@ import { send, useChoice } from '../lib/ask.ts';
 import { useResearch } from '../lib/research.ts';
 import type { Route } from '../lib/route.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
+import { go } from '../lib/route.ts';
+import { monthCommitted } from '@studio/shared/spending';
+import { openGenerate } from '../backlog/Generate.tsx';
+import { NeedsYou } from '../ui/NeedsYou.tsx';
+import type { Action } from './context.ts';
+import { takeOpenAsk, useHeldInChat } from './InChat.tsx';
+import { TroubleCards } from './trouble.tsx';
+import { waitingAt } from './needsYou.ts';
+import { Estimate } from './Parts.tsx';
+import { usePlaceContext } from './placeContext.ts';
 import type { Waiting } from '../lib/waiting.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { editedDraft, headOf } from '../studio/edit.ts';
@@ -25,7 +37,7 @@ import { useSeeing } from './seeing.ts';
 const NARROW = '(max-width: 760px)';
 
 type Props = {
-  workspace: Doc<'workspace'>; route: Route; place: string; placeholder: string;
+  workspace: Doc<'workspace'>; route: Route; place: string;
   decision: Waiting | null; onDecision: () => void;
 };
 
@@ -48,7 +60,11 @@ export function unreadOf(threads: Doc<'thread'>[], messages: Doc<'message'>[], w
   return { count: mine.length, threads: [...new Set(mine.map((m) => m.data.threadId))] };
 }
 
-export function Chat({ workspace, route, place, placeholder, decision, onDecision }: Props) {
+/** Opens the agent's conversation for whatever is on screen. */
+const OPEN_CHAT = 'studio:open-chat';
+export const openChat = () => dispatchEvent(new Event(OPEN_CHAT));
+
+export function Chat({ workspace, route, place, decision, onDecision }: Props) {
   const [open, setOpen] = useState(false);
   const [narrow, setNarrow] = useState(() => matchMedia(NARROW).matches);
   const button = useRef<HTMLButtonElement>(null);
@@ -65,6 +81,16 @@ export function Chat({ workspace, route, place, placeholder, decision, onDecisio
   const since = useMemo(() => chatSince(workspace.id), [workspace.id]);
   const unread = useMemo(() => unreadOf(threads, messages, (id) => activity.has(id), since), [threads, messages, activity, since]);
   const agent = providers.find((p) => p.id === choice.provider)?.label ?? 'Agent';
+  const { context, busy } = usePlaceContext(workspace, place);
+  const placeholder = context.placeholder || 'Ask about what’s on screen';
+  const estimates = useDocs('estimate', workspace.id);
+  const suggestions = useDocs('suggestion', workspace.id);
+  const held = useHeldInChat();
+  const asked = useMemo(() => waitingAt(place, workspace.id, { threads, messages, estimates, suggestions, extra: held }), [place, workspace.id, threads, messages, estimates, suggestions, held]);
+  // A price an agent outside the app asked for has no conversation of its own: it is approved here, from the Backlog.
+  const outside = place === 'backlog' ? estimates.filter((e) => !e.data.threadId && e.data.status === 'waiting' && e.workspaceId === workspace.id) : [];
+  const { budget } = workspace.data;
+  const spent = budget.monthlyLimit > 0 ? monthCommitted(estimates, workspace.id, budget.unit) : 0;
 
   useEffect(() => {
     const query = matchMedia(NARROW);
@@ -84,6 +110,15 @@ export function Chat({ workspace, route, place, placeholder, decision, onDecisio
   };
   const showRef = useRef(show);
   showRef.current = show;
+
+  // A page opens it when the agent has something to ask there.
+  useEffect(() => {
+    const on = () => { takeOpenAsk(); showRef.current(true); };
+    addEventListener(OPEN_CHAT, on);
+    // A card that asked before this listened (on a fresh page load) still opens it.
+    if (takeOpenAsk()) showRef.current(true);
+    return () => removeEventListener(OPEN_CHAT, on);
+  }, []);
 
   // ⌘K or Ctrl+K opens and closes it from anywhere.
   useEffect(() => {
@@ -152,13 +187,14 @@ export function Chat({ workspace, route, place, placeholder, decision, onDecisio
   return (
     <>
       {modal && <div className="chat-veil" aria-hidden="true" onClick={() => show(false)} />}
-      <button ref={button} type="button" className={`chat-b${open ? ' on' : ''}${live ? ' busy' : ''}`} aria-expanded={open} aria-controls="agent-chat"
+      <button ref={button} type="button" className={`chat-b${open ? ' on' : ''}${live ? ' busy' : ''}${asked.length ? ' you' : ''}`} aria-expanded={open} aria-controls="agent-chat"
         aria-keyshortcuts="Meta+K Control+K" title={`${open ? 'Close' : 'Open'} the chat (⌘K)`}
-        aria-label={`Agent chat${live ? `, working: ${status}` : ''}${unread.count ? `, ${unread.count} unread` : ''}`}
+        aria-label={`Agent chat${live ? `, working: ${status}` : ''}${asked.length ? `, needs you: ${asked.length === 1 ? asked[0]!.what : `${asked.length} things`}` : ''}${unread.count ? `, ${unread.count} unread` : ''}`}
         onClick={() => show(!open)}>
-        {live ? <Dots /> : <Icon svg={open ? IC.chev : IC.ai} />}
-        <span className="chat-bl">{live ? status : 'Agent'}</span>
-        {unread.count > 0 && !open && <b key={unread.count} className="chat-n" aria-hidden="true">{unread.count > 9 ? '9+' : unread.count}</b>}
+        {live ? <Dots /> : <Icon svg={open ? IC.chev : asked.length ? IC.you : IC.ai} />}
+        <span className="chat-bl">{live ? status : asked.length ? 'Needs you' : 'Agent'}</span>
+        {asked.length > 0 && !open ? <b key={`y${asked.length}`} className="chat-n chat-you" aria-hidden="true">{asked.length > 9 ? '9+' : asked.length}</b>
+          : unread.count > 0 && !open && <b key={unread.count} className="chat-n" aria-hidden="true">{unread.count > 9 ? '9+' : unread.count}</b>}
       </button>
       <div ref={box} id="agent-chat" className={`chat${open ? ' on' : ''}`} role="dialog" aria-modal={modal || undefined} aria-label={name}
         inert={!open} onKeyDown={onKey}>
@@ -169,8 +205,20 @@ export function Chat({ workspace, route, place, placeholder, decision, onDecisio
           </div>
           <button type="button" className="fly-x" onClick={() => show(false)} aria-label="Close the chat"><Icon svg={IC.x} /></button>
         </header>
+        <div className="chat-extra">
+          {asked.length > 0 && <p className="chat-wait"><NeedsYou>{asked.length === 1 ? asked[0]!.what : `${asked.length} things wait on you`}</NeedsYou></p>}
+          {outside.map((e) => <section className="in-chat you" key={e.id} data-you><h4 className="in-chat-h">{e.createdBy || 'An agent outside the app'} asks</h4><Estimate id={e.id} /></section>)}
+          <TroubleCards />
+          <div id="chat-extra" />
+          {budget.monthlyLimit > 0 && (
+            <div className="ctx-spend chat-spend">
+              <span>Set aside this month</span><em>{spent.toLocaleString()} of {budget.monthlyLimit.toLocaleString()} {budget.unit}</em>
+              <div className="meter"><i style={{ transform: `scaleX(${Math.min(spent / budget.monthlyLimit, 1)})` }} /></div>
+            </div>
+          )}
+        </div>
         <Thread key={`${workspace.id}/${place}`} workspace={workspace} place={place} threads={threads} messages={messages} placeholder={placeholder}
-          open={open} decision={decision} onDecision={onDecision}
+          actions={context.actions} busy={busy} open={open} decision={decision} onDecision={onDecision}
           navigate={(source, dialog) => {
             // On a phone the chat covers the page, so it steps aside and comes back after.
             if (!matchMedia(NARROW).matches) return () => source.isConnected && source.focus({ preventScroll: true });
@@ -189,11 +237,12 @@ export function Chat({ workspace, route, place, placeholder, decision, onDecisio
 
 type ThreadProps = {
   workspace: Doc<'workspace'>; place: string; threads: Doc<'thread'>[]; messages: Doc<'message'>[]; placeholder: string; open: boolean;
+  actions: Action[]; busy: boolean;
   decision: Waiting | null; onDecision: () => void; navigate: (source: HTMLButtonElement, dialog: boolean) => () => void;
 };
 
 /** The messages about one thing, and the field to add one. */
-function Thread({ workspace, place, threads, messages, placeholder, open, decision, onDecision, navigate }: ThreadProps) {
+function Thread({ workspace, place, threads, messages, placeholder, open, actions, busy, decision, onDecision, navigate }: ThreadProps) {
   const thing = useStudio((s) => s.docs.get(place.split(':')[1] ?? '') ?? null);
   const project = thing?.kind === 'project' ? thing as Doc<'project'> : undefined;
   const activity = useStudio((s) => s.activity);
@@ -286,6 +335,16 @@ function Thread({ workspace, place, threads, messages, placeholder, open, decisi
             </div>
           </div>
         )}
+      {actions.length > 0 && !live && (
+        <div className="chat-tries" aria-label="Ask the agent to">
+          {actions.map((a) => (
+            <button key={a.label} type="button" className="try" disabled={a.kind === 'run' && (!choice.provider || busy)}
+              onClick={() => (a.kind === 'learning' ? go('brand', 'notes')
+                : a.kind === 'research' ? openGenerate(workspace.id, document.activeElement instanceof HTMLElement ? document.activeElement : null)
+                : void send(workspace.id, place, choice, { label: a.label, text: a.text, workflow: a.workflow }).catch(failed))}>{a.label}</button>
+          ))}
+        </div>
+      )}
       <AskBox
         draftKey={`${workspace.id}/${place}`}
         placeholder={placeholder}

@@ -5,6 +5,7 @@ import type { Doc } from '@studio/shared/domain';
 import { IC, Icon } from '../ui/icons.tsx';
 import { Dots } from './Activity.tsx';
 import { Markdown } from './Markdown.tsx';
+import { MediaPart } from './MediaPart.tsx';
 import { Ask, Choice, Estimate, Problem, Steps, type Tool } from './Parts.tsx';
 
 export const Reply = memo(function Reply({ message, live, writing, retry }: { message: Doc<'message'>; live: boolean; writing: boolean; retry?: () => void }) {
@@ -23,7 +24,7 @@ export const Reply = memo(function Reply({ message, live, writing, retry }: { me
     else if (part.type === 'choice') body.push(<Choice key={i} part={part} messageId={message.id} />);
     else if (part.type === 'estimate') body.push(<Estimate key={i} id={part.estimateId} />);
     else if (part.type === 'error') body.push(<Problem key={i} part={part} agent={by} retry={retry} />);
-    else if (part.type === 'image') body.push(<img key={i} className="reply-pic" src={`/media/${part.media}`} alt="" />);
+    else if (part.type === 'image') body.push(<MediaPart key={i} id={part.media} />);
   });
   flush(parts.length);
   return (

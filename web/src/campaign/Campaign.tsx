@@ -9,7 +9,8 @@ import { typesInWords } from '@studio/shared/posts';
 import { Dots, LiveStatus } from '../agent/Activity.tsx';
 import { decideIdea } from '../idea/Decide.tsx';
 import { figures } from '../idea/figures.ts';
-import { Questions } from '../idea/Questions.tsx';
+import { answerWords, Questions } from '../idea/Questions.tsx';
+import { NeedsYou, needsYou } from '../ui/NeedsYou.tsx';
 import { Reason } from '../idea/Reason.tsx';
 import { Strip } from '../idea/Sketch.tsx';
 import { useTask, useThread } from '../lib/ask.ts';
@@ -295,14 +296,17 @@ function PieceRow({ piece: p, all, campaign, zone, workspace, accounts, onJump }
     ...(p.joined ? [{ label: 'Take out of the campaign', icon: IC.undo, apart: true, run: () => void op('campaign_piece_remove', { campaignId: campaign.id, conceptId: p.conceptId }, ws).then(() => toast('Taken out. The idea stays in the backlog.')).catch(failed) }] : []),
   ];
   const numbers = p.checkins.filter((c) => c.data.status === 'done').flatMap((c) => c.data.metrics).slice(0, 4);
+  const asks = p.stand === 'decide' ? idea?.data.questions.length ?? 0 : 0;
+  // What only the person can do about this piece, in their words. Yellow, with the hand.
+  const you = asks ? answerWords(asks) : p.needs ? p.label : '';
 
   return (
-    <li className={`need cp-p${p.stand === 'turned' ? ' away' : ''}${open ? ' open' : ''}`} data-id={p.conceptId}>
+    <li className={`need cp-p${p.stand === 'turned' ? ' away' : ''}${open ? ' open' : ''}`} data-id={p.conceptId} {...needsYou(Boolean(you), you)}>
       <div className="cp-when"><small>{weekdayIn(noon(when), 'UTC')}</small><b>{Number(when.slice(8))}</b><small>{dateIn(noon(when), 'UTC').split(' ')[0]}</small></div>
       <div className="need-t">
         <button type="button" onClick={openIt} aria-expanded={p.project && p.stand !== 'decide' && p.stand !== 'turned' ? undefined : open}>{title}</button>
         <small>
-          <span className={`mk ${toneOf(p)}`}><i aria-hidden="true" />{p.label}</span>
+          {you ? <NeedsYou>{you}</NeedsYou> : <span className={`mk ${toneOf(p)}`}><i aria-hidden="true" />{p.label}</span>}
           {p.role && <span className="cp-role">{p.role}</span>}
           {p.paid && <i className="tag">Ad</i>}
           {idea && <span className="cp-kind"><Icon svg={formatIcon(idea.data.format)} />{PLATFORM_LABEL[idea.data.platform]} {FORMAT_LABEL[idea.data.format].toLowerCase()}</span>}
@@ -328,7 +332,8 @@ function PieceRow({ piece: p, all, campaign, zone, workspace, accounts, onJump }
           <div className="cp-more">
             <p>{idea.data.angle}</p>
             <Strip sketch={idea.data.sketch} />
-            {idea.data.questions.length > 0 && p.stand === 'decide' && <Questions key={idea.data.questions.join('|')} idea={idea} place={`campaign:${idea.data.campaignId}`} />}
+            {/* The agent's questions are asked in the Agent popover, while this piece is open. */}
+            {asks > 0 && <Questions key={idea.data.questions.join('|')} idea={idea} place={`campaign:${idea.data.campaignId}`} />}
             {sources.length > 0 && (
               <ul className="borrowed cp-borrow">
                 {sources.map(({ used, source }) => (

@@ -23,6 +23,7 @@ import { clamp, follow, gridOf, MIN, useWheel, zoomedAt, type Cam } from './came
 import { wireBetween as wire, type Box } from './hand.ts';
 import { arrived, closeComment, goTo, useView, wanted, type Piece } from './piece.ts';
 import { Tools, type Tool } from './Tools.tsx';
+import { AssetSlots, SLOTS_W } from './Slots.tsx';
 
 type Placed = Box & { ws: string; /** The picture inside it, where a comment's spot is measured. */ art: Box | null };
 
@@ -518,6 +519,7 @@ export function Canvas({ workspace, piece }: { workspace: Doc<'workspace'>; piec
             </div>
           </div>
         )}
+        {!article && <AssetSlots project={project} x={-(SLOTS_W + 70)} y={0} />}
         {items.map((i) => <BoardCard key={i.id} item={i} commenting={tool === 'com' && spaceOf(i) === here} ws={spaceOf(i)} from={originOf(spaceOf(i))} project={project} selected={selected === i.id || linking?.over === i.id || Boolean(view.goal?.cards?.includes(i.id))} fresh={fresh === i.id} onDropped={() => op('board_remove', { id: i.id }, workspace.id).catch(failed)} />)}
         {drafts.map((d, i) => <DraftView key={d.id} draft={d} commenting={tool === 'com' && d.id === here} project={project} x={origins[i]!} selected={linking?.over || selected} />)}
         {pins.map((p) => (

@@ -6,7 +6,8 @@ import { given, type FillContext } from '@studio/shared/fill';
 import { knowledge, readsOf } from '@studio/shared/knowledge';
 import { playbooksFor, versionOf } from '@studio/shared/playbooks';
 import type { Actor } from '@studio/shared/protocol';
-import { checkerOf, makingKeyFor, playbooksOf, stepMessage, workflowsFor } from '@studio/shared/workflows';
+import { GENERAL_WORKFLOWS, makesWholePiece, sameMaking as sameRun } from '@studio/shared/formats';
+import { checkerOf, playbooksOf, stepMessage, workflowsFor } from '@studio/shared/workflows';
 import type { TurnEnd } from '../agents/manager.ts';
 import type { Called, OpContext, Registry, Services } from '../ops/registry.ts';
 import { lookBegun, lookWords } from '../ops/review.ts';
@@ -52,8 +53,20 @@ export function driven(reads: Pick<Writer, 'list'> | Store, project: Doc<'projec
   return Boolean(run && LIVE.has(run.data.status));
 }
 
-/** The making workflow a piece follows: the one it names, or the one for its format. */
-export const makingKeyOf = (project: Doc<'project'>) => project.data.workflowKey ?? makingKeyFor(project.data.format);
+/**
+ * The format a piece is made in, which is also the key of its workflow. There is no default by kind of post: a piece
+ * gets its format where it is created, and one that has none cannot be made until the person picks it.
+ */
+export const makingKeyOf = (project: Doc<'project'>): string => {
+  if (!project.data.workflowKey) throw new StoreError('invalid', `“${project.data.title}” has no format, so there are no steps to make it with. Pick its format in Studio first.`);
+  return project.data.workflowKey;
+};
+
+/**
+ * Whether a run is still how this piece is being made. A run started before formats arrived, on a general workflow or
+ * on the brand's version of one, stays the piece's run: nothing in progress changes.
+ */
+export const sameMaking = (runKey: string, project: Doc<'project'>): boolean => sameRun(runKey, project.data);
 
 /** How a turn ended, read from what it left in its thread, for a studio that closed in the meantime. */
 function endFromThread(store: Store, messageId: string): Outcome | null {
@@ -343,12 +356,15 @@ export class Runner {
     const workflow = this.#workflow(target.workspaceId, key);
     const project = target.projectId ? this.#store.get('project', target.projectId) : null;
     if (workflow.shelf === 'making' && !project) throw new StoreError('invalid', `${workflow.title} makes a piece: say which one (projectId).`);
+    // The one rule: a piece is made on its format's workflow and no other. Parts of the making (mend a clip) run on a piece too.
+    if (project && GENERAL_WORKFLOWS.includes(key)) throw new StoreError('invalid', `No piece is put on “${workflow.title}” any more. A piece is made on its format’s workflow: pick its format in Studio.`);
+    if (project && makesWholePiece(workflow) && key !== makingKeyOf(project)) throw new StoreError('invalid', `“${project.data.title}” is made as “${project.data.workflowKey}”. To make it with “${workflow.title}”, change its format: the format and the workflow are never changed apart.`);
     const missing = workflow.inputs.filter((i) => i.required && !given(inputs[i.key]));
     if (missing.length) throw new StoreError('invalid', `${workflow.title} needs ${missing.map((i) => i.label.toLowerCase()).join(' and ')}.`);
     const earlier = project ? this.runOf(project) : null;
     const states: Data['states'] = {};
     for (const step of workflow.steps) {
-      const before = earlier?.data.workflowKey === key ? earlier.data.states[step.id] : undefined;
+      const before = earlier && (earlier.data.workflowKey === key || (project && sameMaking(earlier.data.workflowKey, project))) ? earlier.data.states[step.id] : undefined;
       const keep = before?.status === 'done' && (before.kept || step.keep);
       states[step.id] = keep ? { ...before, kept: true } : { status: 'todo', tries: 0 };
     }
@@ -359,7 +375,7 @@ export class Runner {
     };
     const run = this.#store.write(SYSTEM, `Started the workflow “${workflow.title}”`, (w) => {
       const doc = w.create('workflowRun', data, { workspaceId: target.workspaceId });
-      if (project) w.update('project', project.id, { runId: doc.id, ...(project.data.workflowKey ? {} : { workflowKey: makingKeyOf(project) }) });
+      if (project) w.update('project', project.id, { runId: doc.id });
       return doc;
     });
     if (options.hold) return { run, sent: null };
@@ -580,11 +596,17 @@ export class Runner {
       this.#settle(runId, step.id, { how: 'failed', error: (error as Error).message });
       return null;
     }
+    // Kept ideas with no piece yet wait on a study, or on their format being found: they are said, never started anyway.
+    const waiting = step.workflow === 'by-format' && !target.projectId ? this.#madeDeep(run).filter((m) => m.kind === 'concept').flatMap((m) => {
+      const concept = this.#store.find('concept', m.id);
+      return concept?.data.status === 'accepted' && !this.#store.list('project', target.workspaceId).some((p) => p.data.conceptId === concept.id) ? [concept.data.title] : [];
+    }) : [];
+    const waits = waiting.length ? ` ${waiting.length === 1 ? 'One kept idea waits' : `${waiting.length} kept ideas wait`} on a format being studied or found, and ${waiting.length === 1 ? 'was' : 'were'} not started: ${waiting.map((t) => `“${t}”`).join(', ')}.` : '';
     if (!started.length) {
-      this.#settle(runId, step.id, { how: 'done', text: 'There was nothing to make: no idea was kept.' });
+      this.#settle(runId, step.id, { how: 'done', text: waiting.length ? `Nothing was started.${waits}` : 'There was nothing to make: no idea was kept.' });
       return null;
     }
-    this.#setState(runId, step.id, 'Started runs', (state) => { state.result = { text: '', made: started.map(({ run: r }) => ({ kind: 'workflowRun', id: r.id })) }; });
+    this.#setState(runId, step.id, 'Started runs', (state) => { state.result = { text: waits.trim(), made: started.map(({ run: r }) => ({ kind: 'workflowRun', id: r.id })) }; });
     let first: Sent | null = null;
     for (const child of started) {
       if (child.fresh) {
@@ -684,6 +706,27 @@ export class Runner {
   /** The run and step an agent's thread is working on now, if it is working on one. */
   stepFor(threadId: string): { run: Run; step: Step } | null {
     return this.#runningFor(this.#services().agents.current(threadId));
+  }
+
+  /** Requests the studio sent as a named step of a workflow without a run of their own: a part of the making, such as mending one clip. */
+  #stepTurns = new Map<string, { projectId: string; workflowKey: string; stepId: string }>();
+  asStep(messageId: string, turn: { projectId: string; workflowKey: string; stepId: string }): void {
+    this.#stepTurns.set(messageId, turn);
+    if (this.#stepTurns.size > 2000) this.#stepTurns.delete(this.#stepTurns.keys().next().value!);
+  }
+
+  /**
+   * The piece an agent's turn may write to: the one whose step this turn is. Null when the turn is not a step of any
+   * workflow, which is what a chat is.
+   */
+  pieceOfTurn(threadId: string | null): { projectId: string; step: string } | null {
+    if (!threadId) return null;
+    const messageId = this.#services().agents.current(threadId);
+    if (!messageId) return null;
+    const found = this.#runningFor(messageId);
+    if (found?.run.data.target.projectId) return { projectId: found.run.data.target.projectId, step: found.step.title };
+    const turn = this.#stepTurns.get(messageId);
+    return turn ? { projectId: turn.projectId, step: turn.stepId } : null;
   }
 
   /** Keeps what an agent's turn created on the step that turn is for. */
@@ -846,7 +889,7 @@ export class Runner {
     const choice = Object.fromEntries(Object.entries(options.choice ?? {}).filter(([, v]) => v)) as Choice;
     let run = this.runOf(project);
     // A piece told to follow another workflow starts a run of that one, once the old run has stopped moving.
-    if (run && run.data.workflowKey !== makingKeyOf(project) && !LIVE.has(run.data.status)) run = null;
+    if (run && !sameMaking(run.data.workflowKey, project) && !LIVE.has(run.data.status)) run = null;
     if (!run) run = this.start(makingKeyOf(project), { workspaceId: project.workspaceId!, projectId: project.id }, options.inputs ?? {}, choice, { hold: true }).run;
     else if (options.inputs || Object.keys(choice).length) {
       run = this.#change(run.id, 'Kept what was asked', (data) => {
@@ -869,7 +912,7 @@ export class Runner {
   again(project: Doc<'project'>, stepId: string, feedback: string, options: { choice?: Choice; label?: string } = {}): { run: Run; sent: Sent | null } {
     const choice = Object.fromEntries(Object.entries(options.choice ?? {}).filter(([, v]) => v)) as Choice;
     let run = this.runOf(project);
-    if (run && run.data.workflowKey !== makingKeyOf(project) && !LIVE.has(run.data.status)) run = null;
+    if (run && !sameMaking(run.data.workflowKey, project) && !LIVE.has(run.data.status)) run = null;
     const fresh = !run;
     if (!run) run = this.start(makingKeyOf(project), { workspaceId: project.workspaceId!, projectId: project.id }, {}, choice, { hold: true }).run;
     const at = run.data.steps.findIndex((s) => s.id === stepId);

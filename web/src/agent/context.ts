@@ -172,7 +172,7 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
       actions: [
         gap
           ? run({ label: 'Find what it’s missing', text: `Format ${thing.id} ${gap}. Find and read what is needed, break each down with capture_analyze, and update the format with recipe_save: posts that worked in captureIds, ordinary ones in contrastIds.` })
-          : run({ label: 'Pitch an idea in this format', text: `Read format ${thing.id}, the team notes and concepts_list, then pitch one idea for ${name} made in this format. Save it with concept_save with recipeId ${thing.id}, citing the examples you borrow from.` }),
+          : run({ label: 'Pitch an idea in this format', text: `Read format ${thing.id}, the team notes and concepts_list, then pitch one idea for ${name} made in this format. Save it with concept_save with recipeId ${thing.id}, citing the examples you borrow from. Every idea carries a format decision: read formats_list and pass the formatKey of the format it is made in with a one-sentence formatWhy, or, when none covers this shape, note it with study_save and pass that studyId.` }),
         run({ label: 'Test it against more posts', text: `Read format ${thing.id}. Find two more posts that use it, one that did well and one that did not, read and break them down, and correct the format with recipe_save to match: posts that worked in captureIds, ordinary ones in contrastIds.` }),
       ],
     };
@@ -186,7 +186,7 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
       placeholder: 'Ask about this source',
       actions: source.data.status === 'blocked' || source.data.status === 'reading' ? [] : [
         run(breakDown(source)),
-        run({ label: 'Make an idea from it', text: `Study source ${source.id} (capture_get and capture_frames), then pitch one idea for ${name} that borrows what makes it work without copying it. Save it with concept_save, citing this source.` }),
+        run({ label: 'Make an idea from it', text: `Study source ${source.id} (capture_get and capture_frames), then pitch one idea for ${name} that borrows what makes it work without copying it. Save it with concept_save, citing this source. Every idea carries a format decision: read formats_list and pass the formatKey of the format it is made in with a one-sentence formatWhy, or, when none covers the shape of this post, note it with study_save and pass that studyId.` }),
       ],
     };
   }
@@ -232,6 +232,11 @@ export function contextFor(place: string, workspace: Doc<'workspace'>, thing: Do
       placeholder: locked ? 'Ask for a change, or add something' : draft ? 'Say what to change in the draft' : 'Say what to add or fix',
       actions: [run({ label: 'Find what’s missing', text: `Look at what the studio knows about ${name} (workspace_overview, strategy_get, notes_list, peer_list) and tell me, shortly, the three most useful things still missing.` }), remember],
     };
+  }
+  // Setup, workflows, formats, runs and the like: the agent is asked about what is on screen, not for ideas.
+  const page = place.split(':')[0] ?? '';
+  if (page && !['backlog', 'deck', 'campaign', 'research', 'library', 'knowledge'].includes(page)) {
+    return { eyebrow: '', title: name, blurb: '', placeholder: 'Ask about what is on screen', actions: [remember] };
   }
   return {
     eyebrow: 'Backlog',

@@ -11,6 +11,7 @@ import { failed, toast } from '../shell/Toasts.tsx';
 import { hasEdit, join } from './edit.ts';
 import { StartInset, useOwnStart } from './Screen.tsx';
 import { copy, makeMedia, type State } from './versions.ts';
+import { placeLabel, ReplaceButton } from './replace.tsx';
 
 /** A file as it arrives on screen: out of a blur, in its turn. */
 export function Arriving({ media, turn = 0, sound = false }: { media: string; turn?: number; sound?: boolean }) {
@@ -81,12 +82,13 @@ export function PlaceArt({ draft, version, state, place, turn = 0, settled = fal
       <div className="art" {...(settled ? {} : drop)}>
         <Arriving key={item.media} media={item.media} turn={turn} />
         {item.start && <StartInset photoId={item.start} />}
+        {item.own && <span className="art-yours" title="Your own file. No agent replaces it unless you ask.">Yours</span>}
         {running && <span className="art-note">{joining ? 'Joining again' : 'Drawing again'} · {Math.round((drawing.data.progress ?? 0) * 100)}%</span>}
         {joinable && !settled && !running && cutState(draft.data, version!.data) === 'behind' && <button type="button" className="art-note art-behind" onClick={() => void join(version!)}>Shots changed · Join again</button>}
         {behind && state !== 'making' && <button type="button" className="art-note art-behind" disabled={!choice.provider} onClick={redraw}>Words changed · Make it again</button>}
         {!settled && (
           <span className="art-act">
-            <button type="button" onClick={() => file.current?.click()}>{sending ? 'Adding…' : 'Use my file'}</button>
+            <ReplaceButton draft={draft} version={version} place={place} label={placeLabel(draft, place)} compact />
             {ownStart && <button type="button" disabled={!own.ready || state === 'making'} title="Keeps your photo’s scene and swaps the person for your character" onClick={own.pick}>Start from my photo</button>}
             {ownStart && own.input}
             {item.earlier.length > 0 && <button type="button" onClick={() => void op('version_put', { versionId: version!.id, place, media: item.earlier.at(-1) }, draft.workspaceId).then(() => toast('Put the one before back')).catch(failed)}>Previous one</button>}

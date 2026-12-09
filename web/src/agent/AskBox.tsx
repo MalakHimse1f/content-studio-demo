@@ -9,6 +9,7 @@ import { getState, useStudio } from '../lib/store.ts';
 import { failed } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 import { AgentPicker } from './AgentPicker.tsx';
+import { mediaKind } from './MediaPart.tsx';
 
 /** Half-written words, and files picked for them, stay with the thing they were written about. */
 const drafts = new Map<string, { text: string; attached: MediaInfo[] }>();
@@ -87,7 +88,7 @@ export function AskBox({ draftKey, placeholder, choice, onChoice, working, threa
           <div className="files">
             {attached.map((m) => (
               <span key={m.id} className="file">
-                {m.mime.startsWith('image/') ? <img src={`/media/${m.id}`} alt={m.name} /> : <b>{m.name}</b>}
+                {m.mime.startsWith('image/') ? <img src={`/media/${m.id}`} alt={m.name} /> : <b className={`k-${mediaKind(m.mime)}`}>{m.mime.startsWith('audio/') ? 'Audio: ' : m.mime.startsWith('video/') ? 'Video: ' : ''}{m.name}</b>}
                 <button type="button" aria-label={`Remove ${m.name}`} onClick={() => setAttached((a) => a.filter((x) => x.id !== m.id))}><Icon svg={IC.x} /></button>
               </span>
             ))}
@@ -96,7 +97,7 @@ export function AskBox({ draftKey, placeholder, choice, onChoice, working, threa
         )}
         <textarea ref={field} rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} onPaste={paste} placeholder={working ? 'Add something. It’s done next.' : placeholder} aria-label={placeholder} />
         <div className="box-f">
-          <button type="button" className="tool-btn" onClick={() => picker.current?.click()} aria-label="Attach a picture or file" title="Attach a picture or file"><Icon svg={IC.clip} /></button>
+          <button type="button" className="tool-btn" onClick={() => picker.current?.click()} aria-label="Attach a picture, voice, music, video or file" title="Attach a picture, voice, music, video or file"><Icon svg={IC.clip} /></button>
           <input ref={picker} type="file" multiple hidden onChange={(e) => { add(e.target.files ?? []); e.target.value = ''; }} />
           <AgentPicker choice={choice} onChange={onChoice} />
           <span className="grow" />

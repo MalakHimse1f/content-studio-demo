@@ -6,7 +6,10 @@ import { placesOf, slotOf, stillMissing } from '@studio/shared/media';
 import type { ProviderInfo } from '@studio/shared/protocol';
 import type { Choice } from '../lib/agents.ts';
 import { op } from '../lib/api.ts';
-import { useDocs } from '../lib/store.ts';
+import { getState, useDocs } from '../lib/store.ts';
+import { castHold, castOf } from '@studio/shared/roles';
+import { workflowsFor } from '@studio/shared/workflows';
+import { whenCast } from './Cast.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
 
 type Version = Doc<'version'>;
@@ -59,8 +62,22 @@ export function shownFiles(version: Version, draft: Doc<'draft'>): string[] {
 
 const using = (c: Choice) => ({ provider: c.provider || undefined, model: c.model || undefined, effort: c.effort || undefined });
 
-export const makeMedia = (draft: Doc<'draft'>, choice: Choice, ask: { instruction?: string; from?: string; versionId?: string; places?: string[]; moving?: boolean } = {}) =>
-  op<Version>('media_make', { draftId: draft.id, ...ask, ...using(choice) }, draft.workspaceId).catch(failed);
+/**
+ * Has the media for a draft made. The studio first asks which Brand asset fills each role of the piece's format, when
+ * a required one is open or the picks are not confirmed: nothing is made or priced before that.
+ */
+export const makeMedia = (draft: Doc<'draft'>, choice: Choice, ask: { instruction?: string; from?: string; versionId?: string; places?: string[]; moving?: boolean } = {}): Promise<Version | void> => {
+  const send = () => op<Version>('media_make', { draftId: draft.id, ...ask, ...using(choice) }, draft.workspaceId).catch(failed);
+  const docs = getState().docs;
+  const project = docs.get(draft.data.projectId);
+  if (project?.kind !== 'project' || !project.workspaceId) return send();
+  const piece = project as Doc<'project'>;
+  const flows = [...docs.values()].filter((d): d is Doc<'workflow'> => d.kind === 'workflow');
+  const flow = workflowsFor(flows, piece.workspaceId).find((w) => w.key === piece.data.workflowKey);
+  const hold = castHold(flow?.roles ?? [], castOf(piece.data), flow?.title ?? '');
+  if (!hold) return send();
+  return new Promise((resolve) => whenCast(piece, hold, () => resolve(send()), () => resolve()));
+};
 
 /** Everything to paste when posting: the long text of a written piece, then the caption and its tags. */
 export const captionText = (caption: string, hashtags: string[]) => [caption, hashtags.map((h) => (h.startsWith('#') ? h : `#${h}`)).join(' ')].filter(Boolean).join('\n\n');

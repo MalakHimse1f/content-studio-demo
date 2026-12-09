@@ -2,9 +2,11 @@
 // can be changed in place. Changing one of the studio's defaults makes this brand's own version: the default is
 // kept, every save is a version, and Reset to default or History brings any of them back. An agent's proposed
 // change shows on the canvas until the person accepts or turns it down.
+import { RolesEditor } from '../workflows/Roles.tsx';
 import { useEffect, useRef, useState } from 'react';
 
 import type { Doc, Step, Workflow as WorkflowData } from '@studio/shared/domain';
+import { GENERAL_WORKFLOWS, isShippedFormat, makesWholePiece } from '@studio/shared/formats';
 import { GIVES, isShippedMode, type ModeInput } from '@studio/shared/modes';
 import { wordsOf, type Version } from '@studio/shared/knowledge';
 import { builtinWorkflow, changedSteps, isBuiltinWorkflow, workflowProblems, workflowsFor, type WorkflowInForce } from '@studio/shared/workflows';
@@ -15,6 +17,9 @@ import { ago } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
 import { useDocs } from '../lib/store.ts';
 import { HeadSlot } from '../shell/HeadSlot.tsx';
+import { InChat } from '../agent/InChat.tsx';
+import { WaitsInChat } from '../brand/Waits.tsx';
+import { HeadNext } from '../ui/NextStep.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { Changes } from '../ui/Changes.tsx';
 import { IC, Icon, W } from '../ui/icons.tsx';
@@ -28,10 +33,13 @@ import { StepPanel } from '../workflows/StepPanel.tsx';
 import { pickMode } from './NewWorkflow.tsx';
 import { versionWords } from './Workflows.tsx';
 
-type Draft = { title: string; purpose: string; steps: Step[]; inputs: WorkflowData['inputs'] };
+type Draft = { title: string; purpose: string; steps: Step[]; inputs: WorkflowData['inputs']; roles: WorkflowData['roles'] };
 
 const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const stepWords = (step: Step | undefined) => (step ? wordsOf('workflow', { title: '', purpose: '', steps: [step] }).replace(/^1\. /, '') : '');
+
+type Diff = { added: number; changed: number; removed: number; moved: number };
+const diffWords = (diff: Diff) => [diff.added && `adds ${counted(diff.added, 'step')}`, diff.changed && `changes ${counted(diff.changed, 'step')}`, diff.moved && `moves ${counted(diff.moved, 'step')}`, diff.removed && `takes out ${counted(diff.removed, 'step')}`].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase());
 
 export function Workflow({ workspace, workflowKey }: { workspace: Doc<'workspace'>; workflowKey: string }) {
   const docs = useDocs('workflow', workspace.id);
@@ -133,14 +141,18 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
   const heading = useRef<HTMLElement>(null);
   const mode = workflow.shelf === 'modes';
   // A mode the studio ships is read here and never changed: a copy is the person's own.
-  const fixed = isShippedMode(workflow.key);
+  // A format the studio ships is the same: its steps are read here, and changed in a copy that is the brand's own.
+  const shippedFormat = isShippedFormat(workflow.key);
+  const retired = GENERAL_WORKFLOWS.includes(workflow.key);
+  const isFormat = makesWholePiece(workflow) && !workflow.draft;
+  const fixed = isShippedMode(workflow.key) || shippedFormat || retired;
   const shipped = isBuiltinWorkflow(workflow.key) && !fixed ? builtinWorkflow(workflow.key) : null;
   const proposal = workflow.proposal;
   const editable = !proposal && !fixed;
   const breakdowns = useDocs('breakdown', workspace.id);
   const steps = draft?.steps ?? workflow.steps;
   const unsaved = workflow.draft;
-  const dirty = draft !== null && (draft.title !== workflow.title || draft.purpose !== workflow.purpose || JSON.stringify(draft.steps) !== JSON.stringify(workflow.steps) || JSON.stringify(draft.inputs) !== JSON.stringify(workflow.inputs));
+  const dirty = draft !== null && (draft.title !== workflow.title || draft.purpose !== workflow.purpose || JSON.stringify(draft.steps) !== JSON.stringify(workflow.steps) || JSON.stringify(draft.roles) !== JSON.stringify(workflow.roles ?? []) || JSON.stringify(draft.inputs) !== JSON.stringify(workflow.inputs));
   const problems = editable ? workflowProblems(steps, { workflows: all.map((w) => w.key), playbooks: books.map((b) => b.key), self: workflow.key }) : [];
   if (editable && draft && draft.title.trim().length < 2) problems.unshift('The workflow needs a title.');
   const changed = shipped ? new Set(changedSteps({ key: workflow.key, steps })) : new Set<string>();
@@ -153,10 +165,16 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
   useEffect(() => { if (selected && !open) setSelected(''); }, [selected, open]);
   useEffect(() => { heading.current?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true }); }, [selected]);
 
-  const change = (next: Partial<Draft>) => setDraft({ title: workflow.title, purpose: workflow.purpose, steps: workflow.steps, inputs: workflow.inputs, ...draft, ...next });
+  const change = (next: Partial<Draft>) => setDraft({ title: workflow.title, purpose: workflow.purpose, steps: workflow.steps, inputs: workflow.inputs, roles: workflow.roles ?? [], ...draft, ...next });
   const inputs = draft?.inputs ?? workflow.inputs;
   const copy = () => {
     setBusy(true);
+    if (shippedFormat) {
+      op<{ key: string }>('format_copy', { workspaceId: workspace.id, key: workflow.key }, workspace.id)
+        .then((r) => { toast('Made a copy of the format. It is yours to change, and the shipped one stays as it is.'); go('format', r.key); })
+        .catch(failed).finally(() => setBusy(false));
+      return;
+    }
     op<{ key: string; title: string }>('mode_new', { workspaceId: workspace.id, from: workflow.key }, workspace.id)
       .then((r) => { toast(`Made “${r.title}”, a copy that is yours to change.`); pickMode(workspace.id, r.key); go('workflow', r.key); })
       .catch(failed).finally(() => setBusy(false));
@@ -176,8 +194,8 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
   };
   const save = () => {
     if (busy || (!draft && !unsaved)) return;
-    const now = draft ?? { title: workflow.title, purpose: workflow.purpose, steps: workflow.steps, inputs: workflow.inputs };
-    void act('workflow_save', { title: now.title.trim(), purpose: now.purpose.trim(), steps: now.steps, ...(mode ? { inputs: now.inputs } : {}), ...(workflow.doc ? { rev: workflow.doc.rev } : {}), changeNote: unsaved ? 'Made from a prompt' : 'Changed by hand' },
+    const now = draft ?? { title: workflow.title, purpose: workflow.purpose, steps: workflow.steps, inputs: workflow.inputs, roles: workflow.roles ?? [] };
+    void act('workflow_save', { title: now.title.trim(), purpose: now.purpose.trim(), steps: now.steps, roles: now.roles, ...(mode ? { inputs: now.inputs } : {}), ...(workflow.doc ? { rev: workflow.doc.rev } : {}), changeNote: unsaved ? 'Made from a prompt' : 'Changed by hand' },
       unsaved ? `Saved for ${workspace.data.name}. It shows in ${SHELF_NAME[workflow.shelf]}.` : shipped && !workflow.doc ? `Saved as ${workspace.data.name}’s version. The default is kept.` : 'Saved as a new version. Runs from now on follow these steps.', () => setDraft(null));
   };
   const resetStep = (stepId: string) => {
@@ -196,12 +214,22 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
 
   const diff = proposal ? { added: items.filter((m) => m.mark === 'added').length, changed: items.filter((m) => m.mark === 'changed').length, removed: items.filter((m) => m.mark === 'removed').length, moved: items.filter((m) => m.mark === 'moved').length } : null;
   const at = open ? items.indexOf(open) + 1 : 0;
-  const version = unsaved ? 'Draft, not saved' : fixed ? 'Shipped mode' : workflow.yours ? `Yours v${workflow.doc!.rev}` : 'Default';
+  const version = unsaved ? 'Draft, not saved' : retired ? 'No longer used' : shippedFormat ? 'Shipped format' : fixed ? 'Shipped mode' : workflow.yours ? `Yours v${workflow.doc!.rev}` : 'Default';
   const runs = workflow.shelf !== 'making' && !mode;
   const cameFrom = unsaved ? breakdowns.find((b) => b.data.draftKey === workflow.key) : undefined;
   // The breakdown it was drafted from, kept as the record of how it was made.
   const record = workflow.doc && !unsaved ? breakdowns.filter((b) => b.data.workflowId === workflow.doc!.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] : undefined;
   const use = () => { pickMode(workspace.id, workflow.key); go('workflows', 'new'); };
+  const runFrom = () => { const el = document.querySelector<HTMLElement>('#head-next .next-b'); if (el) setPop({ what: 'run', el }); };
+  const saveLabel = unsaved ? 'Save workflow' : shipped && !workflow.doc ? 'Save as yours' : 'Save';
+  // The one way on from here, at the right of the top bar.
+  const next = dirty || unsaved ? { label: saveLabel, onClick: save, missing: problems.length ? (problems.length === 1 ? 'one fix first' : `${problems.length} fixes first`) : undefined }
+    : proposal ? { label: 'Go on', onClick: () => {}, missing: 'your OK on the proposed change' }
+    : shippedFormat || (isFormat && !mode) ? { label: 'Open the format', onClick: () => go('format', workflow.key) }
+    : retired ? { label: 'See the formats', onClick: () => go('workflows', 'making') }
+    : mode ? { label: 'Use this mode', onClick: use }
+    : runs ? { label: 'Run it', onClick: runFrom }
+    : null;
 
   return (
     <div className="wf-page">
@@ -214,30 +242,37 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
             <span className="head-note">{problems[0] ?? (unsaved ? 'Nothing is in force until you save it' : 'Changes not saved yet')}</span>
             {unsaved && <button type="button" className="btn sm" onClick={() => (cameFrom ? go('breakdown', cameFrom.id) : go('workflows', 'new'))}>Back to the draft</button>}
             {dirty && <button type="button" className="btn sm" onClick={() => { setDraft(null); setSelected(''); }}>Put it back</button>}
-            <button type="button" className="btn sm pri" disabled={busy || problems.length > 0} onClick={save}>{unsaved ? 'Save workflow' : shipped && !workflow.doc ? 'Save as yours' : 'Save'}</button>
           </>
         ) : fixed ? (
           <>
-            <span className="head-note">never changes</span>
-            <button type="button" className="btn sm" disabled={busy} onClick={copy}><Icon svg={IC.copy} />Make a copy to change</button>
-            <button type="button" className="btn sm pri" onClick={use}><Icon svg={W.spark} />Use this mode</button>
+            <span className="head-note">{retired ? 'kept for pieces already on it' : 'never changes'}</span>
+            {!retired && <button type="button" className="btn sm" disabled={busy} onClick={copy}><Icon svg={IC.copy} />Make a copy to change</button>}
           </>
         ) : (
           <>
-            {brands.length > 0 && <button type="button" className="btn sm" onClick={(e) => setPop({ what: 'copy', el: e.currentTarget })}>Copy to another brand</button>}
+            {brands.length > 0 && !isFormat && <button type="button" className="btn sm" onClick={(e) => setPop({ what: 'copy', el: e.currentTarget })}>Copy to another brand</button>}
             <button type="button" className="btn sm" onClick={(e) => setPop({ what: 'history', el: e.currentTarget })}><Icon svg={W.hist} />History</button>
-            {mode && !proposal && <button type="button" className="btn sm pri" onClick={use}><Icon svg={W.spark} />Use this mode</button>}
             {shipped && <button type="button" className="btn sm" disabled={!workflow.yours || busy} title={workflow.yours ? undefined : 'It is the default already'} onClick={(e) => setPop({ what: 'reset', el: e.currentTarget })}><Icon svg={W.reset} />Reset to default</button>}
-            {runs && !proposal && <button type="button" className="btn sm pri" onClick={(e) => setPop({ what: 'run', el: e.currentTarget })}><Icon svg={W.play} />Run</button>}
           </>
         )}
       </HeadSlot>
+      {next && <HeadNext label={next.label} onClick={next.onClick} missing={next.missing} working={busy ? 'Saving' : undefined} />}
+      {proposal && diff && (
+        <InChat id={`workflow-proposal:${workflow.key}:${proposal.at}`} waiting="A change to this workflow to OK" open title={`Proposed change${proposal.by ? ` from ${proposal.by}` : ''}`}>
+          <p>{proposal.reason}</p>
+          <p>{diffWords(diff)}. The marked steps on the canvas show what would change.</p>
+          <div className="acts2">
+            <button type="button" className="btn sm pri" disabled={busy} onClick={() => void act('workflow_decide', { accept: true }, 'Accepted. The workflow has the new steps.')}>Accept</button>
+            <button type="button" className="btn sm" disabled={busy} onClick={() => void act('workflow_decide', { accept: false }, 'Turned down. The workflow stays as it was.')}>Turn down</button>
+          </div>
+        </InChat>
+      )}
       <div className="wf-stage">
         <Flow id={workflow.key} workspace={workspace} items={items} selected={selected} editable={editable} onSelect={setSelected} onAdd={add}
           titleOf={(key) => all.find((w) => w.key === key)?.title ?? null}
           banner={proposal ? <><Icon svg={IC.ai} /><span>A proposed change is shown on the canvas. Nothing changes until you accept it.</span></> : undefined} />
       </div>
-      <aside className="wf-side" aria-label={open ? 'Step' : 'Workflow'} ref={heading}>
+      <aside className="wf-side" aria-label="Details" ref={heading}>
         {open ? (
           <StepPanel key={open.step.id} workspace={workspace} workflowTitle={draft?.title ?? workflow.title} marked={open} steps={items.filter((m) => m.mark !== 'removed' || m === open).map((m) => m.step)} n={at}
             books={books} workflows={others} editable={editable} mode={mode} onChange={setStep} onClose={() => setSelected('')}
@@ -259,7 +294,7 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
             </div>
             <div className="side-b">
               <h5>Version</h5>
-              <p className="say">{fixed ? 'A mode the studio ships. It is the same for every brand and is never changed, so what it does is always what you read here. To change how it works, make a copy: the copy is yours, with its own history.' : mode ? `${versionWords(workflow, all)}. A mode of ${workspace.data.name}’s own. Every save is a version you can go back to.` : <>{versionWords(workflow, all)}. {shipped ? (workflow.yours ? 'The studio’s default is kept, and Reset to default puts it back.' : `Change anything here and it becomes ${workspace.data.name}’s own version. The default is always kept.`) : 'Every save is a version you can go back to.'}</>}</p>
+              <p className="say">{retired ? 'No piece is put on this workflow any more. Its steps live on in the formats, and it is kept so pieces already on it carry on as they were.' : shippedFormat ? 'How a shipped format is made. It is the same for every brand and is never changed, so what it does is always what you read here. To change it, make a copy of the format: the copy is yours, both halves, with its own history.' : fixed ? 'A mode the studio ships. It is the same for every brand and is never changed, so what it does is always what you read here. To change how it works, make a copy: the copy is yours, with its own history.' : mode ? `${versionWords(workflow, all)}. A mode of ${workspace.data.name}’s own. Every save is a version you can go back to.` : <>{versionWords(workflow, all)}. {shipped ? (workflow.yours ? 'The studio’s default is kept, and Reset to default puts it back.' : `Change anything here and it becomes ${workspace.data.name}’s own version. The default is always kept.`) : 'Every save is a version you can go back to.'}</>}</p>
               {record && (
                 <>
                   <h5>How it was made</h5>
@@ -270,6 +305,7 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
                 </>
               )}
               {mode && <ModeInputs inputs={inputs} editable={editable} onChange={(next) => change({ inputs: next })} />}
+              {workflow.shelf === 'making' && <RolesEditor roles={draft?.roles ?? workflow.roles ?? []} editable={editable} onChange={(next) => change({ roles: next })} />}
               {workflow.defaultUpdated && (
                 <div className="warnl">The studio’s default has changed since this version was made. <button type="button" className="lk" onClick={(e) => setPop({ what: 'default', el: e.currentTarget })}>See what changed</button></div>
               )}
@@ -277,11 +313,8 @@ function Open({ workspace, workflow, all }: { workspace: Doc<'workspace'>; workf
                 <>
                   <h5>Proposed change{proposal.by ? ` from ${proposal.by}` : ''} · {ago(proposal.at)}</h5>
                   <p className="say">{proposal.reason}</p>
-                  <p className="say">{[diff.added && `adds ${counted(diff.added, 'step')}`, diff.changed && `changes ${counted(diff.changed, 'step')}`, diff.moved && `moves ${counted(diff.moved, 'step')}`, diff.removed && `takes out ${counted(diff.removed, 'step')}`].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase())}. Open a marked step to see what would change.</p>
-                  <div className="acts2">
-                    <button type="button" className="btn sm pri" disabled={busy} onClick={() => void act('workflow_decide', { accept: true }, 'Accepted. The workflow has the new steps.')}>Accept</button>
-                    <button type="button" className="btn sm" disabled={busy} onClick={() => void act('workflow_decide', { accept: false }, 'Turned down. The workflow stays as it was.')}>Turn down</button>
-                  </div>
+                  <p className="say">{diffWords(diff)}. Open a marked step to see what would change.</p>
+                  <WaitsInChat><b>Accept or turn it down</b></WaitsInChat>
                 </>
               )}
               {problems.length > 0 && (dirty || unsaved) && <><h5>Before it can be saved</h5>{problems.slice(0, 6).map((p) => <p className="say" key={p}>{p}</p>)}</>}

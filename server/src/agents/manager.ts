@@ -957,7 +957,7 @@ export class AgentManager {
       const doc = this.#deps.store.any(id);
       if (doc?.kind === 'project') {
         const p = (doc as Doc<'project'>).data;
-        return `The user has the piece "${p.title}" open (project ${doc.id}, ${p.format} for ${p.platform}, stage: ${p.stage}). Read project_get before changing it. Drafts change with draft_save, the board with board_add and board_change; their own stickies stay as they wrote them.`;
+        return `The user has the piece "${p.title}" open (project ${doc.id}, ${p.format} for ${p.platform}, stage: ${p.stage}). It is made as the format ${p.workflowKey ?? 'not settled yet'}. Read project_get. In this chat you can read the piece and answer anything about it. Its board, drafts and versions are written only as steps of its format’s workflow, never from chat: when they ask for a change, say which step makes it and how to run it (the step’s button in Studio, or a comment and Act). When a tool refuses, tell them why in plain words and what to do instead, and do not try another way.`;
       }
       if (doc?.kind === 'account') return `The user is on the Brand page with the account "${(doc as Doc<'account'>).data.name}" selected (id ${doc.id}). Change it with account_save.`;
       if (doc?.kind === 'peer') {
@@ -979,7 +979,7 @@ export class AgentManager {
       if (doc?.kind === 'concept') return `The user has the idea "${(doc as Doc<'concept'>).data.title}" open (id ${doc.id}). Read it with read before changing it.`;
       if (doc?.kind === 'breakdown') {
         const b = (doc as Doc<'breakdown'>).data;
-        return `The user is making a new workflow with the mode "${b.modeTitle}" and has its breakdown open (breakdown ${doc.id}): the canvas of what was learned from what they gave. Read it with breakdown_get and change it with breakdown_save. Their comments on it wait until they press Act. Nothing is saved as a workflow until they save the draft themselves.`;
+        return `The user is making a new workflow with the mode "${b.modeTitle}" and has its breakdown open (breakdown ${doc.id}): the canvas of what was learned from what they gave. Read it with breakdown_get and change it with breakdown_save. This chat is the conversation about it: answer what they ask, and when they answer a question of yours, follow the playbook "breakdown-canvas", under Questions (playbook_get): change the canvas and record what they decided on it. Their pinned comments wait until they press Act. Nothing is saved as a workflow until they save the draft themselves.`;
       }
       if (doc?.kind === 'capture') {
         const c = (doc as Doc<'capture'>).data;

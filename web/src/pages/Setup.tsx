@@ -1,6 +1,7 @@
 // Setting up a brand. Setup is the workflow "Set up a brand", shown as it runs: its steps on the left, the step that
 // is open in the middle with what it found and the brand so far, and on the right a tray that takes what the person
 // already knows at any time. Each thing added goes to the step that can use it. Setup never stops or starts over.
+// The one way on is at the right of the top bar; what an agent asks or says is in the Agent popover.
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import type { Doc, Step } from '@studio/shared/domain';
@@ -8,9 +9,10 @@ import { ALWAYS_BOOKS } from '@studio/shared/playbooks';
 import { playbooksOf, workflowsFor } from '@studio/shared/workflows';
 import { AgentPicker } from '../agent/AgentPicker.tsx';
 import { LiveStatus } from '../agent/Activity.tsx';
+import { InChat } from '../agent/InChat.tsx';
 import { Ask } from '../agent/Parts.tsx';
 import { Markdown } from '../agent/Markdown.tsx';
-import { Suggested } from '../agent/Suggested.tsx';
+import { ChangesInChat, changesWord, WaitsInChat } from '../brand/Waits.tsx';
 import { choiceFor, type Choice } from '../lib/agents.ts';
 import { op, upload } from '../lib/api.ts';
 import { send, useChoice } from '../lib/ask.ts';
@@ -21,6 +23,8 @@ import { chooseWorkspace } from '../lib/workspace.ts';
 import { HeadSlot } from '../shell/HeadSlot.tsx';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { Icon, W } from '../ui/icons.tsx';
+import { HeadNext, HeadSteps } from '../ui/NextStep.tsx';
+import { NeedsYou } from '../ui/NeedsYou.tsx';
 import { KindMark } from '../workflows/Flow.tsx';
 import { Chips } from '../workflows/Know.tsx';
 import { KINDS } from '../workflows/layout.ts';
@@ -44,14 +48,15 @@ function useDefaultChoice(): [Choice, (c: Choice) => void] {
 }
 
 /** Step 1, the basics: a name and a website are all setup needs to start. */
-export function SetupStart({ workspace, submit = 'Start setup', onStarted, children }: { workspace?: Doc<'workspace'>; submit?: string; onStarted: (workspaceId: string) => void; children?: ReactNode }) {
+export function SetupStart({ workspace, submit = 'Start setup', onStarted, children, inHead }: { workspace?: Doc<'workspace'>; submit?: string; onStarted: (workspaceId: string) => void; children?: ReactNode; inHead?: boolean }) {
   const [name, setName] = useState(workspace?.data.name ?? '');
   const [kind, setKind] = useState<'brand' | 'client'>(workspace?.data.kind === 'client' ? 'client' : 'brand');
   const [website, setWebsite] = useState(workspace?.data.website ?? '');
   const [saving, setSaving] = useState(false);
   const [choice, setChoice] = useDefaultChoice();
-  const start = (e: FormEvent) => {
-    e.preventDefault();
+  const start = (e?: FormEvent) => {
+    e?.preventDefault();
+    if (!name.trim() || saving) return;
     setSaving(true);
     const input = workspace ? { workspaceId: workspace.id, website: website.trim() } : { name: name.trim(), kind, website: website.trim(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone };
     (choice.provider
@@ -70,7 +75,9 @@ export function SetupStart({ workspace, submit = 'Start setup', onStarted, child
       <div className="form-f">
         {children}
         {choice.provider ? <AgentPicker choice={choice} onChange={setChoice} /> : <button type="button" className="lk" onClick={() => go('settings', 'agents')}>Connect an agent</button>}
-        <button className="btn pri" disabled={!name.trim() || saving}>{choice.provider || workspace ? submit : 'Add the brand'}</button>
+        {/* On the setup page the way on is at the right of the top bar, like every other step. */}
+        {inHead ? <HeadNext label={choice.provider || workspace ? submit : 'Add the brand'} onClick={() => start()} missing={name.trim() ? undefined : 'a name'} working={saving ? 'Starting setup' : undefined} />
+          : <button className="btn pri" disabled={!name.trim() || saving}>{choice.provider || workspace ? submit : 'Add the brand'}</button>}
       </div>
     </form>
   );
@@ -123,11 +130,12 @@ function Tray({ workspace, run }: { workspace: Doc<'workspace'>; run: Run }) {
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
   const [choice] = useChoice(workspace.id, 'setup');
+  const [said, setSaid] = useState('');
   const picker = useRef<HTMLInputElement>(null);
   const added = (Array.isArray(run.data.inputs.added) ? run.data.inputs.added as Added[] : []);
   const hint = QUICK.find((q) => q.kind === kind)?.hint ?? 'Paste a link, a name, or drop a file';
   const route = (what: Added['kind'], label: string, docId?: string) =>
-    op<{ said: string }>('setup_add', { runId: run.id, kind: what, label: label.slice(0, 300), ...(docId ? { docId } : {}) }, workspace.id).then((r) => toast(r.said));
+    op<{ said: string }>('setup_add', { runId: run.id, kind: what, label: label.slice(0, 300), ...(docId ? { docId } : {}) }, workspace.id).then((r) => { setSaid(r.said); toast('Added.'); });
 
   const addWords = async (given: string) => {
     const what: Added['kind'] = kind || (isLink(given) ? 'post' : 'note');
@@ -170,6 +178,7 @@ function Tray({ workspace, run }: { workspace: Doc<'workspace'>; run: Run }) {
   };
   return (
     <aside className="tray" aria-label="Add what you know">
+      {said && <InChat key={said} id={`setup-said:${run.id}`} title="Setup says">{said}</InChat>}
       <div className="tray-h"><b>Add what you know</b><p>Optional, at any time. Each thing goes to the step that can use it. Setup does not stop or start over.</p></div>
       <div className="tray-b">
         <div className="quick">
@@ -196,6 +205,33 @@ function Tray({ workspace, run }: { workspace: Doc<'workspace'>; run: Run }) {
 const FOUND_KINDS = new Set(['peer', 'account', 'note', 'libraryItem', 'recipe', 'capture']);
 const FOUND_WORD: Record<string, string> = { peer: 'found on the web', account: 'linked from the website', note: 'read on the web', libraryItem: 'started from the website', recipe: 'learned from posts read', capture: 'a post that was read' };
 
+/** Changes an agent asks to make to the brand, waiting for the person's OK. */
+function useOpenChanges(workspace: Doc<'workspace'>) {
+  return useDocs('suggestion', workspace.id).filter((d) => d.workspaceId === workspace.id && d.data.status === 'open');
+}
+
+/** An agent that needs an OK (to run a command, say) while setup runs. Asked in the Agent popover. */
+function useAgentAsks(workspace: Doc<'workspace'>, live: boolean) {
+  const messages = useDocs('message', workspace.id);
+  if (!live) return [];
+  return messages.filter((m) => m.workspaceId === workspace.id && m.data.role === 'agent')
+    .flatMap((m) => m.data.parts.filter((part): part is Extract<typeof part, { type: 'ask' }> => part.type === 'ask' && part.state === 'waiting'));
+}
+
+/**
+ * Going on from the review keeps everything not dropped. A note an agent read on the web only counts once it is kept,
+ * so each one still waiting is kept here, by this press.
+ */
+async function finishReview(workspace: Doc<'workspace'>, run: Run, found: Array<{ kind: string; id: string }>, find: (id: string) => Doc | undefined) {
+  const reviewed = (run.data.inputs.reviewed ?? {}) as Record<string, string>;
+  for (const m of found) {
+    const doc = find(m.id);
+    if (m.kind === 'note' && !reviewed[m.id] && doc && (doc.data as { proposed?: boolean }).proposed) await op('note_decide', { id: m.id, rev: doc.rev, keep: true }, workspace.id);
+  }
+  await op('setup_reviewed', { runId: run.id }, workspace.id);
+  toast('Setup goes on.');
+}
+
 /** One pass over everything the agents found: keep it or drop it. Nothing here was typed by the person. */
 function Review({ workspace, run, found }: { workspace: Doc<'workspace'>; run: Run; found: Array<{ kind: string; id: string }> }) {
   const docs = useStudio((s) => s.docs);
@@ -221,20 +257,7 @@ function Review({ workspace, run, found }: { workspace: Doc<'workspace'>; run: R
       .then(() => toast(keep ? 'Kept. It is in Brand with its source.' : 'Dropped. It stays in history.')).catch(failed).finally(() => setBusy(''));
   };
   const left = found.filter((m) => !reviewed[m.id]).length;
-  const asks = useDocs('suggestion').filter((d) => d.workspaceId === workspace.id && d.data.status === 'open');
-  // Going on keeps everything not dropped. A note an agent read on the web only counts once it is kept, so each
-  // one still waiting is kept here, by this press.
-  const done = async () => {
-    setBusy('all');
-    try {
-      for (const m of found) {
-        const doc = find(m.id);
-        if (m.kind === 'note' && !reviewed[m.id] && doc && (doc.data as { proposed?: boolean }).proposed) await op('note_decide', { id: m.id, rev: doc.rev, keep: true }, workspace.id);
-      }
-      await op('setup_reviewed', { runId: run.id }, workspace.id);
-      toast('Setup goes on.');
-    } catch (e) { failed(e); } finally { setBusy(''); }
-  };
+  const asks = useOpenChanges(workspace);
   const names = (run.data.inputs.droppedNames ?? {}) as Record<string, string>;
   const row = (m: { kind: string; id: string }) => {
     const link = madeLink(m, find);
@@ -260,13 +283,7 @@ function Review({ workspace, run, found }: { workspace: Doc<'workspace'>; run: R
   const sources = found.filter((m) => m.kind === 'capture');
   return (
     <>
-      {asks.length > 0 && (
-        <>
-          <h5>Changes that wait for your OK<span className="mono" style={{ marginLeft: 'auto' }}>{asks.length}</span></h5>
-          <p className="w-live">An agent that has read the web cannot change the basics or the accounts by itself. Say yes or no to each.</p>
-          <div className="su-asks">{asks.map((a) => <Suggested key={a.id} asked={a} />)}</div>
-        </>
-      )}
+      {asks.length > 0 && <WaitsInChat><b>{changesWord(asks.length)}</b> to the basics or the accounts wait for your OK</WaitsInChat>}
       <h5>What was found<span className="mono" style={{ marginLeft: 'auto' }}>{left ? `${left} to look at` : 'all looked at'}</span></h5>
       {found.length === 0 ? <p className="mono">The agents found nothing to keep or drop.</p> : (
         <>
@@ -279,7 +296,7 @@ function Review({ workspace, run, found }: { workspace: Doc<'workspace'>; run: R
           )}
         </>
       )}
-      <div className="addrow"><button type="button" className="btn pri" disabled={Boolean(busy)} onClick={() => void done()}>{left ? `Keep the other ${left} and go on` : 'Done looking, go on'}</button><span className="mono">{run.data.steps.some((x) => x.id === 'strategy') ? 'Then the strategy is drafted from what you kept.' : 'What you kept stays in Brand.'}</span></div>
+      <p className="mono su-on">{left ? `Going on keeps the other ${left}. ` : ''}{run.data.steps.some((x) => x.id === 'strategy') ? 'Then the strategy is drafted from what you kept.' : 'What you kept stays in Brand.'}</p>
     </>
   );
 }
@@ -295,27 +312,23 @@ function Detail({ workspace, run, step, n, found }: { workspace: Doc<'workspace'
   const activity = activityFor(activities.values(), state.messageId);
   const added = (Array.isArray(run.data.inputs.added) ? run.data.inputs.added as Added[] : []).filter((a) => a.stepId === step.id && a.how !== 'own');
   const made = (state.result?.made ?? []).filter((m) => m.kind !== 'workflowRun').map((m) => ({ m, link: madeLink(m, find) }));
-  const tag = state.status === 'done' ? <span className="tag">Done</span> : state.status === 'running' ? <span className="tag ink">Running now</span> : state.status === 'waiting' ? <span className="tag ink">Your turn</span>
+  const tag = state.status === 'done' ? <span className="tag">Done</span> : state.status === 'running' ? <span className="tag ink">Running now</span> : state.status === 'waiting' ? <NeedsYou>Your turn</NeedsYou>
     : state.status === 'failed' ? <span className="tag warn">Failed</span> : state.status === 'skipped' ? <span className="tag">Skipped</span> : <span className="tag">Not yet</span>;
   const fills = [...new Set((step.writes ?? []).map((w) => w.to).filter((to) => to.startsWith('brand:')).map((to) => to.slice(6)))];
   const books = playbooksOf(step);
   const act = (name: string, said: string) => { setBusy(true); op(name, { runId: run.id, stepId: step.id }, workspace.id).then(() => toast(said)).catch(failed).finally(() => setBusy(false)); };
   const names = added.map((a) => a.label).join(', ');
-  // An agent that needs an OK (to run a command, say) asks here, so setup never waits where nobody is looking.
-  const asks = state.status !== 'running' ? [] : ([...docs.values()].filter((d) => d.kind === 'message' && d.workspaceId === workspace.id) as Array<Doc<'message'>>).filter((m) => m.data.role === 'agent')
-    .flatMap((m) => m.data.parts.filter((part): part is Extract<typeof part, { type: 'ask' }> => part.type === 'ask' && part.state === 'waiting'));
   return (
     <div className="su-main" key={step.id}>
       <div className="stepk" style={{ marginTop: 0 }}><KindMark kind={step.kind} />Step {n} of {run.data.steps.length} · {KINDS[step.kind].name}{tag}</div>
       <h1>{step.title}</h1>
       <p className="w-sub">{step.says}</p>
       {added.length > 0 && <div className="fromyou"><Icon svg={W.user} />{state.status === 'todo' ? `Will start from what you added: ${names}.` : `Uses what you added: ${names}.`}</div>}
-      {state.status === 'running' && asks.map((part) => <div className="su-ask" key={part.askId}><Ask part={part} /></div>)}
       {state.status === 'running' && <div className="su-live">{activity ? <LiveStatus activity={activity} agent={provider?.label ?? 'The agent'} /> : <div className="w-live"><i />Working</div>}</div>}
-      {state.status === 'failed' && <><h5>Why it failed</h5><p className="wf-why">{state.error}</p><div className="addrow"><button type="button" className="btn sm pri" disabled={busy} onClick={() => act('step_run', `Running “${step.title}” again.`)}>Try again</button><button type="button" className="btn sm" disabled={busy} onClick={() => act('step_skip', 'Skipped. Setup goes on.')}>Skip it</button></div></>}
+      {state.status === 'failed' && <><h5>Why it failed</h5><p className="wf-why">{state.error}</p><p className="mono su-on">Try again or skip it from the top bar.</p></>}
       {step.id === 'review' && state.status === 'waiting' && <Review workspace={workspace} run={run} found={found} />}
       {step.id === 'review' && state.status === 'todo' && <p className="w-live">You will see everything the agents found here, each with Keep and No. One pass.</p>}
-      {step.id === 'lock' && state.status === 'waiting' && <div className="addrow"><button type="button" className="btn pri" onClick={() => go('brand', 'strategy')}>Open the strategy</button><span className="mono">Locking it there answers this step.</span></div>}
+      {step.id === 'lock' && state.status === 'waiting' && <p className="mono su-on">Locking the strategy in Brand answers this step.</p>}
       {step.id === 'ideas' && (state.status === 'waiting' || state.status === 'running') && <div className="addrow"><button type="button" className="btn sm" onClick={() => go('backlog')}>Open the Backlog</button><span className="mono">Ideas land there. Setup is done once each one is kept or turned down.</span></div>}
       {made.length > 0 && (
         <>
@@ -361,6 +374,9 @@ export function SetupPage({ workspace, sub }: { workspace: Doc<'workspace'>; sub
   const run = sub === 'new' ? undefined : runs[0];
   const [picked, setPicked] = useState('');
   const [busy, setBusy] = useState(false);
+  const live = Boolean(run && (run.data.status === 'running' || run.data.status === 'waiting'));
+  const asks = useAgentAsks(workspace, live);
+  const changes = useOpenChanges(workspace);
 
   if (!run) {
     const flow = flows.find((w) => w.key === 'set-up-brand');
@@ -373,10 +389,11 @@ export function SetupPage({ workspace, sub }: { workspace: Doc<'workspace'>; sub
             {(flow?.steps ?? []).map((s, i) => <div key={s.id} className={`sus todo${i === 0 ? ' on' : ''}`}><i>{i + 1}</i><span><b>{s.title}</b><small>{s.kind === 'you' ? 'You' : ''}</small></span></div>)}
           </div>
           <div className="su-main">
-            <div className="stepk" style={{ marginTop: 0 }}><KindMark kind="you" />Step 1 of {flow?.steps.length ?? 11} · You<span className="tag ink">Your turn</span></div>
+            <div className="stepk" style={{ marginTop: 0 }}><KindMark kind="you" />Step 1 of {flow?.steps.length ?? 11} · You<NeedsYou>Your turn</NeedsYou></div>
             <h1>{fresh ? 'A new brand or client' : `Set up ${workspace.data.name}`}</h1>
             <p className="w-sub">{fresh ? 'Give a name and a website. That is all setup needs to start. Each brand keeps its own knowledge, workflows and pieces, and starts from the shipped defaults.' : 'Setup has not run for this brand. It reads the website, finds the accounts, competitors and creators, and drafts a strategy. Nothing already in Brand is replaced.'}</p>
-            <SetupStart key={fresh ? 'new' : workspace.id} workspace={fresh ? undefined : workspace} onStarted={() => go('setup')}>
+            {flow && <HeadSteps steps={flow.steps.map((s) => ({ key: s.id, label: s.title }))} at={flow.steps[0]!.id} waiting="Your turn" />}
+            <SetupStart key={fresh ? 'new' : workspace.id} workspace={fresh ? undefined : workspace} onStarted={() => go('setup')} inHead>
               <button type="button" className="lk" onClick={() => go('workflow', 'set-up-brand')}>Read the workflow first</button>
               <span className="grow" />
             </SetupStart>
@@ -388,7 +405,6 @@ export function SetupPage({ workspace, sub }: { workspace: Doc<'workspace'>; sub
   }
 
   const steps = run.data.steps;
-  const live = run.data.status === 'running' || run.data.status === 'waiting';
   const at = steps.find((s) => s.id === picked) ?? steps.find((s) => s.id === run.data.at) ?? steps.find((s) => ['running', 'waiting', 'failed'].includes(stateOf(run.data, s.id).status)) ?? steps.find((s) => stateOf(run.data, s.id).status === 'todo') ?? steps[steps.length - 1]!;
   const done = steps.filter((s) => ['done', 'skipped'].includes(stateOf(run.data, s.id).status)).length;
   const added = (Array.isArray(run.data.inputs.added) ? run.data.inputs.added as Added[] : []);
@@ -409,15 +425,34 @@ export function SetupPage({ workspace, sub }: { workspace: Doc<'workspace'>; sub
     return waits ? `Has ${waits} from you` : s.kind === 'you' ? 'You' : '';
   };
   const stop = () => { setBusy(true); op('run_stop', { id: run.id }, workspace.id).then(() => toast('Stopped. What was found stays in Brand.')).catch(failed).finally(() => setBusy(false)); };
+  const act = (job: () => Promise<unknown>) => { setBusy(true); job().catch(failed).finally(() => setBusy(false)); };
+  // Where the run itself stands, whichever step the person is reading.
+  const now = steps.find((s) => s.id === run.data.at) ?? steps.find((s) => ['running', 'waiting', 'failed'].includes(stateOf(run.data, s.id).status)) ?? steps.find((s) => stateOf(run.data, s.id).status === 'todo') ?? steps[steps.length - 1]!;
+  const nowState = stateOf(run.data, now.id).status;
+  const left = found.filter((m) => !(run.data.inputs.reviewed as Record<string, string> | undefined)?.[m.id]).length;
+  const next = nextOfSetup({ run, now, nowState, live, left, asks: asks.length, busy });
+  const run1 = {
+    review: () => act(() => finishReview(workspace, run, found, (id) => docs.get(id))),
+    lock: () => go('brand', 'strategy'),
+    ideas: () => go('backlog'),
+    retry: () => act(() => op('step_run', { runId: run.id, stepId: now.id }, workspace.id).then(() => toast(`Running “${now.title}” again.`))),
+    carry: () => act(() => op('step_run_from', { runId: run.id, stepId: (steps.find((s) => !['done', 'skipped'].includes(stateOf(run.data, s.id).status)) ?? steps[0]!).id }, workspace.id).then(() => toast('Setup goes on from where it stopped.'))),
+    backlog: () => go('backlog'),
+    none: () => {},
+  };
   return (
     <div className="bw su-page">
       <HeadSlot>
         <span className="head-tag">{workspace.data.name}</span><span className="head-note">{run.data.status === 'done' ? (run.data.workflowKey === 'fill-missing' ? 'filled what was missing' : 'set up') : !live ? 'setup stopped' : run.data.workflowKey === 'fill-missing' ? 'filling what is missing' : 'being set up'}</span>
         {live && <button type="button" className="lk" disabled={busy} onClick={stop}>Stop setup</button>}
-        {!live && run.data.status !== 'done' && <button type="button" className="btn sm" disabled={busy} onClick={() => { setBusy(true); op('step_run_from', { runId: run.id, stepId: (steps.find((s) => !['done', 'skipped'].includes(stateOf(run.data, s.id).status)) ?? steps[0]!).id }, workspace.id).then(() => toast('Setup goes on from where it stopped.')).catch(failed).finally(() => setBusy(false)); }}>Carry on with setup</button>}
         <button type="button" className="btn sm" onClick={() => go('workflow', run.data.workflowKey)}><Icon svg={W.workflows} />Open the workflow</button>
-        <button type="button" className="btn sm pri" onClick={() => { toast(live ? 'Setup keeps running. The Backlog fills when it is done.' : 'Setup is where you left it.'); go('backlog'); }}>{live ? 'Carry on in the background' : 'Open the Backlog'}</button>
       </HeadSlot>
+      <HeadSteps steps={steps.map((s) => ({ key: s.id, label: s.title }))} at={now.id} waiting={nowState === 'waiting' || asks.length ? 'Your turn' : undefined} />
+      <HeadNext label={next.label} onClick={run1[next.run]} missing={next.missing} working={next.working}
+        also={next.also === 'skip' ? <button type="button" className="btn sm" disabled={busy} onClick={() => act(() => op('step_skip', { runId: run.id, stepId: now.id }, workspace.id).then(() => toast('Skipped. Setup goes on.')))}>Skip it</button>
+          : next.also === 'away' ? <button type="button" className="btn sm" onClick={() => { toast('Setup keeps running. The Backlog fills when it is done.'); go('backlog'); }}>Carry on in the background</button> : undefined} />
+      {asks.map((part) => <InChat key={part.askId} id={`setup-ask:${part.askId}`} waiting={part.title || 'An agent asks before it goes on'} open title="Setup asks"><Ask part={part} /></InChat>)}
+      <ChangesInChat id={`setup-changes:${run.id}`} workspaceId={workspace.id} asked={changes} about="An agent that has read the web cannot change the basics or the accounts by itself. Say yes or no to each." />
       <div className="su">
         <div className="su-steps" role="navigation" aria-label="The steps of setup">
           <p>{done} of {steps.length} steps done</p>
@@ -432,4 +467,23 @@ export function SetupPage({ workspace, sub }: { workspace: Doc<'workspace'>; sub
       </div>
     </div>
   );
+}
+
+type SetupNext = { label: string; run: 'review' | 'lock' | 'ideas' | 'retry' | 'carry' | 'backlog' | 'none'; missing?: string; working?: string; also?: 'skip' | 'away' };
+
+/**
+ * Setup's one way on, from where the run stands: "Go on" with what it does, a reason in yellow when only the person
+ * can unblock it, or what the agent is doing while it works.
+ */
+export function nextOfSetup({ run, now, nowState, live, left, asks, busy }: { run: Pick<Run, 'data'>; now: Pick<Step, 'id' | 'title'>; nowState: string; live: boolean; left: number; asks: number; busy: boolean }): SetupNext {
+  const drafts = run.data.steps.some((x) => x.id === 'strategy');
+  if (live && asks) return { label: 'Go on', run: 'none', missing: asks === 1 ? 'your OK in the Agent chat' : `${asks} OKs in the Agent chat` };
+  if (busy) return { label: 'Go on', run: 'none', working: 'Saving' };
+  if (now.id === 'review' && nowState === 'waiting') return { label: left ? `Go on: keep the other ${left}` : drafts ? 'Go on: draft the strategy' : 'Go on', run: 'review' };
+  if (now.id === 'lock' && nowState === 'waiting') return { label: 'Go on: lock the strategy', run: 'lock' };
+  if (now.id === 'ideas' && (nowState === 'waiting' || nowState === 'running')) return { label: 'Go on: decide the ideas', run: 'ideas' };
+  if (nowState === 'failed') return { label: `Try “${now.title}” again`, run: 'retry', also: 'skip' };
+  if (live) return { label: 'Go on', run: 'none', working: `Running: ${now.title}`, also: 'away' };
+  if (run.data.status !== 'done') return { label: 'Go on: carry on with setup', run: 'carry' };
+  return { label: 'Go on: open the Backlog', run: 'backlog' };
 }

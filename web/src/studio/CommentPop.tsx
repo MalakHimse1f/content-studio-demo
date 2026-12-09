@@ -5,12 +5,13 @@ import type { Doc } from '@studio/shared/domain';
 import { reviewRevisionReady } from '@studio/shared/finalReview';
 import { Dots, LiveStatus } from '../agent/Activity.tsx';
 import { op } from '../lib/api.ts';
-import { useStudio } from '../lib/store.ts';
+import { useDocs, useStudio } from '../lib/store.ts';
+import { CUT, isSoundPlace, replaceKind, slotOf } from '@studio/shared/media';
+import { replaceWith } from './replace.tsx';
 import { failed } from '../shell/Toasts.tsx';
 import { ArrowPop } from '../ui/ArrowPop.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
 import { saveComment } from './Side.tsx';
-import { setSide } from './steps.ts';
 
 export type Anchor = Doc<'comment'>['data']['anchor'];
 export type Target = { commentId: string | null; anchor: Anchor; bid: string; about: string };
@@ -75,26 +76,47 @@ export function Said({ workspace, messages, onReview }: { workspace: Doc<'worksp
     }
     return <button type="button" className="btn sm" onClick={() => onReview?.(revision)}>Review {version.data.label}</button>;
   };
+  // The person's words and where they stand stay here. What the agent says back is in the Agent popover.
+  const answered = messages.some((m) => m.by === 'agent' && !m.revision);
   return (
     <>
-      {messages.map((m, i) => (
-        <Fragment key={i}>
-          <div className="msg">
-            <i className={`av${m.by === 'agent' ? ' ai' : ' f'}`}>{m.by === 'agent' ? <Icon svg={IC.ai} /> : 'Y'}</i>
-            <b>{m.by === 'agent' ? 'Agent' : 'You'}</b>
-            <p>{m.text}</p>
-            {onReview && m.revision && <div className="cp-revision">{review(m.revision)}</div>}
-          </div>
-          <CommentStatus message={m} messages={messages} revision={Boolean(onReview)} inThread />
-        </Fragment>
-      ))}
+      {messages.map((m, i) => (m.by === 'agent'
+        ? (onReview && m.revision ? <div className="cp-revision" key={i}>{review(m.revision)}</div> : null)
+        : (
+          <Fragment key={i}>
+            <div className="msg">
+              <i className="av f">Y</i>
+              <b>You</b>
+              <p>{m.text}</p>
+            </div>
+            <CommentStatus message={m} messages={messages} revision={Boolean(onReview)} inThread />
+          </Fragment>
+        )))}
+      {answered && <p className="cp-inchat">The agent answered in the chat. <button type="button" className="lk" onClick={() => dispatchEvent(new Event('studio:open-chat'))}>Open it</button></p>}
     </>
   );
 }
 
+/** The made asset a comment is on, when it is one that a real file can replace: a picture, a clip, the video, a sound. */
+function useReplaceable(project: Doc<'project'>, anchor: Anchor) {
+  const drafts = useDocs('draft', project.workspaceId!).filter((d) => d.data.projectId === project.id);
+  const docs = useStudio((s) => s.docs);
+  const cut = anchor.card?.startsWith('cut:') ? anchor.card.slice(4) : '';
+  const sound = isSoundPlace(anchor.targetId) ? anchor.targetId : '';
+  const fromVersion = anchor.versionId ? docs.get(anchor.versionId) as Doc<'version'> | undefined : undefined;
+  const draft = cut ? drafts.find((d) => d.id === cut)
+    : sound ? drafts.find((d) => d.id === fromVersion?.data.draftId)
+    : drafts.find((d) => d.data.frames.some((f) => f.id === anchor.targetId) || d.data.video?.shots.some((s) => s.id === anchor.targetId));
+  if (!draft) return null;
+  const place = cut ? CUT : sound || anchor.targetId;
+  const version = (anchor.versionId && fromVersion?.data.draftId === draft.id ? fromVersion : docs.get(draft.data.showing ?? '')) as Doc<'version'> | undefined;
+  if (!version || version.kind !== 'version') return null;
+  const made = isSoundPlace(place) ? Boolean(version.data.edit[place]) : Boolean(slotOf(version.data, place)?.media);
+  return made ? { draft, version, place } : null;
+}
+
 export function CommentPop({ workspace, project, target, thread, at, within, prefer, leaving, onMade, onClose, onReview, focusReply = true, saved = false, unavailable = false }: Props) {
   const [textOf, setText] = useState('');
-  const [said, setSaid] = useState('');
   const [sending, setSending] = useState(false);
   const reply = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => { if (focusReply) reply.current?.focus({ preventScroll: true }); }, [focusReply]);
@@ -106,11 +128,22 @@ export function CommentPop({ workspace, project, target, thread, at, within, pre
     if (unavailable || !words.trim() || sending || (target.commentId && !thread) || state === 'acting') return;
     setSending(true);
     saveComment(workspace.id, { projectId: project.id, commentId: thread?.id, anchor: thread ? undefined : target.anchor, about: target.about, text: words.trim() })
-      .then((made) => { setTextTo(''); setSaid(made.said); setSide(project.id, { tab: 'feedback' }); onMade(made.id); }).catch(failed).finally(() => setSending(false));
+      .then((made) => { setTextTo(''); onMade(made.id); }).catch(failed).finally(() => setSending(false));
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
     say(text);
+  };
+  const swap = useReplaceable(project, target.anchor);
+  const file = useRef<HTMLInputElement>(null);
+  const [swapping, setSwapping] = useState(false);
+  // A comment with a file attached: the file goes in now, in place of what was made, and the words wait for Act.
+  const attach = (given: File | undefined) => {
+    if (!given || !swap) return;
+    setSwapping(true);
+    void replaceWith(swap.draft, swap.version.id, swap.place, given).then((done) => {
+      if (done && text.trim()) say(`I put my own file (${given.name}) in its place. ${text.trim()}`);
+    }).finally(() => setSwapping(false));
   };
   const audio = ['music', 'voice', 'mixed'].includes(target.anchor.review?.lane ?? target.anchor.targetId);
   const chips = audio ? TRY.sound! : target.anchor.kind === 'item' ? TRY.item! : target.anchor.kind === 'text' || target.anchor.review?.lane === 'words' ? TRY.text! : target.about.includes('shot') ? TRY.shot! : TRY.picture!;
@@ -130,7 +163,7 @@ export function CommentPop({ workspace, project, target, thread, at, within, pre
       )}
       {thread && state && (
         <p className="cp-state" role="status">
-          {pending ? said || 'Saved, waiting. Nothing starts until you press Act.' : state === 'acting' ? 'Being acted on now.' : `${thread.data.outcome === 'done' ? 'Done' : 'No change'}. ${thread.data.outcomeNote}`}
+          {pending ? 'Saved, waiting. Nothing starts until you press Act.' : state === 'acting' ? 'Being acted on now.' : `${thread.data.outcome === 'done' ? 'Done' : 'No change'}. What the agent did is in the chat.`}
           {pending && <button type="button" className="lk" onClick={() => void op('comment_remove', { commentId: thread.id }, workspace.id).then(onClose).catch(failed)}>Delete</button>}
         </p>
       )}
@@ -140,6 +173,13 @@ export function CommentPop({ workspace, project, target, thread, at, within, pre
           <input className="nin" ref={reply} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation(); }} placeholder={pending ? 'Change the words' : state === 'acting' ? 'Being acted on' : thread ? 'Add to it' : 'What should change?'} disabled={state === 'acting'} maxLength={2000} aria-label="Comment" />
           <button className="btn sm pri" disabled={unavailable || sending || !text.trim() || state === 'acting' || Boolean(target.commentId && !thread)}>Save</button>
         </form>
+        {swap && (
+          <div className="cp-swap">
+            <button type="button" className="lk" disabled={swapping} onClick={() => file.current?.click()}>{swapping ? 'Adding your file' : `Replace with my ${replaceKind(swap.draft.data, swap.place).word}`}</button>
+            <small>The old one is kept.</small>
+            <input ref={file} type="file" hidden accept={replaceKind(swap.draft.data, swap.place).accept} onChange={(e) => { attach(e.target.files?.[0]); e.target.value = ''; }} />
+          </div>
+        )}
       </div>
     </ArrowPop>
   );

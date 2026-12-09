@@ -1,4 +1,5 @@
-// The whole of one idea, beside the backlog: what opens it, how it unfolds, and what it learned from.
+// The whole of one idea, beside the backlog: what opens it, how it unfolds, and what it learned from. The details of
+// the idea only: the agent's questions about it are in the Agent popover.
 import type { Doc } from '@studio/shared/domain';
 import { timesUsual } from '@studio/shared/research';
 import { op } from '../lib/api.ts';
@@ -9,8 +10,9 @@ import { nameOf, Thumb } from '../research/Thumb.tsx';
 import { watch } from '../research/watching.ts';
 import { figures } from './figures.ts';
 import { failed } from '../shell/Toasts.tsx';
+import { IdeaFormat } from '../formats/IdeaFormat.tsx';
 import { Decide } from './Decide.tsx';
-import { Questions } from './Questions.tsx';
+import { Questions, QuestionsWait } from './Questions.tsx';
 import { Unfolds } from './Sketch.tsx';
 import { STRENGTH } from './strength.ts';
 
@@ -73,7 +75,12 @@ export function IdeaDetail({ idea }: { idea: Doc<'concept'> }) {
           <Decide idea={idea} />
         </section>
       )}
-      {c.questions.length > 0 && <Questions key={c.questions.join('|')} idea={idea} />}
+      {c.status !== 'rejected' && <IdeaFormat idea={idea} />}
+      {c.questions.length > 0 && <>
+        {/* The questions are the agent's words: asked and answered in the Agent popover. Here, only that they wait. */}
+        <Questions key={c.questions.join('|')} idea={idea} />
+        <section className="in-sec"><QuestionsWait count={c.questions.length} /></section>
+      </>}
       {!inDeck && learned}
       <section className="in-sec">
         <h4>How it unfolds</h4>

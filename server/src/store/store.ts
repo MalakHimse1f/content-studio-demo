@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 
 import { KINDS, videoEdit, type Data, type Doc, type Kind } from '@studio/shared/domain';
+import { ownSounds } from '@studio/shared/media';
 import { actorName, type Actor, type Change } from '@studio/shared/protocol';
 
 export class StoreError extends Error {
@@ -52,7 +53,14 @@ function fillMissing(data: Record<string, unknown>, fields: Record<string, { saf
 function filled<K extends Kind>(kind: K, data: Record<string, unknown>): Data<K> {
   fillMissing(data, KINDS[kind]?.shape ?? {});
   if (kind === 'version' && data.edit && typeof data.edit === 'object' && !Array.isArray(data.edit)) {
-    fillMissing(data.edit as Record<string, unknown>, videoEdit.shape);
+    const edit = data.edit as Record<string, unknown>;
+    // Saved before the person's own voice and music had a field: it was a line in what the version was made with.
+    if (!('yours' in edit)) {
+      const was = ownSounds(data as Parameters<typeof ownSounds>[0]);
+      edit.yours = was.yours;
+      data.madeWith = was.madeWith;
+    }
+    fillMissing(edit, videoEdit.shape);
   }
   return data as Data<K>;
 }

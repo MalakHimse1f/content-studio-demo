@@ -12,6 +12,8 @@ import { disclosureTell } from '@studio/shared/tells';
 import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
 import type { Renderer } from '../src/media/render.ts';
+import { castFor, holdFor } from '../src/ops/cast.ts';
+import { confirmRoles, inFormat } from './inFormat.ts';
 
 type Use = (name: string, args: Record<string, unknown>) => Promise<{ ok: boolean; text: string; result: any }>;
 let during: ((use: Use) => Promise<void>) | null = null;
@@ -113,10 +115,11 @@ const upload = async (bytes: Buffer, name: string) => {
 async function piece(name: string, format = 'carousel', draftExtra: Record<string, unknown> = { frames: [{ headline: 'The crack', sub: 'Where it starts' }, { headline: 'The fix' }], caption: 'Mended.' }) {
   const ws = (await must('workspace_create', { name }, null)).id as string;
   const sketch = format.endsWith('video') || format === 'motion_graphic' ? { kind: 'shots', lines: [{ label: '0s', text: 'The crack' }] } : { kind: 'slides', lines: [{ label: '1', text: 'The crack' }] };
-  const idea = await must('concept_save', { idea: { platform: 'instagram', format, title: `${name}: mending a split gunwale`, topic: 'repairs', hook: 'That crack is not the end of it.', angle: 'Show the repair.', sketch } }, ws);
+  const idea = await must('concept_save', inFormat({ idea: { platform: 'instagram', format, title: `${name}: mending a split gunwale`, topic: 'repairs', hook: 'That crack is not the end of it.', angle: 'Show the repair.', sketch } }), ws);
   await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
   const id = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
   const draft = await must('draft_save', { projectId: id, draft: draftExtra }, ws);
+  confirmRoles(studio.store as never);
   return { ws, project: id, draft: draft.id as string, frames: (draft.frames ?? []).map((f: { id: string }) => f.id) as string[], shots: (draft.video?.shots ?? []).map((s: { id: string }) => s.id) as string[] };
 }
 
@@ -495,4 +498,31 @@ test('lettering is escaped and sized to the picture', () => {
   assert.doesNotMatch(html, /<script/);
   assert.match(html, /&lt;script&gt;/);
   assert.match(html, /zoom:4;/);
+});
+
+test('roles: nothing is made until the person has said what fills them, and the picks reach the step', async () => {
+  const ws = (await must('workspace_create', { name: 'Roles' }, null)).id as string;
+  const idea = await must('concept_save', { idea: { platform: 'instagram', format: 'short_video', title: 'Roles: one claim to camera', topic: 'repairs', hook: 'That crack is not the end of it.', angle: 'Say it plainly.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'The claim' }] }, formatKey: 'talking-head', formatWhy: 'One person says one claim.' } }, ws);
+  await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
+  const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
+  const draft = await must('draft_save', { projectId: project, draft: { caption: 'Mended.', video: { durationSec: 4, style: 'brand', continuity: {}, shots: [{ part: 'Hook', from: 0, to: 4, sees: 'She says the claim.' }] } } }, ws);
+  await assert.rejects(must('media_make', { draftId: draft.id }, ws), /Presenter|roles/, 'held while a required role is open');
+
+  const bea = await must('library_save', { workspaceId: ws, item: { kind: 'character', name: 'Bea', isAi: true } }, ws);
+  const mug = await must('library_save', { workspaceId: ws, item: { kind: 'product', name: 'The mug' } }, ws);
+  await assert.rejects(must('piece_cast', { projectId: project, picks: [{ role: 'presenter', assetIds: [mug.id] }] }, ws), /character|kind|Character/i, 'a role takes only its kind of asset');
+  await assert.rejects(must('piece_cast', { projectId: project, picks: [{ role: 'presenter', skip: true }] }, ws), /required|needed|skip/i, 'a required role is not skipped');
+  await assert.rejects(must('piece_cast', { projectId: project, picks: [], confirm: true }, ws), /Presenter/, 'not confirmed with a required role open');
+  await must('piece_cast', { projectId: project, picks: [{ role: 'presenter', assetIds: [bea.id] }] }, ws);
+  await assert.rejects(must('media_make', { draftId: draft.id }, ws), /confirm/, 'filled, and still held until the person confirms');
+  await must('piece_cast', { projectId: project, picks: [{ role: 'setting', skip: true }], confirm: true }, ws);
+
+  const doc = studio.store.get('project', project);
+  assert.ok(doc.data.cast!.confirmedAt);
+  assert.equal(holdFor({ store: studio.store }, doc), '');
+  const cast = castFor({ store: studio.store }, doc);
+  assert.match(cast.words, new RegExp(bea.id), 'the step is told the picked asset by its id');
+  assert.match(cast.byRole.presenter!, /Bea/);
+  await must('piece_cast', { projectId: project, picks: [{ role: 'presenter', make: 'A new presenter in her forties' }] }, ws);
+  assert.equal(studio.store.get('project', project).data.cast!.confirmedAt, '', 'a change asks for the yes again');
 });

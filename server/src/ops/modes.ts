@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 
-import { BASES, id, workflowKey, type Breakdown, type BreakdownItem, type BreakdownSource, type Doc } from '@studio/shared/domain';
+import { BASES, id, workflowKey, type Breakdown, type BreakdownItem, type BreakdownSource, type Data, type Doc } from '@studio/shared/domain';
+import { formatKindOf, formatsFor, POSTS_OF, type FormatKind } from '@studio/shared/formats';
 import { KNOWLEDGE, knowledge } from '@studio/shared/knowledge';
 import { blankMode, isShippedMode, lookStep, modeMissing, partsNotice, reviseStep } from '@studio/shared/modes';
 import { timesUsual } from '@studio/shared/research';
@@ -15,6 +16,7 @@ import { frameAt } from '../research/video.ts';
 import { now, StoreError, type Store } from '../store/store.ts';
 import type { Runner } from '../workflows/runner.ts';
 import { defineOp, workspaceOf, type Op, type OpContext, type Registry } from './registry.ts';
+import { releaseStudy } from './contentFormats.ts';
 
 type Session = Doc<'breakdown'>;
 const SYSTEM = { type: 'system' as const };
@@ -93,17 +95,71 @@ const canvasOf = (b: Breakdown) => ({ title: b.title, summary: b.summary, groups
  * Makes a breakdown the record of how a workflow was made: it names the workflow by its record, not its key, and
  * holds the sources as they were read. From then on it needs neither the run, the mode nor the sources to stay.
  */
+/**
+ * The conversation over a breakdown: what the person said in the agent's panel and what the agent replied, in order.
+ * The step requests the studio itself sent are left out. Kept with the record when the format is saved.
+ */
+export function talkOf(store: Store, session: Session): NonNullable<Breakdown['kept']>['talk'] {
+  const threads = new Set(store.list('thread', session.workspaceId ?? undefined).filter((t) => t.data.place === `breakdown:${session.id}`).map((t) => t.id));
+  if (!threads.size) return session.data.kept?.talk ?? [];
+  const words = (m: Doc<'message'>) => m.data.parts.flatMap((p) => (p.type === 'text' ? p.text : [])).join('\n').trim();
+  const said = store.list('message', session.workspaceId ?? undefined).filter((m) => threads.has(m.data.threadId) && (m.data.role === 'user' || m.data.role === 'agent')).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const talk: NonNullable<Breakdown['kept']>['talk'] = [];
+  // A step's own request opens each turn the studio started: the person did not type it, so it is not conversation.
+  let fromStep = false;
+  for (const m of said) {
+    const text = words(m);
+    if (m.data.role === 'user') { fromStep = Boolean(m.data.prompt); if (fromStep || !text) continue; }
+    if (!text) continue;
+    talk.push({ who: m.data.role === 'user' ? 'you' : 'agent', by: m.data.role === 'agent' ? m.data.by ?? '' : '', text: text.slice(0, 8000), at: m.createdAt });
+  }
+  return talk.slice(-300);
+}
+
 function keep(store: Store, session: Session, workflow: Doc<'workflow'>, from = ''): void {
   const run = session.data.runId ? store.find('workflowRun', session.data.runId) : null;
   change(store, session.id, 'Kept the breakdown with the workflow it led to', (data) => {
     data.workflowId = workflow.id;
     data.outcome = 'saved';
     const held = data.kept?.sources ?? [];
-    data.kept = { at: data.kept?.at || now(), from: from || data.kept?.from || '', sources: data.sources.map((s) => sourceOf(store, s) ?? held.find((h) => h.id === s)).filter((x): x is BreakdownSource => Boolean(x)) };
+    data.kept = { at: data.kept?.at || now(), from: from || data.kept?.from || '', sources: data.sources.map((s) => sourceOf(store, s) ?? held.find((h) => h.id === s)).filter((x): x is BreakdownSource => Boolean(x)), talk: talkOf(store, session) };
     if (!data.mode) data.mode = { version: isShippedMode(data.modeKey) ? 'Shipped' : '', rev: null, shipped: isShippedMode(data.modeKey), steps: run?.data.steps ?? [] };
     else if (!data.mode.steps.length && run) data.mode.steps = run.data.steps;
   });
+  try { pairUp(store, session, workflow); } catch (error) { console.error('[formats]', error); }
 }
+
+const MODE_KIND: Record<string, FormatKind> = { 'mode-video': 'short_video', 'mode-carousel': 'carousel', 'mode-image': 'image', 'mode-post': 'text_post' };
+
+/**
+ * Save format saves the pair. The workflow a study led to gets its other half here, in the same breath: what makes it
+ * work, from what the draft step wrote and the canvas, with the posts it rests on. It is "studied" when real posts are
+ * behind it and "described by you" when it came from words alone. Ideas that waited on the study become ready, and
+ * the kept ones become pieces.
+ */
+function pairUp(store: Store, session: Session, workflow: Doc<'workflow'>): void {
+  const workspaceId = workflow.workspaceId;
+  if (!workspaceId || workflow.data.shelf !== 'making' || workflow.data.inputs.some((i) => i.required)) return;
+  const b = store.get('breakdown', session.id).data;
+  const posts = b.sources.filter((s) => store.find('capture', s)?.workspaceId === workspaceId);
+  const study = b.studyId ? store.find('formatStudy', b.studyId) : null;
+  const kind: FormatKind | '' = b.format?.kind || (workflow.data.fits.formats?.length ? formatKindOf(workflow.data.fits.formats[0]!) : study ? formatKindOf(study.data.format) : MODE_KIND[b.modeKey] ?? '');
+  store.write(SYSTEM, `Saved the format “${workflow.data.title}” with its workflow`, (w) => {
+    const have = w.list('contentFormat', workspaceId).find((d) => d.workspaceId === workspaceId && d.data.key === workflow.data.key);
+    const data: Data<'contentFormat'> = {
+      key: workflow.data.key, name: b.format?.name || workflow.data.title, kind, works: b.format?.works || workflow.data.purpose, why: b.format?.why || b.summary, worked: '', shape: b.format?.shape ?? [], counts: have?.data.counts ?? [],
+      origin: posts.length ? 'studied' : 'described', captureIds: [...new Set([...posts, ...(study?.data.captureIds ?? [])])].slice(0, 40), contrastIds: have?.data.contrastIds ?? [], breakdownId: session.id,
+      from: b.formatFrom ?? (workflow.data.from && workflow.data.from.key !== workflow.data.key ? workflow.data.from.key : null), active: true, note: '',
+    };
+    if (have) w.update('contentFormat', have.id, data); else w.create('contentFormat', data, { workspaceId });
+    // Bug 4: the workflow says the kind of post it fits, so it is never offered for another.
+    if (kind && !workflow.data.fits.formats?.length) w.update('workflow', workflow.id, { fits: { ...workflow.data.fits, formats: [...POSTS_OF[kind]] } });
+    if (study && study.data.status === 'open') releaseStudy(w, workspaceId, study.id, workflow.data.key);
+  });
+}
+
+/** The formats a brand has, for a study to check against first. */
+export const formatsHere = (store: Store, workspaceId: string) => formatsFor(workflowsFor(store.list('workflow', workspaceId), workspaceId), store.list('contentFormat', workspaceId), workspaceId);
 
 /**
  * Breakdowns saved before records were kept get theirs: the workflow they led to, their sources, the mode's steps
@@ -141,7 +197,7 @@ export function carryRecord(store: Store, fromWorkflowId: string, to: Doc<'workf
   const b = record.data;
   store.write(SYSTEM, 'Copied the breakdown a workflow was made from', (w) => w.create('breakdown', {
     ...structuredClone(b), runId: null, draftKey: to.data.key, workflowId: to.id, outcome: 'saved',
-    kept: { at: b.kept?.at || now(), from, sources: b.kept?.sources ?? b.sources.flatMap((s) => sourceOf(store, s) ?? []) },
+    kept: { at: b.kept?.at || now(), from, sources: b.kept?.sources ?? b.sources.flatMap((s) => sourceOf(store, s) ?? []), talk: b.kept?.talk ?? talkOf(store, record) },
     mode: b.mode ?? { version: '', rev: null, shipped: isShippedMode(b.modeKey), steps: (b.runId ? store.find('workflowRun', b.runId)?.data.steps : null) ?? [] },
   }, { workspaceId: to.workspaceId }));
 }
@@ -219,6 +275,7 @@ const itemIn = z.object({
   about: slug.optional().describe('The id of the item this one is about. An arrow is drawn to it.'),
   spot: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional().describe('Where on that item’s picture the arrow lands, from the top left.'),
   options: z.array(z.string().min(1).max(200)).max(8).default([]),
+  answer: z.string().max(1500).optional().describe('For kind question only: what the person decided, in their own words, as they said it in the conversation. A question is put on the canvas only once it is decided.'),
 });
 
 /** Ends a round: comments nobody closed are closed for it, or wait again when it was cut short. */
@@ -255,6 +312,9 @@ export function attachModes(deps: { store: Store; runner: Runner; registry: Regi
       const at = runner.stepFor(ctx.threadId);
       const from = at ? store.list('breakdown', at.run.workspaceId).find((b) => b.data.runId === at.run.id) : null;
       if (from && from.data.draftKey !== input.key) change(store, from.id, 'Linked the draft to its breakdown', (data) => { data.draftKey = input.key as string; });
+      // The other half of the pair, as the draft step wrote it: kept with the study until the person saves.
+      const said = input.format as Breakdown['format'] | undefined;
+      if (from && said) change(store, from.id, 'Kept what makes the format work', (data) => { data.format = { name: said.name ?? '', kind: said.kind ?? '', works: said.works ?? '', why: said.why ?? '', shape: said.shape ?? [] }; });
       return;
     }
     if (ctx.actor.type !== 'user' || (name !== 'workflow_save' && name !== 'workflow_remove') || typeof input.key !== 'string') return;
@@ -264,6 +324,8 @@ export function attachModes(deps: { store: Store; runner: Runner; registry: Regi
     const made = name === 'workflow_save' ? store.list('workflow', workspaceId!).find((d) => d.workspaceId === workspaceId && d.data.key === input.key && !d.data.draft) : undefined;
     if (made) keep(store, session, made);
     else change(store, session.id, name === 'workflow_save' ? 'The draft was saved as a workflow' : 'The draft was thrown away', (data) => { data.outcome = name === 'workflow_save' ? 'saved' : 'dropped'; });
+    // Thrown away: nothing is saved, and the ideas that waited still need the study.
+    if (!made && session.data.studyId && store.find('formatStudy', session.data.studyId)?.data.breakdownId === session.id) store.write(SYSTEM, 'The study was thrown away', (w) => w.update('formatStudy', session.data.studyId!, { breakdownId: null }));
     const run = session.data.runId ? store.find('workflowRun', session.data.runId) : null;
     const waiting = run?.data.steps.find((s) => s.kind === 'you' && run.data.states[s.id]?.status === 'waiting' && s.ask?.answeredBy.includes(name));
     if (run && waiting) runner.answer(run.id, waiting.id, { text: name === 'workflow_save' ? 'Saved the workflow.' : 'Threw the draft away.' });
@@ -288,6 +350,7 @@ export function passLook(ctx: OpContext, runId: string, stepId: string): void {
   if (session.data.rounds.some((r) => r.status === 'acting')) throw new StoreError('conflict', 'Your comments are being acted on. Wait for that to finish, or stop it.');
   change(ctx.store, session.id, 'Asked for the draft', (data) => {
     data.approvedAt = now();
+    data.asking = 0;
     for (const i of data.items) if (i.kind === 'question' && i.answer) i.answerSent = true;
   }, ctx.actor);
 }
@@ -299,25 +362,37 @@ export const modeOps: Op[] = [
       workspaceId: id.optional(), key: workflowKey, text: z.record(z.string().max(40), z.string().max(4000)).default({}), links: z.array(z.string().min(4).max(1000)).max(8).default([]),
       media: z.array(id).max(10).default([]), knowledge: z.array(z.string().max(40)).max(14).default([]), from: z.union([workflowKey, z.literal('')]).default(''),
       shelf: z.enum(['making', 'research', 'upkeep']).default('making'), ...choice,
+      studyId: id.optional().describe('The format to study this is a study of. Its posts go in as examples, and the ideas waiting on it become pieces when the format is saved.'),
+      conceptId: id.optional().describe('The idea the study was started from, so the person lands back on it.'),
+      ground: workflowKey.optional().describe('Study a post in this format: the format it grounds, or starts from.'),
     }),
     run: (ctx, input) => {
       const workspaceId = workspaceOf(ctx, input.workspaceId);
       const all = workflowsFor(ctx.store.list('workflow', workspaceId), workspaceId);
       const mode = modesFor(all).find((w) => w.key === input.key);
       if (!mode) throw new StoreError('not_found', `There is no mode called ${input.key} here.`);
-      const start = input.from ? all.find((w) => w.key === input.from && w.shelf !== 'modes') : undefined;
-      if (input.from && !start) throw new StoreError('not_found', `There is no workflow called ${input.from} to start from.`);
+      const study = input.studyId ? ctx.store.get('formatStudy', input.studyId) : null;
+      if (study && (study.workspaceId !== workspaceId || study.data.status !== 'open')) throw new StoreError('invalid', 'That format to study is no longer waiting to be studied.');
+      const going = study?.data.breakdownId ? ctx.store.find('breakdown', study.data.breakdownId) : null;
+      if (going && !going.data.outcome) throw new StoreError('conflict', `“${study!.data.name}” is being studied already. Open that study, or throw it away first.`);
+      const fromKey = input.ground || input.from;
+      const start = fromKey ? all.find((w) => w.key === fromKey && w.shelf !== 'modes') : undefined;
+      if (fromKey && !start) throw new StoreError('not_found', `There is no workflow called ${fromKey} to start from.`);
       const files = input.media.map((m) => ctx.media.get(m));
       const stray = files.find((f) => !f.mime.startsWith('image/') && !f.mime.startsWith('video/'));
       if (stray) throw new StoreError('invalid', `${stray.name} is not a picture or a video.`);
       const images = files.filter((f) => f.mime.startsWith('image/')).length;
       const videos = files.length - images;
       const typed = Object.values(input.text).join('\n');
-      const links = [...new Set([...input.links.map((l) => l.trim()), ...(typed.match(LINKS) ?? [])])].slice(0, 8);
+      // A study of a format to study opens with its posts already in it: the one the idea came from first, then the rest.
+      const lead = input.conceptId ? ctx.store.find('concept', input.conceptId)?.data.inspiredBy.map((i) => i.captureId) ?? [] : [];
+      const held = study ? [...new Set([...lead.filter((c) => study.data.captureIds.includes(c)), ...study.data.captureIds])].flatMap((c) => ctx.store.find('capture', c)?.data.url || []) : [];
+      const links = [...new Set([...input.links.map((l) => l.trim()), ...(typed.match(LINKS) ?? []), ...held])].slice(0, 8);
       const missing = modeMissing(mode.inputs, { text: input.text, links, images, videos });
       if (missing) throw new StoreError('invalid', missing);
       const wanted = (input.text.wanted ?? Object.values(input.text).find((t) => t.trim()) ?? '').trim();
-      const draftKey = draftKeyFor(ctx, workspaceId, wanted || `${mode.title} workflow`);
+      // A studied format is keyed by what it was called when it was noted, not by the mode that studied it.
+      const draftKey = draftKeyFor(ctx, workspaceId, study?.data.name || wanted || `${mode.title} workflow`);
       const reads = input.knowledge.filter((k) => knowledge(k));
       // A link to something made of parts: the agent has to say how many it read.
       const partsUnit = links.length ? mode.inputs.find((i) => i.type === 'links' && i.parts?.trim())?.parts?.trim() ?? '' : '';
@@ -326,12 +401,15 @@ export const modeOps: Op[] = [
         mode: { version: isShippedMode(mode.key) ? 'Shipped' : `Yours v${mode.rev}`, rev: mode.doc ? mode.rev : null, shipped: isShippedMode(mode.key), steps: mode.steps },
         parts: partsUnit ? { unit: partsUnit, total: null, read: 0, declared: false, uploads: images, held: images } : null,
         title: '', summary: '', sources: [], groups: [], items: [], comments: [], rounds: [], laid: 0, approvedAt: '', outcome: '', workflowId: null, kept: null,
+        studyId: study?.id ?? null, formatFrom: start && formatsHere(ctx.store, workspaceId).some((f) => f.key === start.key) ? start.key : null, format: null,
       }, { workspaceId }));
+      if (study) ctx.store.write(SYSTEM, 'Started the study', (w) => w.update('formatStudy', study.id, { breakdownId: session.id, fromConceptId: input.conceptId ?? null }));
       const inputs: Record<string, unknown> = {
         ...Object.fromEntries(Object.entries(input.text).map(([k, v]) => [k, v.trim()])), wanted, links, images, videos, files: files.length, oneFile: files.length === 1,
         media: files.map((f) => `${f.id} (${f.mime.startsWith('video/') ? `video${f.durationSec ? `, ${Math.round(f.durationSec)}s` : ''}` : 'picture'}, ${f.name})`).join('; '),
         knowledge: reads.map((k) => knowledge(k)!.call).join('; '), kinds: KNOWLEDGE.map((k) => `${k.key} (${k.name})`).join(', '),
         from: start?.key ?? '', shelf: start?.shelf ?? input.shelf, making: (start?.shelf ?? input.shelf) === 'making', draftKey, breakdownId: session.id,
+        studyName: study?.data.name ?? '', studySays: study?.data.says ?? '', posts: held.length,
         ...(files.length ? { attachments: input.media } : {}),
       };
       try {
@@ -339,7 +417,7 @@ export const modeOps: Op[] = [
         change(ctx.store, session.id, 'Started the mode', (data) => { data.runId = run.id; });
         return { id: session.id, runId: run.id, mode: mode.title, draftKey, ...(sent ?? {}) };
       } catch (error) {
-        ctx.store.write(SYSTEM, 'The mode could not start', (w) => w.remove(session.id));
+        ctx.store.write(SYSTEM, 'The mode could not start', (w) => { w.remove(session.id); if (study) w.update('formatStudy', study.id, { breakdownId: null }); });
         throw error;
       }
     },
@@ -376,6 +454,7 @@ export const modeOps: Op[] = [
       sources: z.array(id).max(12).optional().describe('The sources you read for it (capture ids).'),
       groups: z.array(z.object({ id: slug, title: z.string().min(1).max(80), says: z.string().max(300).default('') })).max(12).optional(),
       items: z.array(itemIn).max(80).default([]), remove: z.array(slug).max(160).default([]),
+      asking: z.number().int().min(0).max(6).optional().describe('How many questions you are asking the person in your reply, right now. The studio opens the conversation for them. Leave it out when you ask nothing.'),
       parts: z.object({ total: z.number().int().min(0).max(200).nullable(), read: z.number().int().min(0).max(200) }).optional()
         .describe('When what was shown is made of parts, such as the slides of a carousel: how many there are (`total`, null when you cannot tell) and how many you saw in full (`read`). A cover or a preview is one. The person is told when some were not read.'),
     }),
@@ -410,8 +489,10 @@ export const modeOps: Op[] = [
           frames++;
         }
         if (!item.title.trim() && !item.text.trim() && item.kind !== 'frame') { notSaved.push({ id: item.id, why: 'It says nothing: give it a title or text.' }); continue; }
-        const { source: _source, media: _media, ...rest } = item;
-        next.set(item.id, { ...rest, use: item.kind === 'question' || item.kind === 'gap' ? '' : item.use ?? '', media, at: item.at ?? null, to: item.to ?? null, about: item.about ?? null, spot: item.spot ?? null, answer: was?.kind === 'question' ? was.answer : '', answerSent: was?.kind === 'question' ? was.answerSent : false });
+        // Questions are asked in the conversation. The canvas carries only what the person decided.
+        if (item.kind === 'question' && !(item.answer ?? (was?.kind === 'question' ? was.answer : '')).trim()) { notSaved.push({ id: item.id, why: 'A question is asked in your reply, not on the canvas. Ask it there and count it in `asking`. Once the person has decided, put it here with `answer`, what they decided in their own words.' }); continue; }
+        const { source: _source, media: _media, answer: decided, ...rest } = item;
+        next.set(item.id, { ...rest, use: item.kind === 'question' || item.kind === 'gap' ? '' : item.use ?? '', media, at: item.at ?? null, to: item.to ?? null, about: item.about ?? null, spot: item.spot ?? null, answer: item.kind === 'question' ? (decided ?? (was?.kind === 'question' ? was.answer : '')).trim() : '', answerSent: item.kind === 'question' ? true : false });
       }
       // An arrow needs something to land on.
       const items: BreakdownItem[] = [...next.values()].map((i) => (i.about && (!next.has(i.about) || i.about === i.id) ? { ...i, about: null, spot: null } : i));
@@ -423,6 +504,7 @@ export const modeOps: Op[] = [
         data.groups = groups;
         data.items = items;
         data.laid += 1;
+        data.asking = input.asking ?? 0;
         if (data.parts) data.parts = { ...data.parts, ...(input.parts ? { total: input.parts.total, read: input.parts.read, declared: true } : {}), ...pictures };
       }, ctx.actor);
       // Told in the run too, by the studio, whatever the agent wrote.
@@ -439,13 +521,14 @@ export const modeOps: Op[] = [
         ...(sorted.length && unsorted.length ? { unsorted: unsorted.map((i) => i.id).slice(0, 40), sort: 'Those items do not say whether they are format or belong to this example only. Save them again with `use`.' } : {}),
         id: saved.id, groups: groups.length, items: items.length, frames: items.filter((i) => i.kind === 'frame').length, framesTaken: frames, inferred,
         questions: items.filter((i) => i.kind === 'question').length, ...(notice ? { told: `The person is shown this on the canvas: "${notice.title}". Say the same wherever you describe what you read.` } : {}), ...(notSaved.length ? { notSaved, fix: 'Those items were not saved. Put right what is said and save only them again.' } : {}),
-        next: 'The person reads it on the canvas, comments and answers. Nothing is drafted until they ask.',
+        ...(input.asking ? { asking: input.asking, ask: 'Ask those questions in your reply now, numbered. The conversation is opened for the person, who answers there and can ask back.' } : {}),
+        next: 'The person reads it on the canvas and comments. Questions and answers go through the conversation. Nothing is drafted until they ask.',
       };
     },
   }),
   defineOp({
     name: 'breakdown_get', title: 'Read a breakdown', readOnly: true,
-    description: 'The canvas as it stands: its groups and items, the person’s answers to the questions, every comment and how it ended, and the sources with the numbers the studio read.',
+    description: 'The canvas as it stands: its groups and items, what the person decided in the conversation, every comment and how it ended, and the sources with the numbers the studio read.',
     input: z.object({ breakdownId: id.optional() }),
     run: (ctx, input) => {
       const session = mine(ctx, input.breakdownId);
@@ -454,7 +537,7 @@ export const modeOps: Op[] = [
         id: session.id, mode: b.modeTitle, given: b.given, title: b.title, summary: b.summary, approved: Boolean(b.approvedAt), draftKey: b.draftKey,
         sources: b.sources.flatMap((s) => sourceOf(ctx.store, s) ?? b.kept?.sources.find((k) => k.id === s) ?? []), ...(b.parts ? { parts: b.parts } : {}),
         groups: b.groups.map((g) => ({ ...g, items: b.items.filter((i) => i.group === g.id).map(({ answerSent: _sent, ...i }) => i) })),
-        answers: b.items.filter((i) => i.kind === 'question').map((i) => ({ id: i.id, question: i.title || i.text, answer: i.answer || '(not answered)' })),
+        decided: b.items.filter((i) => i.kind === 'question' && i.answer).map((i) => ({ id: i.id, question: i.title || i.text, decision: i.answer })),
         comments: b.comments.map((c) => ({ id: c.id, on: c.itemId, text: c.text, state: c.state, outcome: c.outcome, note: c.outcomeNote, ...(c.gave ? { gave: { pictures: c.gave.media, links: c.gave.links, pastedCharacters: c.gave.text.length } } : {}) })),
       };
     },
@@ -491,18 +574,6 @@ export const modeOps: Op[] = [
       if (current.state !== 'pending') throw new StoreError('conflict', current.state === 'acting' ? 'This comment is being acted on.' : 'A closed comment stays as the record of what was asked.');
       change(ctx.store, session.id, 'Deleted a comment', (data) => { data.comments = data.comments.filter((c) => c.id !== current.id); }, ctx.actor);
       return { removed: current.id };
-    },
-  }),
-  defineOp({
-    name: 'breakdown_answer', title: 'Answer a question on a breakdown', personOnly: true,
-    description: 'The person’s answer to a question the agent put on the canvas. It waits with the comments, and goes to the agent when they press Act or ask for the draft.',
-    input: z.object({ breakdownId: id, itemId: slug, answer: z.string().max(1500) }),
-    run: (ctx, input) => {
-      const session = sessionOf(ctx, input.breakdownId);
-      const item = session.data.items.find((i) => i.id === input.itemId && i.kind === 'question');
-      if (!item) throw new StoreError('not_found', 'That question is no longer on the canvas.');
-      change(ctx.store, session.id, 'Answered a question', (data) => { Object.assign(data.items.find((i) => i.id === item.id)!, { answer: input.answer.trim(), answerSent: false }); }, ctx.actor);
-      return { id: item.id, answer: input.answer.trim() };
     },
   }),
   defineOp({
@@ -606,6 +677,9 @@ export const modeOps: Op[] = [
       }
       const draft = session.data.draftKey ? ctx.store.list('workflow', session.workspaceId).find((d) => d.workspaceId === session.workspaceId && d.data.key === session.data.draftKey && d.data.draft) : null;
       return ctx.store.write(ctx.actor, 'Threw a breakdown away', (w) => {
+        // Throw away: nothing is saved, and the ideas still need study.
+        const study = session.data.studyId ? w.list('formatStudy', session.workspaceId).find((x) => x.id === session.data.studyId) : null;
+        if (study?.data.breakdownId === session.id) w.update('formatStudy', study.id, { breakdownId: null });
         if (draft) w.remove(draft.id);
         w.remove(session.id);
         return { removed: session.id };

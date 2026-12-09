@@ -13,6 +13,7 @@ import { cutPhrases, disclosureTell, pictureTells, tellsIn } from '@studio/share
 import { BUILTIN } from '@studio/shared/playbooks';
 import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
 import { createStudio, type Studio } from '../src/app.ts';
+import { inFormat } from './inFormat.ts';
 
 type Use = (name: string, args: Record<string, unknown>) => Promise<{ ok: boolean; text: string; result: any }>;
 let during: ((use: Use) => Promise<void>) | null = null;
@@ -76,7 +77,7 @@ async function turn(ws: string, place: string, work: (use: Use) => Promise<void>
 async function piece(name: string, caption: string) {
   const ws = (await must('workspace_create', { name }, null)).id as string;
   const account = (await must('account_save', { account: { name: `${name} page`, type: 'brand' } }, ws)).id as string;
-  const idea = await must('concept_save', { idea: { platform: 'linkedin', format: 'text_post', title: `${name} mend`, topic: `${name} mend`, hook: `${name}, start to finish.`, angle: `What ${name} really takes.`, accountId: account, sketch: { kind: 'slides', lines: [{ label: '1', text: 'The crack' }] } } }, ws);
+  const idea = await must('concept_save', inFormat({ idea: { platform: 'linkedin', format: 'text_post', title: `${name} mend`, topic: `${name} mend`, hook: `${name}, start to finish.`, angle: `What ${name} really takes.`, accountId: account, sketch: { kind: 'slides', lines: [{ label: '1', text: 'The crack' }] } } }), ws);
   await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
   const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
   const draft = (await must('draft_save', { projectId: project, draft: { caption } }, ws)).id as string;
@@ -236,7 +237,7 @@ test('a long post goes to the reader whole', async () => {
 test('a look waits for a version with nothing missing', async () => {
   const ws = (await must('workspace_create', { name: 'Slides' }, null)).id as string;
   const account = (await must('account_save', { account: { name: 'Slides page', type: 'brand' } }, ws)).id as string;
-  const idea = await must('concept_save', { idea: { platform: 'instagram', format: 'carousel', title: 'Three ribs', topic: 'Three ribs', hook: 'Three ribs, three splits.', angle: 'Where ribs split.', accountId: account, sketch: { kind: 'slides', lines: [{ label: '1', text: 'The split' }] } } }, ws);
+  const idea = await must('concept_save', inFormat({ idea: { platform: 'instagram', format: 'carousel', title: 'Three ribs', topic: 'Three ribs', hook: 'Three ribs, three splits.', angle: 'Where ribs split.', accountId: account, sketch: { kind: 'slides', lines: [{ label: '1', text: 'The split' }] } } }), ws);
   await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
   const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
   const draft = await must('draft_save', { projectId: project, draft: { frames: [{ headline: 'Three splits' }, { headline: 'The first' }, { headline: 'The rest' }], caption: 'Look.' } }, ws);
@@ -252,7 +253,6 @@ test('everything an agent saves for people to read goes through the writing chec
   await turn(ws, 'brand', async (use) => {
     for (const [name, input] of [
       ['note_save', { workspaceId: ws, text: dashed }],
-      ['board_add', { projectId: project, items: [{ kind: 'sticky', text: dashed }] }],
       ['campaign_save', { workspaceId: ws, name: 'Autumn', goal: dashed, from: '2027-03-01', to: '2027-03-14' }],
       ['library_save', { workspaceId: ws, item: { kind: 'product', name: 'Mallet', description: dashed } }],
     ] as const) {
@@ -262,6 +262,6 @@ test('everything an agent saves for people to read goes through the writing chec
     }
     assert.ok((await use('note_save', { workspaceId: ws, text: 'Post early, people read before work.' })).ok);
   });
-  assert.deepEqual(refused, ['note_save', 'board_add', 'campaign_save', 'library_save']);
+  assert.deepEqual(refused, ['note_save', 'campaign_save', 'library_save']);
   await must('note_save', { workspaceId: ws, text: dashed }, ws);
 });

@@ -26,19 +26,28 @@ The person showed you one piece so that a workflow can make more things like it.
 Every point, frame and sticky outside "What you asked for" carries \`use\`:
 - format: part of the format or a reason it works. It would still be true if the subject were swapped for another: the structure, each beat and the job it does, the kind of hook and promise, the pacing, the framing, the style rules.
 - example: a particular of this one piece. Its topic, its words, the people and objects in it, the exact shots, its numbers. It stays on the canvas as evidence for a format item, and the workflow leaves it out.
-- kept: a particular the person told you to keep, in a comment or an answer. Only they can make something kept.
+- kept: a particular the person told you to keep, in a comment or in the conversation. Only they can make something kept.
 Write a format item so it could be read by someone who never saw the example: "opens on the finished result before any explanation", not "opens on the wrapped cucumber". Then point at the evidence with an example item, usually a frame or a quote. When you cannot tell which a thing is, ask.
 
 ## What goes on it
 Save it with breakdown_save. It holds groups, and items inside them.
-- Groups, in this order where they apply: "What you asked for" (id asked), "What makes it good" (id good), "Why we think it performed" (id why), "The format to carry over" (id format), "Writing style" (id style, for words), "This example, as evidence" (id content), "Could not read" (id gaps), "Questions for you" (id questions). Leave out a group that would be empty. Add a group of your own when the content needs one.
+- Groups, in this order where they apply: "What you asked for" (id asked), "What makes it good" (id good), "Why we think it performed" (id why), "The format to carry over" (id format), "Writing style" (id style, for words), "This example, as evidence" (id content), "Could not read" (id gaps), "What you decided" (id decided). Leave out a group that would be empty. Add a group of your own when the content needs one.
 - "What makes it good" is three to six format items, each one thing this piece does well and what it does for the person watching or reading. "The format to carry over" is the structure and the rules. "This example, as evidence" holds the frames, quotes and particulars the other groups point back to.
 - An item is one thing, never a paragraph of several. Give it a short title and one to three plain sentences.
 - kind "point": something you learned, in words.
 - kind "frame": a real picture from the content. For a video pass \`source\` (the source id) and \`at\` (seconds) and the studio takes that exact frame itself. For a picture pass its \`media\` id. Never a picture you made, and never one from somewhere else.
 - kind "sticky": a short note about another item. Set \`about\` to that item's id and an arrow is drawn to it. Use \`spot\` (x and y from 0 to 1, from the top left) to point at a place in its picture. Stickies are where you explain what a frame shows: a frame with nothing pointing at it teaches nothing.
-- kind "question": something only the person can decide. Give two to five \`options\` when the answers can be listed. Ask what would change the workflow, and nothing else. Use questions to settle what is format and what is incidental: where a feature could be either (a prop, a setting, a phrase, a length, a colour), ask whether it is part of what they want every time or just how this one happened to be.
+- kind "question": a decision the person made in the conversation. Its title is what you asked, and \`answer\` is what they decided, in their own words, with basis told. It goes in "What you decided". A question with no answer never goes on the canvas: ask it in your reply (see Questions).
 - kind "gap": something you could not read, see or hear, said plainly: a login wall, a video with no words, comments that did not load.
+
+## Questions
+Questions are a conversation, held in your reply, where the person answers, asks back and can be asked a follow-up. They are never cards on the canvas.
+- Ask in your reply, after saying what is on the canvas. At most four at a time, numbered, each with the choices when they can be listed. Tell breakdown_save how many you are asking with \`asking\`, so the conversation is opened for them. This is the one place a reply ends on questions.
+- Ask what would change the workflow, and nothing else. Use questions to settle what is format and what is incidental: where a feature could be either (a prop, a setting, a phrase, a length, a colour), ask whether it is part of what they want every time or just how this one happened to be.
+- Never ask what they can film, record or shoot. What is made from this is made with AI from Brand assets. If it matters, ask which person, product or place in Brand it should use.
+- When they answer, change the items the answer touches with breakdown_save, and record each decision as an item of kind "question" in "What you decided", with \`answer\`. Reply in a sentence or two with what changed. Ask a follow-up only if the answer opened one.
+- When they ask you something, answer it from the content (look again if you need to) before anything else.
+- They can go on to the draft without answering. Then decide nothing for them: draft from the canvas as it stands and say in the draft what you assumed.
 
 ## Say how you know
 Every item has a \`basis\`: seen (it is in a frame or picture you looked at), heard (it is in the transcript), read (it is in the caption, the page or the post), measured (the studio measured it: cuts, movement, loudness), told (the person said it), given (it rests on something the person pasted or attached because you could not read it yourself), inferred (your own reading).
@@ -85,7 +94,7 @@ What the video is about, the exact words, the people and the objects are example
 Lead the canvas with these. Each reason is yours: mark it inferred and tie it to something on the canvas. Say it about the format, so it would hold for another subject. If the source shows how it did against the account's usual, the source card shows that. If it does not, say so once in a gap and do not guess.
 
 ## Ask
-Ask which parts are the format they want every time: the hook, the structure, the look, the pace, the presenter style. Where something could be format or just this video (the setting, a prop, a running graphic, the number of items, the length), ask. Ask what must change for their own content: who is on camera, what they can actually film. Ask only what changes the workflow.`,
+Ask which parts are the format they want every time: the hook, the structure, the look, the pace, the presenter style. Where something could be format or just this video (the setting, a prop, a running graphic, the number of items, the length), ask. Do not ask what they can film: videos in this format are made with AI from Brand assets. Only if it matters, ask which person, product or place in Brand it should use. Ask only what changes the workflow.`,
   },
   {
     key: 'breakdown-image',
@@ -138,7 +147,7 @@ Put each slide on the canvas as a frame, in order, with stickies on it. For each
 Lead the canvas with what makes the set good and why you believe it performed, said about the format so it would hold for another topic. The topic, the wording and the pictures are example.
 
 ## Ask
-Ask whether they want the structure, the look or both. Ask how many slides they want as a rule, and what the slides will be made from: their own photos, drawn graphics, screenshots. Where a feature could be format or just this carousel (the slide count, a recurring object, the closing offer), ask.`,
+Ask whether they want the structure, the look or both. Ask how many slides they want as a rule, and what the slides should be made from: pictures made from Brand assets, drawn graphics, real screenshots from Brand. Where a feature could be format or just this carousel (the slide count, a recurring object, the closing offer), ask.`,
   },
   {
     key: 'breakdown-text',
@@ -186,12 +195,12 @@ Ask whether they want the structure, the voice or both. If the voice is somebody
 It makes new things in the format of the example, on whatever subject the brand and the idea at hand call for. It is not a recipe for making the example again. Someone running it next month, with a topic the example never touched, must be able to follow every instruction.
 
 ## From the canvas
-- Read it with breakdown_get: the items still on it, their answers to your questions, and how each comment ended.
+- Read it with breakdown_get: the items still on it, what they decided in the conversation (the items under "What you decided"), and how each comment ended.
 - What they ruled out stays out. What they corrected is used as corrected. What they said matters most leads.
 - An item marked inferred that they did not confirm can shape a step, but is never stated to a later agent as fact.
 - Build from the items whose \`use\` is format, and from "What makes it good" and "Why we think it performed". Each instruction says what to do and what it is for.
 - Items whose \`use\` is example are evidence. They tell you what a format item means. They never go into an instruction: not the example's topic, its lines, its people, its objects, its pictures or its shot list.
-- Items whose \`use\` is kept, and any particular the person asked for in a comment or an answer, are kept as they said.
+- Items whose \`use\` is kept, and any particular the person asked for in a comment or in the conversation, are kept as they said.
 - On a canvas with no \`use\` marks, sort it yourself by the same test: would this still be true with a different subject.
 
 ## The steps
@@ -203,7 +212,23 @@ It makes new things in the format of the example, on whatever subject the brand 
 - Before you save, read every instruction once more and ask: could this be followed for a subject the example never mentioned? If a line names what the example was about, quotes it, or lists its shots, rewrite it as the pattern behind it. "Open on the finished result, before any explanation" is a pattern. "Open on a wrapped cucumber" is a clone.
 - Call brand knowledge the way the defaults do: the word brand, a dot and the kind's key, in curly braces. List the same kinds in \`reads\`, the playbooks a step follows in \`playbooks\` (playbooks_list) and what it adds in \`writes\`.
 - A making workflow gives every step the \`view\` it shows under in Studio: board, drafts, edit or final.
-- Put a You step where only the person can supply something: their footage, their numbers, their opinion.
+- Put a You step only where the person has to decide or tell you a fact: their numbers, their opinion, a pick between drafts, a yes to a price. Never a step that asks them to film, record, shoot or photograph.
+
+## Made with AI
+The workflow you draft takes an idea to a finished piece with as little work for the person as possible.
+- Every picture, clip, voice and edit is made by an agent step with the connected generation tools, from Brand assets. Write each such step so it says which roles it makes from and prices paid generation first (estimate_propose), then waits for the yes.
+- Look at how the shipped formats do it (workflow_get short-video, or talking-head): a board, drafts in words, a pick, stills to look at, clips priced first, a join, a check, the final pick. Reuse those steps where they fit.
+- When Brand lacks an asset a step needs, the step makes it or asks for the file. When no connected tool can make what a step needs, the step says so and offers to connect one. Neither falls back to a shoot.
+- A person made with AI is never passed off as a real customer or expert and never gives a testimonial. A product or an app screen is never invented: products come from their sheets, screens from real screenshots or recordings in Brand.
+- Own footage is welcome only when the person chooses it. The workflow never needs it.
+
+## Roles, never assets
+A workflow says what kinds of thing it needs from Brand, as roles. It never names a particular asset: not the example's people or products, and not this brand's either. Which asset fills a role is picked by the person for each piece, when it is made.
+- Pass \`roles\` to workflow_draft: one per thing the format needs. Each has a \`key\`, a \`name\` (Presenter, Product, Setting, Screen capture, Style reference, Voice), the \`kind\` of Brand asset it takes (character, product, environment, reference, style, voice, brand_kit), \`for\` (what it is for in this format, one sentence), \`required\` and \`count\`.
+- A role is required only when the format cannot be made without it. Everything else is optional, so the person can skip it.
+- In a step, call a role as {role.<key>}, and {roles} for the whole list with what fills each on the piece. Write "the presenter ({role.presenter})", never a name.
+- The studio asks the person to fill the roles before anything is made, and holds generation until the required ones are filled and confirmed. Do not write a step that asks for it.
+- A making step attaches the pictures of what fills each role as reference images and lists them in refIds.
 
 ## What a workflow may take
 The shape, the pacing, the layout, the kind of hook and the reasons they work. Never the creator's footage, pictures, words, subject or name.
@@ -215,42 +240,43 @@ workflow_draft, with \`learned\`: what was taken from the content, one short lin
 
 // ---- Words shared by the shipped modes ---------------------------------------------------------------------------
 
-const KNOW = '[if {knowledge}: Read {knowledge} so the reading fits this brand.]';
-const CANVAS = `Lay out what you learned on the canvas with breakdown_save (breakdownId {breakdownId}), following the playbook "breakdown-canvas": groups, then items with how you know each one. Lead with what makes it good and why you think it performed. Mark every item with \`use\`: format for what carries over to any subject, example for the particulars of this one piece, which stay as evidence only. I want to make things like it, not a copy of it. Say plainly what you could not read. Save nothing else in this step: no workflow, no note, no format. Finish with two sentences: what is on the canvas, and what you most need from me.`;
+const KNOW = `[if {knowledge}: Read {knowledge} so the reading fits this brand.]
+[if {studyName}: This is a study of a format to study the brand noted: “{studyName}”[if {studySays}: ({studySays})]. The first link is the post the idea came from. The others are further examples of the same shape: read them too, and say on the canvas what they all share and where they differ.]
+Before you lay anything out, read formats_list: every format this brand has, the ones the studio ships included. If what I showed is plainly one of them, ask me that first among your questions, in your reply: "This looks like <its name>. Add this post to it as an example instead?" Carry on with the breakdown either way.`;
+const CANVAS = `Lay out what you learned on the canvas with breakdown_save (breakdownId {breakdownId}), following the playbook "breakdown-canvas": groups, then items with how you know each one. Lead with what makes it good and why you think it performed. Mark every item with \`use\`: format for what carries over to any subject, example for the particulars of this one piece, which stay as evidence only. I want to make things like it, not a copy of it. Say plainly what you could not read. Save nothing else in this step: no workflow, no note, no format. Put no question on the canvas. Finish with one or two sentences on what is on the canvas, then ask me your questions in the reply itself, numbered, at most four, only ones that would change the workflow, and none about what I can film: what this makes is made with AI from Brand assets. Tell breakdown_save how many you ask with \`asking\`.`;
 
 const REVISE = `I looked at the breakdown and left feedback. Nothing has been done about it yet.[if {comments}:
 My comments:
-{comments}][if {answers}:
-My answers to your questions:
-{answers}]
-Read the canvas with breakdown_get (breakdownId {breakdownId}). For each comment decide what it changes: an item to correct, an item to take off, something you missed to add, or nothing. When I say something is wrong or is not there, look at the content again before you answer (capture_frames, capture_get or media_view), then correct the item or tell me what you see. Where an answer of mine settles something, change the items it touches. Where I ask to keep a particular of the example, set its \`use\` to kept. Where I say something marked format is only this example, or the other way round, change its \`use\`. Anything you add carries \`use\` too.
+{comments}]
+Read the canvas with breakdown_get (breakdownId {breakdownId}). For each comment decide what it changes: an item to correct, an item to take off, something you missed to add, or nothing. When I say something is wrong or is not there, look at the content again before you answer (capture_frames, capture_get or media_view), then correct the item or tell me what you see. Where I ask to keep a particular of the example, set its \`use\` to kept. Where I say something marked format is only this example, or the other way round, change its \`use\`. Anything you add carries \`use\` too.
 Change the canvas with breakdown_save: an item you pass replaces the one with the same id, and \`remove\` takes items off. Then close every comment with breakdown_outcome: "done" with what changed and where, or "no-change" with your reason in one or two sentences. Leave none open. Do not draft the workflow in this step. Finish with one sentence on what changed.`;
 
 const DRAFT = `Now draft the workflow, from the canvas as I left it. Read it with breakdown_get (breakdownId {breakdownId}).[if {from}: Start from the workflow "{from}" (workflow_get): keep every step that still fits exactly as it is, with the same id.][if not {from}: Start from nothing, with as few steps as do the job.]
-Follow the playbook "drafting-workflows". The workflow is for making new things in this format on any subject of ours, so write the format and what each part is for into the steps, and let the topic and content come from the idea at hand and from Brand. Do not tell any step to reproduce the example's subject, script, wording, imagery or shot list. Keep a particular only where I asked for it (items marked kept, my comments and answers). The kinds of brand knowledge a step can call are: {kinds}.[if {making}: It is a making workflow: give every step the \`view\` it shows under in Studio.]
+Follow the playbook "drafting-workflows". The workflow is for making new things in this format on any subject of ours, so write the format and what each part is for into the steps, and let the topic and content come from the idea at hand and from Brand. Do not tell any step to reproduce the example's subject, script, wording, imagery or shot list. Keep a particular only where I asked for it (items marked kept, my comments and what I decided in our conversation). The format is made with AI from Brand assets from idea to finished piece: no step asks me to film or record anything (playbook "drafting-workflows", Made with AI). Name no particular person, product, place or other asset, from the example or from our Brand: pass what the format needs as \`roles\` and call them in the steps as {role.<key>} (same playbook, Roles, never assets). The kinds of brand knowledge a step can call are: {kinds}.[if {making}: It is a making workflow: give every step the \`view\` it shows under in Studio.]
+[if {making}: A format is a pair, and you are saving both halves: how it is made (the steps) and what makes it work. So with workflow_draft also pass \`format\`: a \`name\` for the format; its \`kind\`, the kind of post it makes (short_video, long_video, image, carousel, text_post or article); \`works\`, what makes it work, in a sentence or two; \`why\`, why you think it performed, said as your reading where the numbers do not show it[if not {links}:, or why it usually works when no real post is behind it]; and \`shape\`, how it unfolds, in order, each part with \`when\` and \`what\`. Take all of it from the items marked format on the canvas, never from the particulars of the example.]
 Save it with workflow_draft: key "{draftKey}", a title, the purpose in one sentence, the shelf "{shelf}", the steps[if {from}:, \`from\` "{from}"] and \`learned\`, what you took from the content, one short line each. Finish with one line on what the workflow does and what you left for me to decide.`;
 
 const look = (asks: string): Step => ({
-  id: 'look', kind: 'you', title: 'Look over the breakdown', says: 'You read the canvas, comment on anything that is wrong or missing, answer the questions, and say when it is right.',
+  id: 'look', kind: 'you', title: 'Look over the breakdown', says: 'You read the canvas, comment on anything that is wrong or missing, talk it over with the agent, and say when it is right.',
   ask: { asks, answeredBy: ['breakdown_approve'] },
 });
 const revise: Step = {
-  id: 'revise', kind: 'agent', on: 'comments', title: 'Act on your comments', says: 'Each time you press Act, an agent takes every comment and answer together, corrects the canvas and says what happened to each.',
+  id: 'revise', kind: 'agent', on: 'comments', title: 'Act on your comments', says: 'Each time you press Act, an agent takes every comment together, corrects the canvas and says what happened to each.',
   instructions: REVISE, playbooks: ['breakdown-canvas'], writes: [{ what: 'A corrected breakdown', to: 'workflows' }],
 };
 const draft: Step = {
-  id: 'draft', kind: 'agent', title: 'Draft the workflow', says: 'An agent turns the breakdown you checked into steps and shows them as a draft.',
+  id: 'draft', kind: 'agent', title: 'Draft the format', says: 'An agent turns the breakdown you checked into a format: what makes it work, and the steps that make it, shown as a draft.',
   instructions: DRAFT, playbooks: ['drafting-workflows'], writes: [{ what: 'A draft, waiting for you', to: 'workflows' }],
 };
 const save: Step = {
-  id: 'save', kind: 'you', title: 'Save it, change it or throw it away', says: 'Nothing is a workflow until you save the draft.',
+  id: 'save', kind: 'you', title: 'Save the format, change it or throw it away', says: 'Nothing is a format until you save the draft. Saving keeps both halves together: what makes it work, and its workflow.',
   ask: { asks: 'Read the draft. Save it, change its steps first, or throw it away.', answeredBy: ['workflow_save', 'workflow_remove'] },
 };
 const study = (title: string, says: string, instructions: string, playbooks: string[]): Step => ({
   id: 'study', kind: 'agent', title, says, instructions, playbooks: ['breakdown-canvas', ...playbooks],
   writes: [{ what: 'The breakdown, on the canvas', to: 'workflows' }, { what: 'Sources it read', to: 'brand:sources' }],
 });
-const LOOK = 'Read the canvas. Comment on anything that is wrong, missing or not wanted, and answer the questions. Your comments wait until you press Act. When the breakdown is right, ask for the draft.';
+const LOOK = 'Read the canvas. Comment on anything that is wrong, missing or not wanted. Your comments wait until you press Act. The agent asks its questions in the conversation, where you can answer and ask back. When the breakdown is right, ask for the draft: you can do that without answering.';
 
 // ---- The five the studio ships -----------------------------------------------------------------------------------
 
@@ -374,6 +400,23 @@ export function modeMissing(inputs: ModeInput[], given: { text: Record<string, s
   if (!asked.some((i) => i.required) && things.length && !things.some(has)) return `Add ${things.map((i) => i.label.toLowerCase().replace(/^or /, '')).join(', or ')} first.`;
   if (!asked.some(has)) return 'Give it something to start from first.';
   return '';
+}
+
+const NEED_WORDS: Record<string, string> = { text: 'a few words', links: 'a link', images: 'a picture', video: 'a video' };
+/**
+ * What a mode still needs before it can study, as words that follow "Needs": "a link or a picture", "a picture and a
+ * few words". Empty when it has enough. The same test as modeMissing, said for the next-step control.
+ */
+export function modeNeeds(inputs: ModeInput[], given: { text: Record<string, string>; links: string[]; images: number; videos: number }): string {
+  if (!modeMissing(inputs, given)) return '';
+  const has = (i: ModeInput) => (i.type === 'text' ? Boolean(given.text[i.key]?.trim()) : i.type === 'links' ? given.links.length > 0 : i.type === 'images' ? given.images > 0 : i.type === 'video' ? given.videos > 0 : true);
+  const asked = inputs.filter((i) => GIVES.includes(i.type));
+  const words = (list: ModeInput[], join: string) => [...new Set(list.map((i) => NEED_WORDS[i.type] ?? 'something'))].join(join);
+  const missing = asked.filter((i) => i.required && !has(i));
+  if (missing.length) return words(missing, ' and ');
+  const things = asked.filter((i) => i.type !== 'text');
+  if (things.length) return words(things, ' or ');
+  return 'something to study';
 }
 
 export type Parts = NonNullable<Breakdown['parts']>;

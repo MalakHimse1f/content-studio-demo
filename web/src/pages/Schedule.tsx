@@ -20,6 +20,7 @@ import { Combobox } from '../ui/Combobox.tsx';
 import { useKeptPlace } from '../ui/focus.ts';
 import { formatIcon, IC, Icon } from '../ui/icons.tsx';
 import { Pop } from '../ui/Pop.tsx';
+import { NeedsYou, needsYou } from '../ui/NeedsYou.tsx';
 
 type Slot = Doc<'slot'>;
 type Account = Doc<'account'>;
@@ -189,12 +190,12 @@ function AgendaRow({ slot, project, account, state, zone, selected, onArticleSel
   const was = slot.data.previous?.at ?? moved?.from;
   return (
     <li>
-      <button type="button" className={`ag-r${selected ? ' sel' : ''}${posted ? ' out' : ''}`} aria-current={selected || undefined}
+      <button type="button" className={`ag-r${selected ? ' sel' : ''}${posted ? ' out' : ''}`} aria-current={selected || undefined} {...needsYou(state.tone === 'you', state.label)}
         onClick={(e) => openSlot(slot.id, selected, e.currentTarget, project?.data.format === 'blog_post' ? onArticleSelect : undefined)}>
         <span className="ag-tm">{timeIn(posted ? slot.data.postedAt ?? slot.data.at : slot.data.at, zone)}</span>
         <span className="fi"><Icon svg={formatIcon(project?.data.format ?? 'image_post')} /></span>
         <span className="ag-t"><b>{project?.data.title ?? 'A removed piece'}</b><small>{about}{timed ? <em title={was ? `Was ${fullIn(was, zone)}` : undefined}>{timed.endsWith('agent') && <Icon svg={IC.spark} />}{timed}</em> : null}</small></span>
-        <span className={`mk ${state.tone}`}><i aria-hidden="true" />{state.label}</span>
+        {state.tone === 'you' ? <NeedsYou>{state.label}</NeedsYou> : <span className={`mk ${state.tone}`}><i aria-hidden="true" />{state.label}</span>}
       </button>
     </li>
   );
@@ -248,11 +249,11 @@ function NeedRow({ need: n, account, zone, selected, listens, onArticleSelect }:
   const label = n.kind === 'late' ? 'Time passed' : n.kind === 'yes' ? 'Needs your yes' : n.kind === 'check' ? (n.checkin.data.status === 'review' ? 'Numbers to check' : 'Check-in due') : 'No time yet';
 
   return (
-    <li className={`need${selected ? ' sel' : ''}`} data-kind={n.kind}>
+    <li className={`need${selected ? ' sel' : ''}`} data-kind={n.kind} {...needsYou(true, label)}>
       <span className="fi"><Icon svg={formatIcon(format)} /></span>
       <div className="need-t">
         <button type="button" aria-current={selected || undefined} onClick={(e) => open(e.currentTarget)}>{title}</button>
-        <small><span className="mk you"><i aria-hidden="true" />{label}</span>{account ? <span>{account.data.name}</span> : null}</small>
+        <small><NeedsYou>{label}</NeedsYou>{account ? <span>{account.data.name}</span> : null}</small>
         <p>{line}</p>
         {why && <p className="need-why">{why}</p>}
       </div>

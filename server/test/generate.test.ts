@@ -13,6 +13,7 @@ import { deckOrder, gist, progressInWords, progressOf, reportSections, sameAddre
 import type { AgentDriver, SessionSpec } from '../src/agents/types.ts';
 import { research } from '../src/ops/runs.ts';
 import { createStudio, type Studio } from '../src/app.ts';
+import { inFormat } from './inFormat.ts';
 
 type Use = (name: string, args: Record<string, unknown>) => Promise<{ ok: boolean; text: string; result: any }>;
 let during: ((use: Use) => Promise<'done' | 'failed'>) | null = null;
@@ -170,7 +171,7 @@ test('in a run, ideas keep to the types and numbers, from a real example, naming
   const inspiredBy = [{ captureId: a, borrow: 'Open on the broken part, then fix it on camera.' }];
   const said: string[] = [];
   during = async (use) => {
-    const save = async (i: object) => { const r = await use('concept_save', { idea: i }); said.push(r.ok ? 'ok' : r.text); };
+    const save = async (i: object) => { const r = await use('concept_save', inFormat({ idea: i })); said.push(r.ok ? 'ok' : r.text); };
     await save(idea('A long walkthrough of the kiln', 'long_video', { inspiredBy, seenFormat: 'Workshop tour' }));
     await save(idea('Our first glaze test', 'ugc_video', { seenFormat: 'UGC talking head' }));
     await save(idea('Our first glaze test', 'ugc_video', { inspiredBy }));
@@ -196,8 +197,8 @@ test('outside a run, an agent keeps to the types the brand chose', async () => {
   let refused = '';
   let kept = false;
   during = async (use) => {
-    refused = (await use('concept_save', { idea: idea('Bread in slow motion', 'short_video') })).text;
-    kept = (await use('concept_save', { idea: idea('Why the crust cracks', 'carousel') })).ok;
+    refused = (await use('concept_save', inFormat({ idea: idea('Bread in slow motion', 'short_video') }))).text;
+    kept = (await use('concept_save', inFormat({ idea: idea('Why the crust cracks', 'carousel') }))).ok;
     return 'done';
   };
   const { threadId } = await must('agent_ask', { text: 'One idea please.', place: 'backlog', workspaceId: ws }, ws);
@@ -260,7 +261,7 @@ test('sources research found say why; one the person removed is never added or c
   assert.deepEqual(studio.store.get('workspace', ws).data.droppedPeers.map((d) => d.name), ['Loud Beans']);
   during = async (use) => {
     said.push((await use('peer_save', { peer: { kind: 'creator', name: 'loudbeans', handle: 'LoudBeans', platform: 'tiktok', fit: 'Their audience brews at home.' } })).text);
-    said.push((await use('concept_save', { idea: idea('Roast day at full volume', 'ugc_video', { inspiredBy: [{ captureId: theirs, borrow: 'The loud open.' }], seenFormat: 'UGC talking head' }) })).text);
+    said.push((await use('concept_save', inFormat({ idea: idea('Roast day at full volume', 'ugc_video', { inspiredBy: [{ captureId: theirs, borrow: 'The loud open.' }], seenFormat: 'UGC talking head' }) }))).text);
     return 'done';
   };
   await must('research_start', {}, ws).then(settle);
@@ -277,7 +278,7 @@ test('a run that stops on an error keeps why, and what it saved', async () => {
   const ws = await workspace('Mill');
   const a = source(ws, 'ana');
   during = async (use) => {
-    await use('concept_save', { idea: idea('Stone ground, explained', 'text_post', { inspiredBy: [{ captureId: a, borrow: 'One plain claim, proven with a photo of the stone.' }], seenFormat: 'Founder text post' }) });
+    await use('concept_save', inFormat({ idea: idea('Stone ground, explained', 'text_post', { inspiredBy: [{ captureId: a, borrow: 'One plain claim, proven with a photo of the stone.' }], seenFormat: 'Founder text post' }) }));
     return 'failed';
   };
   const run = await must('research_start', { asks: [{ type: 'text_post', count: 2 }] }, ws);

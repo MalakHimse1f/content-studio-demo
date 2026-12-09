@@ -25,7 +25,7 @@ export type ShelfTab = (typeof SHELF_TABS)[number];
 export const SHELF_NAME: Record<ShelfTab | 'modes', string> = { setup: 'Setup', making: 'Making', research: 'Research', upkeep: 'Upkeep', playbooks: 'Playbooks', modes: 'Modes' };
 export const SHELF_SAYS: Record<ShelfTab, string> = {
   setup: 'Onboarding. What runs when a brand or client is new, and what tops it up later.',
-  making: 'From a kept idea to a finished, polished piece.',
+  making: 'The formats this brand makes things in. Each is a pair: what makes it work, and the workflow that makes it.',
   research: 'Jobs that find things out and add to what the brand knows.',
   upkeep: 'Small jobs that keep assets and notes in order. Each was a hidden prompt before.',
   playbooks: 'Shared how-to that many steps read, so it is written once.',

@@ -10,6 +10,7 @@ import { productionTimingIssues } from '@studio/shared/production';
 import { disclosureTell } from '@studio/shared/tells';
 import { createStudio } from '../src/app.ts';
 import { released } from '../src/backup/release.ts';
+import { inFormat } from './inFormat.ts';
 
 const ff = (args: string[]) => execFileSync('ffmpeg', ['-y', '-v', 'error', ...args], { windowsHide: true });
 const probe = (file: string) => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-of', 'json', file], { windowsHide: true }).toString()).streams;
@@ -41,10 +42,10 @@ test('a shot requests proven media, keeps alternate takes and joins timed captio
   }
   try {
     workspaceId = (await op('workspace_create', { name: 'Recording test' })).id;
-    const idea = await op('concept_save', { idea: {
+    const idea = await op('concept_save', inFormat({ idea: {
       title: 'How the latch closes', platform: 'instagram', format: 'short_video', angle: 'Show how it closes.', hook: 'Listen for the click.',
       recordingReason: 'The real click tells you the latch is shut.', sketch: { kind: 'shots', lines: [{ text: 'Show the latch click.' }] },
-    } });
+    } }));
     await op('concept_decide', { id: idea.id, decision: 'keep' });
     const projectId = studio.store.list('project', workspaceId).find((p) => p.data.conceptId === idea.id)!.id;
     const draft = await op('draft_save', { projectId, draft: {

@@ -140,7 +140,7 @@
   },
   "learnFormat": {
     "label": "Learn a format",
-    "text": "Learn one repeatable format that is working for businesses or creators like Kiln. Find at least three posts that share a shape, from at least two accounts, each far above what is usual for its account, and one ordinary post from one of those accounts to compare. Read each with capture_url, study it with capture_frames and save a breakdown with capture_analyze. Then save the format with recipe_save: the posts that worked in captureIds, the ordinary one in contrastIds. Check any formats already learned (read kind recipe) first so you do not learn one twice, and start from the accounts in the competitors (peer_list) and the creators to emulate (peer_list). Finish with one sentence on when to use it.",
+    "text": "Find one repeatable shape that is working for businesses or creators like Kiln and that none of its formats covers. Read formats_list and studies_list first. Find at least three posts that share the shape, from at least two accounts, each far above what is usual for its account. Read each with capture_url, study it with capture_frames and save a breakdown with capture_analyze. Then note it with study_save: a name, one line on the shape, and the posts. That is a note, not a format: a format is saved only by a study, together with its workflow, and the person starts that study from the note. Start from the accounts in the competitors (peer_list) and the creators to emulate (peer_list). Finish with one sentence on what the shape is and why it is worth studying.",
     "workflow": {
       "key": "learn-format",
       "inputs": {

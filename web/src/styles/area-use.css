@@ -1,0 +1,56 @@
+/* Area B, using workflows and formats: Backlog, ideas, formats and workflow pages, runs, Brand, setup, schedule, settings.
+   Only this area edits this file. Shared stylesheets (prototype, app, production, article, bw, ux) are not edited by
+   an area: override here, or ask for a shared change. See docs/superpowers/specs/2026-12-08-ux-rules.md. */
+
+/* ---------- needs you, as seen from a page: the sign that something waits in the Agent popover ---------- */
+.you-go{display:flex;align-items:center;gap:8px;width:100%;margin:10px 0 0;padding:8px 10px;border-radius:9px;border:1px solid var(--you-edge);color:var(--you-text);font-size:12.5px;line-height:1.4;text-align:left;cursor:pointer}
+.you-go .icn svg{width:13px;height:13px;flex:none}
+.you-go b{font-weight:600}
+.you-go-k{margin-left:auto;flex:none;font-size:11.5px;font-weight:600;text-decoration:underline;text-underline-offset:2px}
+.you-go:hover .you-go-k{text-decoration-thickness:2px}
+.you-go:focus-visible{outline:2px solid var(--you-edge);outline-offset:2px}
+@media (max-width:560px){.you-go{flex-wrap:wrap}.you-go-k{margin-left:21px}}
+.you-line{display:flex;align-items:flex-start;gap:6px;color:var(--you-text);background:var(--you-bg);border:1px solid var(--you-edge);border-radius:8px;padding:6px 8px}
+.you-line .icn svg{width:12px;height:12px;margin-top:2px}
+
+/* Rows and boxes that wait on the person keep their own shape; the yellow comes from [data-you] in ux.css. */
+.okbar[data-you]{color:var(--you-text);background:var(--you-bg)}
+.okbar[data-you] .you-tag{margin-right:4px}
+.need[data-you] .need-t>button,.bt-r[data-you] td{color:inherit}
+tr.bt-r[data-you]{box-shadow:inset 3px 0 0 var(--you-edge)}
+.ag-r[data-you]{border-radius:8px}
+.cp-p .you-tag,.need .you-tag,.ag-r .you-tag{margin-right:6px}
+.fmt-kind[data-you]{color:var(--you-text);border-radius:10px;padding:10px 12px}
+.lb-warn[data-you]{color:var(--you-text);border-radius:8px;padding:8px 10px}
+.lb-warn[data-you] .you-tag{margin-right:6px}
+
+/* Setup and runs: the way on is in the top bar, so the panels only say what going on does. */
+.su-on{margin-top:12px}
+.in-chat .asks{display:flex;flex-direction:column;gap:8px}
+.in-chat .asks .field span{color:var(--ink)}
+.in-chat .run-ask{display:flex;flex-direction:column;gap:8px}
+.in-chat .acts2{display:flex;gap:8px;margin-top:8px}
+.in-chat .seclist.offers{margin:0}
+/* A pill in a narrow column says all of what to do: it wraps rather than cut the words off. */
+.bt-r .you-tag,.cp-p .you-tag,.need .you-tag,.ag-r .you-tag{white-space:normal;height:auto;min-height:20px;padding:3px 7px;line-height:1.25;max-width:100%}
+
+/* Runs: a step that waits on the person is yellow on the canvas, with the hand and its words. */
+.wf-node.s-waiting{border-color:var(--you-edge);background:var(--you-bg);box-shadow:0 0 0 1.5px var(--you-edge),0 12px 26px -18px rgba(0,0,0,.35)}
+.wf-st.s-waiting{display:inline-flex;align-items:center;gap:4px;background:var(--you-fill);color:var(--on-you);border:1px solid var(--you-edge)}
+.wf-st.s-waiting .icn svg{width:10px;height:10px}
+.wf-kid.s-waiting,.run-kid.s-waiting{background:var(--you-bg);border-color:var(--you-edge);color:var(--you-text)}
+.wf-kid.s-waiting small,.run-kid.s-waiting small{color:var(--you-text)}
+.wf-kid.s-waiting i{border-color:var(--you-edge);background:var(--you-fill);box-shadow:0 0 0 2px var(--you-edge)}
+/* What a screen puts in the popover wraps inside it, never wider than the popover. */
+.in-chat{min-width:0;overflow-wrap:anywhere}
+
+/* A run's top bar: the waiting tag is yellow, and gives way to the steps, which carry the same mark. When the bar is
+   narrow the crumb shortens on both sides (Up stays), and Stop keeps only its icon. */
+.chead .run-tag.s-waiting{background:var(--you-fill);border-color:var(--you-edge);color:var(--on-you)}
+.chead:has(#head-steps .steps-h) .run-tag.s-waiting{display:none}
+.chead .run-stop{flex:none;min-width:32px}
+.chead .run-stop .icn svg{width:11px;height:11px}
+.chead:has(.run-tag) .crumb2>button{flex:0 1 auto;min-width:4em;overflow:hidden;text-overflow:ellipsis}
+.chead:has(.run-tag) .crumb2>b{min-width:4em}
+@container chead (max-width:1180px){.chead .run-stop-t{display:none}.chead .run-stop{padding-inline:8px}}
+@container app (max-width:760px){.chead .run-stop-t{display:none}.chead .run-stop{padding-inline:8px}.chead:has(.run-tag) .crumb2{min-width:0}}

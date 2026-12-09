@@ -13,6 +13,7 @@ import { goTo, usePiece } from '../studio/piece.ts';
 import { preview, useVersions } from '../studio/versions.ts';
 import { feedbackRows } from './feedback.ts';
 import { RequestView } from './RequestView.tsx';
+import { KindMark } from '../workflows/Flow.tsx';
 import type { Saved } from './requests.ts';
 
 type Props = {
@@ -101,6 +102,7 @@ export function FeedbackRail({ project, workspace, saved, messages, navigate, re
                   {message.by === 'user' && <div className="feedback-progress">
                     <CommentStatus message={message} messages={comment.data.messages} request={row.request} revision={Boolean(comment.data.anchor.review)} />
                   </div>}
+                  {message.by === 'user' && index === comment.data.messages.findLastIndex((m) => m.by === 'user') && <CommentOutcome comment={comment} />}
                 </li>;
               }
               if (row.kind === 'review') {
@@ -130,8 +132,42 @@ export function FeedbackRail({ project, workspace, saved, messages, navigate, re
               </li>;
             })}
           </ol>
+          <RoundNow project={project} comments={piece.comments} />
         </div>
       </div>
     </>
   );
+}
+
+const counted = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const STEP_WORD = { todo: 'Waiting its turn', running: 'Running again now', done: 'Done again', failed: 'Did not finish' } as const;
+
+/** Where a comment stands once a round has dealt with it, with the agent's note on what it did. */
+function CommentOutcome({ comment }: { comment: Doc<'comment'> }) {
+  const { state, outcome, outcomeNote } = comment.data;
+  if (state === 'pending') return <p className="feedback-state">Saved, waiting for Act.</p>;
+  if (state === 'acting') return <p className="feedback-state">Being acted on now.</p>;
+  if (state !== 'done') return null;
+  return <p className="feedback-state"><b>{outcome === 'done' ? 'Done' : 'No change'}.</b>{outcomeNote ? ` ${outcomeNote}` : ''}</p>;
+}
+
+/** How the comments stand now: saved and waiting, a round being worked on and its steps, or the last round's summary. */
+function RoundNow({ project, comments }: { project: Doc<'project'>; comments: Doc<'comment'>[] }) {
+  const mine = comments.filter((c) => c.data.projectId === project.id);
+  const waiting = mine.filter((c) => c.data.state === 'pending').length;
+  const acting = mine.filter((c) => c.data.state === 'acting').length;
+  const round = project.data.rounds.findLast((r) => r.status === 'acting');
+  const last = project.data.rounds.findLast((r) => r.status !== 'acting');
+  if (round) {
+    return (
+      <div className="fbsum feedback-round" role="status">
+        <b>Working on {acting ? `${counted(acting, 'comment')} together` : 'your board changes'}.</b>{' '}
+        {round.steps.length ? `I read them all, then chose to do ${round.steps.map((s) => s.title || s.stepId).join(' and ')} again, once each.` : 'I am reading them all first.'} A comment you save now waits for the next round.
+        {round.steps.length > 0 && <ul className="made">{round.steps.map((s) => <li key={s.stepId}><KindMark kind="agent" />{s.title || s.stepId}<span className="mono">{STEP_WORD[s.status]}</span></li>)}</ul>}
+      </div>
+    );
+  }
+  if (waiting) return <div className="fbsum feedback-round"><b>{counted(waiting, 'comment')} saved.</b> Nothing has started. Add more on any view. When all your feedback is in, press <b>Act on {counted(waiting, 'comment')}</b> at the top right.</div>;
+  if (last) return <div className="fbsum feedback-round"><b>{last.status === 'stopped' ? 'Stopped' : 'Round finished'}.</b> {last.summary || (last.status === 'stopped' ? 'Nothing more was changed. The comments are saved again.' : 'Each comment says what happened.')}</div>;
+  return null;
 }

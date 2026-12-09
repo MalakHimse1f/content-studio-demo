@@ -16,6 +16,7 @@ import { createStudio, type Studio } from '../src/app.ts';
 import { lay } from '../src/media/screen-run.ts';
 import { tellsFor } from '../src/ops/review.ts';
 import { plateFrame, recordingFrame } from './plate.ts';
+import { inFormat } from './inFormat.ts';
 
 const agent: AgentDriver = {
   id: 'claude', label: 'Claude',
@@ -90,7 +91,7 @@ test('a recording of the wrong shape for the device is pointed out', () => {
 
 test('a screen-recording shot is set up, laid for free, says where the green was lost, and can be laid again', { timeout: 240_000 }, async () => {
   const ws = (await must('workspace_create', { name: 'Apps' }, null)).id as string;
-  const idea = await must('concept_save', { idea: { platform: 'tiktok', format: 'short_video', title: 'The app nobody told you about', topic: 'apps', hook: 'Why did nobody tell me about this?', angle: 'Show it working.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'Phone in hand' }] } } }, ws);
+  const idea = await must('concept_save', inFormat({ idea: { platform: 'tiktok', format: 'short_video', title: 'The app nobody told you about', topic: 'apps', hook: 'Why did nobody tell me about this?', angle: 'Show it working.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'Phone in hand' }] } } }), ws);
   await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
   const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
   const draft = await must('draft_save', { projectId: project, draft: { caption: 'Found it.', video: { durationSec: 3, style: 'ugc', continuity: {}, shots: [
@@ -204,7 +205,7 @@ test('a screen-recording shot is set up, laid for free, says where the green was
 
 test('laying again keeps the trim, never lays over a clip put there by hand, remakes on the green-screen clip, and keeps photos tied to what was made from them', { timeout: 300_000 }, async () => {
   const ws = (await must('workspace_create', { name: 'Apps again' }, null)).id as string;
-  const idea = await must('concept_save', { idea: { platform: 'tiktok', format: 'short_video', title: 'One more app', topic: 'apps', hook: 'Look at this.', angle: 'Show it.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'Phone' }] } } }, ws);
+  const idea = await must('concept_save', inFormat({ idea: { platform: 'tiktok', format: 'short_video', title: 'One more app', topic: 'apps', hook: 'Look at this.', angle: 'Show it.', sketch: { kind: 'shots', lines: [{ label: '0s', text: 'Phone' }] } } }), ws);
   await must('concept_decide', { id: idea.id, decision: 'keep' }, ws);
   const project = studio.store.list('project', ws).find((p) => p.data.conceptId === idea.id)!.id;
   const draft = await must('draft_save', { projectId: project, draft: { caption: 'It.', video: { durationSec: 1, style: 'ugc', continuity: {}, shots: [{ part: 'Hook', from: 0, to: 1, sees: 'A phone in hand', screen: 'phone' }] } } }, ws);

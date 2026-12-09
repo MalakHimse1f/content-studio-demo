@@ -1,10 +1,13 @@
 // The four views of a piece, along the top of the studio. Each tab carries the workflow steps that fill it as
 // numbered dots: done, your turn, working, not yet. A tab's name shows the view; a dot also opens that step in the
-// right pane. A view with nothing on it yet says what will land there.
+// right pane. A view with nothing on it yet says what will land there. These tabs are the Studio's step header: a view
+// that waits on the person (assets to pick on the Board, a step that is their turn) carries the needs-you mark.
 import { useEffect } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
+import { castOf, openRoles } from '@studio/shared/roles';
 import { IC, Icon } from '../ui/icons.tsx';
+import { NeedsYou } from '../ui/NeedsYou.tsx';
 import { emptyView, counted, LOOK_WORD, setSide, useMaking, useSide, VIEW_NAME, type Making, type View } from './steps.ts';
 
 export function ViewTabs({ workspace, projectId }: { workspace: Doc<'workspace'>; projectId: string }) {
@@ -16,6 +19,8 @@ export function ViewTabs({ workspace, projectId }: { workspace: Doc<'workspace'>
   const landed = Boolean(empty && filled(empty));
   useEffect(() => { if (empty && landed) openView(empty); }, [empty, landed]);
   if (!making.project) return null;
+  const toPick = openRoles(making.workflow?.roles ?? [], castOf(making.project.data)).length;
+  const youOn = (view: View, mine: Making['dots']) => (view === 'board' && toPick ? `${toPick === 1 ? 'An asset' : `${toPick} assets`} to pick` : mine.some((d) => d.look === 'wait' && d.step.kind === 'you') ? 'Your turn' : '');
   return (
     <div className="bw vt-bar">
       <div className="vtabs" role="navigation" aria-label="The views of this piece" style={{ gridTemplateColumns: `repeat(${groups.length},minmax(0,1fr))` }}>
@@ -25,6 +30,7 @@ export function ViewTabs({ workspace, projectId }: { workspace: Doc<'workspace'>
               <b>{g.name}</b>
               {g.comments > 0 && <em title={`${counted(g.comments, 'comment')} waiting`}><Icon svg={IC.chat} />{g.comments}</em>}
               <small>{g.word}</small>
+              {youOn(g.view, g.dots) && <NeedsYou compact title={youOn(g.view, g.dots)}>{youOn(g.view, g.dots)}</NeedsYou>}
             </button>
             <div className="vt-s">
               {g.dots.map((d, i) => (

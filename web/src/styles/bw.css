@@ -857,3 +857,26 @@ tr[data-toast]:hover td{background:var(--f1)}
 .bd-f .bd-use,.bk .bd-use{margin-left:4px}
 .bd-legend.wide li{grid-template-columns:118px minmax(0,1fr)}
 .bd-legend .bd-use{justify-self:start}
+
+/* ---------- formats: a pair, what makes it work and how it is made ---------- */
+.w-ncard.fcard.off{opacity:.62}
+.w-ncard.fcard.off:hover{opacity:1}
+.fmt-rule{display:flex;align-items:center;gap:7px;margin-top:26px;color:var(--t3)}
+.fmt-rule svg{width:12px;height:12px;flex:none}
+.study-row{cursor:default;align-items:center;animation:insec .45s var(--glide) backwards}
+.study-row>div:first-child{display:flex;flex-direction:column;gap:2px;min-width:0}
+.study-row small{font-size:12.5px;color:var(--t2);line-height:1.45}
+.study-row small.mono{font:400 10.5px/1.5 var(--mono);color:var(--t3)}
+.study-a{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end}
+.pass-note{margin:0 0 4px;padding:11px 13px;border:1px solid var(--bd);border-radius:12px;background:var(--paper);animation:insec .45s var(--glide) backwards}
+.pass-t{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12.5px;line-height:1.5;color:var(--t2)}
+.pass-t>span{flex:1 1 320px;min-width:0}
+.pass-t b{color:var(--ink);font-weight:600}
+.pass-l{margin-top:9px;padding-top:9px;border-top:1px solid var(--hair);max-height:260px;overflow:auto;font-size:12.5px;line-height:1.55;color:var(--t2)}
+.study-ctx{display:flex;flex-direction:column;gap:5px;padding:11px 13px;border:1px solid var(--ink);border-radius:12px;background:var(--paper);font-size:12.5px;line-height:1.5;color:var(--t2);animation:insec .45s var(--glide) backwards}
+.study-ctx b{color:var(--ink);font-size:13px;font-weight:600}
+.study-ctx .lk{align-self:flex-start}
+.draft-half{margin:10px 0 4px;padding:10px 0 2px;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
+.draft-half h4{display:flex;align-items:baseline;gap:8px}
+.draft-half .skeleton{margin-top:6px}
+.draft-half .skeleton li{grid-template-columns:78px minmax(0,1fr)}
