@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 
 import type { Doc } from '@studio/shared/domain';
 import { PLATFORM_LABEL } from '@studio/shared/labels';
-import { cutState, PIXELS, postedGaps, shotMedia, slotOf, stillShots, stillWords } from '@studio/shared/media';
+import { cutState, PIXELS, postedGaps, shotMedia, slotOf, stillShots, stillWords, yoursSound } from '@studio/shared/media';
 import { useChoice } from '../lib/ask.ts';
 import { useStudio } from '../lib/store.ts';
 import { useLeaving } from '../ui/ArrowPop.tsx';
@@ -18,6 +18,7 @@ import { Arriving } from './Place.tsx';
 import { lengthOf, Preview, useShotTimes } from './Preview.tsx';
 import { Timeline, Wave, target, type Spot } from './Timeline.tsx';
 import { makeMedia, stateOf, useDrawing, usePreview, useWaiting } from './versions.ts';
+import { replaceWith, ReplaceButton } from './replace.tsx';
 
 type Version = Doc<'version'>;
 type Draft = Doc<'draft'>;
@@ -48,8 +49,8 @@ function Bin({ draft, version, locked }: { draft: Draft; version: Version; locke
   const takes = shots.flatMap((s, i) => (slotOf(version.data, s.id)?.earlier ?? []).map((m) => ({ shot: s, number: i + 1, media: m }))).reverse();
   const { edit } = version.data;
   const sounds = [
-    ...(edit.music ? [{ media: edit.music, note: 'music, under everything' }] : []),
-    ...(edit.voice ? [{ media: edit.voice, note: 'voice, over the whole video' }] : []),
+    ...(edit.music ? [{ media: edit.music, note: `${yoursSound(version.data, 'music') ? 'yours · ' : ''}music, under everything` }] : []),
+    ...(edit.voice ? [{ media: edit.voice, note: `${yoursSound(version.data, 'voice') ? 'yours · ' : ''}voice, over the whole video` }] : []),
     ...shots.flatMap((s, i) => { const line = edit.shots[s.id]?.sound; return line ? [{ media: line, note: `with shot ${i + 1}` }] : []; }),
   ];
   const file = useRef<HTMLInputElement>(null);
@@ -73,10 +74,12 @@ function Bin({ draft, version, locked }: { draft: Draft; version: Version; locke
       {sounds.map((s) => <BinItem key={`${s.note}${s.media}`} media={s.media} name={media.get(s.media)?.name ?? 'Sound'} note={s.note} onClick={() => setHead(version.id, { shot: '' })} />)}
       {!locked && (
         <div className="bin-add">
-          <button type="button" className="btn sm" onClick={() => file.current?.click()}>{edit.music ? 'Change music' : 'Add music'}</button>
-          <button type="button" className="btn sm" onClick={() => voice.current?.click()}>{edit.voice ? 'Change voice' : 'Add voice'}</button>
-          <input ref={file} type="file" accept="audio/*" hidden onChange={(e) => { void bring(e.target.files?.[0], (m) => changeEdit(version, { music: m })); e.target.value = ''; }} />
-          <input ref={voice} type="file" accept="audio/*" hidden onChange={(e) => { void bring(e.target.files?.[0], (m) => changeEdit(version, { voice: m })); e.target.value = ''; }} />
+          {edit.music ? <ReplaceButton draft={draft} version={version} place="music" label="the music" />
+            : <button type="button" className="btn sm" onClick={() => file.current?.click()}>Add music</button>}
+          {edit.voice ? <ReplaceButton draft={draft} version={version} place="voice" label="the voice" />
+            : <button type="button" className="btn sm" onClick={() => voice.current?.click()}>Add voice</button>}
+          <input ref={file} type="file" accept="audio/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void replaceWith(draft, version.id, 'music', f); }} />
+          <input ref={voice} type="file" accept="audio/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void replaceWith(draft, version.id, 'voice', f); }} />
         </div>
       )}
     </div>

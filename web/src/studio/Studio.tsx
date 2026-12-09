@@ -21,6 +21,8 @@ import { buildBoard } from './send.ts';
 import { Writing } from './TextPost.tsx';
 import { WritingComments } from './WritingComments.tsx';
 import { useVersions } from './versions.ts';
+import { ReplaceInChat } from './replace.tsx';
+import { AgainInChat } from './Side.tsx';
 
 /** Pieces already being asked for, so opening one twice doesn't ask twice. */
 const asked = new Set<string>();
@@ -112,6 +114,8 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
         onMade={() => {}} onClose={() => closeComment(project.id, goal.n)}
         onReview={saved.data.anchor.review ? (revision) => goTo(project.id, finalWs(revision.versionId),
           { comment: { ...goal.comment!, stage: 'final', revision: true } }) : undefined} />}
+      <ReplaceInChat workspace={workspace} project={project} drafts={drafts} />
+      <AgainInChat workspace={workspace} projectId={project.id} />
       {nothing && !showArticleFinal && !empty && (
         <div className="studio-empty" role="status">
           <h2>{activity ? 'Putting the board together' : project.data.title}</h2>

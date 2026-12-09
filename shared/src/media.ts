@@ -307,3 +307,43 @@ export function madeWithWords(named: string[]): string[] {
   }))];
   return words.filter((w) => !words.some((o) => o !== w && w.toLowerCase().startsWith(`${o.toLowerCase()} (`)));
 }
+
+// ---- Replacing a made asset with the person's real one ------------------------------------------------------------
+
+/** The sounds laid under a whole video, which a person's own recording can take the place of. */
+export const SOUNDS = ['voice', 'music'] as const;
+export type SoundPlace = typeof SOUNDS[number];
+export const isSoundPlace = (place: string): place is SoundPlace => (SOUNDS as readonly string[]).includes(place);
+
+/** How a version records that its voice or music is the person's own file, in what it was made with. */
+export const YOURS: Record<SoundPlace, string> = { voice: 'Your own voice recording', music: 'Your own music' };
+
+/** Whether the voice or music under a version is the person's own file. */
+export const yoursSound = (version: Pick<Version, 'edit' | 'madeWith'>, place: SoundPlace): boolean =>
+  Boolean(version.edit[place]) && version.madeWith.includes(YOURS[place]);
+
+/** Whether what fills a place (a slide, a shot, the finished video, the voice or the music) is the person's own. */
+export function isYours(version: Pick<Version, 'items' | 'edit' | 'madeWith'>, place: string): boolean {
+  if (isSoundPlace(place)) return yoursSound(version, place);
+  const item = slotOf(version, place);
+  return Boolean(item?.media && item.own);
+}
+
+/** What kind of file replaces what is in a place, in words: the file picker's filter and the person's words. */
+export function replaceKind(draft: Pick<Draft, 'video'>, place: string): { accept: string; word: string } {
+  if (place === 'voice') return { accept: 'audio/*', word: 'voice recording' };
+  if (place === 'music') return { accept: 'audio/*', word: 'music track' };
+  if (place === CUT) return { accept: 'video/*', word: 'video' };
+  if (draft.video) return { accept: 'image/png,image/jpeg,image/webp,video/*', word: 'clip or picture' };
+  return { accept: 'image/png,image/jpeg,image/webp', word: 'picture' };
+}
+
+/** Whether a file of this type can take this place. Empty when it can, else why not in the person's words. */
+export function replaceFits(draft: Pick<Draft, 'video'>, place: string, mime: string): string {
+  const picture = mime.startsWith('image/') && mime !== 'image/svg+xml';
+  const clip = mime.startsWith('video/');
+  if (isSoundPlace(place)) return mime.startsWith('audio/') ? '' : `The ${place} takes a sound file.`;
+  if (!draft.video && place !== CUT) return picture ? '' : 'This place takes a picture (PNG, JPEG or WebP).';
+  if (place === CUT) return clip ? '' : 'The finished video has to be a video file.';
+  return picture || clip ? '' : 'A shot takes a picture or a video clip.';
+}

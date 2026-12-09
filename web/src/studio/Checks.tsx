@@ -6,8 +6,6 @@ import type { Doc } from '@studio/shared/domain';
 import { placesOf } from '@studio/shared/media';
 import { lookMark, pictureTells, postedWords, rulesFor, tellsIn } from '@studio/shared/tells';
 import { AgentPicker } from '../agent/AgentPicker.tsx';
-import { RequestView } from '../agent/RequestView.tsx';
-import { requests } from '../agent/requests.ts';
 import { send, useChoice, useReader } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
 import { ago } from '../lib/format.ts';
@@ -94,17 +92,13 @@ function Item({ project, flag, on, onPick, onShow, onFix, canFix }: ItemProps) {
 
 /** The fresh agent while it looks: what it is doing, and anything it needs from them. */
 function Looking({ look, workspaceId }: { look: Doc<'review'>; workspaceId: string }) {
-  const workspace = useStudio((s) => s.docs.get(workspaceId) as Doc<'workspace'>);
   const threadId = look.data.threadId ?? '';
-  const messages = useDocs('message', workspaceId);
   const activity = useStudio((s) => s.activity.get(threadId));
   const thread = useStudio((s) => s.docs.get(threadId) as Doc<'thread'> | undefined);
   const agent = useStudio((s) => s.providers.find((p) => p.id === thread?.data.provider)?.label ?? 'The agent');
-  const request = requests(messages.filter((m) => m.data.threadId === threadId), []).at(-1);
   return (
     <>
-      <p>A fresh {agent} is looking. It hasn’t seen how this was made.</p>
-      {request && <div className="look-live"><RequestView request={{ ...request, asked: null }} workspace={workspace} activity={activity} agent={agent} /></div>}
+      <p>A fresh {agent} is looking{activity ? `: ${activity.label || 'working'}` : ''}. It hasn’t seen how this was made. What it says is in the Agent chat.</p>
       {threadId && <button type="button" className="lk" onClick={() => void op('agent_stop', { threadId }, workspaceId).catch(failed)}>Stop looking</button>}
     </>
   );
@@ -154,7 +148,7 @@ export function Checks({ project, draft, version, lookable, notYet, onSent, sett
   };
   const fix = (of: Flag[]) => {
     const label = of.length === 1 ? `Fix: ${of[0]!.said.slice(0, 90)}` : `Fix the ${of.length} things flagged`;
-    send(ws, place, choice, { label, text: fixText(draft, version, of) }).then(() => { toast('Sent. The answer shows beside the piece.'); onSent?.(); }).catch(failed);
+    send(ws, place, choice, { label, text: fixText(draft, version, of) }).then(() => { dispatchEvent(new Event('studio:open-chat')); onSent?.(); }).catch(failed);
   };
   const start = () => {
     setSending(true);

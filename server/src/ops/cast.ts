@@ -37,7 +37,7 @@ export function castFor(ctx: Reads, project: Doc<'project'>) {
   const assets = assetsOf(ctx, project);
   return {
     roles, cast, format: name, words: castWords(roles, cast, assets),
-    byRole: Object.fromEntries(roles.map((r) => [r.key, (cast.picks[r.key]?.assetIds ?? []).map((a) => { const found = assets.find((x) => x.id === a); return found ? `${found.data.name} (library item ${a})` : `library item ${a}`; }).join(', ') || (cast.picks[r.key]?.make.trim() ? `a new one, to be made first: ${cast.picks[r.key]!.make.trim()}` : cast.picks[r.key]?.skipped ? 'skipped' : `not picked yet: ask the person to pick it under Roles on the piece`)])),
+    byRole: Object.fromEntries(roles.map((r) => [r.key, (cast.picks[r.key]?.assetIds ?? []).map((a) => { const found = assets.find((x) => x.id === a); return found ? `${found.data.name} (library item ${a})` : `library item ${a}`; }).join(', ') || (cast.picks[r.key]?.make.trim() ? `a new one, to be made first: ${cast.picks[r.key]!.make.trim()}` : cast.picks[r.key]?.skipped ? 'skipped' : `not picked yet: the person picks it on its slot on the Board`)])),
   };
 }
 
@@ -78,7 +78,7 @@ export const castOps: Op[] = [
       const person = ctx.actor.type === 'user';
       const { roles, name } = rolesOf(ctx, project);
       if (!roles.length) throw new StoreError('invalid', name ? `“${name}” names no roles, so there is nothing to pick.` : 'This piece has no format yet, so it has no roles.');
-      if (input.confirm && !person) throw new StoreError('invalid', 'Only the person confirms what fills the roles. Suggest with a reason and tell them to confirm under Roles on the piece.');
+      if (input.confirm && !person) throw new StoreError('invalid', 'Only the person confirms what fills the roles. Suggest with a reason; they confirm on the Board.');
       const assets = assetsOf(ctx, project);
       const cast: Cast = structuredClone(castOf(project.data));
       let changed = false;
@@ -108,7 +108,7 @@ export const castOps: Op[] = [
         cast.confirmedAt = new Date().toISOString();
       }
       const saved = ctx.store.write(ctx.actor, input.confirm ? 'Confirmed what fills the roles' : person ? 'Picked what fills a role' : 'Suggested what fills a role', (w) => w.update('project', project.id, { cast }));
-      return { id: saved.id, ...castBrief(ctx, saved), ...(person ? {} : { next: 'The person sees your suggestion under Roles on the piece, changes it if they want and confirms. Nothing is made before that.' }) };
+      return { id: saved.id, ...castBrief(ctx, saved), ...(person ? {} : { next: 'The person sees your suggestion on its slot on the Board, changes it if they want and confirms. Nothing is made before that.' }) };
     },
   }),
 ];
