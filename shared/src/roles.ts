@@ -36,8 +36,8 @@ export const suggested = (roles: Role[], cast: Cast): Role[] => roles.filter((r)
 export function castHold(roles: Role[], cast: Cast, formatName: string): string {
   if (!roles.length) return '';
   const open = openRoles(roles, cast);
-  if (open.length) return `Nothing is made yet: “${formatName}” needs ${open.map((r) => `${r.name} (${ROLE_KIND_LABEL[r.kind].toLowerCase()})`).join(', ')} picked for this piece. Pick from Brand, ask for a new one to be made, then confirm, under Roles on the piece.`;
-  if (!cast.confirmedAt) return `Nothing is made yet: the person has not confirmed which Brand assets fill the roles of “${formatName}” for this piece. They confirm under Roles on the piece.`;
+  if (open.length) return `Nothing is made yet: “${formatName}” needs ${open.map((r) => `${r.name} (${ROLE_KIND_LABEL[r.kind].toLowerCase()})`).join(', ')} picked for this piece. They pick each on its slot on the Board (a Brand asset, a new one to be made, or a file), then press Use these and make it.`;
+  if (!cast.confirmedAt) return `Nothing is made yet: the person has not confirmed which Brand assets fill the roles of “${formatName}” for this piece. They confirm with Use these and make it, on the Board.`;
   return '';
 }
 
@@ -59,3 +59,22 @@ export const castWords = (roles: Role[], cast: Cast, assets: Asset[]): string =>
 
 /** The role keys a text calls, as {role.<key>}. */
 export const slotsIn = (text: string): string[] => [...new Set([...text.matchAll(/\{role\.([a-z0-9-]{1,40})\}/g)].map((m) => m[1]!))];
+
+/** Where one role's slot on the Board stands: open (required, nothing yet), suggested by an agent, filled, or left out. */
+export type SlotState = 'open' | 'empty' | 'suggested' | 'filled' | 'skipped';
+export function slotState(role: Role, cast: Cast): SlotState {
+  const pick = cast.picks[role.key];
+  if (!filled(role, cast)) return role.required ? 'open' : 'empty';
+  if (pick?.skipped && !pick.assetIds.length && !pick.make.trim()) return 'skipped';
+  return pick?.by === 'agent' && !cast.confirmedAt ? 'suggested' : 'filled';
+}
+
+/**
+ * What the Board's next step says about the roles: what is still missing, in the person's words ("2 assets picked"),
+ * or '' when everything required is filled. `confirm` is true when the picks still wait for the person's yes.
+ */
+export function castNext(roles: Role[], cast: Cast): { missing: string; confirm: boolean; open: Role[] } {
+  const open = openRoles(roles, cast);
+  const missing = open.length ? `${open.length === 1 ? 'an asset' : `${open.length} assets`} picked` : '';
+  return { missing, confirm: roles.length > 0 && !open.length && !cast.confirmedAt, open };
+}

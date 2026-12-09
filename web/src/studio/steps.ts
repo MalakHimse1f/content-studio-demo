@@ -133,10 +133,10 @@ export function useMaking(workspace: Doc<'workspace'>, projectId: string) {
 
 export type Making = ReturnType<typeof useMaking>;
 
-// ---- What the right pane shows for a piece
+// ---- What the right pane shows for a piece: its Details, of the piece or of one step
 
-export type Side = { tab: 'feedback' | 'step' | 'piece'; stepId: string };
-const FIRST: Side = { tab: 'feedback', stepId: '' };
+export type Side = { tab: 'step' | 'piece'; stepId: string };
+const FIRST: Side = { tab: 'piece', stepId: '' };
 let sides: ReadonlyMap<string, Side> = new Map();
 const listeners = new Set<() => void>();
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
