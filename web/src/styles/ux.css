@@ -7,11 +7,11 @@
    --you-bg with --you-text and a --you-edge line: a box or a row that waits (8.5:1 light, 10.4:1 dark). */
 :root{
   --you-fill:#f5c518; --on-you:#1f1800;
-  --you-bg:#fff4c2; --you-edge:#d9a900; --you-text:#5a4300;
+  --you-bg:#fff4c2; --you-bg-on:#fff1b5; --you-edge:#d9a900; --you-text:#5a4300;
 }
 :root[data-theme="dark"]{
   --you-fill:#e9c43a; --on-you:#1b1500;
-  --you-bg:#2d2709; --you-edge:#a88a12; --you-text:#f2d75c;
+  --you-bg:#2d2709; --you-bg-on:#3a320c; --you-edge:#a88a12; --you-text:#f2d75c;
 }
 
 .you-tag{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:6px;border:1px solid var(--you-edge);background:var(--you-fill);color:var(--on-you);font:600 11px/1 var(--sans);white-space:nowrap;flex:none}
@@ -20,6 +20,11 @@
 .you-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* A box, a row or a slot on the canvas that waits on the person. It also carries a .you-tag with words. */
 [data-you]{background:var(--you-bg);box-shadow:0 0 0 1.5px var(--you-edge);border-color:var(--you-edge)}
+/* One even surface at rest, on hover, with the focus in it, and selected: the yellow is painted on the whole row or
+   card, never on its cells (a row laid out as a grid would show gaps), and those states deepen it rather than
+   replace it with the plain hover grey. The doubled attribute outranks any list's own :hover or .sel. */
+[data-you][data-you]:is(:hover,:focus-within,.sel,.open,.on,[aria-selected="true"],[aria-current="true"]){background:var(--you-bg-on)}
+[data-you]>td,[data-you]>th{background:transparent}
 
 /* ---------- the next step: always the right end of the top bar ---------- */
 #head-next{display:flex;align-items:center;flex:none;margin-left:auto}
@@ -41,14 +46,15 @@
 .steps-h li{display:flex;align-items:center;gap:5px;color:var(--t3);white-space:nowrap;flex:none}
 .steps-h li+li::before{content:"";width:14px;height:1px;background:var(--bd);margin-right:4px}
 .steps-h li>i{display:grid;place-items:center;width:17px;height:17px;border-radius:50%;border:1px solid var(--bd);font:600 10px/1 var(--mono);font-style:normal}
-.steps-h li>i .icn svg{width:8px;height:8px}
+.steps-h li>i>.icn{display:inline-grid;place-items:center}
+.steps-h li>i .icn svg{width:10px;height:10px}
 .steps-h li.done{color:var(--t2)}
-.steps-h li.done>i{background:var(--f2);border-color:var(--f2);color:var(--ink)}
+.steps-h li.done>i{background:var(--f2);border-color:var(--t3);color:var(--ink)}
 .steps-h li.now{color:var(--ink);font-weight:600}
 .steps-h li.now>i{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
 .chead:has(#head-steps:not(:empty)){container:chead / inline-size}
 .chead:has(#head-steps:not(:empty)) .crumb2{min-width:min(160px,22%)}
-@container chead (max-width:1180px){.steps-h li:not(.now) span{display:none}}
+@container chead (max-width:1180px){.steps-h li:not(.now)>span{display:none}}
 @container chead (max-width:640px){.steps-h li:not(.now){display:none}.steps-h li+li::before{display:none}}
 @container app (max-width:760px){#head-steps{display:none}}
 
@@ -71,6 +77,12 @@
 .in-chat.you{background:var(--you-bg);border-color:var(--you-edge);box-shadow:none}
 .in-chat-h{font-size:11px;font-weight:600;color:var(--t2);margin-bottom:6px}
 .in-chat.you .in-chat-h{color:var(--you-text)}
+/* An agent error: the failure colour, what went wrong, and what to do. */
+.in-chat.trouble{background:var(--warn-bg);border-color:var(--warn-edge);color:var(--warn-text)}
+.in-chat.trouble .in-chat-h{color:var(--warn-text)}
+.trouble-do{margin-top:6px}
+.trouble-x{display:inline-flex;align-items:center;gap:4px;margin-top:8px;color:inherit}
+.trouble-x .icn svg{width:10px;height:10px}
 .chat-spend{margin:0 0 4px;padding-top:6px}
 .chat-tries{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 0;border-top:1px solid var(--hair)}
 .chat-tries .try{padding:5px 9px;font-size:12px}

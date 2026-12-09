@@ -135,3 +135,21 @@ test('a voice the person gives goes into a new version that the next join uses, 
   await must('video_edit', { versionId: done.versionId, voice: madeVoice }, p.ws);
   assert.equal(yoursSound(studio.store.get('version', done.versionId).data, 'voice'), false, 'the person changing it takes the mark off');
 });
+
+test('a version saved when "your own voice" was a made-with line reads with the field set, and the line gone', async () => {
+  const p = await piece('Older voice', 'short_video', { caption: 'Older.', video: { durationSec: 2, style: 'brand', continuity: {}, shots: [{ part: 'Hook', from: 0, to: 2, sees: 'The crack' }] } });
+  const id = (await must('version_start', { draftId: p.draft.id }, p.ws)).id as string;
+  const voice = await upload(wav(), 'their-voice.wav');
+  // Write it the old way, straight into the database: no `yours`, and the mark in what it was made with.
+  const row = studio.store.db.prepare('select data from docs where id = ?').get(id) as { data: string };
+  const data = JSON.parse(row.data);
+  delete data.edit.yours;
+  data.edit.voice = voice;
+  data.madeWith = ['Your own voice recording', 'Drawn in code'];
+  studio.store.db.prepare('update docs set data = ? where id = ?').run(JSON.stringify(data), id);
+  const read = studio.store.get('version', id).data;
+  assert.ok(yoursSound(read, 'voice'), 'still their voice');
+  assert.equal(yoursSound(read, 'music'), false);
+  assert.deepEqual(read.madeWith, ['Drawn in code'], 'the made-with list no longer carries it');
+  await assert.rejects(asAgent('video_edit', { versionId: id, voice: await upload(wav(), 'made.wav') }, p.ws), /own recording/, 'and an agent still leaves it');
+});

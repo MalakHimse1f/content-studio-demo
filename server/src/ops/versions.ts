@@ -5,7 +5,7 @@ import { needCast } from './cast.ts';
 
 import { articleOf, articleProblems, canOmitArticleAlt, hasLegacyArticleFrames } from '@studio/shared/article';
 import { cutShot, videoEdit, type Data, type Doc } from '@studio/shared/domain';
-import { aspectOf, CUT, cutSettings, cutState, isSoundPlace, madeWithWords, PIXELS, placesOf, gapsIn, placesToMake, postedGaps, replaceFits, slotOf, stillMissing, unfilledShots, YOURS, yoursSound, type Place } from '@studio/shared/media';
+import { aspectOf, CUT, cutSettings, cutState, isSoundPlace, madeWithWords, PIXELS, placesOf, gapsIn, placesToMake, postedGaps, replaceFits, slotOf, stillMissing, unfilledShots, yoursSound, type Place } from '@studio/shared/media';
 import { activeExcerpts, adSoundAllowed, excerptApprovalIssue, missingRecordings, productionTimingIssues, soundForMedia } from '@studio/shared/production';
 import { overlayBehind } from '@studio/shared/screen';
 import { aiPerson, disclosureTell, showsAiPerson } from '@studio/shared/tells';
@@ -448,8 +448,7 @@ export async function replaceAsset(ctx: OpContext, input: { draftId: string; ver
     kept = picked?.data.edit[slot] ?? null;
     ctx.store.write(ctx.actor, `Put your own ${slot} in ${version.data.label}`, (w) => {
       const now = w.list('version', project.workspaceId).find((v) => v.id === version.id)!;
-      const madeWith = [...now.data.madeWith.filter((m) => m !== YOURS[slot]), YOURS[slot]];
-      w.update('version', version.id, { edit: { ...now.data.edit, [slot]: input.media }, madeWith, note: `Your own ${slot} in place of the one that was made.`.slice(0, 600) });
+      w.update('version', version.id, { edit: { ...now.data.edit, [slot]: input.media, yours: { ...now.data.edit.yours, [slot]: true } }, note: `Your own ${slot} in place of the one that was made.`.slice(0, 600) });
     });
   } else {
     const current = slotOf(version.data, input.place);
@@ -820,9 +819,8 @@ export const versionOps: Op[] = [
       }
       const { versionId: _, shot, ...whole } = input;
       // The person changing their own voice or music for another file: it is no longer marked as theirs.
-      const notYours = (['voice', 'music'] as const).filter((slot) => input[slot] !== undefined && input[slot] !== version.data.edit[slot] && yoursSound(version.data, slot)).map((slot) => YOURS[slot]);
+      const notYours = (['voice', 'music'] as const).filter((slot) => input[slot] !== undefined && input[slot] !== version.data.edit[slot] && yoursSound(version.data, slot));
       return ctx.store.write(ctx.actor, `Changed the edit of ${version.data.label}`, (w) => {
-        if (notYours.length) w.update('version', version.id, { madeWith: version.data.madeWith.filter((m) => !notYours.includes(m)) });
         const held = w.list('version', project.workspaceId).find((v) => v.id === version.id)!.data.edit;
         const shots = { ...held.shots };
         if (shot) {
@@ -830,7 +828,8 @@ export const versionOps: Op[] = [
           shots[shotId] = videoEdit.shape.shots.unwrap().valueType.parse({ ...(reset ? {} : shots[shotId]), ...Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined)) });
         }
         const said = Object.fromEntries(Object.entries(whole).filter(([, v]) => v !== undefined));
-        return brief(w.update('version', version.id, { edit: { ...held, ...said, shots } }));
+        const yours = { ...held.yours, ...Object.fromEntries(notYours.map((slot) => [slot, false])) };
+        return brief(w.update('version', version.id, { edit: { ...held, ...said, shots, yours } }));
       });
     },
   }),

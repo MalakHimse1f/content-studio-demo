@@ -1,6 +1,8 @@
 // Short notices. Changes made by agents outside the app are announced, since nothing else on screen says who did them.
 import { useEffect, useSyncExternalStore } from 'react';
 
+import { AGENT_OPS, reportTrouble } from '../agent/trouble.tsx';
+import type { OpError } from '../lib/api.ts';
 import { onChanges } from '../lib/store.ts';
 
 type Toast = { id: number; text: string; act?: { label: string; run: () => void }; out?: boolean };
@@ -19,7 +21,12 @@ export function toast(text: string, act?: Toast['act']): void {
   setTimeout(() => set(toasts.filter((t) => t.id !== id)), (act ? 5600 : 3200) + 400);
 }
 
-export const failed = (error: unknown) => toast((error as Error).message || 'That did not work.');
+/** Says an error. When the action handed work to an agent, the agent says it in the popover, with what to do. */
+export const failed = (error: unknown) => {
+  const { op, message } = (error ?? {}) as OpError;
+  if (op && AGENT_OPS.has(op)) return reportTrouble(op, message);
+  toast(message || 'That did not work.');
+};
 
 export function useOutsideChanges(): void {
   useEffect(() => onChanges((e) => {

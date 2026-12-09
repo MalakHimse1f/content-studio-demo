@@ -17,10 +17,19 @@ export type Replacing = { projectId: string; draftId: string; versionId: string 
 /** Puts the person's file in place of what was made. The studio keeps the old one and marks this one as theirs. */
 export async function replaceWith(draft: Doc<'draft'>, versionId: string | null, place: string, file: File): Promise<boolean> {
   const wrong = replaceFits(draft.data, place, file.type || '');
-  if (wrong) { failed(new Error(wrong)); return false; }
+  if (wrong) { toast(wrong); return false; }
   try {
-    const media = await upload(file);
-    const done = await op<{ label: string; from?: string; joining?: string }>('asset_replace', { draftId: draft.id, versionId: versionId ?? undefined, place, media: media.id }, draft.workspaceId);
+    return await replaceMedia(draft, versionId, place, (await upload(file)).id);
+  } catch (error) {
+    failed(error as Error);
+    return false;
+  }
+}
+
+/** The same, with a file already in the studio: one dropped on the time line, or dragged from the bin. */
+export async function replaceMedia(draft: Doc<'draft'>, versionId: string | null, place: string, media: string): Promise<boolean> {
+  try {
+    const done = await op<{ label: string; from?: string; joining?: string }>('asset_replace', { draftId: draft.id, versionId: versionId ?? undefined, place, media }, draft.workspaceId);
     toast(done.from ? `Replaced in ${done.label}. ${done.from} keeps the old one.` : `Replaced with your file. The old one is kept.${done.joining ? ' Joining the video again.' : ''}`);
     return true;
   } catch (error) {
@@ -28,6 +37,10 @@ export async function replaceWith(draft: Doc<'draft'>, versionId: string | null,
     return false;
   }
 }
+
+/** Takes the voice or the music out of a version. It stays in the version's history. */
+export const takeOut = (version: Doc<'version'>, place: 'voice' | 'music') =>
+  op('video_edit', { versionId: version.id, [place]: null }, version.workspaceId).then(() => toast(`Took the ${place} out.`)).catch(failed);
 
 // ---- Sending it to the agent: a card in the Agent popover, with the asset named and a place for the file.
 
@@ -99,6 +112,7 @@ export function ReplaceInChat({ workspace, project, drafts }: { workspace: Doc<'
  * it is the person's own.
  */
 export function ReplaceButton({ draft, version, place, label, compact }: { draft: Doc<'draft'>; version: Doc<'version'> | undefined; place: string; label: string; compact?: boolean }) {
+  const sound = place === 'voice' || place === 'music' ? place : null;
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -112,6 +126,7 @@ export function ReplaceButton({ draft, version, place, label, compact }: { draft
         <span className="rp-m" role="menu">
           <button type="button" role="menuitem" onClick={() => { setOpen(false); file.current?.click(); }}><b>Add my {kind.word}</b><small>goes in now, the old one is kept</small></button>
           <button type="button" role="menuitem" onClick={() => { setOpen(false); askToReplace({ projectId: draft.data.projectId, draftId: draft.id, versionId: version?.id ?? null, place, label }); }}><b>Send it to the agent</b><small>with a note, in the chat</small></button>
+          {sound && version && <button type="button" role="menuitem" onClick={() => { setOpen(false); void takeOut(version, sound); }}><b>Take the {sound} out</b><small>the video plays without it</small></button>}
         </span>
       )}
       <input ref={file} type="file" hidden accept={kind.accept} onChange={(e) => {

@@ -16,7 +16,8 @@ import { monthCommitted } from '@studio/shared/spending';
 import { openGenerate } from '../backlog/Generate.tsx';
 import { NeedsYou } from '../ui/NeedsYou.tsx';
 import type { Action } from './context.ts';
-import { useHeldInChat } from './InChat.tsx';
+import { takeOpenAsk, useHeldInChat } from './InChat.tsx';
+import { TroubleCards } from './trouble.tsx';
 import { waitingAt } from './needsYou.ts';
 import { Estimate } from './Parts.tsx';
 import { usePlaceContext } from './placeContext.ts';
@@ -112,8 +113,10 @@ export function Chat({ workspace, route, place, decision, onDecision }: Props) {
 
   // A page opens it when the agent has something to ask there.
   useEffect(() => {
-    const on = () => showRef.current(true);
+    const on = () => { takeOpenAsk(); showRef.current(true); };
     addEventListener(OPEN_CHAT, on);
+    // A card that asked before this listened (on a fresh page load) still opens it.
+    if (takeOpenAsk()) showRef.current(true);
     return () => removeEventListener(OPEN_CHAT, on);
   }, []);
 
@@ -205,6 +208,7 @@ export function Chat({ workspace, route, place, decision, onDecision }: Props) {
         <div className="chat-extra">
           {asked.length > 0 && <p className="chat-wait"><NeedsYou>{asked.length === 1 ? asked[0]!.what : `${asked.length} things wait on you`}</NeedsYou></p>}
           {outside.map((e) => <section className="in-chat you" key={e.id} data-you><h4 className="in-chat-h">{e.createdBy || 'An agent outside the app'} asks</h4><Estimate id={e.id} /></section>)}
+          <TroubleCards />
           <div id="chat-extra" />
           {budget.monthlyLimit > 0 && (
             <div className="ctx-spend chat-spend">

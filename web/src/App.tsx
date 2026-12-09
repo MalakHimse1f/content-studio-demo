@@ -6,7 +6,7 @@ import { Chat } from './agent/Chat.tsx';
 import { ContextPane } from './agent/ContextPane.tsx';
 import { useStudio, useDocs } from './lib/store.ts';
 import { go, placeOf, swap, useRoute } from './lib/route.ts';
-import { CastHost } from './studio/Cast.tsx';
+import { goTo } from './studio/piece.ts';
 import { useWorkspace } from './lib/workspace.ts';
 import type { Waiting } from './lib/waiting.ts';
 import { Elsewhere } from './shell/Elsewhere.tsx';
@@ -167,6 +167,8 @@ export function App() {
   const action = decision?.place === place && (!decision.workspaceId || decision.workspaceId === current.id) ? decision : null;
   const openWaiting = (waiting: Waiting) => {
     if (!waiting.place.startsWith('project:')) return;
+    // Assets to pick are picked on the piece's Board, not in the popover.
+    if (waiting.key.endsWith(':cast')) return goTo(waiting.place.slice('project:'.length), 'board');
     setDecision({ ...waiting });
   };
   // Opening an idea selects it on the backlog, so the list stays where it was. The schedule does the same.
@@ -205,7 +207,6 @@ export function App() {
       <Chat workspace={current} route={route} place={place} decision={action} onDecision={() => setDecision(null)} />
       <Watch />
       <GenerateHost workspace={current} />
-      <CastHost />
       {!connected && <div className="offline" role="status">Reconnecting to the studio…</div>}
     </div>
   );

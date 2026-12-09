@@ -32,6 +32,17 @@ export const useHeldInChat = () => useSyncExternalStore(subscribe, () => held);
 /** Opened once per card id for this page load, so the popover never keeps springing open on the person. */
 const opened = new Set<string>();
 const OPEN_CHAT = 'studio:open-chat';
+/**
+ * A card can arrive in the same render as the popover itself (a fresh page load), and a page's effects run before the
+ * popover's, so the event would go out before anyone listens. The ask is kept until the popover takes it.
+ */
+let pendingOpen = false;
+/** Whether a card asked for the popover to open before it was listening. Taking it clears it. */
+export const takeOpenAsk = (): boolean => {
+  const was = pendingOpen;
+  pendingOpen = false;
+  return was;
+};
 
 type Props = {
   id: string;
@@ -57,6 +68,7 @@ export function InChat({ id, waiting, open, title, children }: Props) {
   useEffect(() => {
     if (!open || opened.has(id)) return;
     opened.add(id);
+    pendingOpen = true;
     dispatchEvent(new Event(OPEN_CHAT));
   }, [id, open]);
   if (!slot) return null;

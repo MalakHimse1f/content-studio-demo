@@ -26,8 +26,3 @@ export function whenCast(project: { id: string } | undefined, hold: string, then
   goTo(project.id, 'board');
   cancel();
 }
-
-/** The roles used to be asked for in a dialog. They are on the Board now; this stays so the shell need not change. */
-export function CastHost() {
-  return null;
-}

@@ -4,15 +4,14 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { missingRecordings } from '@studio/shared/production';
 import type { Doc } from '@studio/shared/domain';
 import { FRAMINGS, WORD_PLACES } from '@studio/shared/domain';
-import { cutSettings, cutState, gapsIn, shotMedia, slotOf, unfilledShots } from '@studio/shared/media';
+import { cutSettings, cutState, gapsIn, shotMedia, slotOf, unfilledShots, yoursSound } from '@studio/shared/media';
 import { useChoice } from '../lib/ask.ts';
 import { op } from '../lib/api.ts';
 import { useDocs, useStudio } from '../lib/store.ts';
 import { failed, toast } from '../shell/Toasts.tsx';
 import { IC, Icon } from '../ui/icons.tsx';
-import { bring, changeEdit, clockWords, headOf, join, putMedia, setHead, useHead, useJoin } from './edit.ts';
-import { Said } from './CommentPop.tsx';
-import { saveComment } from './Side.tsx';
+import { bring, changeEdit, clockWords, join, putMedia, setHead, useHead, useJoin } from './edit.ts';
+import { ReplaceButton, replaceWith } from './replace.tsx';
 import { Arriving } from './Place.tsx';
 import { PersonStart, ScreenSteps } from './Screen.tsx';
 import { useShotTimes } from './Preview.tsx';
@@ -49,6 +48,11 @@ function Line({ value, onSave, label, placeholder, disabled }: { value: string; 
   useEffect(() => { if (!typing) setText(value); }, [value, typing]);
   const done = () => { setTyping(false); if (text !== value) onSave(text); };
   return <input className="nin" value={text} maxLength={300} disabled={disabled} aria-label={label} placeholder={placeholder} onFocus={() => setTyping(true)} onChange={(e) => setText(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />;
+}
+
+/** What the music or the voice is, and whether it is the person's own. Changing it is done on the edit itself. */
+function SoundFacts({ name, yours, none }: { name: string | null; yours: boolean; none: string }) {
+  return <div className="esound">{name ? <span title={name}>{name}</span> : <span className="said">{none}</span>}{name && yours && <span className="rp-yours" title="Your own file. No agent replaces it unless you ask.">Yours</span>}</div>;
 }
 
 function Sound({ name, onRemove, add, onAdd, disabled }: { name: string | null; onRemove: () => void; add: string; onAdd: (media: string) => unknown; disabled: boolean }) {
@@ -106,17 +110,6 @@ const useRemarks = (version: Version) => useDocs('comment', version.workspaceId!
   .filter((c) => c.data.anchor.kind === 'time' && c.data.anchor.versionId === version.id)
   .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
-function Remark({ project, comment }: { project: Doc<'project'>; comment: Doc<'comment'> }) {
-  const workspace = useStudio((s) => s.docs.get(project.workspaceId!) as Doc<'workspace'>);
-  return (
-    <div className="eremark">
-      <Said workspace={workspace} messages={comment.data.messages} />
-      {comment.data.resolved
-        ? <small>Done</small>
-        : <button type="button" className="lk" onClick={() => void op('comment_resolve', { commentId: comment.id, resolved: true }, project.workspaceId!).catch(failed)}>Resolve</button>}
-    </div>
-  );
-}
 
 function ShotDetail({ project, draft, version, shotId, locked, busy }: Props & { shotId: string; locked: boolean; busy: boolean }) {
   const media = useStudio((s) => s.media);
@@ -133,26 +126,13 @@ function ShotDetail({ project, draft, version, shotId, locked, busy }: Props & {
   const primary = shotMedia(version.data, shotId);
   const info = primary ? media.get(primary) : undefined;
   const clip = Boolean(info?.mime.startsWith('video/'));
-  const [remark, setRemark] = useState('');
   const file = useRef<HTMLInputElement>(null);
   const remarks = useRemarks(version).filter((c) => c.data.anchor.targetId === shotId);
-  // A reply carries on an open comment; once that is dealt with, the next remark starts its own.
-  const talking = remarks.filter((c) => !c.data.resolved).at(-1);
   const change = (patch: Record<string, unknown>) => void changeEdit(version, { shot: { id: shotId, ...patch } });
   const onScreen = version.data.reviewOf ? item?.headline ?? shot.onScreen : shot.onScreen;
   const words = (text: string) => void track(version.data.reviewOf
     ? op('version_put', { versionId: version.id, place: shotId, headline: text }, draft.workspaceId)
     : op('draft_save', { id: draft.id, rev: draft.rev, draft: { video: { ...video, shots: video.shots.map((s) => (s.id === shotId ? { ...s, onScreen: text } : s)) } } }, draft.workspaceId)).catch(failed);
-  const say = (e: FormEvent) => {
-    e.preventDefault();
-    if (!remark.trim()) return;
-    const head = headOf(version.id).t;
-    const t = round(head >= when.start && head < when.start + when.length ? head : when.start);
-    saveComment(project.workspaceId!, {
-      projectId: project.id, commentId: talking?.id, anchor: talking ? undefined : { kind: 'time', targetId: shotId, x: null, y: null, t, versionId: version.id } as never,
-      about: `shot ${index + 1} of ${version.data.label}, at ${t}s`, text: remark.trim(),
-    }).then(() => { setRemark(''); toast('Saved. Nothing starts until you press Act.'); }).catch(failed);
-  };
   const newTake = () => void makeMedia(draft, choice, { versionId: version.id, places: [shotId], instruction: `A ${clip ? 'whole new take' : 'new take'} of shot ${index + 1}, different from the one there now.`, moving: clip });
   const full = clip && info?.durationSec ? info.durationSec - set.from : null;
   const runs = full === null ? set.seconds : Math.min(set.seconds, full);
@@ -199,24 +179,18 @@ function ShotDetail({ project, draft, version, shotId, locked, busy }: Props & {
         <Sound name={sound?.name ?? null} add="Add a voice line or sound" disabled={locked} onAdd={(m) => changeEdit(version, { shot: { id: shotId, sound: m } })} onRemove={() => change({ sound: null })} />
         {shot.voice && <p className="said">Planned voice: “{shot.voice}”</p>}
       </section>
-      {locked && remarks.length > 0 && <section className="in-sec"><h4>Comments</h4>{remarks.map((c) => <Remark key={c.id} project={project} comment={c} />)}</section>}
-      {!locked && (
-        <section className="in-sec">
-          <h4>This shot</h4>
-          {remarks.map((c) => <Remark key={c.id} project={project} comment={c} />)}
-          <form className="gen-f flush" onSubmit={say}>
-            <input className="nin" value={remark} onChange={(e) => setRemark(e.target.value)} maxLength={1000} placeholder={talking ? 'Reply' : 'Say what should change'} aria-label="What should change in this shot" />
-            <button className="btn sm" disabled={!choice.provider || !remark.trim()}>Send</button>
-          </form>
-          {!excerpt && !shot.excerpt && <div className="in-act">
-            <div className="row2">
-              {!shot.screen && <button type="button" className="btn" disabled={!choice.provider || busy} onClick={newTake} title={clip ? 'Makes the whole clip again; you see the price first. To keep the good part, pause where it goes wrong.' : undefined}><Icon svg={IC.rewrite} />{clip ? 'Whole new take' : item?.media ? 'New take' : 'Make it'}</button>}
-              <button type="button" className="btn" onClick={() => file.current?.click()}>Use my file</button>
-            </div>
-            <input ref={file} type="file" accept="image/*,video/*" hidden onChange={(e) => { void bring(e.target.files?.[0], (m) => putMedia(version, shotId, m)); e.target.value = ''; }} />
-          </div>}
-        </section>
-      )}
+      <section className="in-sec">
+        <h4>This shot</h4>
+        <p className="said">{remarks.length ? `${remarks.length === 1 ? 'One comment' : `${remarks.length} comments`} on it, pinned on the time line. ` : ''}To say what should change, comment on the shot on the time line. What the agent says back is in the Agent chat.</p>
+        {!locked && !excerpt && !shot.excerpt && <div className="in-act">
+          <div className="row2">
+            {!shot.screen && <button type="button" className="btn" disabled={!choice.provider || busy} onClick={newTake} title={clip ? 'Makes the whole clip again; you see the price first. To keep the good part, pause where it goes wrong.' : undefined}><Icon svg={IC.rewrite} />{clip ? 'Whole new take' : item?.media ? 'New take' : 'Make it'}</button>}
+            {item?.media ? <ReplaceButton draft={draft} version={version} place={shotId} label={`shot ${index + 1}`} />
+              : <button type="button" className="btn" onClick={() => file.current?.click()}>Use my file</button>}
+          </div>
+          <input ref={file} type="file" accept="image/*,video/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void replaceWith(draft, version.id, shotId, f); }} />
+        </div>}
+      </section>
       {!excerpt && item && item.earlier.length > 0 && !locked && (
         <section className="in-sec">
           <h4>Earlier takes<span>{item.earlier.length}</span></h4>
@@ -266,11 +240,11 @@ function WholeDetail({ draft, version, locked, busy, project }: Props & { locked
           {remarks.map((c) => {
             const at = shots.findIndex((s) => s.id === c.data.anchor.targetId);
             const sound = c.data.anchor.targetId === 'music' || c.data.anchor.targetId === 'voice' ? c.data.anchor.targetId : '';
-            if (at < 0) return <div key={c.id}>{sound && <p className="said">On the {sound} at {clockWords(c.data.anchor.t ?? 0)}</p>}<Remark project={project} comment={c} /></div>;
-            const last = c.data.messages.at(-1);
+            // Where each one is, and the person's own words. What the agent says back is in the Agent chat.
+            const theirs = c.data.messages.find((m) => m.by !== 'agent')?.text ?? '';
             return (
-              <button type="button" key={c.id} className="eremark-go" onClick={() => setHead(version.id, { shot: shots[at]!.id, playing: false, t: c.data.anchor.t ?? 0 })}>
-                <b>Shot {at + 1}{last?.by === 'agent' ? ' · answered' : ''}</b><span>{last?.text}</span>
+              <button type="button" key={c.id} className="eremark-go" onClick={() => setHead(version.id, at < 0 ? { shot: '', playing: false, t: c.data.anchor.t ?? 0 } : { shot: shots[at]!.id, playing: false, t: c.data.anchor.t ?? 0 })}>
+                <b>{at < 0 ? `The ${sound || 'video'} at ${clockWords(c.data.anchor.t ?? 0)}` : `Shot ${at + 1}`}</b><span>{theirs}</span>
               </button>
             );
           })}
@@ -278,7 +252,7 @@ function WholeDetail({ draft, version, locked, busy, project }: Props & { locked
       )}
       <section className="in-sec">
         <h4>Music</h4>
-        <Sound name={edit.music ? media.get(edit.music)?.name ?? 'Music' : null} add="Add music" disabled={locked} onAdd={(m) => changeEdit(version, { music: m })} onRemove={() => void changeEdit(version, { music: null })} />
+        <SoundFacts name={edit.music ? media.get(edit.music)?.name ?? 'Music' : null} yours={yoursSound(version.data, 'music')} none="No music." />
         {edit.music && !locked && (
           <label className="evol"><span>Loudness</span>
             <input type="range" min={0} max={1} step={0.05} value={volume ?? edit.musicVolume} onChange={(e) => setVolume(Number(e.target.value))} onPointerUp={level} onKeyUp={level} onBlur={level} />
@@ -289,7 +263,8 @@ function WholeDetail({ draft, version, locked, busy, project }: Props & { locked
       </section>
       <section className="in-sec">
         <h4>Voice over the whole video</h4>
-        <Sound name={edit.voice ? media.get(edit.voice)?.name ?? 'Voice' : null} add="Add a recording" disabled={locked} onAdd={(m) => changeEdit(version, { voice: m })} onRemove={() => void changeEdit(version, { voice: null })} />
+        <SoundFacts name={edit.voice ? media.get(edit.voice)?.name ?? 'Voice' : null} yours={yoursSound(version.data, 'voice')} none="No voice over the whole video." />
+        {!locked && <p className="said">To add, replace or take out the music or the voice, use Music and voice beside the video, drop a file on its lane, or comment on it.</p>}
       </section>
       {cut && cut.earlier.length > 0 && (
         <section className="in-sec">

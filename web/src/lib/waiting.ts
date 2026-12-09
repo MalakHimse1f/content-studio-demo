@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 
 import type { Doc } from '@studio/shared/domain';
+import { castNext, castOf, suggested } from '@studio/shared/roles';
+import { workflowsFor } from '@studio/shared/workflows';
 import { useDocs, useStudio } from './store.ts';
 
 /** One thing waiting on the person, said as they would say it, with where it is answered. */
@@ -23,6 +25,8 @@ export function useWaiting(): Waiting[] {
   const campaigns = useDocs('campaign');
   const concepts = useDocs('concept');
   const runs = useDocs('workflowRun');
+  const projects = useDocs('project');
+  const workflows = useDocs('workflow');
   return useMemo(() => {
     const titleOf = (id: string | null | undefined): string => {
       const doc = id ? docs.get(id) : undefined;
@@ -73,8 +77,19 @@ export function useWaiting(): Waiting[] {
       const piece = titleOf(r.data.target.projectId);
       out.push({ key: `${r.id}:${step.id}`, place: `run:${r.id}`, workspaceId: r.workspaceId, what: cut(step.title), about: cut(piece ? `${r.data.title} · ${piece}` : r.data.title) });
     }
+    // A piece whose format needs Brand assets picked on its Board slots, or whose agent-suggested picks wait for a look.
+    for (const p of projects.filter((p) => p.data.stage !== 'done' && p.data.workflowKey)) {
+      const roles = workflowsFor(workflows, p.workspaceId).find((w) => w.key === p.data.workflowKey)?.roles ?? [];
+      if (!roles.length) continue;
+      const cast = castOf(p.data);
+      const { open } = castNext(roles, cast);
+      const looks = cast.confirmedAt ? 0 : suggested(roles, cast).length;
+      const what = open.length ? `${open.length === 1 ? 'An asset' : `${open.length} assets`} to pick on the Board`
+        : looks ? `${looks === 1 ? 'An asset' : `${looks} assets`} an agent suggested, to look at on the Board` : '';
+      if (what) out.push({ key: `${p.id}:cast`, place: `project:${p.id}`, workspaceId: p.workspaceId, what, about: cut(p.data.title) });
+    }
     return out;
-  }, [docs, threads, estimates, notes, suggestions, proposals, strategies, slots, checkins, campaigns, concepts, runs]);
+  }, [docs, threads, estimates, notes, suggestions, proposals, strategies, slots, checkins, campaigns, concepts, runs, projects, workflows]);
 }
 
 /** What is waiting, by client: the one open first, then the rest; what applies to every client last. */

@@ -46,7 +46,3 @@
 /* ---------- the draft: nothing in the panel moves the journey on ---------- */
 .bd-draft .draft-sum{margin-top:12px;color:var(--t2)}
 .in-chat .bd-giverow{display:flex;margin-top:8px}
-
-/* The tick on a done step is an icon in a span, and ux.css hides every span of a step that is not current when the
-   bar is narrow, so the tick went too. Kept visible here; the fix belongs in ux.css (see the area A handoff). */
-.steps-h li>i>.icn{display:inline-flex}

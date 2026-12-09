@@ -74,8 +74,10 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
     if (!at && final) arrived(projectId, finalWs(final.id));
   }, [projectId, final?.id]);
 
-  // The first time a kept idea is opened, its board is put together without being asked for.
-  const first = Boolean(project && nothing && !showArticleFinal && !project.data.boardBuilt && project.data.conceptId);
+  // The first time a kept idea is opened, its board is put together without being asked for, when its format has a
+  // step that does that. A format without one (a hands-only video planned straight into shots, say) starts at its own
+  // first step, from the top right: asking for a board there was refused by the studio.
+  const first = Boolean(project && boardStep && nothing && !showArticleFinal && !project.data.boardBuilt && project.data.conceptId);
   useEffect(() => {
     if (!first || !choice.provider || starting.current || asked.has(projectId)) return;
     starting.current = true;
@@ -127,11 +129,10 @@ export function Studio({ workspace, projectId }: { workspace: Doc<'workspace'>; 
           ) : (
             <>
               <p>{idea?.data.hook ?? 'Nothing is on the board yet.'}</p>
-              <div className="form-f">
-                {choice.provider
-                  ? <button type="button" className="btn pri" title={boardStep?.says} onClick={() => void buildBoard(workspace.id, project.id, choice)}>{project.data.boardBuilt ? 'Try again' : 'Put the board together'}</button>
-                  : <button type="button" className="btn pri" onClick={() => go('settings', 'agents')}>Connect an agent</button>}
-              </div>
+              <p className="said">{!choice.provider ? 'Connect an agent first: nothing is made without one.'
+                : boardStep ? `${project.data.boardBuilt ? 'To try again' : 'To start'}, press the next step at the top right: it puts the board together.`
+                : 'This format has no board step. Its first step is at the top right.'}</p>
+              {!choice.provider && <div className="form-f"><button type="button" className="btn" onClick={() => go('settings', 'agents')}>Connect an agent</button></div>}
               <small>Or press S and start with your own sticky.</small>
             </>
           )}

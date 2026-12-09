@@ -20,10 +20,12 @@ export type NextProps = {
   working?: string;
   /** A second, quieter way on, shown to the left of the main one (Act on comments beside Draft, say). At most one. */
   also?: ReactNode;
+  /** A name other code finds the button by (`data-mark`), such as a popover that opens beside it. */
+  mark?: string;
 };
 
 /** The single next-step control of a screen. Put it in <HeadNext> so it lands at the right of the top bar. */
-export function NextStep({ label, onClick, missing, working, also }: NextProps) {
+export function NextStep({ label, onClick, missing, working, also, mark }: NextProps) {
   if (working) {
     return (
       <div className="next" role="status">
@@ -36,7 +38,7 @@ export function NextStep({ label, onClick, missing, working, also }: NextProps) 
     <div className="next">
       {missing && <span className="next-miss" id="next-miss"><NeedsYou compact />Needs {missing}</span>}
       {also}
-      <button type="button" className="btn sm pri next-b" disabled={Boolean(missing)} aria-describedby={missing ? 'next-miss' : undefined} onClick={onClick}>
+      <button type="button" className="btn sm pri next-b" data-mark={mark} disabled={Boolean(missing)} aria-describedby={missing ? 'next-miss' : undefined} onClick={onClick}>
         <span className="t">{label}</span><Icon svg={IC.ar} />
       </button>
     </div>

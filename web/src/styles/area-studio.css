@@ -70,14 +70,17 @@
 .vt-l .you-tag{margin-left:6px}
 
 /* On a phone the way forward keeps its place at the right: the format and where-am-I menus step aside, and the
-   yellow reason shortens to its hand and first words. */
+   yellow reason wraps to two short lines rather than lose its words. */
 @media (max-width:760px){
   .studio-head .hmid{display:none}
   .studio-head .hact{min-width:0;flex:1 1 auto;justify-content:flex-end}
   .studio-head .next{min-width:0}
-  .studio-head .next-miss{max-width:min(150px,38vw)}
+  .studio-head .next-miss{max-width:min(128px,34vw);white-space:normal;height:auto;min-height:26px;padding:3px 8px 3px 4px;font-size:11px;line-height:1.2;overflow:visible}
+  .studio-head .crumb2{min-width:0;flex:0 1 auto}
   .studio-head .next-b{flex:none}
   .studio-head .next-b .t{display:inline !important}
   .studio-head .hact>:not(.next),.studio-head .next>.btn:not(.next-b){display:none}
   .slots{width:300px !important}
 }
+/* On a phone the Details button sits over the Agent button, not over the view tabs. */
+@container app (max-width:760px){.shell.making .pane-tab{top:auto;bottom:128px}}

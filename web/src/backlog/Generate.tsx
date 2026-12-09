@@ -69,7 +69,7 @@ export function GenerateHost({ workspace }: { workspace: Doc<'workspace'> }) {
   // Looked up again once a new page is on screen, so a button on the way to the Backlog can open it there.
   const [, bump] = useState(0);
   useLayoutEffect(() => bump((n) => n + 1), [route.page, route.id]);
-  const anchor = asked?.anchor?.isConnected ? asked.anchor : document.querySelector<HTMLElement>('[data-generate]');
+  const anchor = asked?.anchor?.isConnected ? asked.anchor : document.querySelector<HTMLElement>('[data-generate], [data-mark="generate"]');
   // Another brand has its own choices; switching closes this one.
   useEffect(() => { if (asked && asked.workspaceId !== workspace.id) closeGenerate(); }, [workspace.id, asked]);
   if (!asked || asked.workspaceId !== workspace.id || (!anchor && innerWidth >= 560)) return null;

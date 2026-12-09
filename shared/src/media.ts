@@ -315,15 +315,27 @@ export const SOUNDS = ['voice', 'music'] as const;
 export type SoundPlace = typeof SOUNDS[number];
 export const isSoundPlace = (place: string): place is SoundPlace => (SOUNDS as readonly string[]).includes(place);
 
-/** How a version records that its voice or music is the person's own file, in what it was made with. */
-export const YOURS: Record<SoundPlace, string> = { voice: 'Your own voice recording', music: 'Your own music' };
+/**
+ * How a version used to record that its voice or music was the person's own: a line in what it was made with. It is
+ * read once into `edit.yours` when a version saved that way is loaded (see `ownSounds`), and never written again.
+ */
+export const LEGACY_YOURS: Record<SoundPlace, string> = { voice: 'Your own voice recording', music: 'Your own music' };
+
+/** A version saved before `edit.yours`: which of its sounds were the person's own, and its made-with list without those lines. */
+export function ownSounds(version: { edit?: { voice?: string | null; music?: string | null }; madeWith?: string[] }): { yours: Record<SoundPlace, boolean>; madeWith: string[] } {
+  const said = version.madeWith ?? [];
+  return {
+    yours: { voice: Boolean(version.edit?.voice) && said.includes(LEGACY_YOURS.voice), music: Boolean(version.edit?.music) && said.includes(LEGACY_YOURS.music) },
+    madeWith: said.filter((m) => m !== LEGACY_YOURS.voice && m !== LEGACY_YOURS.music),
+  };
+}
 
 /** Whether the voice or music under a version is the person's own file. */
-export const yoursSound = (version: Pick<Version, 'edit' | 'madeWith'>, place: SoundPlace): boolean =>
-  Boolean(version.edit[place]) && version.madeWith.includes(YOURS[place]);
+export const yoursSound = (version: Pick<Version, 'edit'>, place: SoundPlace): boolean =>
+  Boolean(version.edit[place]) && Boolean(version.edit.yours?.[place]);
 
 /** Whether what fills a place (a slide, a shot, the finished video, the voice or the music) is the person's own. */
-export function isYours(version: Pick<Version, 'items' | 'edit' | 'madeWith'>, place: string): boolean {
+export function isYours(version: Pick<Version, 'items' | 'edit'>, place: string): boolean {
   if (isSoundPlace(place)) return yoursSound(version, place);
   const item = slotOf(version, place);
   return Boolean(item?.media && item.own);

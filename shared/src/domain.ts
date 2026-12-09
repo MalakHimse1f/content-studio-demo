@@ -723,6 +723,8 @@ export const videoEdit = z.object({
   voice: id.nullable().default(null),
   music: id.nullable().default(null),
   musicVolume: z.number().min(0).max(1).default(0.3),
+  /** Whether the voice and the music are the person's own files, put in by them: no agent changes those unasked. */
+  yours: z.object({ voice: z.boolean().default(false), music: z.boolean().default(false) }).prefault({}),
   /** Seconds into the music where the video starts. */
   musicFrom: z.number().min(0).max(3600).default(0),
   takes: z.record(id, z.object({ takeId: id, media: id, kind: recordingBrief.shape.kind, hasSound: z.boolean().default(false), from: z.number().min(0).max(600).default(0) })).default({}),

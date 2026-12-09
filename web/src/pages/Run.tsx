@@ -127,7 +127,7 @@ function Open({ workspace, run }: { workspace: Doc<'workspace'>; run: Run }) {
     <div className="wf-page run-page">
       {nowAt && <HeadSteps steps={steps.map((s) => ({ key: s.id, label: s.title }))} at={nowAt.id} waiting={run.data.status === 'waiting' ? 'Your turn' : undefined} />}
       <HeadNext label={next.label} onClick={go1} missing={next.missing} working={busy ? 'Saving' : next.working}
-        also={live ? <button type="button" className="btn sm" disabled={busy} onClick={stop}>Stop the run</button> : undefined} />
+        also={live ? <button type="button" className="btn sm run-stop" disabled={busy} onClick={stop} title="Stop the run" aria-label="Stop the run"><Icon svg={IC.x} /><span>Stop the run</span></button> : undefined} />
       {youStep && <YouAsk run={run} step={youStep} onScreen={screen} />}
       <div className="wf-stage">
         <Flow id={`run:${run.id}`} workspace={workspace} items={steps.map((step) => ({ step, mark: 'same' }))} selected={selected} editable={false} onSelect={setSelected}
